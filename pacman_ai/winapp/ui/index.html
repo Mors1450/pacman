@@ -5,11 +5,12 @@
 <canvas id="bg"></canvas><div class="vignette"></div>
 <div id="app">
   <nav>
-    <div class="brand"><span class="orb" id="orb"></span><svg class="logo small-logo" viewBox="-8 -6 390 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#b56cff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></svg></div>
+    <div class="brand"><span class="orb" id="orb"></span><svg class="logo small-logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#b56cff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg></div>
     <button class="tab on" data-tab="home">Home</button>
     <button class="tab" data-tab="voice">Voice &amp; audio</button>
     <button class="tab" data-tab="ai">AI model</button>
     <button class="tab" data-tab="security">Permissions &amp; security</button>
+    <button class="tab" data-tab="companion">Companion</button>
     <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="activity">Activity</button>
     <button class="tab" data-tab="health">Health <span id="healthbadge" class="badge" hidden></span></button>
@@ -25,7 +26,7 @@
     <section id="tab-home" class="tabpane on">
       <div class="home">
         <div class="chat">
-          <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 390 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#b56cff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></svg><div id="coreline" class="coreline">initialising…</div></div></div>
+          <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#b56cff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg><div id="coreline" class="coreline">initialising…</div><div id="caption" class="caption"></div></div></div>
           <div id="statusline" class="statusline"></div>
           <div id="log" class="log"></div>
           <div id="approvals"></div>
@@ -100,6 +101,21 @@
         <div class="card"><h3>Per-tool rules</h3>
           <div class="row"><input id="perm-pat" placeholder="tool, e.g. terminal.run or files.*"><select id="perm-pol"><option>allow</option><option selected>ask</option><option>deny</option></select><button id="perm-add" class="primary">Set</button></div>
           <div id="perms"></div></div>
+      </div>
+    </section>
+
+    <section id="tab-companion" class="tabpane">
+      <h2>Companion</h2>
+      <div class="dim small">A private place to talk things through. Pakman listens, reflects, and asks one gentle question at a time. It is an AI, not a therapist or a crisis service: for anything heavy or lasting, please also talk to a real person. These talks are not saved to memory or learning, and are answered by the model on your own PC by default.</div>
+      <div class="grid">
+        <div class="card"><h3>Talk</h3><div id="cp-state" class="big"></div>
+          <div class="row"><button id="cp-start" class="primary">Talk to me</button><button id="cp-end" class="ghost">End talk</button></div>
+          <div class="dim small">You can also just say “I need to talk” out loud. If you ever mention hurting yourself, Pakman stops and gives you real helplines straight away (US: call or text 988).</div></div>
+        <div class="card"><h3>How are you right now?</h3>
+          <div class="row" id="cp-scale"></div>
+          <div class="row"><input id="cp-note" placeholder="Optional note, only for you"><button id="cp-log" class="primary">Log it</button></div>
+          <canvas id="cp-chart" width="520" height="120" style="width:100%;height:120px"></canvas><div id="cp-report" class="small"></div></div>
+        <div class="card"><h3>Calm down now</h3><div class="row" id="cp-ex"></div><div class="dim small">Pakman reads the steps to you and shows them in the chat.</div></div>
       </div>
     </section>
 

@@ -102,7 +102,8 @@ function renderSide(){
   $('sys').textContent=S.system; $('statusline').textContent=S.status+'  ·  '+S.brain+'  ·  '+S.memories+' memories';
   const tasks=$('tasks'); clear(tasks); for(const t of S.tasks.slice(0,5)) tasks.append(el('div','small '+(t.status==='failed'?'bad':t.status==='done'?'ok':''), '#'+t.id+' '+t.title));
   const al=$('alerts'); clear(al); if(!S.alerts.length) al.append(el('div','dim','Nothing needs attention.')); for(const a of S.alerts.slice(0,4)) al.append(el('div',null,a));
-  window.PK=window.PK||{};PK.state=S.estop?'stopped':S.busy?'busy':(v.running?(v.listening?'listening':'idle'):'off');PK.level=(v.mic&&v.mic.age<5)?Math.min(1,Math.sqrt(v.mic.peak/32767)*1.6):0;{const cl=$('coreline');if(cl)cl.textContent=({stopped:'EMERGENCY STOP',busy:'thinking…',listening:'listening',idle:'standing by — say “Hey Pakman”',off:'voice off'})[PK.state];}
+  window.PK=window.PK||{};PK.state=S.estop?'stopped':v.speaking?'speaking':S.busy?'busy':(v.running?(v.listening?'listening':'idle'):'off');PK.level=(v.mic&&v.mic.age<5)?Math.min(1,Math.sqrt(v.mic.peak/32767)*1.6):0;{const cl=$('coreline');if(cl)cl.textContent=({stopped:'EMERGENCY STOP',speaking:'speaking — talk over me to interrupt',busy:'thinking…',listening:'listening',idle:'standing by — say “Hey Pakman”',off:'voice off'})[PK.state];}
+  {const cap=$('caption');if(cap)cap.textContent=v.heard?('“'+v.heard+'”'):'';}
   const orb=$('orb'); orb.className='orb '+(S.estop?'stopped':S.busy?'busy':(v.running?'listening':''));
   $('estop').hidden=S.estop; $('resume').hidden=!S.estop; $('ver').textContent='v'+S.version;
   $('datadir').textContent=S.data_dir;
@@ -225,9 +226,9 @@ poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').
   const cx2 = core ? core.getContext('2d') : null; let amp=0;
   function drawCore(){
     if(!cx2) return; const w=core.width,h=core.height,c=w/2; cx2.clearRect(0,0,w,h);
-    const st=PK.state, target = st==='listening'?0.35+PK.level*0.9 : st==='busy'?0.7 : st==='stopped'?0.05 : 0.18+0.06*Math.sin(t*.002);
+    const st=PK.state, target = st==='speaking'?0.55+0.35*Math.abs(Math.sin(t*.011))*Math.abs(Math.sin(t*.0043+1)) : st==='listening'?0.35+PK.level*0.9 : st==='busy'?0.7 : st==='stopped'?0.05 : 0.18+0.06*Math.sin(t*.002);
     amp+= (target-amp)*.12;
-    const hue = st==='busy'?['255,63,208','181,108,255','34,230,255']: st==='stopped'?['255,93,108','255,93,108','255,93,108']:['34,230,255','181,108,255','255,63,208'];
+    const hue = (st==='busy'||st==='speaking')?['255,63,208','181,108,255','34,230,255']: st==='stopped'?['255,93,108','255,93,108','255,93,108']:['34,230,255','181,108,255','255,63,208'];
     const glow=cx2.createRadialGradient(c,c,10,c,c,c); glow.addColorStop(0,'rgba('+hue[1]+','+(.35+amp*.4)+')'); glow.addColorStop(.55,'rgba('+hue[0]+','+(.1+amp*.15)+')'); glow.addColorStop(1,'rgba(0,0,0,0)');
     cx2.fillStyle=glow; cx2.fillRect(0,0,w,h);
     for(let k=0;k<3;k++){ // rotating segmented rings
@@ -246,4 +247,22 @@ poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').
   }
   function loop(ts){ t=ts; if(!matchMedia('(prefers-reduced-motion:reduce)').matches) aurora(); drawCore(); requestAnimationFrame(loop); }
   requestAnimationFrame(loop);
+})();
+
+/* ===== Companion tab ===== */
+(function(){
+  const $=id=>document.getElementById(id); if(!$('tab-companion')) return;
+  let picked=0;
+  for(let i=1;i<=10;i++){ const b=document.createElement('button'); b.className='ghost'; b.textContent=i; b.onclick=()=>{picked=i; [...$('cp-scale').children].forEach(x=>x.classList.toggle('primary',x===b));}; $('cp-scale').append(b); }
+  async function post(body){ return fetch('/api/app/companion',{method:'POST',headers:{'X-PacMan':'1','Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); }
+  function chart(rows){ const c=$('cp-chart'),x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height); if(rows.length<2){ x.fillStyle='#9d8fcf'; x.font='14px Segoe UI'; x.fillText('Log a few days to see your trend',10,60); return }
+    x.strokeStyle='rgba(150,110,255,.25)'; for(let g=1;g<=10;g+=3){const y=c.height-(g/10)*c.height+0; x.beginPath(); x.moveTo(0,y); x.lineTo(c.width,y); x.stroke()}
+    const gr=x.createLinearGradient(0,0,c.width,0); gr.addColorStop(0,'#22e6ff'); gr.addColorStop(.5,'#b56cff'); gr.addColorStop(1,'#ff3fd0'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath();
+    rows.forEach((r,i)=>{const px=i/(rows.length-1)*(c.width-16)+8, py=c.height-8-(r.score-1)/9*(c.height-16); i?x.lineTo(px,py):x.moveTo(px,py)}); x.stroke(); }
+  async function load(){ try{ const d=await fetch('/api/app/companion').then(r=>r.json()); $('cp-state').textContent=d.active?'Talk mode is on':'Not in a talk'; $('cp-report').textContent=d.report; chart(d.mood);
+      const ex=$('cp-ex'); if(!ex.children.length) d.exercises.forEach(n=>{const b=document.createElement('button'); b.className='ghost'; b.textContent=n; b.onclick=async()=>{await post({action:'exercise',name:n}); document.querySelector('[data-tab=home]').click()}; ex.append(b)}); }catch(e){} }
+  $('cp-start').onclick=async()=>{ await post({action:'start'}); document.querySelector('[data-tab=home]').click(); };
+  $('cp-end').onclick=async()=>{ await post({action:'end'}); load(); };
+  $('cp-log').onclick=async()=>{ if(!picked){ $('cp-report').textContent='Pick a number from 1 to 10 first.'; return } const r=await post({action:'mood',score:picked,note:$('cp-note').value}); $('cp-note').value=''; await load(); $('cp-report').textContent=r.message+'  '+$('cp-report').textContent; };
+  document.querySelector('[data-tab=companion]').addEventListener('click',load);
 })();

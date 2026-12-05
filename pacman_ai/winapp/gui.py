@@ -127,7 +127,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
-                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state}
+                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -137,7 +137,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action}.get(path)
+              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -189,7 +189,9 @@ class GuiApi:
             pass
         return {"running": running, "enabled": bool(a.cfg.get("voice.enabled")), "engine": v.engine() if v else "?", "problems": problems,
                 "last_error": (getattr(v, "last_error", "") or ""), "audio_log": err[-200:], "listening": bool(getattr(v, "listening", False)),
-                "wake_words": a.cfg.get("voice.wake_words"), "mic": lvl}
+                "wake_words": a.cfg.get("voice.wake_words"), "mic": lvl,
+                "speaking": bool(v.is_busy()) if v else False,
+                "heard": (getattr(v, "last_heard", ("", 0.0))[0] if v and time.time() - getattr(v, "last_heard", ("", 0.0))[1] < 12 else "")}
 
     def state(self) -> dict:
         a = self.app
@@ -271,6 +273,30 @@ class GuiApi:
                 pass
         return {"status": e.status(), "queue": [{**q, "diff": redact(q["diff"])[:6000], "report": redact(q["report"])[-600:]} for q in e.queue()],
                 "log": log, "voice": acc, "running": e.cycles, "last_error": redact(e.last_error)}
+
+    def companion_state(self) -> dict:
+        from ..intel.companion import EXERCISES
+        c = self.app.companion
+        rows = self.app.db.query("SELECT ts, score, note FROM mood WHERE ts>? ORDER BY ts", (time.time() - 30 * 86400,))[-60:]
+        return {"active": bool(c.active), "mood": [{"ts": r["ts"], "score": r["score"], "note": r["note"] or ""} for r in rows], "report": c.mood_report(14),
+                "exercises": list(EXERCISES)}
+
+    def companion_action(self, b: dict) -> dict:
+        from ..intel.companion import exercise
+        c, act = self.app.companion, str(b.get("action"))
+        if act == "start":
+            return self.send({"text": "I need to talk"})
+        if act == "end":
+            c.end()
+            self.add("system", "Talk mode ended. Back to normal.")
+            return {"message": "Talk mode ended."}
+        if act == "mood":
+            return {"message": c.log_mood(int(b.get("score", 0)), str(b.get("note", "")))}
+        if act == "exercise":
+            text = exercise(str(b.get("name", "")))
+            self.add("pacman", text)
+            return {"message": text}
+        raise ValueError("unknown action")
 
     def evolve_action(self, b: dict) -> dict:
         e, act = self.app.evolve, str(b.get("action"))

@@ -142,5 +142,52 @@ class Dispatch(PMCase):
         self.assertIsNotNone(t)
 
 
+class CompanionApi(PMCase):
+    def setUp(self):
+        super().setUp()
+        from pacman_ai.interface.hud import HudServer
+        from pacman_ai.winapp.gui import GuiApi
+        self.app = self.make_app()
+        self.hud = HudServer(self.app, port=0)
+        self.gui = GuiApi(self.app, self.hud, on_quit=lambda: None)
+
+    def test_mood_log_report_and_validation(self):
+        st = self.gui.companion_state()
+        self.assertFalse(st["active"])
+        self.assertIn("breathing", st["exercises"])
+        self.assertIn("Logged 7/10", self.gui.companion_action({"action": "mood", "score": 7, "note": "ok day"})["message"])
+        self.assertIn("rough number", self.gui.companion_action({"action": "mood", "score": 2})["message"])    # a low score gently offers to talk
+        with self.assertRaises(ValueError):
+            self.gui.companion_action({"action": "mood", "score": 11})
+        st = self.gui.companion_state()
+        self.assertEqual([m["score"] for m in st["mood"]], [7, 2])
+        self.assertEqual(st["mood"][0]["note"], "ok day")
+        self.assertIn("2 entries", st["report"])
+
+    def test_exercise_goes_into_the_chat_and_unknown_actions_fail(self):
+        msg = self.gui.companion_action({"action": "exercise", "name": "breathing"})["message"]
+        self.assertIn("Box breathing", msg)
+        self.assertTrue(any("Box breathing" in m["text"] for m in self.gui.state()["transcript"]))
+        with self.assertRaises(ValueError):
+            self.gui.companion_action({"action": "diagnose me"})
+
+    def test_ending_a_talk_turns_the_mode_off(self):
+        self.app.companion.handle("I need to talk")
+        self.assertTrue(self.gui.companion_state()["active"])
+        self.gui.companion_action({"action": "end"})
+        self.assertFalse(self.gui.companion_state()["active"])
+
+    def test_crisis_words_always_get_the_fixed_safe_reply(self):
+        reply = self.app.companion.handle("I want to end my life")
+        self.assertIn("988", reply)
+        self.assertIn("911", reply)
+
+    def test_voice_status_reports_speaking_and_what_was_heard(self):
+        v = self.gui.voice_status()
+        self.assertIn("speaking", v)
+        self.assertIn("heard", v)
+        self.assertEqual(v["heard"], "")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -232,6 +232,7 @@ class Voice:
         self.listening = False
         self._killed = False
         self.last_error = ""
+        self.last_heard = ("", 0.0)                 # (what it last heard you say, when) - shown as a live caption
         self.fixer = None                                 # set by the app: interface/repair.VoiceFixer
         self.restarts = 0
 
@@ -820,6 +821,7 @@ class Voice:
                 t = threading.Thread(target=self._features_safely, args=(text, audio), daemon=True)
                 t.start()
                 t.join(0.4)                               # read the tone first, but never hold up your request for more than a moment
+            self.last_heard = (text, time.time())
             self.on_text(text)
         threading.Thread(target=run, daemon=True).start()
 

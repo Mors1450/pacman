@@ -69,3 +69,5 @@ input,select{background:rgba(8,4,26,.7)}input:focus,select:focus{outline:2px sol
 body{font-weight:700}h2{font-weight:800}h3{font-weight:800}.tab,button,label,input,select,.msg,.small,.dim{font-weight:700}
 .big{font-weight:800}.coreline{font-weight:800}input::placeholder{font-weight:700}
 .small-logo{max-width:190px}.logo{filter:drop-shadow(0 0 12px rgba(181,108,255,.85)) drop-shadow(0 0 26px rgba(34,230,255,.5))}
+
+.caption{margin-top:8px;min-height:22px;color:#fff;font-size:15px;opacity:.92;text-shadow:0 0 12px rgba(181,108,255,.8)}
