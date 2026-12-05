@@ -1,6 +1,8 @@
 """Test runner: detects the project's test framework and runs it inside the sandbox (network off)."""
 from __future__ import annotations
 
+from ..compat import python_cmd
+
 import json
 import os
 import re
@@ -23,9 +25,9 @@ def detect(root: Path) -> tuple[str, list[str]] | None:
     if has_py_tests or (root / "pytest.ini").exists() or (root / "tests").is_dir():
         try:
             import pytest  # noqa: F401
-            return "pytest", ["python3", "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"]
+            return "pytest", [python_cmd(), "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"]
         except ImportError:
-            return "unittest", ["python3", "-m", "unittest", "discover", "-v"]
+            return "unittest", [python_cmd(), "-m", "unittest", "discover", "-v"]
     if (root / "Makefile").exists() and re.search(r"^test:", (root / "Makefile").read_text(errors="ignore", encoding="utf-8"), re.M):
         return "make", ["make", "test"]
     return None

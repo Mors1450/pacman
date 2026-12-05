@@ -13,7 +13,7 @@ from pacman_ai.db import Database
 
 class Clock:
     def __init__(self):
-        self.t = 1000.0
+        self.t = 1_700_000_000.0
 
     def __call__(self):
         return self.t

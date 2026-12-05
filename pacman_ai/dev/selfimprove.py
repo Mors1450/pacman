@@ -11,6 +11,8 @@ New plugins are written disabled; you review and enable them (they're hash-pinne
 """
 from __future__ import annotations
 
+from ..compat import python_cmd
+
 import difflib
 import json
 import py_compile
@@ -134,7 +136,7 @@ class SelfImprover:
             if not (stage / "tests").is_dir():
                 prop.tested, prop.test_report = True, "compiles, but no tests were available to run"
                 return True, prop.test_report
-            argv = ([sys.executable, "--pm-helper", "unittest"] if paths.frozen() else ["python3", "-m", "unittest", "discover", "-s", "tests"])
+            argv = ([sys.executable, "--pm-helper", "unittest"] if paths.frozen() else [python_cmd(), "-m", "unittest", "discover", "-s", "tests"])
             res = self.sandbox.run(argv, timeout=300 if paths.frozen() else 180,
                                    cwd=stage, rw=[str(stage)], mem_mb=None,
                                    env={"PYTHONPATH": str(stage), "PACMAN_HOME": str(stage / "home")})

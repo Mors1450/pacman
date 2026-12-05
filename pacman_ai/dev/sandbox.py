@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+from ..compat import python_cmd
+
 import os
 import shutil
 import signal
@@ -140,7 +142,7 @@ class Sandbox:
                          self.mode, time.time() - t0)
 
     def run_code(self, lang: str, code: str, timeout: float = 20, network: bool = False) -> RunResult:
-        runners = {"python": ("main.py", ["python3", "main.py"]), "py": ("main.py", ["python3", "main.py"]),
+        runners = {"python": ("main.py", [python_cmd(), "main.py"]), "py": ("main.py", [python_cmd(), "main.py"]),
                    "bash": ("main.sh", ["bash", "main.sh"]), "sh": ("main.sh", ["bash", "main.sh"]),
                    "node": ("main.js", ["node", "main.js"]), "javascript": ("main.js", ["node", "main.js"])}
         if lang.lower() not in runners:

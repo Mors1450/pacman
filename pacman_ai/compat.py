@@ -116,6 +116,13 @@ def try_lock_file(path):
         return None
 
 
+def python_cmd() -> str:
+    """The command that starts Python: 'python3' on Linux/macOS; on Windows whichever of python / py is installed (there is no 'python3')."""
+    if not IS_WIN:
+        return "python3"
+    return shutil.which("python") or shutil.which("py") or "python"
+
+
 def which_any(*names: str) -> str | None:
     for n in names:
         p = shutil.which(n)

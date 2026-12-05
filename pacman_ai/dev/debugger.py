@@ -2,6 +2,8 @@
 source lines and gives targeted hints. The AI brain then reasons over this structured report."""
 from __future__ import annotations
 
+from ..compat import python_cmd
+
 import os
 import re
 from pathlib import Path
@@ -77,7 +79,7 @@ def run_and_debug(sandbox, path: str, args: str = "", timeout: float = 30, netwo
     p = Path(os.path.expanduser(path)).resolve()
     if not p.is_file():
         raise FileNotFoundError(str(p))
-    runner = {".py": ["python3"], ".sh": ["bash"], ".js": ["node"]}.get(p.suffix)
+    runner = {".py": [python_cmd()], ".sh": ["bash"], ".js": ["node"]}.get(p.suffix)
     if not runner:
         raise ValueError(f"don't know how to run {p.suffix} files")
     res = sandbox.run(runner + [str(p)] + shlex.split(args), timeout=timeout, network=network,

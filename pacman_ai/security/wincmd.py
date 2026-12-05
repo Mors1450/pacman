@@ -21,6 +21,8 @@ CRITICAL = [
     (r"(remove-item|\brd\b|\brmdir\b|\bdel\b|\berase\b|\bri\b)\b[^|;&]*(?:[a-z]:\\?\s*$|[a-z]:\\\*|[a-z]:\\windows|[a-z]:\\users\s|[a-z]:\\users\\?\s*$|program files|system32|\\users\\[^\\\s]+\\?\s*$|\$env:(userprofile|windir|systemroot))",
      "deletes a system or home folder"),
 ]
+CRITICAL.append((r"\b(rm|ri|rd|rmdir|del|erase|remove-item)\b[^|;&]*(?:\s-(?:r|rf|fr|recurse|force)\w*|\s/s)\b[^|;&]*(?:\s~/?\s*$|\s~/?\*|\s/\s*$|\s/\*|\s\\\s*$|\$home\b|%userprofile%|\s[a-z]:\\?\s*$)",
+                 "recursively deletes the home folder or a drive root"))
 CRITICAL = [(re.compile(p, re.I), w) for p, w in CRITICAL]
 
 READ_ONLY_HEAD = {

@@ -61,7 +61,7 @@ class VoiceFixer:
         self.db.run("INSERT INTO voice_stats(day,key,n) VALUES(?,?,1) ON CONFLICT(day,key) DO UPDATE SET n=n+1", (day, key))
 
     def stats(self, days: int = 7) -> dict[str, int]:
-        since = time.strftime("%Y-%m-%d", time.localtime(self.now() - days * 86400))
+        since = time.strftime("%Y-%m-%d", time.localtime(max(0.0, self.now() - days * 86400)))
         return {r["key"]: r["n"] for r in self.db.query("SELECT key, SUM(n) n FROM voice_stats WHERE day>=? GROUP BY key", (since,))}
 
     def trouble_rate(self, days: int = 7) -> float:
