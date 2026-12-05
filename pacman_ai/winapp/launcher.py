@@ -1,0 +1,236 @@
+"""PacMan.exe entry point: double-click and it just works. No terminal, no arguments needed.
+
+    PacMan.exe                  open the app (starts everything: AI link, voice, security, GUI)
+    PacMan.exe --background     start in the tray without opening the window (what 'start with Windows' uses)
+    PacMan.exe --pm-helper ...  internal: the audio recorder/player child processes
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import threading
+import time
+import traceback
+from pathlib import Path
+
+
+def _message_box(title: str, text: str) -> None:
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0, text[:1500], title, 0x10)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def open_gui(url: str, profile_dir: str, wait: bool = False):
+    """Show the app in its own window. Returns an object with .alive() (or None if it can't tell)."""
+    for exe in _edge_candidates():
+        try:
+            p = subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={profile_dir}", "--window-size=1280,820", "--no-first-run",
+                                  "--disable-features=Translate", "--autoplay-policy=no-user-gesture-required"],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return p
+        except OSError:
+            continue
+    try:
+        os.startfile(url)                                  # noqa: S606 - the default browser, as a last resort
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _edge_candidates() -> list[str]:
+    out = []
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            out.append(os.path.join(base, r"Microsoft\Edge\Application\msedge.exe"))
+            out.append(os.path.join(base, r"Google\Chrome\Application\chrome.exe"))
+    return [p for p in out if os.path.isfile(p)]
+
+
+class Runtime:
+    """Owns the running PacMan: services, voice, server, window, tray."""
+
+    def __init__(self, background: bool = False):
+        self.background = background
+        self.app = self.hud = self.gui = self.tray = None
+        self.window = None
+        self.stop = threading.Event()
+        self._lock = None
+
+    # ------------------------------------------------------------------ start
+    def start(self) -> bool:
+        from .. import paths
+        from ..compat import patch_popen_hidden, try_lock_file
+        patch_popen_hidden()
+        self._lock = try_lock_file(paths.file("app.lock"))
+        if self._lock is None:                             # already running: just bring its window up
+            self._show_existing()
+            return False
+        from ..cli import make_app
+        from ..interface.hud import HudServer
+        from . import platform as P
+        from .gui import GuiApi
+        self.app = make_app(prompt_vault=False)
+        for line in P.first_run(self.app.cfg):
+            self.app.audit.log("first_run", note=line)
+        self.app.cfg.set("hud.allow_actions", True)
+        self.app.start_services(security=True, automation=True, api=False)
+        self.hud = HudServer(self.app)
+        self.hud.start()
+        self.gui = GuiApi(self.app, self.hud, on_quit=self.quit, on_hide=self.hide)
+        self.app.bus.subscribe(self._notify)
+        threading.Thread(target=self._bring_up_ai_and_voice, daemon=True, name="pacman-startup").start()
+        from .tray import Tray
+        self.tray = Tray(self.show, self.quit, lambda: self.app.guardian.emergency_stop("tray"), self._toggle_listen,
+                         lambda: bool(self.app.cfg.get("voice.enabled")))
+        has_tray = self.tray.start()
+        hidden = has_tray and (self.background or bool(self.app.cfg.get("app.start_minimized", False)))
+        if not hidden:                                     # no tray means no way to get a hidden window back, so it is always shown then
+            self.show()
+        return True
+
+    def _bring_up_ai_and_voice(self) -> None:
+        from . import platform as P
+        try:
+            ok, msg = P.start_ollama(self.app.cfg)
+            self.app.audit.log("ollama", ok=ok, note=msg)
+            if ok:
+                for b in self.app.router.backends.values():
+                    getattr(b, "prewarm", lambda: None)()
+        except Exception as e:  # noqa: BLE001
+            self.app.audit.log("ollama", ok=False, note=str(e)[:120])
+        try:
+            if self.app.cfg.get("voice.enabled", True):
+                self.app.start_voice()
+        except Exception as e:  # noqa: BLE001
+            self.app.audit.log("voice_start_failed", error=str(e)[:200])
+
+    # ------------------------------------------------------------------ window
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.hud.port}/app?token={self.hud.token}"
+
+    def show(self) -> None:
+        from .. import paths
+        if self.window is not None and getattr(self.window, "poll", lambda: 1)() is None:
+            return                                          # still open
+        self.window = open_gui(self.url(), str(paths.sub("webview-profile")))
+        if self.window is not None:
+            threading.Thread(target=self._watch_window, daemon=True).start()
+
+    def _watch_window(self) -> None:
+        w = self.window
+        w.wait()
+        if self.stop.is_set():
+            return
+        if self.tray and self.tray.icon and self.app.cfg.get("app.close_to_tray", True):
+            return                                          # keep listening in the tray
+        self.quit()
+
+    def hide(self) -> None:
+        if self.window is not None and self.window.poll() is None:
+            self.window.terminate()
+
+    def _show_existing(self) -> None:
+        from .. import paths
+        from ..interface import hud
+        try:
+            import json
+            port = int(json.loads(paths.file("config.json").read_text()).get("hud", {}).get("port", 8765))
+        except Exception:  # noqa: BLE001
+            port = 8765
+        open_gui(f"http://127.0.0.1:{port}/app?token={hud.load_token(create=False)}", str(paths.sub("webview-profile")))
+
+    # ------------------------------------------------------------------ misc
+    def _toggle_listen(self) -> None:
+        on = not bool(self.app.cfg.get("voice.enabled"))
+        self.gui.voice_action({"action": "start" if on else "stop"})
+
+    def _notify(self, ev: dict) -> None:
+        if self.tray and ev.get("kind") in ("alert", "reminder", "proactive") and not (self.window and self.window.poll() is None):
+            self.tray.notify(str(ev.get("message") or ev.get("text") or ""))
+
+    def quit(self) -> None:
+        self.stop.set()
+        try:
+            if self.app and self.app.voice:
+                self.app.voice.stop()
+            if self.app:
+                self.app.stop_services()
+            if self.hud:
+                self.hud.stop()
+            if self.tray:
+                self.tray.stop()
+            if self.window is not None and self.window.poll() is None:
+                self.window.terminate()
+        finally:
+            os._exit(0)
+
+    def run_forever(self) -> None:
+        while not self.stop.is_set():
+            time.sleep(0.5)
+
+
+def _run_tests(stage: Path) -> int:
+    """Packaged-app test runner: stage/pacman_ai (the candidate code) is put ahead of the sealed copy, then stage/tests run."""
+    import unittest
+    from .. import overlay
+    overlay.install(stage)
+    sys.path.insert(0, str(stage))
+    suite = unittest.defaultTestLoader.discover(str(stage / "tests"), top_level_dir=str(stage / "tests"))
+    return 0 if unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
+
+
+def _ensure_std() -> None:
+    """The packaged app is a windowed program, so Python may start with no stdout/stderr. If the caller redirected them (a script, a pipe), use them."""
+    for name, fd, mode in (("stdout", 1, "w"), ("stderr", 2, "w")):
+        if getattr(sys, name) is None:
+            try:
+                setattr(sys, name, open(fd, mode, encoding="utf-8", closefd=False))
+            except OSError:
+                pass
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    _ensure_std()
+    if "--pm-helper" in argv:                              # the packaged exe doubles as the audio helper
+        rest = argv[argv.index("--pm-helper") + 1:]
+        if rest[:1] == ["unittest"]:                       # self-improvement: run the tests against a staged copy of the code
+            return _run_tests(Path.cwd())
+        from . import audio
+        return audio.main(rest)
+    if getattr(sys, "frozen", False):                      # use any improved modules PacMan wrote for itself
+        try:
+            from .. import overlay, paths
+            overlay.install(paths.overlay_root())
+        except Exception:  # noqa: BLE001
+            pass
+    if "--selftest" in argv:
+        from . import selftest
+        return selftest.run(argv[argv.index("--out") + 1] if "--out" in argv else None)
+    if "--version" in argv:
+        from .. import __version__
+        print(__version__)
+        if "--out" in argv:                                # also write it to a file: the most reliable way for scripts to read it
+            Path(argv[argv.index("--out") + 1]).write_text(__version__)
+        return 0
+    try:
+        rt = Runtime(background="--background" in argv)
+        if rt.start():
+            rt.run_forever()
+        return 0
+    except Exception:  # noqa: BLE001
+        text = traceback.format_exc()
+        try:
+            from .. import paths
+            (paths.home() / "crash.log").write_text(text, encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
+        _message_box("PacMan couldn't start", "PacMan hit a problem while starting:\n\n" + text.splitlines()[-1] + "\n\nDetails were saved to crash.log in your PacMan data folder.")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

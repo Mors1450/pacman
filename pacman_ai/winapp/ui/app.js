@@ -1,0 +1,200 @@
+'use strict';
+const $ = id => document.getElementById(id);
+function el(tag, cls, text, ...kids){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;for(const k of kids)if(k)e.append(k);return e}
+function clear(n){while(n.firstChild)n.removeChild(n.firstChild)}
+async function api(path, body){
+  const o = body === undefined ? {} : {method:'POST', headers:{'X-PacMan':'1','Content-Type':'application/json'}, body:JSON.stringify(body)};
+  const r = await fetch(path, o); let j = {}; try{ j = await r.json() }catch(e){}
+  if(!r.ok) throw new Error(j.error || (path+' '+r.status)); return j;
+}
+const post = (p,b) => api(p,b);
+let S = null, devices = null, voices = null, lastLog = '', filled = false;
+
+// ---- tabs
+function showTab(name){
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
+  if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve();
+  if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
+}
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---- settings binding: every element with id s-<key> is a setting
+function settingEls(){return [...document.querySelectorAll('[id^="s-"]')]}
+function keyOf(e){return e.id.slice(2)}
+function fillSettings(force){
+  if(!S) return;
+  for(const e of settingEls()){
+    if(!force && filled) continue;
+    if(document.activeElement === e) continue;
+    const v = S.settings[keyOf(e)];
+    if(e.type === 'checkbox') e.checked = !!v;
+    else if(Array.isArray(v)) e.value = v.join(', ');
+    else if(v != null) e.value = String(v);
+  }
+  filled = true;
+}
+async function saveSetting(e){
+  const key = keyOf(e); let val;
+  if(e.type === 'checkbox') val = e.checked;
+  else if(e.type === 'number') val = e.value === '' ? null : Number(e.value);
+  else val = e.value;
+  try{ const r = await post('/api/app/setting', {key, value: val}); e.classList.remove('bad'); if(r.note) toast(r.note) }
+  catch(err){ e.classList.add('bad'); toast(err.message); }
+}
+for(const e of settingEls()) e.onchange = () => saveSetting(e);
+function toast(msg){const b=$('banner');b.textContent=msg;b.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{b.hidden=true},6000)}
+
+// ---- dropdowns that depend on the machine
+function fillSelect(sel, items, current, autoLabel){
+  clear(sel);
+  if(autoLabel){const o=el('option',null,autoLabel);o.value='auto';sel.append(o)}
+  for(const it of items){const o=el('option',null,it.label||it);o.value=it.value||it;sel.append(o)}
+  if(current && ![...sel.options].some(o=>o.value===current)){const o=el('option',null,current+' (not connected)');o.value=current;sel.append(o)}
+  sel.value = current || (autoLabel?'auto':'');
+}
+async function loadDevices(){
+  try{ devices = await api('/api/app/devices'); voices = await api('/api/app/voices') }catch(e){return}
+  const mark = d => ({value:d.name, label:d.name+(d.default?'  (Windows default)':'')});
+  fillSelect($('s-audio.input_device'), devices.inputs.filter(d=>!d.virtual).map(mark), S.settings['audio.input_device'], 'Automatic (the one Windows uses)');
+  fillSelect($('s-audio.output_device'), devices.outputs.filter(d=>!d.virtual).map(mark), S.settings['audio.output_device'], 'Automatic (the one Windows uses)');
+  const pv = $('s-voice.piper_voice'); fillSelect(pv, voices.piper, S.settings['voice.piper_voice'], 'Automatic');
+  const sv = $('s-voice.sapi_voice'); fillSelect(sv, voices.sapi, S.settings['voice.sapi_voice'], 'Windows default'); if(!S.settings['voice.sapi_voice']) sv.value='auto';
+  const vm = $('s-voice.vosk_model'); fillSelect(vm, voices.models.map(m=>({value:m.path,label:m.name})), S.settings['voice.vosk_model'], 'Automatic (best installed)');
+  if(devices.error) toast('Audio problem: '+devices.error);
+}
+$('s-voice.sapi_voice').onchange = e => { post('/api/app/setting',{key:'voice.sapi_voice', value: e.target.value==='auto'?'':e.target.value}).catch(x=>toast(x.message)) };
+
+// ---- tests
+function testBtn(id, kind, out){ $(id).onclick = async () => { const o=$(out); o.textContent='testing…'; o.className='small';
+  try{ const r = await post('/api/app/test',{kind});
+    if(kind==='mic'){ o.textContent = r.ok ? ('Heard '+r.verdict+' on “'+r.device+'”'+(r.peak<60?' – check the mute switch / Windows microphone privacy':'')) : (r.error||'no microphone worked'); o.className = 'small '+(r.ok&&r.peak>=60?'ok':'bad') }
+    else { o.textContent = r.ok ? (kind==='speaker'?'Did you hear a beep?':'Playing…') : (r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }
+  }catch(e){o.textContent=e.message;o.className='small bad'} } }
+testBtn('t-mic','mic','r-mic'); testBtn('t-speaker','speaker','r-speaker'); testBtn('t-voice','voice','r-speaker');
+
+// ---- chat
+$('askform').onsubmit = async e => { e.preventDefault(); const t=$('ask').value.trim(); if(!t) return; $('ask').value='';
+  try{ const r = await post('/api/app/send',{text:t}); if(!r.ok) toast(r.error) }catch(x){toast(x.message)} poll() };
+function renderLog(){
+  const sig = JSON.stringify(S.transcript.map(m=>m.ts)); if(sig===lastLog) return; lastLog=sig;
+  const log=$('log'); const atEnd = log.scrollTop+log.clientHeight >= log.scrollHeight-40; clear(log);
+  if(!S.transcript.length) log.append(el('div','msg system','Say “Hey PacMan” or type below.'));
+  for(const m of S.transcript) log.append(el('div','msg '+m.who, m.text));
+  if(atEnd||true) log.scrollTop = log.scrollHeight;
+}
+function renderApprovals(){
+  const box=$('approvals'); clear(box);
+  for(const a of S.approvals){
+    const d=el('div','appr', 'PacMan wants to: '+a.summary+'  (risk level '+a.level+')');
+    const r=el('div','row'); const y=el('button','primary','Approve'); const n=el('button','ghost','Deny');
+    y.onclick=async()=>{await post('/api/app/approve',{id:a.id,approve:true});poll()}; n.onclick=async()=>{await post('/api/app/approve',{id:a.id,approve:false});poll()};
+    r.append(y,n); d.append(r); box.append(d);
+  }
+}
+function renderSide(){
+  const v=S.voice; $('voicestate').textContent = !v.enabled ? 'Off' : v.running ? (v.listening?'Listening…':'Waiting for “'+(v.wake_words||[])[0]+'”') : 'Starting…';
+  $('voicestate').className='big '+(v.running?'ok':'dim');
+  const peak=(v.mic&&v.mic.age<5)?v.mic.peak:0; $('meterbar').style.width=Math.min(100,Math.round(Math.sqrt(peak/32767)*140))+'%';
+  $('micname').textContent = v.mic&&v.mic.device ? ('Microphone: '+v.mic.device+(v.mic.gain>1.05?'  (boost ×'+v.mic.gain+')':'')) : '';
+  $('voicetoggle').textContent = v.enabled?'Stop listening':'Start listening';
+  const pr=$('voiceproblems'); pr.textContent=[...v.problems, v.last_error].filter(Boolean).join('  ·  ');
+  $('sys').textContent=S.system; $('statusline').textContent=S.status+'  ·  '+S.brain+'  ·  '+S.memories+' memories';
+  const tasks=$('tasks'); clear(tasks); for(const t of S.tasks.slice(0,5)) tasks.append(el('div','small '+(t.status==='failed'?'bad':t.status==='done'?'ok':''), '#'+t.id+' '+t.title));
+  const al=$('alerts'); clear(al); if(!S.alerts.length) al.append(el('div','dim','Nothing needs attention.')); for(const a of S.alerts.slice(0,4)) al.append(el('div',null,a));
+  const orb=$('orb'); orb.className='orb '+(S.estop?'stopped':S.busy?'busy':(v.running?'listening':''));
+  $('estop').hidden=S.estop; $('resume').hidden=!S.estop; $('ver').textContent='v'+S.version;
+  $('datadir').textContent=S.data_dir;
+}
+function renderAI(){
+  const o=S.ollama; const st=$('ollama-status'); clear(st);
+  st.append(el('div', o.ollama_running?'ok':'bad', o.ollama_running?'● Ollama is running':(o.ollama_installed?'● Ollama is installed but not running':'● Ollama isn’t installed')));
+  const g=$('gpu'); g.textContent=(o.gpus&&o.gpus.length)?('Graphics card: '+o.gpus.map(x=>x.name+' ('+x.vram_gb.toFixed(0)+' GB)').join(', ')+' – used automatically by Ollama'):'No NVIDIA graphics card found – the AI will use the CPU (slower).';
+  $('recommend').textContent = o.recommended ? ('Recommended for this PC: '+o.recommended+(o.has_recommended?' (installed)':'')) : '';
+  if(!$('pullname').value && o.recommended && !o.has_recommended) $('pullname').value=o.recommended;
+  const sel=$('s-brain.ollama_model'); if(document.activeElement!==sel) fillSelect(sel, o.models, S.settings['brain.ollama_model']);
+  const p=S.pull; $('pullbar').style.width=(p.pct||0)+'%'; $('pullstatus').textContent=p.error?('Failed: '+p.error):(p.model?(p.model+': '+p.status+(p.done&&!p.error?' ✓':'')):''); $('pullbtn').disabled=!p.done;
+}
+async function poll(){
+  try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
+  renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
+  $('imports'); 
+  if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
+}
+async function welcome(){
+  try{ const h = await api('/api/app/health'); const bad=h.filter(c=>!c.ok); toast(bad.length?('Setup check: '+bad.length+' thing(s) need attention – open the Health tab.'):'Everything checks out. Say “Hey PacMan”!'); await post('/api/app/setting',{key:'app.setup_done',value:true}); }catch(e){}
+}
+$('voicetoggle').onclick = async()=>{ try{ const r=await post('/api/app/voice',{action:S.voice.enabled?'stop':'start'}); if(r.message) toast(r.message) }catch(e){toast(e.message)} poll() };
+$('voicerestart').onclick = async()=>{ try{ await post('/api/app/voice',{action:'restart'}); toast('Voice restarted') }catch(e){toast(e.message)} poll() };
+$('estop').onclick = async()=>{ await post('/api/estop',{}); poll() };
+$('resume').onclick = async()=>{ await post('/api/app/resume',{}); poll() };
+$('quit').onclick = async()=>{ await post('/api/app/window',{action:'quit'}) };
+
+// ---- AI tab
+$('ollama-start').onclick = async()=>{ const r=await post('/api/app/ollama',{action:'start'}); toast(r.message); poll() };
+$('pullbtn').onclick = async()=>{ const m=$('pullname').value.trim(); if(!m) return; try{ const r=await post('/api/app/ollama',{action:'pull',model:m}); if(!r.ok) toast(r.message) }catch(e){toast(e.message)} poll() };
+
+// ---- permissions
+async function loadPerms(){
+  const p = await api('/api/app/permissions'); const box=$('perms'); clear(box);
+  const k=Object.keys(p.overrides); if(!k.length) box.append(el('div','dim small','No custom rules – the autonomy level decides.'));
+  for(const pat of k){ const row=el('div','perm'); row.append(el('span','mono small',pat+'  →  '+p.overrides[pat]));
+    const rm=el('button','ghost','Remove'); rm.onclick=async()=>{await post('/api/app/permission',{pattern:pat,remove:true});loadPerms()}; row.append(rm); box.append(row) }
+}
+$('perm-add').onclick = async()=>{ try{ await post('/api/app/permission',{pattern:$('perm-pat').value,policy:$('perm-pol').value}); $('perm-pat').value=''; loadPerms() }catch(e){toast(e.message)} };
+
+// ---- activity
+async function loadActivity(){
+  const a = await api('/api/app/activity'); const box=$('audit'); clear(box);
+  for(const r of a.audit){ const t=r.ts?new Date(r.ts*1000).toLocaleTimeString():''; box.append(el('div',null,t+'  '+r.kind+'  '+r.text)) }
+}
+
+// ---- vault
+async function loadVault(){
+  const v = await api('/api/app/vault'); const names=$('vault-names'); clear(names);
+  $('vault-state').textContent = !v.exists ? 'No vault yet - choose a master password to create one.' : (v.locked ? 'Locked.' : 'Unlocked.');
+  $('vault-go').textContent = !v.exists ? 'Create vault' : 'Unlock';
+  for(const n of v.names){ const r=el('div',null,n+'  '); const x=el('button','ghost','Remove'); x.onclick=async()=>{ await post('/api/app/vault',{action:'delete',name:n}); loadVault() }; r.append(x); names.append(r) }
+}
+$('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
+$('vault-lock').onclick = async()=>{ try{ await post('/api/app/vault',{action:'lock'}) }catch(e){toast(e.message)} loadVault() };
+$('vault-save').onclick = async()=>{ try{ const r=await post('/api/app/vault',{action:'set',name:$('vault-name').value,value:$('vault-val').value}); $('vault-val').value=''; $('vault-name').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
+
+// ---- self-improvement
+async function loadEvolve(){
+  const e = await api('/api/app/evolve'); $('ev-status').textContent = e.status;
+  const q=$('ev-queue'); clear(q); const lg=$('ev-log'); clear(lg);
+  if(!e.queue.length) q.append(el('div','dim small','Nothing waiting.'));
+  for(const p of e.queue){ const row=el('div','perm'); row.append(el('div',null,null,el('b',null,p.target),el('div','small dim',p.goal),el('div','small',(p.warnings.length?'Warnings: '+p.warnings.join('; ')+' · ':'')+p.report.split('\n')[0]),el('pre','mono small',p.diff.slice(0,1500))));
+    const ok=el('button','primary','Install'); ok.onclick=async()=>{ try{ const r=await post('/api/app/evolve',{action:'approve',id:p.id}); toast(r.message) }catch(x){toast(x.message)} loadEvolve() };
+    const no=el('button','ghost','Discard'); no.onclick=async()=>{ try{ await post('/api/app/evolve',{action:'reject',id:p.id}) }catch(x){toast(x.message)} loadEvolve() };
+    row.append(ok); row.append(no); q.append(row) }
+  for(const r of e.log){ lg.append(el('div',null,new Date(r.ts*1000).toLocaleString()+'  '+r.kind+'  '+r.text)) }
+  const b=$('evbadge'); b.hidden=!e.queue.length; b.textContent=e.queue.length;
+}
+$('ev-run').onclick = async()=>{ try{ const r=await post('/api/app/evolve',{action:'run'}); toast(r.message) }catch(x){toast(x.message)} setTimeout(loadEvolve,4000) };
+$('ev-undo').onclick = async()=>{ try{ const r=await post('/api/app/evolve',{action:'undo'}); toast(r.message) }catch(x){toast(x.message)} loadEvolve() };
+
+// ---- health
+async function loadHealth(){
+  const h = await api('/api/app/health'); const box=$('checks'); clear(box); let bad=0;
+  for(const c of h){ if(!c.ok) bad++;
+    const row=el('div','check-row'); row.append(el('div','dot '+(c.ok?'ok':'bad')));
+    const body=el('div',null,null,el('b',null,c.name),el('div','small dim',c.detail)); row.append(body);
+    if(c.fix){ const b=el('button','primary','Fix'); b.onclick=async()=>{ try{ const r=await post('/api/app/fix',{fix:c.fix}); toast(r.message||'done') }catch(e){toast(e.message)} setTimeout(loadHealth,1200) }; row.append(el('div','grow')); row.append(b) }
+    box.append(row) }
+  const bd=$('healthbadge'); bd.hidden=!bad; bd.textContent=bad;
+}
+$('health-run').onclick = loadHealth;
+
+// ---- settings tab: updates + import
+$('upd-check').onclick = async()=>{ const o=$('upd-result'); o.textContent='checking…'; try{ const r=await post('/api/app/update',{action:'check'});
+  if(r.error){o.textContent=r.error;o.className='small bad'} else if(r.available){o.textContent='Version '+r.version+' is available. '+(r.notes||'');o.className='small ok';$('upd-install').hidden=false} else {o.textContent='You are up to date.';o.className='small ok'} }catch(e){o.textContent=e.message;o.className='small bad'} };
+$('upd-install').onclick = async()=>{ try{ const r=await post('/api/app/update',{action:'install'}); toast(r.message||r.error) }catch(e){toast(e.message)} };
+$('upd-file-go').onclick = async()=>{ try{ const r=await post('/api/app/update',{action:'install_file',path:$('upd-file').value}); toast(r.message) }catch(e){toast(e.message)} };
+async function loadImports(){ const c=await api('/api/app/imports'); const box=$('imports'); clear(box);
+  for(const x of c){ const b=el('button','ghost',x.label); b.onclick=()=>{$('imp-path').value=x.path}; box.append(b) } if(!c.length) box.append(el('div','dim','No old PacMan found automatically – type its folder below.')) }
+$('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importing…'; try{ const r=await post('/api/app/import',{path:$('imp-path').value});
+  o.textContent='Done. Backup of your current data: '+r.backup+'. Copied: '+r.copied.join('; ')+(r.notes.length?'. Note: '+r.notes.join('; '):'')+'. Restart PacMan to use it.'; o.className='small ok' }catch(e){o.textContent=e.message;o.className='small bad'} };
+
+poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').then(h=>{const n=h.filter(c=>!c.ok).length;const b=$('healthbadge');b.hidden=!n;b.textContent=n}).catch(()=>{}) }, 60000);

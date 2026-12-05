@@ -1,0 +1,127 @@
+"""Model router: picks the best available brain per request.
+
+ simple tasks  -> local first (free, private, fast)
+ normal / hard -> cloud first (smarter), local as fallback
+ everything fails -> offline rule-based brain
+
+Choices are re-ranked with measured success rates (strategy optimizer) and a daily cloud-call cap."""
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass
+
+from .analyzer import TaskProfile, analyze
+from .brain import Backend, BackendError
+
+
+@dataclass
+class Completion:
+    text: str
+    backend: str
+    secs: float
+    complexity: str
+    model: str = ""            # concrete model used (Ollama), if known
+    native: bool = False       # answered via native tool calling
+
+
+HARD = re.compile(r"research|analy[sz]e|debug|refactor|write (?:a |the |me )?(?:code|script|program|function|class)|"
+                  r"\bplan\b|compare|investigate|design|architecture|audit|step by step|explain why|summari[sz]e|report|"
+                  r"improve yourself|self.?improve|fix (?:the |this )?(?:bug|error)", re.I)
+
+
+class ModelRouter:
+    def __init__(self, cfg, backends: dict[str, Backend], strategy, audit=None):
+        self.cfg, self.backends, self.strategy, self.audit = cfg, backends, strategy, audit
+        self.last: Completion | None = None
+        self.last_profile: TaskProfile | None = None
+
+    def profile(self, text: str, has_images: bool = False, history_len: int = 0) -> TaskProfile:
+        return analyze(text, has_images, history_len)
+
+    def classify(self, text: str) -> str:
+        return analyze(text).complexity
+
+    def arms(self, complexity: str, need_vision: bool = False, local_only: bool = False) -> list[str]:
+        mode = self.cfg.get("brain.mode", "auto")
+        cap = int(self.cfg.get("brain.max_cloud_calls_per_day", 500))
+        over_cap = self.strategy.calls_today("anthropic") >= cap
+        names = []
+        for n, b in self.backends.items():
+            if b.kind == "offline" or not b.available():
+                continue
+            if (mode == "local" or local_only) and b.kind != "local":
+                continue
+            if mode == "cloud" and b.kind != "cloud":
+                continue
+            if b.kind == "cloud" and over_cap:
+                continue
+            if need_vision and not b.supports_vision:
+                continue
+            names.append(n)
+        priors = {
+            "simple": {"ollama": 0.4, "anthropic_fast": 0.3, "anthropic": 0.0},
+            "normal": {"anthropic": 0.3, "anthropic_fast": 0.15, "ollama": 0.1},
+            "hard": {"anthropic": 0.5, "anthropic_fast": -0.2, "ollama": 0.0},
+        }[complexity]
+        return self.strategy.rank(complexity, names, priors)
+
+    def complete(self, messages, system, hint: str = "", images=None, max_tokens: int | None = None,
+                 temperature: float | None = None, json_mode: bool = False, local_only: bool = False,
+                 tools: list | None = None, profile: TaskProfile | None = None, stream=None) -> Completion:
+        if profile is None and hint not in ("simple", "normal", "hard"):
+            profile = self.profile(hint or messages[-1]["content"], bool(images), max(0, len(messages) - 1))
+        complexity = hint if hint in ("simple", "normal", "hard") else profile.complexity
+        if profile is not None:
+            self.last_profile = profile
+        order = self.arms(complexity, need_vision=bool(images) or bool(profile and profile.needs_vision and images),
+                          local_only=local_only)
+        errors = []
+        for arm in order:
+            b = self.backends[arm]
+            t0 = time.time()
+            if hasattr(b, "want"):
+                b.want = {"complexity": complexity, "domain": profile.domain if profile else "general", "lean": bool(profile and getattr(profile, "lean", False))}
+            kw = {"tools": tools} if (tools and getattr(b, "native_tools", False)) else {}
+            if stream is not None and getattr(b, "streams", False):
+                kw["stream"] = stream
+            try:
+                text = b.complete(messages, system,
+                                  max_tokens or int(self.cfg.get("brain.max_tokens", 2048)),
+                                  temperature if temperature is not None else float(self.cfg.get("brain.temperature", 0.3)),
+                                  images, json_mode, **kw)
+            except BackendError as e:
+                errors.append(f"{arm}: {e}")
+                self.strategy.record_arm(complexity, arm, False, time.time() - t0)
+                continue
+            if b.kind == "cloud":
+                self.strategy.count_call("anthropic")
+            self.last = Completion(text, arm, time.time() - t0, complexity,
+                                   getattr(b, "last_model", ""), bool(getattr(b, "last_native", False)))
+            return self.last
+        if errors and self.audit:
+            self.audit.log("brain_fallback", errors=errors[-3:])
+        off = self.backends["offline"]
+        t0 = time.time()
+        self.last = Completion(off.complete(messages, system), "offline", time.time() - t0, complexity)
+        return self.last
+
+    def feedback(self, comp: Completion, ok: bool) -> None:
+        """Quality signal from the orchestrator (valid JSON + tool success) feeds the optimizer."""
+        if comp.backend != "offline":
+            self.strategy.record_arm(comp.complexity, comp.backend, ok, comp.secs)
+
+    def status(self) -> dict:
+        out = {}
+        for n, b in self.backends.items():
+            out[n] = {"kind": b.kind, "available": b.available()}
+        return out
+
+    def active_label(self) -> str:
+        if self.last:
+            return self.last.backend
+        for n in ("anthropic", "ollama"):
+            b = self.backends.get(n)
+            if b and b.available():
+                return n
+        return "offline"

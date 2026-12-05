@@ -1,0 +1,8 @@
+# Everything the Windows app bundles. Pinned loosely on purpose: the build resolves the newest wheels that exist for the Python it runs on.
+vosk
+sounddevice
+numpy
+cryptography
+pystray
+Pillow
+pyinstaller

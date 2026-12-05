@@ -1,0 +1,60 @@
+"""Test runner: detects the project's test framework and runs it inside the sandbox (network off)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+from pathlib import Path
+
+
+def detect(root: Path) -> tuple[str, list[str]] | None:
+    if (root / "package.json").exists():
+        try:
+            if "test" in json.loads((root / "package.json").read_text()).get("scripts", {}) and shutil.which("npm"):
+                return "npm", ["npm", "test", "--silent"]
+        except (OSError, ValueError):
+            pass
+    if (root / "Cargo.toml").exists() and shutil.which("cargo"):
+        return "cargo", ["cargo", "test", "--quiet"]
+    if (root / "go.mod").exists() and shutil.which("go"):
+        return "go", ["go", "test", "./..."]
+    has_py_tests = any(root.rglob("test_*.py")) or any(root.rglob("*_test.py"))
+    if has_py_tests or (root / "pytest.ini").exists() or (root / "tests").is_dir():
+        try:
+            import pytest  # noqa: F401
+            return "pytest", ["python3", "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"]
+        except ImportError:
+            return "unittest", ["python3", "-m", "unittest", "discover", "-v"]
+    if (root / "Makefile").exists() and re.search(r"^test:", (root / "Makefile").read_text(errors="ignore"), re.M):
+        return "make", ["make", "test"]
+    return None
+
+
+def summarize(framework: str, out: str) -> str:
+    if framework == "pytest":
+        m = re.findall(r"(\d+) (passed|failed|error|errors|skipped)", out)
+        if m:
+            return ", ".join(f"{n} {w}" for n, w in m)
+    if framework == "unittest":
+        m = re.search(r"Ran (\d+) tests? in", out)
+        res = "OK" if re.search(r"^OK", out, re.M) else ("FAILED" if "FAILED" in out else "")
+        if m:
+            return f"{m.group(1)} tests - {res}".strip(" -")
+    return ""
+
+
+def run_tests(sandbox, path: str, timeout: float = 120, network: bool = False) -> str:
+    root = Path(os.path.expanduser(path)).resolve()
+    if not root.is_dir():
+        raise NotADirectoryError(str(root))
+    found = detect(root)
+    if not found:
+        return f"No test framework detected in {root} (looked for pytest/unittest, npm, cargo, go, make)."
+    framework, argv = found
+    res = sandbox.run(argv, timeout=timeout, network=network, cwd=root, rw=[str(root)], mem_mb=None,
+                      env={"PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"})
+    out = (res.stdout + "\n" + res.stderr).strip()
+    verdict = "PASSED" if res.ok else ("TIMED OUT" if res.timed_out else "FAILED")
+    summary = summarize(framework, out)
+    return f"{framework}: {verdict}{' (' + summary + ')' if summary else ''}  [sandbox: {res.mode}]\n\n" + out[-3500:]

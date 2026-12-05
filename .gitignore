@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.buildenv/
+dist/
+build/
+pacman-v2.zip

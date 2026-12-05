@@ -1,0 +1,794 @@
+"""PacMan - the application container. Builds every subsystem and wires them together."""
+from __future__ import annotations
+
+import re
+import threading
+from collections import OrderedDict
+import time
+
+from . import __version__
+from .automation.background import BackgroundRunner
+from .automation.engine import AutomationEngine
+from .automation.scheduler import Reminders, Scheduler
+from .automation.triggers import TriggerEngine
+from .computer import sysinfo
+from .computer.filesystem import FileSystem
+from .computer.terminal import Terminal
+from .config import Config
+from .core.brain import AnthropicBackend, OllamaBackend
+from .core.context import ContextEngine
+from .core.goals import GoalManager
+from .core.knowledge import KnowledgeBase
+from .core.memory import Memory
+from .core.offline import OfflineBackend
+from .core.orchestrator import Orchestrator
+from .core.router import ModelRouter
+from .core.tasks import TaskBoard
+from .db import Database
+from .dev.backup import BackupManager
+from .dev.sandbox import Sandbox
+from .dev.selfimprove import SelfImprover
+from .events import EventBus
+from .ext.api import ApiServer
+from .ext.integrations import IntegrationManager
+from .ext.plugins import PluginManager
+from .ext.registry import CallContext, ToolRegistry
+from .ext.vault import Vault
+from .intel.learning import Learning
+from .intel.calendar import Calendar
+from .intel.news import News
+from .intel.companion import Companion
+from .intel.curiosity import Curiosity
+from .intel.money import Money
+from .intel.notes import Notes
+from .intel.proactive import Proactive
+from .intel.shopping import Shopping
+from .intel.protocols import Protocols
+from .intel.school import School
+from .intel.skills import Skills
+from .intel.study import Study
+from .intel.traces import Traces
+from .intel.mistakes import MistakeAnalyzer
+from .intel.research import Research
+from .intel.strategy import StrategyOptimizer
+from .intel.vision import Vision
+from .interface.notify import Notifier
+from .security.approvals import ApprovalBroker
+from .security.audit import AuditLog
+from .security.center import SecurityCenter
+from .security.filescan import FileScanner
+from .security.guardian import Guardian
+from .security.permissions import Permissions
+from .security.procs import ProcessTracker
+
+
+def _mouse_title() -> str:
+    from .computer import mouse
+    return mouse.active_window_title()
+
+
+def _shot_capture() -> str:
+    from .computer import screenshot
+    return screenshot.capture()
+
+
+class PacMan:
+    def __init__(self, vault_password: str | None = None):
+        self.cfg = Config()
+        self.bus = EventBus()
+        self.quit_event = threading.Event()          # set by 'quit PacMan' or Ctrl-C in `jarvis` mode
+        from .interface.face import FaceState
+        self.face = FaceState()
+        self.bus.subscribe(self.face.feed)
+        self.db = Database()
+        self.audit = AuditLog()
+        self.vault = Vault(audit=self.audit)
+        if vault_password and self.vault.exists():
+            self.vault.unlock(vault_password)
+        self.notifier = Notifier(self.bus)
+        self.permissions = Permissions(self.cfg)
+        self.tracker = ProcessTracker()
+        self.guardian = Guardian(self.cfg, self.audit, self.bus, self.permissions, self.tracker)
+        self.broker = ApprovalBroker(self.cfg, self.bus, self.permissions, self.audit, notify=self.notifier)
+        self.registry = ToolRegistry()
+
+        # memory & knowledge
+        self.memory, self.kb, self.goals = Memory(self.db), KnowledgeBase(self.db), GoalManager(self.db)
+        self.mistakes, self.strategy = MistakeAnalyzer(self.db), StrategyOptimizer(self.db)
+        self.learning = Learning(self.memory, self.mistakes, self.cfg)
+        if self.cfg.get("memory.embeddings", True):
+            self.memory.embedder = lambda t: self._embed(t)
+        self.registry.attach(self.guardian, self.audit, self.bus, self.mistakes, self.strategy)
+
+        # computer & dev
+        self.backups = BackupManager(self.cfg, self.db)
+        self.sandbox = Sandbox(self.tracker)
+        self.terminal = Terminal(self.tracker)
+        self.fs = FileSystem(self.backups)
+
+        # brain
+        backends = {"ollama": OllamaBackend(self.cfg), "anthropic_fast": AnthropicBackend(self.cfg, self.vault, fast=True),
+                    "anthropic": AnthropicBackend(self.cfg, self.vault), "offline": OfflineBackend()}
+        self.router = ModelRouter(self.cfg, backends, self.strategy, self.audit)
+        self._embed_cache: OrderedDict = OrderedDict()
+        self.learning.router = self.router
+        self.board = TaskBoard(self.bus)
+        self.context = ContextEngine(self.cfg, self.registry, self.memory, self.kb, self.goals, self.mistakes,
+                                     self.learning, sysinfo.brief)
+        self.orchestrator = Orchestrator(self.cfg, self.router, self.context, self.registry, self.guardian, self.board,
+                                         self.memory, self.learning, self.bus, self.audit)
+        self.school = School(self.db, self.cfg, self.vault, self.notifier)
+        from .computer.mailreader import Mail
+        self.calendar = Calendar(self.cfg, self.vault, self.db, self.notifier)
+        self.mail = Mail(self.cfg, self.vault)
+        self.news = News(self.cfg)
+        self.protocols = Protocols(self.db, lambda step, approver=None: self.ask(step, approver=approver or self.broker, source="user"),
+                                   lambda: self.guardian.estopped)
+        self.proactive = Proactive(self)
+        from .computer import browser as _br, web as _web
+        self.money = Money(self.db)
+        from .computer.health import Health
+        from .intel.routines import Routines
+        from .intel.cards import Cards, Translator
+        self.cards = Cards(self.db, self.router, self.cfg)
+        self.translator = Translator(self.router, self.cfg)
+        self.health = Health(self.db)
+        self.routines = Routines(self.db, self.cfg)
+        self.bus.subscribe(self._learn_routine)
+        self.notes = Notes(self.db)
+        from .computer import browser as _browser
+        from .computer import apps as _apps
+        from .computer.services import Services
+        from .ext.messaging import Contacts, Messenger
+        self.contacts = Contacts(self.db)
+        from .intel.crm import CRM
+        from .intel.phrases import Phrases
+        self.phrases = Phrases(self.db, self.cfg)
+        self.crm = CRM(self.db, self.contacts, self.cfg)
+        self.messenger = Messenger(self.cfg, self.vault, self.contacts, _browser.open_url, on_sent=self.crm.note_sent)
+        self.orchestrator.verifier.reminders = lambda: self.reminders.list()
+        self.orchestrator.phrases = self.phrases
+        self.bus.subscribe(lambda ev: self.stop_talking() if ev.get("kind") == "voice_stop" else None)
+        # v3.15: follow-ups, tone, personality, nudges, presence, autopilot, explanations
+        from .core.dialog import Dialog
+        from .core.diagnose import Diagnostics
+        from .core.mood import Mood
+        from .computer.presence import Presence
+        from .intel.autopilot import Autopilot
+        from .intel.nudges import Nudges
+        self.dialog = Dialog(self.db, self.cfg, names=lambda: [r["name"] for r in self.db.query("SELECT name FROM contacts")])
+        self.dialog.awaiting = lambda: self.services.awaiting
+        self.mood = Mood(self.db, self.cfg)
+        self.diag = Diagnostics()
+        self.nudges = Nudges(self.db, self.cfg)
+        self.presence = Presence(self.cfg)
+        self.autopilot = Autopilot(self)
+        from .core.smalltalk import SmallTalk
+        self.smalltalk = SmallTalk(self.cfg)
+        self.orchestrator.dialog, self.orchestrator.diag, self.orchestrator.styler = self.dialog, self.diag, self.style
+        self.orchestrator.smalltalk = self.smalltalk
+        self.services = Services(self.cfg, self.vault, _browser.open_url, lambda name: _apps.open_app(name))
+        self.companion = Companion(self.router, self.cfg, self.audit, self.db)
+        from .computer.desk import Aliases
+        self.aliases = Aliases(self.db)
+        self.shopping = Shopping(self.db, self.money, _web.fetch, lambda t, m: self.notifier.send(t, m, "normal"),
+                                 lambda: int(float(self.cfg.get("shopping.monthly_limit", 0) or 0) * 100), )
+        self._open_page = _br.open_url
+        from .dev.codeagent import CodeAgent
+        self.code_agent = CodeAgent(self.router, self.sandbox, self.backups, self.audit, self.bus)
+        self.study = Study(self.router, self.school)
+        self.skills = Skills(self.db, self.cfg)
+        self.context.skills = self.skills
+        self.orchestrator.skills = self.skills
+        self.traces = Traces(self.db, self.cfg)
+        self.orchestrator.traces = self.traces
+        self.learning.on_rate = self.traces.rate_last
+
+        # security center
+        self.filescan = FileScanner(self.cfg, self.db)
+        self.security = SecurityCenter(self.cfg, self.db, self.bus, self.audit, self.guardian, self.filescan,
+                                       notify=self.notifier, vault=self.vault, sandbox=self.sandbox)
+
+        # automation
+        self.scheduler = Scheduler(self.db, self.bus, self.audit)
+        self.reminders = Reminders(self.scheduler)
+        self.triggers = TriggerEngine(self.db, self.bus, self.audit, dispatch=self._dispatch)
+        self.automation = AutomationEngine(self.cfg, self.scheduler, self.triggers, lambda: self.security.last_sample,
+                                           self.guardian, self.audit)
+        self.background = BackgroundRunner(self.orchestrator, self.board, self.bus, self.broker)
+        from .ext.homeassistant import HomeAssistant
+        from .ext.phone import PhoneBridge
+        self.home = HomeAssistant(self.cfg, self.vault)
+        self.phone = PhoneBridge(self)
+        from .core.bench import Bench
+        self.bench = Bench(self)
+        from .security.hardening import SecurityPass
+        self.securitypass = SecurityPass(self.cfg, self.audit)
+        from .computer import clipboard as _clip, screendiff as _sd
+        from .computer.history import History
+        from .intel.fileindex import FileIndex
+        from .intel.focus import Focus
+        from .intel.mailtriage import MailTriage
+        from .intel.vision import ocr as _ocr
+        self.history = History(self.db, self.cfg, clip_get=_clip.get, window=_mouse_title, shoot=_shot_capture, ocr=_ocr,
+                               changed=_sd.changed, estopped=lambda: self.guardian.estopped)
+        from .computer.activity import Activity
+        from .intel.eyes import Eyes
+        from .computer import mouse as _mouse, web as _web
+        self.activity = Activity(self.db, self.cfg, window=_mouse.active_window_title, app_name=_mouse.active_window_class, idle=_clip.idle_seconds,
+                                 notify=lambda t, m: self.notifier.send(t, m, "normal"), estopped=lambda: self.guardian.estopped)
+        self.eyes = Eyes(self.cfg, self.router, self.vault, shoot=_shot_capture, ocr=_ocr, selection=_clip.selection, clip_get=_clip.get,
+                         window=_mouse.active_window_title,
+                         search=lambda q, n=5: _web.search(q, self.cfg, self.vault, n=n),
+                         fetch=lambda url: _web.fetch(url, 12)[3])
+        from .intel.objects import Objects
+        from .computer import camera as _cam
+        self.objects = Objects(self.db, self.cfg, self.router, shoot=_shot_capture, snap=_cam.snap)
+        from .intel.selftrain import SelfTrain
+        self.selftrain = SelfTrain(self.db, self.cfg, self.traces, self._selftrain_bench,
+                                   notify=lambda t, m: self.notifier.send(t, m, "normal"), estopped=lambda: self.guardian.estopped)
+        from .interface.handsfree import Announcer, Narrator, VoiceApprover
+        self.voiceapprove = VoiceApprover(self.broker, lambda: self.voice, self.cfg, self.bus, self.audit)
+        self.narrator = Narrator(self.cfg, lambda: self.voice, self.bus)
+        self.announcer = Announcer(self.cfg, lambda: self.voice, self.bus)
+        self.fileindex = FileIndex(self.db, self.cfg)
+        self.focus = Focus(self.db, self.cfg, notify=lambda t, m: self.notifier.send(t, m, "normal"), window=_mouse_title,
+                           cards_due=lambda: self.cards.due_count())
+        self.mailtriage = MailTriage(self.mail, self.db, self.router, self.cfg)
+        from .intel.lectures import Lectures
+        self.lectures = Lectures(self.db, self.cfg, self.router, self.notes, self.cards, self.goals,
+                                 notify=lambda t, m: self.notifier.send(t, m, "normal"))
+        from .computer.termwatch import EventLog, RepoWatch, TermWatch
+        self.termlog = EventLog()
+        self.termwatch = TermWatch(self.cfg, lambda t, m: self.notifier.send(t, m, "normal"), self.termlog)
+        self.repos = RepoWatch(self.cfg)
+        from .core.plans import Plans
+        self.plans = Plans(self.db, self.orchestrator, self.board, self.router, self.bus, self.broker, self.notifier,
+                           lambda: self.guardian.estopped)
+        from .core.missions import Missions
+        self.missions = Missions(self.db, self.background, self.router, self.bus, self.notifier)
+        self.scheduler.handlers = {"calendar": self._on_calendar_job, "proactive": self._on_proactive_job, "shop": self._on_shop_job, "curiosity": self._on_curiosity_job, "kb": self._on_kb_job, "consolidate": self._on_consolidate_job, "school": self._on_school_job, "reminder": self._on_reminder, "health": self._on_health_job, "integrity": self._on_integrity_job, "focus": self._on_focus_job, "index": self._on_index_job, "lectures": self._on_lectures_job, "termwatch": self._on_termwatch_job, "overnight": self._on_overnight_job, "selftrain": self._on_selftrain_job, "autobackup": self._on_autobackup_job, "learnreport": self._on_learnreport_job, "prompt": self._on_prompt_job, "command": self._on_command_job}
+
+        # intelligence & extensibility
+        self.research = Research(self.cfg, self.vault, self.router, self.bus)
+        from .intel.overnight import Overnight
+        self.overnight = Overnight(self.db, self.cfg, self.research, lambda t, m: self.notifier.send(t, m, "normal"), lambda: self.guardian.estopped)
+        self.selftrain.in_window = self.overnight.in_window
+        self.curiosity = Curiosity(self.db, self.kb, self.research, self.cfg, self.mistakes, self.goals, self.bus)
+        self.vision = Vision(self.router)
+        from .computer import mouse as _mouse, screenshot as _shot
+        from .intel.screen_agent import ScreenAgent
+        self.screen_agent = ScreenAgent(self.cfg, self.router, _shot.capture, _mouse.screen_size, _mouse.active_window_title,
+                                        self._screen_exec, lambda: self.guardian.estopped, self.audit, self.bus,
+                                        tree=self._ui_tree, layouts=self._layouts())
+        self.improver = SelfImprover(self.cfg, self.router, self.backups, self.sandbox, self.audit, self.bus)
+        from .intel.evolve import Evolve
+        self.evolve = Evolve(self)
+        self.integrations = IntegrationManager(self.cfg, self.vault, self.terminal, self.guardian)
+        self.api = ApiServer(self)
+        self.plugins = PluginManager(self.cfg, self.registry, self.audit, self.vault, notify=self.notifier,
+                                     api_register=self.api.register, alert=self.security.raise_alert)
+        self.voice = None
+        self._make_fixer()
+        self.voice_sink = None
+        from .core import offline as _offline
+        _offline.ADDRESS = self.cfg.get("persona.address") or "sir"
+
+        from .tools import register_all
+        register_all(self)
+        self.plugins.load_enabled()
+        kinds = {j["kind"] for j in self.scheduler.list()}
+        if self.calendar.configured() and "calendar" not in kinds:
+            self.scheduler.add("calendar-alerts", "calendar", "every:120")
+        if self.cfg.get("proactive.enabled", True) and "proactive" not in kinds:
+            self.scheduler.add("proactive-nudges", "proactive", "every:600")
+        if "shop" not in kinds and self.db.one("SELECT 1 x FROM wishlist"):
+            self.scheduler.add("price-watch", "shop", "every:21600")
+        if self.cfg.get("learning.web.enabled", True) and "curiosity" not in kinds:
+            self.scheduler.add("self-study", "curiosity", "every:14400")
+        if "health" not in kinds:
+            self.scheduler.add("health-sampler", "health", "every:1800")
+        if "lectures" not in kinds:
+            self.scheduler.add("lecture-watch", "lectures", "every:60")
+        if "overnight" not in kinds:
+            self.scheduler.add("overnight-research", "overnight", "every:900")
+        if "autobackup" not in kinds and self.cfg.get("backup.auto", True):
+            self.scheduler.add("nightly backup", "autobackup", "every:86400")
+        if "selftrain" not in kinds:
+            self.scheduler.add("self-training", "selftrain", "every:1800")          # does nothing unless selftrain.enabled and everything is ready
+        if "learnreport" not in kinds:
+            self.scheduler.add("weekly-learning", "learnreport", "daily:09:15")
+        if "termwatch" not in kinds:
+            self.scheduler.add("terminal-watch", "termwatch", "every:20")
+        if "focus" not in kinds:
+            self.scheduler.add("focus-watch", "focus", "every:30")
+        if self.cfg.get("index.folders") or self.cfg.get("index.packs"):
+            if "index" not in kinds:
+                self.scheduler.add("file-index", "index", "every:3600")
+        if "integrity" not in kinds:
+            self.scheduler.add("integrity-watch", "integrity", "daily:04:10")
+        if "consolidate" not in kinds:
+            self.scheduler.add("nightly-learning", "consolidate", "daily:03:30")
+        if self.cfg.get("knowledge.watch_paths") and "kb" not in kinds:
+            self.scheduler.add("watch-folders", "kb", "every:3600")
+        if self.school.configured() and not any(j["kind"] == "school" for j in self.scheduler.list()):
+            self.scheduler.add("school-sync", "school", "every:10800")          # re-check every 3 hours
+        self.audit.log("startup", version=__version__, sandbox=self.sandbox.mode, tools=len(self.registry.names()))
+
+    def _layouts(self):
+        from .intel.layouts import Layouts
+        return Layouts(self.db)
+
+    def _ui_tree(self, screen):
+        """Accessibility elements of the active window (empty list when AT-SPI isn't installed or turned off)."""
+        if not self.cfg.get("screen_agent.use_accessibility", True):
+            return []
+        from .computer import uitree
+        return uitree.snapshot(screen)
+
+    def _embed(self, text: str):
+        """Embedding via a local Ollama embedding model when one is installed (fast no-op otherwise)."""
+        key = text[:400]
+        hit = self._embed_cache.get(key)
+        if hit is not None:
+            self._embed_cache.move_to_end(key)
+            return hit or None
+        ob = self.router.backends.get("ollama")
+        v = ob.embed(text) if ob is not None and hasattr(ob, "embed") and ob._models() else None
+        if v is not None:                                   # one request asks memory, notes, skills and lessons the same question: embed it once
+            self._embed_cache[key] = v
+            while len(self._embed_cache) > 256:
+                self._embed_cache.popitem(last=False)
+        return v
+
+    def prewarm(self) -> None:
+        """Load the chat + embedding models into memory now, in the background, so your first request isn't a cold start."""
+        if not self.cfg.get("brain.prewarm", True):
+            return
+        ob = self.router.backends.get("ollama")
+        if ob is None or not hasattr(ob, "prewarm"):
+            return
+        threading.Thread(target=ob.prewarm, name="prewarm", daemon=True).start()
+
+    # ------------------------------------------------------------------ personality / tone
+    def style(self):
+        """How to talk right now: your sliders + time of day + how you sound."""
+        from .core import style as _style
+        label, conf = self.mood.current()
+        return _style.compute(self.cfg, mood=label, mood_conf=conf)
+
+    def _nudge_command(self, text: str) -> str | None:
+        """'thanks' right after a suggestion, 'not now', 'stop reminding me about water', 'turn break reminders back on'."""
+        t = re.sub(r"[^a-z' ]+", " ", text.lower()).strip()
+        t = re.sub(r"\s+", " ", re.sub(r"^(?:ok(?:ay)?|hey|pacman|pac man|please)\s+", "", t))
+        recent = self.nudges.db.one("SELECT key, ts FROM nudge_log ORDER BY id DESC LIMIT 1")
+        fresh = bool(recent) and time.time() - recent["ts"] < 300
+        m = re.fullmatch(r"(?:stop|quit) (?:reminding|telling|nagging|bugging|notifying) me(?: about| of| to)?(?: (?:the |my |to )?(.+?))?(?: (?:reminders?|suggestions?))?", t) or \
+            re.fullmatch(r"(?:don'?t|do not) (?:remind|tell|nag|bug) me(?: about| of| to)?(?: (?:the |my |to )?(.+?))?(?: (?:again|anymore))?", t) or \
+            re.fullmatch(r"no more (.+?) (?:reminders?|suggestions?|nudges?)", t)
+        if m:
+            word = (m.group(1) or "").strip()
+            key = self.nudges.match_key(word) if word else ""
+            if word and not key:
+                return f"I haven't reminded you about '{word}'. Say 'nudge status' to see what I've suggested."
+            if not word and not recent:
+                return "I haven't suggested anything yet."
+            return self.nudges.responded(key, "mute")
+        m = re.fullmatch(r"(?:turn|switch) (.+?) (?:reminders?|suggestions?|nudges?) back on|(?:unmute|re ?enable) (?:the )?(.+?)?(?: reminders?| suggestions?| nudges?)?|turn (?:all )?(?:my )?(?:reminders|suggestions) back on", t)
+        if m:
+            word = (m.group(1) or m.group(2) or "").strip()
+            return self.nudges.unmute(self.nudges.match_key(word) if word else "")
+        if fresh and re.fullmatch(r"(?:thanks|thank you|good (?:idea|call|point|reminder)|will do|you(?:'re| are) right|that helps|helpful|nice one|ok(?:ay)? (?:thanks|will do)|cheers|good one|noted)", t):
+            return self.nudges.responded(recent["key"], "helpful")
+        if fresh and re.fullmatch(r"(?:not now|later|remind me later|snooze(?: it)?|in a bit|maybe later|i'?ll do it later|busy)", t):
+            return self.nudges.responded(recent["key"], "snooze")
+        return None
+
+    # ------------------------------------------------------------------ main entry
+    def ask(self, prompt: str, approver=None, source: str = "user", images: list[str] | None = None, stream=None):
+        if source in ("user", "voice") and not images:
+            from .core.orchestrator import RunResult as _RR
+            if source == "user":
+                self.mood.hear(prompt)                     # typed text: words only (voice requests were heard with their audio already)
+            for handler in (self.autopilot.command, self._nudge_command):       # only YOUR words can approve a checkpoint or mute a reminder
+                try:
+                    said = handler(prompt)
+                except Exception:  # noqa: BLE001
+                    said = None
+                if said is not None:
+                    return _RR(answer=said, ok=True)
+            talk = self.companion.handle(prompt)           # private talk mode / crisis response: not saved anywhere
+            if talk is not None:
+                from .core.orchestrator import RunResult
+                return RunResult(answer=talk, ok=True)
+            if self.cfg.get("learning.auto_preferences", True):
+                try:                                       # "I prefer dark mode" / "never open Chrome" -> remembered, visible and deletable
+                    from .core.memory import extract_preferences
+                    for pref in extract_preferences(prompt):
+                        self.memory.add(pref, "preference", "auto", 2)
+                except Exception:  # noqa: BLE001
+                    pass
+        return self.orchestrator.run(prompt, approver=approver or self.broker, source=source, images=images, stream=stream)
+
+    # ------------------------------------------------------------------ lifecycle
+    def start_services(self, security: bool = True, automation: bool = True, api: bool = False) -> None:
+        if security:
+            self.security.start()
+        if automation:
+            self.automation.start()
+        if api and self.cfg.get("api.socket", True):
+            self.api.start()
+        if self.cfg.get("phone.enabled", False):
+            self.phone.start()
+        self.history.start()                 # no-op unless you turned clipboard/screen history on
+        if self.cfg.get("presence.enabled", True) and (self.cfg.get("voice.wake_free", False) or self.cfg.get("nudges.breaks", True)):
+            self.presence.start()            # one cheap idle-time reading every 30 s (needs xprintidle)
+        self.activity.start()                # no-op unless you turned activity tracking on
+        if security:
+            self.evolve.start()              # the standing job: keep finding and fixing what's weak, and keep learning
+
+    def stop_services(self) -> None:
+        self.evolve.stop()
+        self.presence.stop()
+        self.history.stop()
+        self.activity.stop()
+        self.phone.stop()
+        self.automation.stop()
+        self.security.stop()
+        self.api.stop()
+        if self.voice:
+            self.voice.stop()
+        self.background.shutdown()
+        self.audit.log("shutdown")
+
+    def _voice_vocab(self) -> list[str]:
+        """Words that matter to you, for repairing mishearings: contact names, app names, your corrections."""
+        words: list[str] = []
+        for r in self.db.query("SELECT name FROM contacts"):
+            words += re.findall(r"[a-z']+", str(r["name"]).lower())
+        try:
+            from .computer import apps as _apps
+            from .winapp.desktop_win import APP_ALIASES
+            words += [w for k in list(APP_ALIASES) + [e for e in _apps._desktop_entries()] for w in re.findall(r"[a-z']+", k.lower())]
+        except Exception:  # noqa: BLE001
+            pass
+        words += [w for r in self.db.query("SELECT alias FROM app_aliases") for w in re.findall(r"[a-z']+", str(r["alias"]).lower())]
+        return words
+
+    def _make_fixer(self):
+        from .core import offline as _off
+        from .interface.repair import VoiceFixer
+
+        def crisp(t: str) -> bool:
+            i = _off.intent(t)
+            return bool(i and "tool" in i)
+
+        def second(pcm: bytes) -> str:
+            from .computer.transcribe import Transcriber
+            from .interface.voicetune import transcribe_pcm
+            return transcribe_pcm(pcm, Transcriber(self.cfg))[0]
+        self.voicefix = VoiceFixer(self.db, self.cfg, vocab_fn=self._voice_vocab, second_opinion=second, crisp_fn=crisp)
+        return self.voicefix
+
+    def start_voice(self) -> str:
+        from .interface.voice import Voice
+        if self.voice is None:
+            self.voice = Voice(self.cfg, self._on_voice_text, self.bus, self.notifier)
+        self.voice.fixer = self._make_fixer()
+        self.voice.presence_fn = self.presence.at_desk
+        self.voice.style_fn = self.style
+        self.voice.on_features = self._on_voice_features
+        if self.cfg.get("voice.wake_free", False):
+            self.presence.start()
+        msg = self.voice.start()
+        return msg
+
+    def _on_voice_features(self, text: str, audio: bytes) -> None:
+        """Called by the voice layer just before a request is processed: read the tone of what you said."""
+        if not self.cfg.get("mood.enabled", True):
+            return
+        from .core import mood as _mood
+        feats = {}
+        if audio and self.cfg.get("mood.audio", True):
+            try:
+                feats = _mood.features(audio, text)
+            except Exception:  # noqa: BLE001
+                feats = {}
+        r = self.mood.hear(text, feats)
+        if "you repeated yourself" in r.reasons:
+            try:
+                self.mistakes.record("repeated_request", {"prompt": text[:120]}, "the user had to repeat themselves - the last attempt was probably wrong or unheard", "user")
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _guest_text(self, text: str) -> None:
+        """A voice that isn't yours: no brain, no memory, no history, only a few harmless tools. Everything is logged."""
+        from .core import offline
+        from .security.voiceprint import ALWAYS_OK, GUEST_SOURCE, GUEST_TOOLS
+        t = text.strip()
+        it = offline.intent(t)
+        if ALWAYS_OK.match(t) and not re.search(r"emergency", t, re.I):
+            if self.voice:
+                self.voice.shut_up()
+            self.audit.log("guest_voice", text=t[:80], result="quiet")
+            return
+        if it and it.get("tool") in GUEST_TOOLS:
+            from .ext.registry import CallContext
+            res = self.registry.call(it["tool"], it.get("args") or {}, CallContext(source=GUEST_SOURCE))
+            answer = res.output
+        else:
+            answer = "I only take a few simple requests from other voices: the time, volume, music and stop."
+        self.audit.log("guest_voice", text=t[:80], result=answer[:80])
+        if self.voice:
+            self.voice.speak(answer, follow=False)
+
+    def _on_voice_text(self, text: str) -> None:
+        if self.voice and self.voice.speaker() == "guest":
+            threading.Thread(target=self._guest_text, args=(text,), daemon=True).start()
+            return                                     # never reaches the dashboard, memory or the model
+        if self.voiceapprove.handle(text):                  # "yes" / "no" to a question PacMan just asked
+            return
+        from .intel.phrases import clean as _clean
+        raw, text = text, _clean(text)                      # "um hey pacman could you please open firefox" -> "open firefox"
+        wf_fn = getattr(self.voice, "wake_free_utterance", None)
+        wake_free = bool(wf_fn and wf_fn())
+        self.diag.heard(raw, text, speaker=(self.voice.speaker() if self.voice and hasattr(self.voice, "speaker") else "owner"), wake_free=wake_free)
+        if wake_free:                                       # no wake word was said: only crisp, harmless commands count (the TV must not run your PC)
+            from .core import offline as _off
+            from .interface.wakefree import accept as _accept
+            ok, why = _accept(text, _off.intent, set(self.registry.names()))
+            if not ok:
+                self.audit.log("wake_free_ignored", text=text[:80], why=why)
+                return
+        if self.STOP_PHRASE.match(text.strip().rstrip(".!?")) and self.voice and (self.voice.is_busy() or self.orchestrator.busy()):
+            self.stop_talking()                             # "stop" while it is talking/thinking means be quiet - not "stop the music"
+            return
+        if self.voice_sink:
+            self.voice_sink(text)
+            return
+
+        turn = self.voice.turn_id() if self.voice and hasattr(self.voice, "turn_id") else None
+
+        def say(t, follow, _turn=turn):
+            kw = {} if _turn is None else {"turn": _turn}
+            self.voice.speak(t, follow=follow, **kw)
+        if self.voice and self.voice.is_busy():
+            self.orchestrator.cancel_all()               # you moved on while it was still talking: the old answer is abandoned, not finished
+        stream = None
+        if self.voice and self.cfg.get("voice.stream", True) and self.cfg.get("voice.speak_replies", True):
+            from .core.streaming import Stream
+            stream = Stream(lambda sentence: say(sentence, False),
+                            max_chars=int(self.cfg.get("voice.max_spoken_chars", 280)))
+
+        def work():
+            res = self.ask(text, source="voice", stream=stream)
+            if not self.voice:
+                return
+            if stream is not None and not self.interrupted_voice(res):
+                stream.finish(res.answer, lambda t: say(t, True), (lambda: self.voice.end_turn(turn)) if turn is not None else self.voice.end_turn)
+            elif stream is None:
+                say(res.answer, True)
+        threading.Thread(target=work, daemon=True).start()
+
+    def interrupted_voice(self, res) -> bool:
+        """True when you said stop: nothing more should be spoken for this request."""
+        return res.answer.startswith("Okay, stopped.") and not res.ok
+
+    STOP_PHRASE = re.compile(r"^(?:(?:hey |ok |okay )?pac ?man[, ]+)?(?:stop|wait|cancel|never ?mind|be quiet|quiet|shut up|hold on|enough|that's enough|pause)"
+                             r"(?: (?:that|it|talking|speaking|please|now))*$", re.I)
+
+    def stop_talking(self) -> None:
+        """"Stop": cut off the speech and any request that's still thinking. (It does not touch the emergency stop.)"""
+        if self.voice and self.voice.is_busy():
+            try:
+                self.dialog.interrupted(self.voice.spoken_this_turn(), self.voice.turn_text())      # so "no, the other one" is understood as a reply
+            except Exception:  # noqa: BLE001
+                pass
+        self.orchestrator.cancel_all()
+        if self.voice:
+            self.voice.shut_up()
+
+    def _screen_exec(self, tool: str, args: dict) -> tuple[bool, str]:
+        """Run one screen-agent action through the normal registry. The user already approved the whole goal, so
+        low/medium-risk input actions are auto-approved here; anything HIGH is refused."""
+        from .security.approvals import Approver
+
+        class _Inner(Approver):
+            def request(self, req):
+                return req.level <= 2
+        res = self.registry.call(tool, args, CallContext(approver=_Inner(), source="screen_agent", tainted=True))
+        return res.ok, res.output
+
+    # ------------------------------------------------------------------ automation handlers
+    def _on_reminder(self, job: dict) -> None:
+        text = job["payload"].get("text") or job["name"]
+        self.notifier.send("⏰ Reminder", text, "critical")
+        self.bus.publish("reminder", text=text)
+        if self.voice and self.cfg.get("voice.speak_replies", True):
+            self.voice.speak(f"Reminder: {text}")
+
+    def _on_calendar_job(self, job: dict) -> None:
+        try:
+            evs = self.calendar.due_alerts()
+        except Exception:
+            return
+        for e in evs:
+            mins = max(1, int((e["start"] - time.time()) / 60))
+            msg = f"{e['summary']} starts in {mins} minute{'s' if mins != 1 else ''}" + (f" at {e['location']}" if e.get("location") else "")
+            self.notifier.send("📅 Coming up", msg, "critical")
+            self.bus.publish("reminder", text=msg)
+            if self.voice and self.cfg.get("voice.speak_replies", True):
+                self.voice.speak(f"{self.cfg.get('persona.address') or 'sir'}, {msg}.", follow=False)
+
+    def _on_curiosity_job(self, job: dict) -> None:
+        try:
+            self.curiosity.cycle()
+        except Exception:
+            pass
+
+    def _on_shop_job(self, job: dict) -> None:
+        try:
+            self.shopping.check()
+        except Exception:
+            pass
+
+    def _on_proactive_job(self, job: dict) -> None:
+        try:
+            self.proactive.tick()
+        except Exception:
+            pass
+
+    def _on_kb_job(self, job: dict) -> None:
+        for p in self.cfg.get("knowledge.watch_paths", []) or []:
+            try:
+                self.kb.ingest_changed(p)
+            except Exception as e:  # noqa: BLE001
+                self.bus.publish("kb_error", text=str(e)[:200])
+
+    ROUTINE_CATEGORIES = {"news", "calendar", "school", "mail", "briefing", "study", "notes", "money"}
+
+    def _learn_routine(self, ev: dict) -> None:
+        """Bus listener: note WHEN the user uses broad kinds of tools (never arguments)."""
+        if ev.get("kind") == "tool_end" and ev.get("ok") and str(ev.get("tool", "")).split(".")[0] in self.ROUTINE_CATEGORIES:
+            self.routines.note("tool", str(ev["tool"]).split(".")[0])
+
+    def _on_health_job(self, job: dict) -> None:
+        try:
+            self.health.record()
+        except Exception as e:  # noqa: BLE001 - sampling must never crash the scheduler
+            self.audit.log("health_error", error=str(e)[:200])
+
+    def _on_lectures_job(self, job: dict) -> None:
+        try:
+            self.lectures.tick()
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("lectures_error", error=str(e)[:200])
+
+    def _on_autobackup_job(self, job: dict) -> None:
+        if not self.cfg.get("backup.auto", True):
+            return
+        try:
+            from .dev import autobackup
+            res = autobackup.run(self.cfg)
+            self.audit.log("autobackup", ok=res["ok"], msg=res["msg"][:200])
+            if not res["ok"] or res.get("copy_failed"):
+                self.notifier.send("Backup problem", res["msg"], "critical")
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("autobackup_error", error=str(e)[:200])
+            self.notifier.send("Backup problem", f"The nightly backup crashed: {e}", "critical")
+
+    def _on_selftrain_job(self, job: dict) -> None:
+        try:
+            self.selftrain.tick()
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("selftrain_error", error=str(e)[:200])
+
+    def _on_learnreport_job(self, job: dict) -> None:
+        try:
+            if time.localtime().tm_wday == 0 and self.cfg.get("learning.weekly_report", True):          # Mondays
+                self.notifier.send("What I learned this week", self.selftrain.report(7, self.objects, self.bench), "normal")
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("learnreport_error", error=str(e)[:200])
+
+    def _selftrain_bench(self, model: str) -> dict:
+        """Quick benchmark of ONE local model (settings restored afterwards) - the judge for a freshly trained candidate."""
+        keep = {k: self.cfg.get(k) for k in ("brain.mode", "brain.ollama_model", "brain.auto_model")}
+        try:
+            self.cfg.set("brain.mode", "local")
+            self.cfg.set("brain.auto_model", False)
+            self.cfg.set("brain.ollama_model", model)
+            res = self.bench.run(label=f"selftrain:{model}:{int(time.time())}", quick=True)
+        finally:
+            for k, v in keep.items():
+                self.cfg.set(k, v)
+        res["backend_offline"] = bool(res["results"]) and all(r.get("backend") in ("offline", "") for r in res["results"])
+        return res
+
+    def _on_overnight_job(self, job: dict) -> None:
+        try:
+            self.overnight.tick()
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("overnight_error", error=str(e)[:200])
+
+    def _on_termwatch_job(self, job: dict) -> None:
+        try:
+            self.termwatch.tick()
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("termwatch_error", error=str(e)[:200])
+
+    def _on_focus_job(self, job: dict) -> None:
+        try:
+            self.focus.tick()
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("focus_error", error=str(e)[:200])
+
+    def _on_index_job(self, job: dict) -> None:
+        try:
+            self.fileindex.index_all()
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("index_error", error=str(e)[:200])
+
+    def _on_integrity_job(self, job: dict) -> None:
+        """Daily: make sure PacMan's own files are still what they were (first run just records the fingerprint)."""
+        try:
+            integ = self.securitypass.integrity
+            r = integ.check()
+            if r["status"] == "no_baseline":
+                integ.baseline()
+            elif r["status"] in ("changed", "damaged"):
+                n = len(r["modified"]) + len(r["added"]) + len(r["removed"])
+                self.security.raise_alert("high" if r["modified"] or r["removed"] else "medium", "integrity",
+                                          f"PacMan's own files changed ({n}). If you didn't update it: pacman-ai update --rollback",
+                                          key="integrity:changed")
+        except Exception as e:  # noqa: BLE001
+            self.audit.log("integrity_error", error=str(e)[:200])
+
+    def _on_consolidate_job(self, job: dict) -> None:
+        try:
+            self.learning.consolidate(self.traces)
+        except Exception:
+            pass
+        try:
+            self.memory.prune()
+            self.memory.reindex()
+            self.history.purge()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _on_school_job(self, job: dict) -> None:
+        try:
+            if self.school.configured():
+                self.school.sync()
+        except Exception as e:  # noqa: BLE001
+            self.bus.publish("school_error", text=str(e)[:200])
+        alerts = self.school.pop_alerts(24)
+        if alerts:
+            text = "; ".join(f"{a['title']} ({a['course']}) - {self.school.when_text(a['due'])}" for a in alerts[:4])
+            self.notifier.send("📚 Homework due soon", text, "critical")
+            self.bus.publish("reminder", text="Homework: " + text)
+            if self.voice and self.cfg.get("voice.speak_replies", True):
+                self.voice.speak(f"Heads up, {self.cfg.get('persona.address') or 'sir'}. {len(alerts)} assignment{'s' if len(alerts) != 1 else ''} due within a day. {alerts[0]['title']}.")
+
+    def _on_prompt_job(self, job: dict) -> None:
+        self.background.start(job["payload"].get("prompt") or job["name"], source="scheduler")
+
+    def _on_command_job(self, job: dict) -> None:
+        ctx = CallContext(approver=self.broker, source="scheduler")
+        res = self.registry.call("terminal.run", {"command": job["payload"].get("command", "")}, ctx)
+        self.bus.publish("job_output", name=job["name"], ok=res.ok, output=res.output[:300])
+
+    def _dispatch(self, action: str, payload: str, detail: str, trigger: dict) -> None:
+        if action == "notify":
+            self.notifier.send(f"Trigger: {trigger['name']}", payload or detail)
+        elif action == "prompt":
+            self.background.start(payload, source="trigger")
+        elif action == "command":
+            self.registry.call("terminal.run", {"command": payload}, CallContext(approver=self.broker, source="trigger"))
+
+    # ------------------------------------------------------------------ status
+    def status_dict(self) -> dict:
+        sec = self.security.status()
+        return {"version": __version__, "brain": self.router.status(), "active_backend": self.router.active_label(),
+                "guardian": sec, "tasks_active": len(self.board.active()), "tools": len(self.registry.names()),
+                "memories": self.memory.count(), "goals_active": len(self.goals.list("active")),
+                "pending_approvals": len(self.broker.pending()), "uptime": sysinfo.uptime()}

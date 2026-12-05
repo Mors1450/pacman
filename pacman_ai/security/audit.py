@@ -1,0 +1,88 @@
+"""Tamper-evident audit trail: an append-only JSONL file where every entry is hash-chained
+to the one before it. Editing or deleting any past line breaks verification."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import threading
+import time
+from pathlib import Path
+
+from .. import paths
+from ..util import deep_redact
+
+GENESIS = "0" * 64
+
+
+def _digest(entry: dict) -> str:
+    body = {k: entry[k] for k in ("seq", "ts", "kind", "data", "prev")}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+class AuditLog:
+    def __init__(self, path: str | Path | None = None):
+        self.path = Path(path) if path else paths.file("audit.log")
+        self._lock = threading.Lock()
+        self._seq = 0
+        self._prev = GENESIS
+        if self.path.exists():
+            last = None
+            with open(self.path, "rb") as f:
+                for line in f:
+                    if line.strip():
+                        last = line
+            if last:
+                try:
+                    e = json.loads(last)
+                    self._seq, self._prev = e["seq"], e["hash"]
+                except (ValueError, KeyError):
+                    pass
+        else:
+            self.path.touch(mode=0o600)
+
+    def log(self, event: str, /, **data) -> dict:
+        with self._lock:
+            self._seq += 1
+            entry = {"seq": self._seq, "ts": round(time.time(), 3), "kind": event,
+                     "data": deep_redact(data), "prev": self._prev}
+            entry["hash"] = _digest(entry)
+            with open(self.path, "a") as f:
+                f.write(json.dumps(entry, sort_keys=True) + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            self._prev = entry["hash"]
+            return entry
+
+    def tail(self, n: int = 50) -> list[dict]:
+        if not self.path.exists():
+            return []
+        out: list[dict] = []
+        with open(self.path) as f:
+            for line in f:
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    continue
+        return out[-n:]
+
+    def verify(self) -> tuple[bool, int, str]:
+        """Returns (ok, entries_checked, message)."""
+        prev, seq, count = GENESIS, 0, 0
+        with open(self.path) as f:
+            for lineno, line in enumerate(f, 1):
+                if not line.strip():
+                    continue
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    return False, count, f"line {lineno}: unreadable entry"
+                seq += 1
+                if e.get("seq") != seq:
+                    return False, count, f"line {lineno}: sequence gap (entry deleted or reordered)"
+                if e.get("prev") != prev:
+                    return False, count, f"line {lineno}: chain broken"
+                if _digest(e) != e.get("hash"):
+                    return False, count, f"line {lineno}: entry was modified"
+                prev, count = e["hash"], count + 1
+        return True, count, "audit trail intact"

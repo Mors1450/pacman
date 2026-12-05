@@ -1,0 +1,1253 @@
+"""The tool catalog: everything PacMan can DO, with a risk level for each. This file is deliberately explicit -
+the risk numbers are what the Guardian uses to decide what runs freely, what asks you first, and what is blocked.
+
+Risk: 0 read-only | 1 low | 2 medium | 3 HIGH (always asks) | 4 critical (blocked)
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from . import paths as _paths
+from .automation.timeparse import parse_when
+from .computer import apps, browser, cadlab, datalab, desk, mathlab, camera, cleanup, clipboard, diskusage, docs, docwriter, mouse, screenshot, sysinfo, webprofile
+from .dev import analyzer, debugger, gitops, scanner, testrunner
+from .ext.registry import Tool
+from .intel import advisor, companion as _companion, verify
+from .security import scans
+from .security.filescan import format_findings
+from .security.monitor import ProcessMonitor
+from .util import human_bytes, iso, short
+
+UNTRUSTED_DIRS = ("Downloads", "/tmp", "/var/tmp", "/media", "/mnt", "/dev/shm")
+NETWORKY = re.compile(r"\b(curl|wget|ssh|scp|rsync|git\s+(clone|pull|fetch)|ftp|nc|ncat|pip\s+download|apt\s+(show|search)|dig|nslookup)\b|Downloads|/tmp/")
+
+
+def _num(v, default, cast=float):
+    try:
+        return cast(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _truthy(v) -> bool:
+    return str(v).strip().lower() in ("1", "true", "yes", "y", "on")
+
+
+
+def _mode_or_routine(app, mode: str) -> str:
+    """'study mode' may be a routine YOU saved (a protocol with exactly that name) - that wins over the built-in operating mode of the same name."""
+    from .intel.protocols import norm as _pnorm
+    base = re.sub(r"\s+mode$", "", (mode or "").strip(), flags=re.I)
+    for cand in dict.fromkeys((f"{base} mode", base)):
+        if app.db.one("SELECT 1 AS x FROM protocols WHERE name=?", (_pnorm(cand),)):
+            return app.protocols.run(cand)
+    return __import__("pacman_ai.core.modes", fromlist=["x"]).set_mode(app.cfg, mode)
+
+
+def _presence_text(app) -> str:
+    pr = app.presence
+    st = pr.at_desk()
+    if st is None:
+        return "I can't tell whether you're at your desk: install xprintidle (sudo apt install xprintidle) or turn on the webcam check (presence.camera)."
+    cam = " (using the webcam too)" if app.cfg.get("presence.camera", False) else ""
+    if not st:
+        return f"You look away from the desk{cam}. {pr.minutes_since_break():.0f} minutes since your last break."
+    return f"You're at your desk{cam}: {pr.desk_minutes():.0f} minutes at it without a 5-minute break."
+
+
+def _wakefree_set(app, on, camera="") -> str:
+    truthy = lambda v: str(v).strip().lower() in ("1", "true", "yes", "on")  # noqa: E731
+    on = truthy(on)
+    app.cfg.set("voice.wake_free", on)
+    if str(camera).strip() != "":
+        app.cfg.set("presence.camera", truthy(camera))
+    if on:
+        app.presence.start()
+        how = "using the webcam and keyboard activity" if app.cfg.get("presence.camera", False) else "using keyboard/mouse activity"
+        have = app.presence.idle_known() or app.cfg.get("presence.camera", False)
+        warn = "" if have else " BUT I can't sense you yet: install xprintidle (sudo apt install xprintidle), or turn on the webcam check."
+        return (f"Wake-word-free listening is ON while you're at your desk ({how}). Only short, simple commands are accepted that way - "
+                f"for anything else say 'PacMan' first. Turn off: 'turn off hands free'.{warn}")
+    return "Wake-word-free listening is OFF. Say 'PacMan' first again."
+
+def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to audit than many files
+    g, fs, cfg = app.guardian, app.fs, app.cfg
+
+    def T(name, desc, params, fn, risk=1, untrusted=False):
+        app.registry.register(Tool(name, desc, params, fn, risk, name.split(".")[0], untrusted))
+
+    def read_risk(key="path"):
+        return lambda a: (max(g.path_risk(a.get(key, "."), write=False)[0], 0), "read " + short(a.get(key, "."), 60))
+
+    def write_risk(*keys):
+        def f(a):
+            worst = (0, "")
+            for k in keys:
+                r = g.path_risk(a.get(k, "."), write=True)
+                worst = r if r[0] >= worst[0] else worst
+            return worst
+        return f
+
+    def untrusted_path(a):
+        p = os.path.realpath(os.path.expanduser(str(a.get("path", ""))))
+        return any(f"/{d}" in p or p.startswith(d) for d in UNTRUSTED_DIRS) or not p.startswith(str(Path.home()))
+
+    # ============================================================ CORE: memory, knowledge, goals
+    T("memory.add", "Remember a fact/preference for later (near-duplicates merge; 'actually...' corrections replace the old fact)",
+      {"text": "what to remember", "kind?": "fact|preference|lesson", "expires_days?": "forget it after this many days (e.g. a one-off plan)"},
+      lambda text, kind="fact", expires_days="": f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None))})", 1)
+    T("memory.correct", "Replace a wrong memory with the right one (keeps the history)", {"id": "memory number", "text": "the corrected fact"},
+      lambda id, text: f"corrected: #{id} -> #{app.memory.correct(int(id), text)}", 1)
+    T("memory.related", "Memories linked to a memory", {"id": "memory number"},
+      lambda id: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in app.memory.related(int(id))) or "no linked memories", 0)
+    T("memory.search", "Search long-term memory", {"query": "what to recall"},
+      lambda query: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in app.memory.search(query, 8)) or "nothing relevant in memory", 0)
+    T("memory.forget", "Delete a memory by id", {"id": "memory id"}, lambda id: "forgotten" if app.memory.forget(int(id)) else "no such memory", 2)
+    T("kb.ingest", "Add a file or folder of notes/docs to the knowledge base",
+      {"path": "file or directory"}, lambda path: "indexed " + json.dumps(app.kb.ingest(path)),
+      lambda a: (max(1, g.path_risk(a.get("path", "."), False)[0]), "index files into the knowledge base"))
+    T("kb.search", "Search the knowledge base (your documents)", {"query": "search terms"},
+      lambda query: "\n\n".join(f"[{h['source']}]\n{h['snippet']}" for h in app.kb.search(query, 5)) or "no matches", 0, untrusted=True)
+
+    T("goal.add", "Create a goal to track", {"title": "the goal", "priority?": "1 (highest) - 5", "due?": "e.g. 'tomorrow at 5pm'", "parent_id?": "id of a parent goal"},
+      lambda title, priority=3, due=None, parent_id=None: _goal_add(app, title, priority, due, parent_id), 1)
+    T("goal.list", "List goals", {"status?": "active|done|paused|dropped"},
+      lambda status="active": app.goals.summary(30) or "no goals", 0)
+    T("goal.update", "Update a goal", {"id": "goal id", "status?": "active|done|paused|dropped", "priority?": "1-5", "notes?": "progress note", "title?": "new title"},
+      lambda id, status=None, priority=None, notes=None, title=None: _goal_update(app, id, status, priority, notes, title), 1)
+    T("goal.done", "Mark a goal complete", {"id": "goal id"}, lambda id: "marked done" if app.goals.done(int(id)) else "no such goal", 1)
+    T("goal.plan", "Break a goal into sub-goals using the AI brain", {"id": "goal id"}, lambda id: _goal_plan(app, int(id)), 1)
+
+    # ============================================================ COMPUTER
+    def _term(command, cwd=None, timeout=30):
+        return app.terminal.run(command, cwd, _num(timeout, 30))
+    T("terminal.run", "Run a shell command (bash) and get its output", {"command": "the command line", "cwd?": "working directory", "timeout?": "seconds (default 30)"},
+      _term, lambda a: g.command_risk(a.get("command", "")), untrusted=lambda a: bool(NETWORKY.search(a.get("command", ""))))
+
+    T("fs.read", "Read a text file", {"path": "file path", "start?": "char offset", "max_chars?": "limit"},
+      lambda path, start=0, max_chars=12000: fs.read(path, _num(start, 0, int), _num(max_chars, 12000, int)), read_risk(), untrusted=untrusted_path)
+    T("fs.list", "List a directory", {"path?": "directory (default .)", "depth?": "levels (default 1)"},
+      lambda path=".", depth=1: fs.list(path, _num(depth, 1, int)), read_risk())
+    T("fs.write", "Write a file (existing file is backed up first)", {"path": "file path", "content": "full file content"},
+      lambda path, content: fs.write(path, content), write_risk("path"))
+    T("fs.append", "Append text to a file", {"path": "file path", "content": "text"}, lambda path, content: fs.append(path, content), write_risk("path"))
+    T("fs.mkdir", "Create a directory", {"path": "directory path"}, lambda path: fs.mkdir(path), write_risk("path"))
+    T("fs.move", "Move/rename a file or folder", {"src": "from", "dst": "to"}, lambda src, dst: fs.move(src, dst),
+      lambda a: (max(2, write_risk("src", "dst")(a)[0]), "moves files"))
+    T("fs.copy", "Copy a file or folder", {"src": "from", "dst": "to"}, lambda src, dst: fs.copy(src, dst), write_risk("dst"))
+    T("fs.delete", "Delete a file or folder (moves it to PacMan's trash, recoverable)", {"path": "what to delete"},
+      lambda path: fs.delete(path), lambda a: (max(2, write_risk("path")(a)[0]), "deletes (to trash)"))
+    T("fs.search", "Find files by name and/or contained text", {"root?": "folder (default .)", "name?": "filename part or glob", "text?": "text inside files"},
+      lambda root=".", name="", text="": fs.search(root, name, text), read_risk("root"))
+    T("fs.info", "File size/permissions/modified time", {"path": "path"}, lambda path: fs.info(path), read_risk())
+
+    T("app.open", "Launch an application by name (understands your nicknames, e.g. 'my editor')", {"name": "e.g. firefox, terminal, spotify", "args?": "arguments"},
+      lambda name, args="": _open_and_note(name, args), 1)
+    T("app.list", "List installed applications", {"query?": "filter"}, lambda query="": apps.list_apps(query), 0)
+    T("app.windows", "List open windows", {}, lambda: apps.list_windows(), 0)
+    T("app.focus", "Bring a window to the front", {"title": "window title text"}, lambda title: apps.focus(title), 1)
+    T("app.close", "Ask a window to close", {"title": "window title text"}, lambda title: apps.close(title), 2)
+    T("app.type", "Type text into the focused window", {"text": "text to type"}, lambda text: apps.type_text(text), 2)
+    T("app.key", "Press a key combo in the focused window", {"combo": "e.g. ctrl+s, Return, alt+Tab"}, lambda combo: apps.press_key(combo), 2)
+    T("app.click", "Click at screen coordinates", {"x": "x", "y": "y", "button?": "1 left,2 middle,3 right"},
+      lambda x, y, button=1: apps.click(_num(x, 0, int), _num(y, 0, int), _num(button, 1, int)), 2)
+
+    T("mouse.position", "Where is the mouse cursor", {}, lambda: mouse.position(), 0)
+    T("mouse.move", "Move the mouse to screen coordinates", {"x": "x pixel", "y": "y pixel"}, lambda x, y: mouse.move(x, y), 1)
+    T("mouse.click", "Click (or double/right click) at screen coordinates", {"x": "x pixel", "y": "y pixel", "button?": "1 left,2 middle,3 right", "double?": "true for double-click"},
+      lambda x, y, button=1, double=False: mouse.click(x, y, _num(button, 1, int), _truthy(double)), 2)
+    def _ui_elements():
+        from .computer import uitree
+        if not uitree.available():
+            raise RuntimeError("the accessibility bus isn't available. Install it with: sudo apt install python3-pyatspi  (then log out and in)")
+        els = uitree.snapshot(mouse.screen_size())
+        return uitree.render(els) or "no clickable elements found in the active window"
+
+    def _ui_click(name, double=False):
+        from .computer import uitree
+        if not uitree.available():
+            raise RuntimeError("the accessibility bus isn't available. Install it with: sudo apt install python3-pyatspi")
+        els = uitree.snapshot(mouse.screen_size())
+        hits = uitree.find(els, name)
+        if not hits:
+            raise RuntimeError(f"no button/link called '{name}' in the active window. Try ui.elements to see what's there.")
+        if len(hits) > 1 and hits[0].name.lower() != name.lower().strip() and abs(len(hits[0].name) - len(hits[1].name)) < 3:
+            raise RuntimeError("that matches several things: " + "; ".join(e.line() for e in hits[:4]))
+        x, y = hits[0].center
+        mouse.click(x, y, 1, bool(double))
+        return f"clicked {hits[0].role} '{hits[0].name}' at ({x},{y})"
+
+    T("ui.elements", "List the buttons, links and fields in the active window with exact positions (accessibility tree; needs python3-pyatspi)", {}, _ui_elements, 0, untrusted=True)
+    T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; needs python3-pyatspi)", {"name": "label, e.g. Save", "double?": "true to double-click"},
+      lambda name, double=False: _ui_click(name, _truthy(double)), 2)
+    T("mouse.drag", "Drag from one point to another", {"x1": "from x", "y1": "from y", "x2": "to x", "y2": "to y"}, lambda x1, y1, x2, y2: mouse.drag(x1, y1, x2, y2), 2)
+    T("mouse.scroll", "Scroll the window under the mouse", {"direction": "up|down", "amount?": "notches (default 3)"},
+      lambda direction="down", amount=3: mouse.scroll(direction, _num(amount, 3, int)), 1)
+    T("screen.read", "Read all text on the screen with OCR (no AI model needed)", {},
+      lambda: __import__("pacman_ai.intel.vision", fromlist=["ocr"]).ocr(screenshot.capture()) or "(no text found)", 1, untrusted=True)
+    T("doc.read", "Read a document: txt/md/code, html, docx, pptx, pdf, or an image (OCR)", {"path": "file path", "max_chars?": "limit"},
+      lambda path, max_chars=12000: docs.read(path, _num(max_chars, 12000, int)), read_risk(), untrusted=True)
+    T("screen.agent", "Take over the mouse and keyboard to do a task on screen by looking at it (needs a vision model). Asks you first.",
+      {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 25)"},
+      lambda goal, max_steps=25: app.screen_agent.run(goal, _num(max_steps, 25, int)),
+      lambda a: (3, "PacMan will control your mouse and keyboard to: " + short(str(a.get("goal", "")), 120)))
+    T("school.sync", "Pull assignments and grades from the school's Canvas and list what is due", {},
+      lambda: app.school.sync() if app.school.configured() else
+      ("Canvas isn't connected (pacman-ai school setup), so this is just the homework I have on record:\n" + app.school.format_open()), 1, untrusted=True)
+    T("school.homework", "List open homework sorted by due date", {}, lambda: app.school.format_open(), 0)
+    T("school.grades", "Show current course grades (from the last sync)", {}, lambda: app.school.grades_text(), 0)
+    T("school.add", "Record a homework item (e.g. found on a school page)", {"course": "class name", "title": "assignment", "due?": "e.g. 'friday 5pm'"},
+      lambda course, title, due="": app.school.add(course, title, due), 1)
+    T("school.done", "Mark a homework item done", {"id": "homework id"}, lambda id: app.school.done(_num(id, 0, int)), 1)
+    T("web.session_read", "Read a web page using your saved login session (school portals etc.)", {"url": "https page", "profile?": "saved login name (default school)", "max_chars?": "limit"},
+      lambda url, profile="school", max_chars=8000: webprofile.read(url, profile, _num(max_chars, 8000, int),
+                                                                     allow_private=bool(cfg.get("school.allow_private", False))), 1, untrusted=True)
+    T("code.build", "Write code for a request INTO a project folder, run its tests in the sandbox and keep fixing until they pass. Asks you first.",
+      {"spec": "what to build or change", "path": "project folder", "test_cmd?": "test command (auto-detected if omitted)", "rounds?": "max fix rounds (default 5)", "lang?": "python|node|..."},
+      lambda spec, path, test_cmd=None, rounds=5, lang="python": app.code_agent.run(spec, path, test_cmd or None, _num(rounds, 5, int), lang),
+      lambda a: (3, "PacMan will write code into " + short(str(a.get("path", "")), 80) + " and run tests: " + short(str(a.get("spec", "")), 100)))
+    T("homework.help", "Understand an assignment: step-by-step worked solution with explanations, or check your own attempt",
+      {"what?": "question or topic", "homework_id?": "id from school.homework", "path?": "assignment file (pdf/docx/txt/image)", "attempt?": "your own answer to check"},
+      lambda what="", homework_id=None, path="", attempt="": app.study.help(what, _num(homework_id, None, int) if homework_id else None, path, attempt),
+      lambda a: (1, "reads an assignment file" if a.get("path") else "tutoring"), untrusted=True)
+    T("study.quiz", "Make a practice quiz with an answer key on a topic or pasted notes", {"topic": "topic or notes", "n?": "number of questions"},
+      lambda topic, n=6: app.study.quiz(topic, _num(n, 6, int)), 1)
+    T("learning.consolidate", "Review recent clean conversations and save durable facts about you to memory", {}, lambda: "\n".join(app.learning.consolidate(app.traces)) or "nothing new learned", 1)
+    T("kb.watch", "Keep a folder of notes/docs in the knowledge base, re-reading it hourly", {"path": "folder"},
+      lambda path: _kb_watch(app, path), 1)
+    T("calendar.today", "What's left on your calendar today", {}, lambda: app.calendar.today(), 0, untrusted=True)
+    T("calendar.upcoming", "Your calendar for the next days", {"days?": "how many days (default 7)"}, lambda days=7: app.calendar.upcoming(_num(days, 7, int)), 0, untrusted=True)
+    T("calendar.add", "Connect a calendar (.ics link or file; links are stored in the vault)", {"name": "short name", "link": "https ics link or file path"},
+      lambda name, link: app.calendar.add_source(name, link), 2)
+    T("mail.unread", "List unread emails (read-only)", {"n?": "how many (default 10)"}, lambda n=10: app.mail.unread(_num(n, 10, int)), 1, untrusted=True)
+    T("mail.read", "Read one email by its number from mail.unread (read-only, doesn't mark it read)", {"id": "message number"}, lambda id: app.mail.read(id), 1, untrusted=True)
+    T("news.headlines", "Headlines from your configured news feeds", {"refresh?": "true to re-fetch"}, lambda refresh=False: app.news.headlines(4, _truthy(refresh)), 1, untrusted=True)
+    T("protocol.save", "Save a named routine of plain-English steps, e.g. name='movie night' steps='set volume to 30; open vlc'", {"name": "protocol name", "steps": "steps separated by ;"},
+      lambda name, steps: app.protocols.save(name, steps), 2)
+    T("protocol.run", "Run a saved protocol (each step is still safety-checked)", {"name": "protocol name"}, lambda name: app.protocols.run(name), 1)
+    T("protocol.list", "List saved protocols", {}, lambda: app.protocols.list(), 0)
+    T("protocol.delete", "Delete a saved protocol", {"name": "protocol name"}, lambda name: app.protocols.delete(name), 1)
+    T("camera.snap", "Take ONE webcam photo (always asks you first)", {}, lambda: "saved " + camera.snap(), lambda a: (3, "takes a photo with your webcam"))
+    T("camera.look", "Take one webcam photo and describe what it shows (always asks you first)", {"question?": "what to look for"},
+      lambda question="Describe what you see.": app.vision.describe(camera.snap(), question), lambda a: (3, "takes a photo with your webcam and sends it to the AI model"), untrusted=True)
+    T("disk.usage", "Biggest files/folders under a path", {"path?": "folder (default home)", "n?": "how many"}, lambda path="~", n=12: diskusage.top(path, _num(n, 12, int)), read_risk())
+    T("system.cleanup_report", "What could be cleaned up to free disk space (read-only report)", {}, lambda: diskusage.cleanup_report(), 0)
+    T("proactive.check", "Check now for things worth warning the user about", {}, lambda: "\n".join(m for _, m in app.proactive.candidates()) or "nothing needs attention", 0)
+    T("cleanup.run", "Clean up junk files. Default is a PREVIEW; apply=true deletes (asks you first). Categories: cache, trash, pycache, screens, downloads (old ones are moved to recoverable trash)",
+      {"categories?": "comma-separated (default cache,trash,pycache,screens)", "apply?": "true to really clean"},
+      lambda categories="", apply=False: cleanup.run([c.strip() for c in str(categories).split(",") if c.strip()] or None, _truthy(apply)),
+      lambda a: (3, "deletes junk files (cache, trash...) to free space") if _truthy(a.get("apply")) else (0, "preview only"))
+    T("doc.create", "Create a document file: .docx (Word), .html, .md, .txt or .csv. Light markdown: # headings, - bullets, **bold**",
+      {"path": "where to save, e.g. ~/Documents/report.docx", "content": "the text", "title?": "document title"},
+      lambda path, content, title="": _doc_create(app, path, content, title), write_risk("path"))
+    T("selftest.run", "Actively test every ability on this PC (screen, mouse, mic, speaker, model, network) and list what to fix", {},
+      lambda: __import__("pacman_ai.selftest", fromlist=["x"]).render(__import__("pacman_ai.selftest", fromlist=["x"]).run(app, say=lambda r: None)), 1)
+    def _hardware_text(app):
+        from .core import hardware
+        ob = app.router.backends.get("ollama")
+        try:
+            installed = ob._models() if ob is not None else []
+        except Exception:  # noqa: BLE001
+            installed = []
+        return hardware.report(hardware.detect(), installed, str(app.cfg.get("brain.ollama_model") or ""), int(app.cfg.get("brain.num_ctx", 8192)))
+
+    def _open_and_note(name, args=""):
+        resolved = app.aliases.resolve(name)
+        out = apps.open_app(resolved, args)
+        app.routines.note("app", resolved)
+        return out
+
+    T("mission.start", "Run several independent parts of a big goal IN PARALLEL and merge the results (research three things, check several folders...)",
+      {"goal": "the overall goal", "parts?": "optional: the parts, separated by ';' (otherwise I split it myself)"},
+      lambda goal, parts="": _mission_start(goal, parts), 1)
+    T("mission.status", "Progress and results of a parallel mission (no id = recent missions)", {"id?": "mission number"},
+      lambda id="": app.missions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
+    T("mission.cancel", "Stop a running parallel mission", {"id": "mission number"}, lambda id: app.missions.cancel(int(id)), 1)
+
+    def _mission_start(goal, parts):
+        r = app.missions.start(goal, [p.strip() for p in parts.split(";")] if parts.strip() else None)
+        n = len(r["parts"])
+        return f"Mission #{r['id']} started with {n} part{'s' if n != 1 else ''} running at the same time. Check it with mission.status."
+
+    def _lang_wrap(fn):
+        def run(*a, **k):
+            try:
+                return fn(*a, **k)
+            except ValueError as e:
+                raise RuntimeError(str(e))
+        return run
+
+    T("translate", "Translate text into another language (single common words work offline)", {"text": "what to translate", "to": "target language", "from?": "source language"},
+      _lang_wrap(lambda text, to, **k: app.translator.translate(text, to, k.get("from", ""))), 1)
+    T("lang.correct", "Correct a sentence you wrote in a language you are learning and explain the mistakes", {"text": "your sentence", "language": "e.g. spanish", "level?": "beginner|intermediate|advanced"},
+      _lang_wrap(lambda text, language, level="beginner": app.translator.correct(text, language, level)), 1)
+    T("lang.chat", "Practise conversation in a language: I reply simply in it and add the English meaning plus a tip", {"text": "your message", "language": "e.g. french", "level?": "beginner|intermediate|advanced"},
+      _lang_wrap(lambda text, language, level="beginner": app.translator.chat(text, language, level)), 1)
+    T("deck.starter", "Add a starter vocabulary deck (spanish, french, german, japanese)", {"language": "which language"}, lambda language: app.cards.starter(language), 1)
+    T("deck.add", "Add flashcards: one 'front = back' per line", {"deck": "deck name", "cards": "lines like 'hola = hello'"},
+      lambda deck, cards: f"Added {app.cards.add_many(deck, cards)} card(s) to {deck}.", 1)
+    T("deck.generate", "Make flashcards about a topic with the AI (check them: it can be wrong)", {"deck": "deck name", "topic": "what to learn", "count?": "how many"},
+      _lang_wrap(lambda deck, topic, count="12": app.cards.generate(deck, topic, int(_num(count, 12, int)))), 1)
+    T("deck.quiz", "Show the next due flashcard (spaced repetition)", {"deck?": "deck name"}, lambda deck="": app.cards.next(deck or None), 0)
+    T("deck.answer", "Answer the open flashcard: type your answer, or again/hard/good/easy", {"answer": "your answer or a grade", "deck?": "deck"},
+      lambda answer, deck="": app.cards.answer(answer, deck or None), 1)
+    T("deck.stats", "How many cards are due and how well you know each deck", {"deck?": "deck"}, lambda deck="": app.cards.stats(deck or None), 0)
+    T("deck.delete", "Delete a whole flashcard deck", {"deck": "deck name"}, lambda deck: f"deleted {app.cards.delete_deck(deck)} card(s)", 2)
+
+    def _home(fn):
+        def run(*a, **k):
+            from .ext.homeassistant import HomeError
+            try:
+                return fn(*a, **k)
+            except HomeError as e:
+                raise RuntimeError(str(e))
+        return run
+
+    T("home.list", "List smart-home devices from Home Assistant (lights, switches, thermostats, TVs...)", {"type?": "light|switch|climate|media_player|..."},
+      _home(lambda type="": app.home.list_text(type)), 0, untrusted=True)
+    T("home.control", "Control a smart-home device: turn_on, turn_off, toggle, set_temperature, set_hvac_mode, volume_set, ... Locks/garage doors/alarms are blocked unless enabled and always ask first",
+      {"device": "name like 'living room lamp' or entity id like light.living_room", "action": "turn_on|turn_off|toggle|set_temperature|...",
+       "data?": "JSON extras, e.g. {\"brightness_pct\": 40} or {\"temperature\": 21}"},
+      _home(lambda device, action, data="": app.home.call(device, action, json.loads(data) if str(data).strip().startswith("{") else {})),
+      lambda a: app.home.risk_of(a.get("device", "")))
+    T("phone.status", "Is the phone bridge (Telegram) set up, running, and which chats are paired", {},
+      lambda: f"configured: {app.phone.configured()}, running: {bool(app.phone._thread)}, paired chats: {len(app.phone.chats())}", 0)
+
+    T("plan.create", "Break a long job into saved steps and run them one by one; survives restarts, can pause/resume, retries failures",
+      {"goal": "the whole job", "steps?": "optional steps separated by ';' (otherwise I plan it)"},
+      lambda goal, steps="": f"Plan #{(lambda pid: pid)(app.plans.create(goal, [{'do': x.strip(), 'after': [i] if i else []} for i, x in enumerate(steps.split(';')) if x.strip()] if steps.strip() else None))} started. Check it with plan.status.", 1)
+    T("plan.status", "Progress of a plan (no id = recent plans)", {"id?": "plan number"}, lambda id="": app.plans.status_text(int(id) if str(id).strip().isdigit() else None), 0)
+    T("plan.pause", "Pause a running plan after its current step", {"id": "plan number"}, lambda id: app.plans.pause(int(id)), 1)
+    T("plan.resume", "Continue a paused plan from its next unfinished step", {"id": "plan number"}, lambda id: app.plans.resume(int(id)), 1)
+    T("plan.cancel", "Cancel a plan", {"id": "plan number"}, lambda id: app.plans.cancel(int(id)), 1)
+
+    T("bench.run", "Benchmark myself: run a fixed set of real tasks (safely, in a temp folder) and score how well I do. Takes a few minutes",
+      {"quick?": "true for the short set"}, lambda quick="true": app.bench.render(app.bench.run(quick=_truthy(quick))), 2)
+    T("bench.history", "Past benchmark runs, or compare two labelled runs", {"a?": "older run label", "b?": "newer run label"},
+      lambda a="", b="": app.bench.compare(a, b) if a and b else app.bench.history_text(), 0)
+
+    T("health.report", "Forecast PC health: when the disk will fill, memory leaks, battery wear, temperature trend", {}, lambda: app.health.report(), 0)
+    T("health.sample", "Take a health sample right now (also runs automatically every 30 minutes)", {}, lambda: (app.health.record(), "sampled")[1], 0)
+    T("routines.list", "Show the daily/weekly routines I have noticed in how you use your PC", {}, lambda: app.routines.report(), 0)
+    T("routines.forget", "Forget a learned routine by name (and stop suggesting it)", {"name": "e.g. spotify"},
+      lambda name: f"forgot {app.routines.ignore(name)} routine(s) for {name}", 1)
+    T("routines.clear", "Delete everything I have learned about your routines", {}, lambda: (app.routines.clear(), "routine history cleared")[1], 2)
+
+    def _idx(fn):
+        try:
+            return fn()
+        except ValueError as e:
+            raise RuntimeError(str(e))
+
+    # ============================================================ v3.7: history, files, focus, mail triage, upkeep
+    from .computer.history import History as _H
+    from .intel.fileindex import FileIndex as _FI
+
+    T("history.search", "Search what you copied or had on screen (needs history turned on): 'that link I copied yesterday', 'the error I saw'",
+      {"query": "words to find", "kind?": "clip | screen (default both)", "days?": "only the last N days"},
+      lambda query, kind="", days="": _H.render(app.history.ask(query, kind, _num(days, None) if days not in ("", None) else None)), 0, untrusted=True)
+    T("history.recent", "The most recent things you copied or saw on screen", {"kind?": "clip | screen", "n?": "how many (default 8)"},
+      lambda kind="", n=8: _H.render(app.history.recent(kind, _num(n, 8, int))), 0, untrusted=True)
+    T("history.get", "Show one full history entry by its number", {"id": "number from history.search"},
+      lambda id: (app.history.get(id) or {"text": "no such entry"})["text"], 0, untrusted=True)
+    T("history.status", "Is clipboard/screen history on, and how much is stored", {}, lambda: json.dumps(app.history.stats(), indent=1, default=str), 0)
+
+    def _history_set(clipboard="", screen=""):
+        for key, v in (("history.clipboard", clipboard), ("history.screen", screen)):
+            if v != "":
+                cfg.set(key, _truthy(v))
+        app.history.stop()
+        return app.history.start() + ". Text only, secrets and password-manager windows are skipped. Wipe any time: 'forget the last 10 minutes of history'."
+    T("history.enable", "Turn clipboard and/or screen-text history on or off (off by default; text only, nothing leaves your PC)",
+      {"clipboard?": "true/false", "screen?": "true/false"}, _history_set, 2)
+    T("history.forget", "Delete the last N minutes of history", {"minutes": "how many minutes back"},
+      lambda minutes: f"deleted {app.history.forget(_num(minutes, 10))} history entries", 2)
+    T("history.clear", "Delete ALL clipboard/screen history", {}, lambda: f"deleted {app.history.clear()} history entries", 2)
+
+    T("files.search", "Search inside your indexed files and offline knowledge packs", {"query": "words to find", "pack?": "limit to one knowledge pack"},
+      lambda query, pack="": _FI.render(app.fileindex.search(query, 6, pack)), 0, untrusted=True)
+    T("files.status", "What is indexed (folders and knowledge packs)", {}, lambda: app.fileindex.status(), 0)
+    T("files.add_folder", "Start indexing a folder so you can search inside its files (text, code, PDF, Word). Never indexes keys or secrets",
+      {"folder": "folder path"}, lambda folder: _idx(lambda: app.fileindex.add_folder(folder)),
+      lambda a: (max(2, g.path_risk(a.get("folder", "."), write=False)[0]), "index " + short(a.get("folder", "."), 60)))
+    T("files.reindex", "Re-scan all indexed folders and packs now", {}, lambda: json.dumps(app.fileindex.index_all()), 1)
+    T("files.remove", "Stop indexing a folder or remove a knowledge pack", {"what": "folder path or pack name"},
+      lambda what: _idx(lambda: app.fileindex.remove(what)), 2)
+    T("pack.add", "Add an offline knowledge pack: a named folder of reference documents (saved wiki pages, docs, notes) searchable with no internet",
+      {"name": "pack name", "folder": "folder path"}, lambda name, folder: _idx(lambda: app.fileindex.add_pack(name, folder)),
+      lambda a: (max(2, g.path_risk(a.get("folder", "."), write=False)[0]), "add pack from " + short(a.get("folder", "."), 60)))
+
+    T("focus.start", "Start a focus/study session with a timer. I'll nudge you if you drift to YouTube/Reddit etc. and suggest a break when done",
+      {"minutes?": "length (default 25)", "label?": "what you're working on", "study?": "true to suggest flashcards after"},
+      lambda minutes=25, label="", study="": app.focus.start(_num(minutes, 25), label, _truthy(study)), 1)
+    T("focus.stop", "End the focus session", {}, lambda: app.focus.stop(), 1)
+    T("focus.status", "How long is left in the focus session", {}, lambda: app.focus.status(), 0)
+    T("focus.stats", "Your focus stats for the last week", {"days?": "default 7"}, lambda days=7: app.focus.stats(_num(days, 7)), 0)
+
+    T("mail.triage", "Sort unread email (read-only): what needs you, newsletters, and PHISHING warnings. Never sends or changes anything",
+      {"n?": "how many to look at (default 20)"}, lambda n=20: app.mailtriage.triage(_num(n, 20, int)), 1, untrusted=True)
+    T("mail.draft", "Write a reply DRAFT to an email from mail.triage (never sent; saved for you to review)",
+      {"id": "message number from mail.triage", "instruction?": "what to say, e.g. 'say yes but ask for Friday'"},
+      lambda id, instruction="": app.mailtriage.draft_reply(id, instruction), 1, untrusted=True)
+    T("mail.drafts", "List saved reply drafts", {}, lambda: app.mailtriage.drafts(), 0)
+    T("mail.draft_show", "Show a saved draft", {"id": "draft number"}, lambda id: app.mailtriage.show(id), 0)
+    T("mail.draft_edit", "Replace the text of a saved draft", {"id": "draft number", "body": "new text"}, lambda id, body: app.mailtriage.edit(id, body), 1)
+    T("mail.draft_drop", "Throw away a draft", {"id": "draft number"}, lambda id: app.mailtriage.discard(id), 1)
+    T("mail.draft_export", "Save a draft as an .eml file you can open in your mail app and send yourself", {"id": "draft number"}, lambda id: app.mailtriage.export(id), 1)
+
+    from .security import hardening as _hard
+    T("security.check", "Run PacMan's own security pass: file fingerprints, risky code patterns, vulnerable packages, permissions, risky settings",
+      {"online?": "true to look up vulnerable packages (default true)"},
+      lambda online="true": _hard.render(app.securitypass.run(deps=_truthy(online)), show_info=False), 1)
+    T("security.integrity", "Check that PacMan's own files haven't been changed since the last fingerprint", {},
+      lambda: json.dumps(app.securitypass.integrity.check(), indent=1), 0)
+    T("backup.auto_run", "Back up everything now (verified, kept with the nightly ones)", {"force?": "true = even if nothing changed"},
+      lambda force="": __import__("pacman_ai.dev.autobackup", fromlist=["x"]).run(app.cfg, force=str(force).lower() in ("1", "true", "yes"))["msg"], 1)
+    T("backup.auto_status", "Show the automatic backups: how many, how recent, where they are, and how to restore", {},
+      lambda: __import__("pacman_ai.dev.autobackup", fromlist=["x"]).status(app.cfg), 0)
+    T("backup.export", "Back up EVERYTHING (memory, settings, cards, notes, vault) into one file for moving to a new PC",
+      {"password?": "optional password to encrypt the whole file"},
+      lambda password="": (lambda r: f"Saved {r[0]} ({len(r[1]['files'])} files{', encrypted' if r[1]['encrypted'] else ''}). Restore elsewhere with: pacman-ai import <file>")(
+          __import__("pacman_ai.dev.fullbackup", fromlist=["export"]).export(None, password or None)), 2)
+    T("service.status", "Is PacMan set to start automatically at login?", {},
+      lambda: json.dumps(__import__("pacman_ai.dev.service", fromlist=["status"]).status(), indent=1), 0)
+    T("error.explain", "Explain an error message in plain words and say how to fix it", {"error": "the error text"},
+      lambda error: __import__("pacman_ai.core.friendly", fromlist=["explain"]).explain(error).text(), 0)
+
+
+    # ============================================================ v3.8: lectures
+    T("lecture.start", "Start recording the microphone for a lecture/meeting (asks first; I remind you it's on). Notes, deadlines and flashcards are made afterwards, offline",
+      {"title?": "what it is, e.g. 'Biology - cell division'"}, lambda title="": app.lectures.start(title), 2)
+    T("lecture.stop", "Stop the recording and make notes, to-dos and flashcards in the background", {}, lambda: app.lectures.stop(), 1)
+    T("lecture.status", "Am I recording? Is a lecture being processed?", {}, lambda: app.lectures.status(), 0)
+    T("lecture.list", "List recorded lectures", {}, lambda: app.lectures.list(), 0)
+    T("lecture.show", "Show a lecture's notes, transcript or to-dos", {"id": "lecture number", "part?": "notes | transcript | todos"},
+      lambda id, part="notes": app.lectures.show(id, part), 0, untrusted=True)
+    T("lecture.ask", "Answer a question from your lecture transcripts ('what did the professor say about mitosis')", {"question": "your question", "id?": "limit to one lecture"},
+      lambda question, id=None: app.lectures.ask(question, id), 0, untrusted=True)
+    T("lecture.import", "Transcribe an existing audio/video file into lecture notes", {"path": "audio or video file", "title?": "name"},
+      lambda path, title="": app.lectures.import_file(path, title), lambda a: (max(1, g.path_risk(a.get("path", "."), write=False)[0]), "transcribe " + short(a.get("path", ""), 60)))
+    T("lecture.process", "(Re)make the notes for a recorded lecture", {"id": "lecture number"}, lambda id: (app.lectures.process_async(int(id)), f"Working on lecture #{id}...")[1], 1)
+    T("lecture.goals", "Turn a lecture's homework/deadline items into goals", {"id": "lecture number"}, lambda id: app.lectures.todos_to_goals(id), 1)
+    T("lecture.delete", "Delete a lecture's transcript and audio (notes and flashcards are kept)", {"id": "lecture number"}, lambda id: app.lectures.delete(id), 2)
+
+    # ---- activity timeline + eyes (screen awareness)
+    def _enable_activity(on="true"):
+        return app.activity.set_enabled(str(on).lower() in ("true", "1", "yes", "on"))
+
+    def _pause_activity(minutes=60):
+        return app.activity.pause(_num(minutes, 60, float))
+
+    def _codes(source="screen", path=""):
+        if path:
+            return app.eyes.scan_codes(os.path.expanduser(path))
+        if source == "camera":
+            p = camera.snap()
+            try:
+                return app.eyes.scan_codes(p)
+            finally:
+                try:
+                    os.unlink(p)
+                except OSError:
+                    pass
+        return app.eyes.scan_codes()
+
+    T("activity.now", "What am I doing right now (which program/window, for how long)", {}, lambda: app.activity.now_text(), 0, untrusted=True)
+    T("activity.summary", "Summarise what I was doing from my window history: today, this morning, this afternoon, yesterday, this week, last 2 hours",
+      {"when?": "e.g. today | this afternoon | yesterday | this week"}, lambda when="today": app.activity.summary(when), 0, untrusted=True)
+    T("activity.timeline", "Hour-by-hour list of the programs/windows I was in", {"when?": "e.g. today | yesterday"}, lambda when="today": app.activity.timeline(when), 0, untrusted=True)
+    T("activity.search", "When/how long was I on something (searches window titles): 'github', 'that forum', 'report.docx'",
+      {"query": "what to look for", "when?": "optional time span"}, lambda query, when="": app.activity.search(query, when), 0, untrusted=True)
+    T("activity.enable", "Turn activity tracking (window titles only) on or off", {"on": "true|false"}, _enable_activity, 1)
+    T("activity.pause", "Pause activity tracking for N minutes (0 resumes)", {"minutes?": "default 60"}, _pause_activity, 1)
+    T("activity.forget", "Delete the last N minutes of activity records", {"minutes": "how many minutes back"},
+      lambda minutes: f"deleted {app.activity.forget(_num(minutes, 30, float))} activity record(s)", 1)
+    T("activity.clear", "Delete ALL activity records", {}, lambda: f"deleted {app.activity.clear()} activity record(s)", 2)
+    T("activity.status", "Is activity tracking on, and how much is stored", {}, lambda: app.activity.status(), 0)
+    T("eyes.explain", "Look at my screen (and any text I've highlighted) and explain it: an error, a page, code, a dialog. lookup=true also searches the web for it",
+      {"question?": "what I want to know", "lookup?": "true to also search the web"},
+      lambda question="", lookup=False: app.eyes.explain_this(question, str(lookup).lower() in ("true", "1", "yes")),
+      lambda a: (1, "read the screen (OCR + local model)") if app.cfg.get("eyes.local_only", True) else (2, "screen contents are sent to the AI model (cloud if configured)"), untrusted=True)
+    T("eyes.lookup", "Search the web for something and list the results with links", {"query": "what to look up"}, lambda query: app.eyes.lookup(query), 1, untrusted=True)
+    T("eyes.codes", "Read a barcode or QR code from the screen, a file or the webcam and say what it is (never opens links); products get a lookup",
+      {"source?": "screen | camera", "path?": "image file"}, _codes,
+      lambda a: (3, "takes a photo with your webcam") if a.get("source") == "camera" and not a.get("path") else
+      ((max(1, g.path_risk(a.get("path"), write=False)[0]), "read an image file") if a.get("path") else (1, "read the screen")), untrusted=True)
+
+    # ---- object memory (teach / recognise / correct; no faces)
+    def _obj(fn):
+        def run(*a, **k):
+            try:
+                return fn(*a, **k)
+            except Exception as e:  # noqa: BLE001
+                from .intel.objects import ObjectError
+                if isinstance(e, ObjectError):
+                    return str(e)
+                raise
+        return run
+
+    def _obj_risk(a):
+        if a.get("path"):
+            return (max(1, g.path_risk(os.path.expanduser(a["path"]), write=False)[0]), "read an image file")
+        if a.get("source", "camera") == "camera":
+            return (3, "takes a photo with your webcam")
+        return (1, "look at the screen")
+
+    T("objects.teach", "Teach PacMan an object from a webcam photo, the screen or an image file so it recognises it later",
+      {"label": "what it is called", "source?": "camera | screen", "path?": "image file", "region?": "x,y,w,h crop"},
+      _obj(lambda label, source="camera", path="", region="": app.objects.teach(label, source, os.path.expanduser(path) if path else "", region)), _obj_risk)
+    T("objects.identify", "Say which taught object is in front of the camera / on screen (or a vision model's guess)",
+      {"source?": "camera | screen", "path?": "image file", "region?": "x,y,w,h crop"},
+      _obj(lambda source="camera", path="", region="": app.objects.identify(source, os.path.expanduser(path) if path else "", region).text()), _obj_risk, untrusted=True)
+    T("objects.correct", "Correct the last identification: tell PacMan what the object really was so it learns", {"label": "the right name"},
+      _obj(lambda label: app.objects.correct(label)), 1)
+    T("objects.list", "List the objects PacMan has been taught", {}, lambda: app.objects.list(), 0)
+    T("objects.forget", "Forget a taught object and delete its photos", {"label": "object name"}, _obj(lambda label: app.objects.forget(label)), 2)
+
+    # ---- self-training (light learning always; real fine-tuning opt-in and gated)
+    def _st_enable(on="true"):
+        want = str(on).lower() not in ("0", "false", "off", "no")
+        app.cfg.set("selftrain.enabled", want)
+        if not want:
+            return "Self-training is OFF. (Light learning - preferences, lessons, objects - keeps running.)"
+        miss = [what for ok, what, _ in app.selftrain.readiness() if not ok]
+        return ("Self-training is ON: at night, when everything is ready, I'll fine-tune on my own clean work, test the result, and only switch to it if it "
+                "beats the current model and breaks no safety test.\n" + ("Not ready yet - missing: " + "; ".join(miss) if miss else "Everything is ready."))
+
+    def _st_run():
+        if app.selftrain._lock.locked():
+            return "A training run is already in progress."
+        import threading
+        threading.Thread(target=app.selftrain._guarded, name="selftrain-now", daemon=True).start()
+        return "Started a training run in the background. It can take hours; I'll notify you when it finishes. 'self training status' shows progress."
+
+    T("speed.report", "Show how fast PacMan has been answering (instant vs model requests, where the time went) and what would make it faster", {}, lambda: app.orchestrator.latency.text(), 0),
+    T("selftrain.status", "Show self-training status: examples collected, last run, and what is missing before real training can run", {}, lambda: app.selftrain.status(), 0)
+    T("selftrain.history", "List recent self-training runs", {}, lambda: app.selftrain.history(), 0)
+    T("selftrain.report", "Summarise what PacMan learned recently (preferences, lessons, objects, failing tools, benchmark trend)", {"days?": "default 7"},
+      lambda days=7: app.selftrain.report(int(_num(days, 7, float)), app.objects, app.bench), 0)
+    T("selftrain.enable", "Turn real self-training (nightly fine-tune with a benchmark gate) on or off", {"on?": "true | false"}, _st_enable, 2)
+    T("selftrain.run", "Start a self-training run now (long, uses the GPU); the new model is only used if it passes the benchmark gate", {}, _st_run,
+      lambda a: (3, "starts a long GPU job that may replace your local model if it benchmarks better"))
+    T("selftrain.rollback", "Restore the model from before the last self-training promotion", {}, lambda: app.selftrain.rollback(),
+      lambda a: (3, "replaces your local model with the previous one"))
+
+    # ---- the full-screen face / hands-free mode
+    def _quit():
+        app.quit_event.set()
+        return "Shutting PacMan down. Goodbye."
+    T("pacman.quit", "Quit PacMan itself (stops listening and closes the face); only when jarvis mode is running", {}, _quit, 1)
+
+    # ---- overnight research
+    T("overnight.queue", "Queue a web research topic to run overnight; the cited report is ready for the morning briefing",
+      {"topic": "what to research", "depth?": "quick|normal|deep"}, lambda topic, depth="normal": app.overnight.queue(topic, depth), 1)
+    T("overnight.list", "Show the overnight research queue and finished reports", {}, lambda: app.overnight.list(), 0)
+    T("overnight.show", "Read a finished overnight research report", {"id": "job number"}, lambda id: app.overnight.show(id), 0, untrusted=True)
+    T("overnight.cancel", "Cancel a queued (or running) overnight research job", {"id": "job number"}, lambda id: app.overnight.cancel(id), 1)
+    T("overnight.run_now", "Start a queued overnight research job right now instead of waiting for the night", {"id?": "job number (default: next)"},
+      lambda id=None: app.overnight.run_now(id), 1)
+
+    # ---- speaker check ("only my voice")
+    def _speaker_status():
+        from .security.voiceprint import VoicePrint
+        mode = str(app.cfg.get("voice.speaker_mode", "off")).lower()
+        info = VoicePrint().info()
+        out = [f"Speaker check: {mode if mode in ('soft', 'strict') else 'off'}"
+               + (" (other voices are ignored)" if mode == "strict" else " (other voices become limited guests)" if mode == "soft" else "")]
+        out.append(f"Voiceprint: {info['samples']} samples, learned {time.strftime('%b %d', time.localtime(info['created']))}" if info
+                   else "Voiceprint: not enrolled yet - run: pacman-ai voice-enroll")
+        out.append("Guest mode: " + ("ON" if app.voice and app.voice.guest_mode_on() else "off"))
+        return "\n".join(out)
+
+    def _guest(minutes=30):
+        if not app.voice:
+            return "Voice isn't running, so there's nobody to let in."
+        try:
+            m = float(minutes)
+        except (TypeError, ValueError):
+            m = 30.0
+        return app.voice.set_guest(max(0.0, min(m, 480.0)))
+
+    T("voice.speaker_status", "Show whether the 'only listen to my voice' check is on, and whether guest mode is active", {}, _speaker_status, 0)
+
+    def _enroll_voice():
+        v = app.voice
+        if v is None or not getattr(v, "listening", False):
+            return "The microphone isn't listening. Start PacMan in full-screen mode (pacman-ai) or run: pacman-ai voice-enroll"
+        from .interface.handsfree import VoiceEnroller
+        from .security.voiceprint import VoicePrint
+        en = VoiceEnroller(lambda t: v.speak(t, follow=False), v.record_sentence, v.voiceprint(), app.cfg, audit=app.audit)
+        if en.running:
+            return "Already learning your voice."
+        import threading
+        threading.Thread(target=en.run, name="voice-enroll", daemon=True).start()
+        return "Starting. Follow my voice."
+    T("voice.enroll", "Teach PacMan the owner's voice by talking through six sentences (hands-free), then only obey that voice", {}, _enroll_voice, 2)
+    T("voice.guest", "Guest mode: let other voices in (limited to time, volume, music, stop) for N minutes; 0 turns it off",
+      {"minutes?": "default 30; 0 = off"}, _guest, 1)
+
+    # ---- terminal watcher + git repos
+    from .computer import termwatch as _tw
+
+    def _explain_last(output=""):
+        return _tw.explain_last(app.termlog, app.router, output or "")
+
+    def _recent_cmds(n=15):
+        evs = app.termlog.recent(int(n or 15))
+        if not evs:
+            return "No commands recorded yet. Install the hook once: pacman-ai shell-hook --install"
+        return "\n".join(f"{'✗' if _tw.is_failure(e.code, e.cmd) else '·'} {time.strftime('%H:%M', time.localtime(e.ts))} [{e.code}] {short(e.cmd, 90)}" for e in evs)
+
+    T("terminal.explain_last", "Explain, in plain words, why the last failed terminal command failed (and what to try). Never re-runs it",
+      {"output?": "the error text, if you have it"}, _explain_last, 0, untrusted=True)
+    T("terminal.recent", "Show the last few terminal commands PacMan saw (secrets masked) and which failed", {"n?": "how many"}, _recent_cmds, 0)
+    T("terminal.clear", "Wipe the recorded terminal command history", {}, lambda: f"Cleared {app.termlog.clear()} recorded command(s).", 1)
+    T("repo.check", "Show a git repo's state: branch, ahead/behind, uncommitted files, conflicts, last commit",
+      {"path?": "repo folder (default: current folder)"}, lambda path="": app.repos.status(path or ".").text(),
+      lambda a: (max(0, g.path_risk(a.get("path") or ".", write=False)[0]), "read git status of " + short(a.get("path") or ".", 60)), untrusted=True)
+    T("repo.list", "Show the state of every watched git repo", {}, lambda: app.repos.overview(), 0, untrusted=True)
+    T("repo.watch", "Watch (or stop watching) a git repo so I can warn about uncommitted work, unpushed commits and conflicts",
+      {"path": "repo folder", "remove?": "true to stop watching"},
+      lambda path, remove=False: app.repos.watch(path, str(remove).lower() in ("true", "1", "yes")), 1)
+
+    # ============================================================ WORKSHOP: math, data, 3D
+    def _wrap(fn, *errs):
+        def run(*a, **k):
+            try:
+                return fn(*a, **k)
+            except (mathlab.MathError, datalab.DataError, cadlab.CadError, ValueError) as e:
+                raise RuntimeError(str(e))
+        return run
+
+    T("math.calc", "Safe calculator: arithmetic, powers, sqrt/sin/cos/log/factorial..., '20% of 50'. Never executes code", {"expression": "e.g. (3+4)*2^3 or 15% of 80"}, _wrap(lambda expression: mathlab.calc(expression)), 0)
+    T("math.solve", "Solve an equation exactly (linear/quadratic/cubic) or numerically, e.g. x^2-5x+6=0", {"equation": "with one unknown", "variable?": "which letter"},
+      _wrap(lambda equation, variable="": mathlab.solve(equation, variable)), 0)
+    T("math.system", "Solve a linear system, e.g. '2x + y = 5; x - y = 1'", {"equations": "separated by ;"}, _wrap(lambda equations: mathlab.solve_system(equations)), 0)
+    T("math.derive", "Derivative of an expression (symbolic if sympy is installed, else numeric at a point)", {"expression": "in x", "at?": "x value"},
+      _wrap(lambda expression, at="": mathlab.derive(expression, at)), 0)
+    T("math.integrate", "Definite integral (numeric)", {"expression": "in x", "from": "lower", "to": "upper"},
+      _wrap(lambda expression, **k: mathlab.integrate(expression, k.get("from", "0"), k.get("to", "1"))), 0)
+    T("math.convert", "Convert units: length, mass, volume, time, speed, area, data size, energy, pressure, power, angle, temperature", {"text": "e.g. 10 miles to km"},
+      _wrap(lambda text: mathlab.convert_text(text)), 0)
+    T("math.stats", "Statistics of a list of numbers (mean, median, spread, quartiles)", {"numbers": "e.g. 4, 8, 15, 16, 23, 42"}, _wrap(lambda numbers: mathlab.stats(numbers)), 0)
+    T("math.regression", "Best-fit line through x and y lists with R squared", {"x": "numbers", "y": "numbers"}, _wrap(lambda x, y: mathlab.regression(x, y)), 0)
+    T("data.analyze", "Profile a CSV/TSV/JSON file: types, missing values, outliers, correlations, things to check", {"path": "data file"}, _wrap(lambda path: datalab.analyze(path)), read_risk("path"), untrusted=True)
+    T("data.group", "Group rows and aggregate: e.g. total sales by region", {"path": "file", "by": "column to group by", "column?": "number column", "agg?": "sum|mean|count|min|max|median"},
+      _wrap(lambda path, by, column="", agg="sum": datalab.group(path, by, column, agg)), read_risk("path"), untrusted=True)
+    T("data.filter", "Show rows matching conditions, e.g. units > 45 and region == East", {"path": "file", "where": "conditions joined by 'and'"},
+      _wrap(lambda path, where: datalab.filter_rows(path, where)), read_risk("path"), untrusted=True)
+    T("data.chart", "Draw a chart (bar, line, scatter, hist, pie) from a data file as an SVG and optionally open it", {"path": "file", "kind": "bar|line|scatter|hist|pie", "x": "column", "y?": "column",
+      "title?": "", "open?": "true to show it in your browser"}, lambda path, kind, x="", y="", title="", open=False: _chart(path, kind, x, y, title, open), read_risk("path"))
+    T("cad.design", "Design a 3D-printable part: box, cylinder, sphere, block, phone_stand, bracket, gear, keychain, enclosure (screw posts + lid), pi_case (Raspberry Pi 4), hinge. Writes editable OpenSCAD, plus STL + preview for simple shapes with a filament estimate",
+      {"kind": "design type", "name?": "file name", "settings?": "JSON like {\"width\":70,\"angle\":60}"}, lambda kind, name="", settings="": _cad_design(kind, name, settings), 1)
+    T("cad.list", "List the 3D designs I can make and your saved ones", {}, _wrap(lambda: cadlab.list_designs()), 0)
+    T("cad.write", "Save your own OpenSCAD code as a design (validated: no include/import)", {"name": "design name", "code": "OpenSCAD code"}, _wrap(lambda name, code: cadlab.write_scad(name, code)), 1)
+    T("cad.render", "Render a saved design to stl/png/3mf with OpenSCAD (must be installed)", {"name": "design name", "format?": "stl|png|3mf"}, _wrap(lambda name, format="stl": cadlab.render(name, format)), 2)
+
+    # ---- images & downloads
+    EXEC_EXT = {".sh", ".run", ".bin", ".exe", ".msi", ".deb", ".rpm", ".appimage", ".py", ".pl", ".jar", ".bat", ".cmd", ".ps1", ".scr", ".apk", ".so", ".desktop"}
+
+    def _dl_dir(a):
+        return a.get("folder") or str(Path.home() / "Downloads" / "PacMan")
+
+    def _dl_risk(a):
+        from urllib.parse import urlparse
+        name = a.get("filename") or urlparse(a.get("url", "")).path
+        r = g.path_risk(_dl_dir(a), write=True)
+        if os.path.splitext(name.lower())[1] in EXEC_EXT:
+            return max(r[0], 3), "downloads a program/script file"
+        return max(r[0], 2), "downloads a file from the internet"
+
+    def _download(url, folder="", filename=""):
+        from .computer import web as _w
+        info = _w.download(url, folder or str(Path.home() / "Downloads" / "PacMan"), filename, int(float(app.cfg.get("downloads.max_mb", 200)) * 1e6))
+        warn = ""
+        if os.path.splitext(info["path"].lower())[1] in EXEC_EXT:                      # the server chose a risky name we didn't predict
+            os.replace(info["path"], info["path"] + ".download")
+            info["path"] += ".download"
+            warn = "\nIt looks like a program/script, so I renamed it to .download and it is NOT executable. Inspect it before running anything."
+        app.db.script("CREATE TABLE IF NOT EXISTS downloads(id INTEGER PRIMARY KEY, ts REAL, url TEXT, path TEXT, sha256 TEXT, size INTEGER);")
+        app.db.run("INSERT INTO downloads(ts,url,path,sha256,size) VALUES(?,?,?,?,?)", (time.time(), info["url"], info["path"], info["sha256"], info["size"]))
+        return (f"Downloaded {human_bytes(info['size'])} to {info['path']}\ntype: {info['ctype'] or 'unknown'}   sha256: {info['sha256'][:16]}...{warn}\n"
+                "Files from the internet are untrusted. Say 'scan my downloads' to check them.")
+
+    def _image_find(query, n=5, save=False):
+        from .computer import web as _w
+        hits = _w.commons_images(query, _num(n, 5, int))
+        if not hits:
+            return f"No free images found for '{query}'. Try image.pullup to search Google Images in your browser."
+        lines, saved = [], 0
+        for i, h in enumerate(hits, 1):
+            lines.append(f"{i}. {h['title']}  [{h['license']}]  by {h['author'] or 'unknown'}\n   {h['url']}\n   page: {h['page']}")
+            if _truthy(save):
+                try:
+                    p = _w.download(h["url"], str(Path.home() / "Pictures" / "PacMan"), max_bytes=25_000_000)["path"]
+                    lines.append(f"   saved: {p}")
+                    saved += 1
+                except Exception as e:  # noqa: BLE001
+                    lines.append(f"   (couldn't save: {str(e)[:60]})")
+        return "\n".join(lines) + ("\nSaved images go to ~/Pictures/PacMan. Check each licence before reusing." if saved else "\nSay 'download images of ...' to save them. Check each licence before reusing.")
+
+    def _image_pullup(query, engine="google"):
+        from urllib.parse import quote_plus
+        q = quote_plus(query)
+        url = {"google": f"https://www.google.com/search?tbm=isch&q={q}", "bing": f"https://www.bing.com/images/search?q={q}",
+               "ddg": f"https://duckduckgo.com/?q={q}&iax=images&ia=images"}.get(engine.lower(), f"https://www.google.com/search?tbm=isch&q={q}")
+        return browser.open_url(url)
+
+    T("image.pullup", "Open an image search in your browser (google, bing or ddg)", {"query": "what to look for", "engine?": "google|bing|ddg"}, lambda query, engine="google": _image_pullup(query, engine), 1)
+    T("image.find", "Find free-to-use images (Wikimedia Commons) with licences; save=true downloads them to ~/Pictures/PacMan", {"query": "subject", "n?": "how many (max 10)", "save?": "true to download"},
+      lambda query, n=5, save=False: _image_find(query, n, save), lambda a: (2, "saves images from the internet") if _truthy(a.get("save")) else (1, "searches images"), untrusted=True)
+    T("file.download", "Download a file from a public URL to ~/Downloads/PacMan (size-limited, never executable, asks first)", {"url": "http(s) link", "folder?": "where to save", "filename?": "name"},
+      lambda url, folder="", filename="": _download(url, folder, filename), _dl_risk)
+    T("download.list", "Files PacMan has downloaded, with checksums", {}, lambda: "\n".join(f"{time.strftime('%b %d %H:%M', time.localtime(r['ts']))}  {r['path']}  ({human_bytes(r['size'])})" for r in (app.db.query("SELECT * FROM downloads ORDER BY id DESC LIMIT 20") if app.db.one("SELECT name FROM sqlite_master WHERE name='downloads'") else [])) or "nothing downloaded yet", 0)
+
+    # ---- advice & wellbeing
+    def _advice_ask(question, topic=""):
+        local = bool(app.cfg.get("companion.local_only", True)) and bool(advisor.PERSONAL.search(question + " " + topic))
+        comp = app.router.complete([{"role": "user", "content": question}], advisor.FRIEND_SYSTEM, hint="normal", max_tokens=500, temperature=0.6, local_only=local)
+        if comp.backend == "offline":
+            return ("I need an AI model to give real advice on that" + (" (and personal topics stay on your PC only, see companion.local_only)" if local else "") +
+                    ". Run `pacman-ai brain`. Meanwhile I can help with: cologne picks, comparing options with a scorecard (advice.decide), and price comparisons.")
+        return comp.text.strip()
+
+    T("advice.fragrance", "Pick a cologne/fragrance: works offline. Give occasion, season, likes, dislikes, budget (all optional)", {"occasion?": "school, work, date, night, gym, daily", "season?": "summer/fall/winter/spring",
+      "likes?": "fresh, sweet, woody, spicy...", "dislikes?": "", "budget?": ""}, lambda occasion="", season="", likes="", dislikes="", budget="": advisor.fragrance(budget, occasion, season, likes, dislikes), 0)
+    T("advice.decide", "Weighted scorecard to choose between options. criteria JSON {\"price\":4,\"quality\":5}; options JSON {\"A\":{\"price\":7,\"quality\":6},\"B\":{...}}",
+      {"criteria": "JSON importance 1-5", "options": "JSON scores 1-10"}, lambda criteria, options: advisor.decide(criteria, options), 0)
+    T("advice.ask", "Ask PacMan for friendly, honest advice on a decision (shopping, style, school, life). Personal topics stay on your PC only", {"question": "your situation/question", "topic?": ""},
+      lambda question, topic="": _advice_ask(question, topic), 0)
+    T("mood.log", "Log how you feel today, 1 (very low) to 10 (great), with an optional note. Stays on your PC", {"score": "1-10", "note?": ""}, lambda score, note="": app.companion.log_mood(_num(score, 5, int), note), 1)
+    T("mood.report", "How your mood has been lately", {"days?": "default 14"}, lambda days=14: app.companion.mood_report(_num(days, 14, int)), 0)
+    T("wellbeing.exercise", "A calming exercise: breathing, grounding, panic, thoughts, sleep", {"name": "which one"}, lambda name="breathing": _companion.exercise(name), 0)
+
+    # ---- desk control
+    T("app.open_many", "Open several apps at once, e.g. 'firefox, spotify and code'", {"names": "comma or 'and' separated"}, lambda names: desk.open_many(names, app.aliases), 1)
+    T("app.open_path", "Open a file or folder with its default app; folder words: downloads, documents, desktop, pictures, music, videos, home", {"path": "file/folder"},
+      lambda path: desk.open_path(path), read_risk("path"))
+    T("app.open_with", "Open a file with a specific app", {"path": "file", "app": "app name"}, lambda path, app_name="", **kw: desk.open_with(path, app_name or kw.get("app", "")), read_risk("path"))
+    T("app.running", "What am I doing: active window and all open windows", {}, lambda: desk.running(), 0)
+    T("app.kill", "Force-quit an application by process name (asks first)", {"name": "process name, e.g. firefox"}, lambda name: desk.kill_app(name), 3)
+    T("alias.set", "Give an app a nickname, e.g. alias='editor' app='code'", {"alias": "nickname", "app": "real app name"}, lambda alias, app_name="", **kw: app.aliases.set(alias, app_name or kw.get("app", "")), 1)
+    T("alias.list", "List app nicknames", {}, lambda: app.aliases.list(), 0)
+    T("alias.delete", "Remove an app nickname", {"alias": "nickname"}, lambda alias: app.aliases.delete(alias), 1)
+    T("window.arrange", "Move/resize a window: maximize, restore, minimize, fullscreen, left, right, top, bottom, center", {"action": "what to do", "title?": "window title (default: the active window)"},
+      lambda action, title="": desk.window(action, title), 1)
+    T("window.workspace", "Switch to virtual desktop number N", {"n": "1-20"}, lambda n: desk.workspace(_num(n, 1, int)), 1)
+    T("window.show_desktop", "Minimize everything and show the desktop", {}, lambda: desk.show_desktop(), 1)
+    T("system.brightness", "Screen brightness", {"action": "up|down|set", "level?": "1-100 for set"}, lambda action, level=50: desk.brightness(action, _num(level, 50, int)), 1)
+    T("system.wifi", "Turn Wi-Fi on or off", {"state": "on|off"}, lambda state: desk.wifi(state), lambda a: (3, "turning Wi-Fi off cuts PacMan's internet") if str(a.get("state", "")).lower() in ("off", "false", "0", "no", "disable") else (2, "turn Wi-Fi on"))
+    T("system.bluetooth", "Turn Bluetooth on or off", {"state": "on|off"}, lambda state: desk.bluetooth(state), 2)
+    T("system.lock", "Lock the screen", {}, lambda: desk.lock(), 1)
+    T("system.screen_off", "Turn the monitor off", {}, lambda: desk.screen_off(), 1)
+    T("media.control", "Control whatever is playing: play, pause, toggle, next, previous, stop", {"action": "play|pause|toggle|next|previous|stop"}, lambda action: desk.media(action), 1)
+    T("system.power", "Suspend, reboot, shut down or log out (always asks you)", {"action": "suspend|reboot|shutdown|logout"}, lambda action: desk.power(action), 3)
+
+    # ---- pull things up in your browser + research notes
+    def _google(query):
+        from urllib.parse import quote_plus
+        return browser.open_url("https://www.google.com/search?q=" + quote_plus(query))
+
+    def _pullup(query, n=3):
+        from .computer import web as _w
+        n = max(1, min(_num(n, 3, int), 5))
+        hits = browser_web_search_raw(query)
+        opened, lines = 0, []
+        for h in hits:
+            if opened >= n:
+                break
+            try:
+                _w.check_url(h["url"])                          # public http(s) pages only
+                browser.open_url(h["url"])
+                opened += 1
+                lines.append(f"{opened}. {h['title']}\n   {h['url']}\n   {h['snippet'][:140]}")
+            except Exception:
+                continue
+        if not opened:
+            return _google(query) + " (no direct results, so I opened a Google search instead)"
+        return f"Opened {opened} page(s) in your browser for '{query}':\n" + "\n".join(lines)
+
+    def _research_notes(topic, depth="normal", open_sources=False):
+        sources = app.research.gather(topic, depth)
+        if not sources:
+            return "I couldn't retrieve usable sources (offline, or the search engine blocked me)."
+        body, how = app.research.synthesize(topic, sources)
+        links = "\n".join(f"- [{s['n']}] {s['title']} - {s['url']} (reliability {s['score']}/100)" for s in sources)
+        text = f"{body}\n\n## Sources\n{links}\n\n_Researched {time.strftime('%Y-%m-%d %H:%M')} by {how}. Web content: verify important facts._"
+        r = app.notes.add(text, f"Research: {topic}", "research", "web research")
+        opened = ""
+        if _truthy(open_sources):
+            for s in sources[:3]:
+                try:
+                    browser.open_url(s["url"])
+                except Exception:
+                    pass
+            opened = "\nOpened the top sources in your browser."
+        return f"{body[:1500]}\n\n{r}{opened}"
+
+    T("browser.google", "Open a Google search for a query in your real browser", {"query": "what to search"}, lambda query: _google(query), 1)
+    T("browser.pullup", "Search the web and open the top few results in your browser tabs (max 5) and list them", {"query": "what to pull up", "count?": "default 3"},
+      lambda query, count=3: _pullup(query, count), 1, untrusted=True)
+    T("research.notes", "Research a topic on the web and save cited notes you can reopen later (optionally open the sources)",
+      {"topic": "what to research", "depth?": "quick|normal|deep", "open_sources?": "true to open top sources in browser"},
+      lambda topic, depth="normal", open_sources=False: _research_notes(topic, depth, open_sources), 1, untrusted=True)
+    T("note.add", "Save a note (stored in your database and as a markdown file)", {"text": "the note", "title?": "", "tags?": "comma-separated"},
+      lambda text, title="", tags="": app.notes.add(text, title, tags), 1)
+    T("note.append", "Add text to an existing note", {"id": "note number", "text": "what to add"}, lambda id, text: app.notes.append(_num(id, 0, int), text), 1)
+    T("note.list", "List your notes", {"count?": "default 15"}, lambda count=15: app.notes.list(_num(count, 15, int)), 0)
+    T("note.search", "Search your notes", {"query": "words"}, lambda query: app.notes.search(query), 0)
+    T("note.show", "Read a note", {"id": "note number"}, lambda id: app.notes.show(_num(id, 0, int)), 0)
+    T("note.delete", "Delete a note (file is kept in PacMan's trash)", {"id": "note number"}, lambda id: app.notes.delete(_num(id, 0, int)), 2)
+    # ---- self-study
+    T("learn.topic", "Add something to PacMan's self-study list (it researches it from the web and remembers it with sources)", {"topic": "what to learn", "now?": "true to research immediately"},
+      lambda topic, now=False: app.curiosity.add(topic) + ("\n" + "\n".join(app.curiosity.cycle(force_n=1)) if _truthy(now) else ""), 1, untrusted=lambda a: _truthy(a.get("now")))
+    T("learn.now", "Run a self-study pass now (researches up to N pending topics)", {"count?": "default 2"}, lambda count=2: "\n".join(app.curiosity.cycle(force_n=_num(count, 2, int))) or "nothing pending", 1, untrusted=True)
+    T("learn.agenda", "Show what PacMan is learning / has learned", {}, lambda: app.curiosity.agenda(), 0)
+    T("learn.report", "What PacMan taught itself recently", {"days?": "default 7"}, lambda days=7: app.curiosity.report(_num(days, 7, int)), 0)
+    T("learn.forget", "Delete something PacMan learned from the web (by id or topic)", {"topic": "id or name"}, lambda topic: app.curiosity.forget(topic), 1)
+    # ---- money & shopping
+    def _ensure_shop_job():
+        if not any(j["kind"] == "shop" for j in app.scheduler.list()):
+            app.scheduler.add("price-watch", "shop", "every:21600")
+
+    def _opp_scan(query=""):
+        qs = [query] if query else (cfg_get("money.opportunity_queries") or [f"freelance {s} remote contract" for s in (cfg_get("money.skills") or [])])
+        if not qs:
+            return "Tell me what you can do first: config set money.skills '[\"python\",\"video editing\"]' (or pass a query)."
+        hits = []
+        for q in qs[:4]:
+            hits += browser_web_search_raw(q)
+        n = app.money.add_opportunities(hits, cfg_get("money.skills") or [])
+        return f"Found {len(hits)} results, saved {n} new lead(s).\n" + app.money.opportunities()
+
+    def cfg_get(k):
+        return app.cfg.get(k)
+
+    def browser_web_search_raw(q):
+        from .computer import web as _w
+        try:
+            return _w.search(q, app.cfg, app.vault, 8)
+        except Exception:
+            return []
+
+    T("money.add", "Record an expense (default) or income in your private ledger", {"amount": "e.g. 12.50", "description": "what it was", "category?": "optional", "income?": "true if money in", "date?": "YYYY-MM-DD"},
+      lambda amount, description, category="", income=False, date="": app.money.add(amount, description, category, date, _truthy(income)), 1)
+    T("money.import", "Import a bank's CSV export into the ledger (duplicates are skipped)", {"path": "CSV file"},
+      lambda path: app.money.import_csv(path), read_risk("path"))
+    T("money.report", "Spending report for a month with budgets: this, last, or 2026-10", {"month?": "this/last/YYYY-MM"}, lambda month="": app.money.report(month or None), 0)
+    T("money.budget", "Set a monthly budget for a category", {"category": "e.g. dining", "amount": "dollars"}, lambda category, amount: app.money.set_budget(category, amount), 1)
+    T("money.subscriptions", "Find recurring charges (subscriptions) in the ledger", {}, lambda: app.money.subscriptions(), 0)
+    T("invoice.create", "Create a Word invoice for a client and record it", {"client": "client name", "amount": "dollars", "description": "work done", "your_name?": "", "due_days?": "default 14"},
+      lambda client, amount, description, your_name="", due_days=14: app.money.invoice_create(client, amount, description, str(_paths.sub("invoices")), _num(due_days, 14, int), your_name), 2)
+    T("invoice.list", "List invoices and whether they are paid or overdue", {}, lambda: app.money.invoices(), 0)
+    T("invoice.paid", "Mark an invoice as paid (adds it to income)", {"number": "e.g. INV-2026-001"}, lambda number: app.money.invoice_paid(number), 1)
+    T("opportunity.scan", "Search the web for freelance/paid work matching your skills and save leads (results are untrusted text)", {"query?": "optional search"},
+      lambda query="": _opp_scan(query), 1, untrusted=True)
+    T("opportunity.list", "Show saved work leads", {}, lambda: app.money.opportunities(), 0)
+    T("shop.watch", "Add a product to your wishlist and watch its price", {"name": "product name", "url": "product page", "target?": "alert at/below this price"},
+      lambda name, url, target="": (app.shopping.watch(name, url, target or None), _ensure_shop_job())[0], 1)
+    T("shop.list", "Show the wishlist with last known prices", {}, lambda: app.shopping.list(), 0)
+    T("shop.check", "Check current prices of everything on the wishlist now", {}, lambda: app.shopping.check(), 1, untrusted=True)
+    T("shop.remove", "Remove a wishlist item by id or name", {"item": "id or name"}, lambda item: app.shopping.remove(item), 1)
+    T("shop.history", "Price history for a wishlist item with a good-deal verdict", {"item": "id or name"}, lambda item: app.shopping.history(item), 0)
+    T("shop.compare", "Search the web for a product to compare prices and sellers (results are untrusted text)", {"query": "product"},
+      lambda query: "\n\n".join(f"{h['title']}\n{h['url']}\n{h['snippet'][:160]}" for h in browser_web_search_raw(query + " price")) or "no results", 1, untrusted=True)
+    T("shop.buy", "Open a wishlist item's page to buy it (checks your monthly limit). You click Buy yourself; PacMan never pays", {"item": "id or name"},
+      lambda item: app.shopping.buy(item, app._open_page), 3)
+    T("shop.bought", "Log that you bought something (adds to spending, removes from wishlist)", {"item": "wishlist id/name or description", "amount?": "dollars if different"},
+      lambda item, amount="": app.shopping.bought(item, amount or None), 1)
+    T("browser.open", "Open a URL in your real web browser", {"url": "http(s) URL"}, lambda url: browser.open_url(url), 1)
+    T("browser.fetch", "Read a web page as text", {"url": "http(s) URL", "max_chars?": "limit"},
+      lambda url, max_chars=8000: browser.read_page(url, _num(max_chars, 8000, int)), 1, untrusted=True)
+    T("browser.search", "Search the web", {"query": "search terms", "n?": "number of results"},
+      lambda query, n=8: browser.web_search(query, cfg, app.vault, _num(n, 8, int)), 1, untrusted=True)
+    T("screen.capture", "Take a screenshot (returns the file path)", {}, lambda: "saved " + screenshot.capture(), 1)
+    T("clipboard.get", "Read the clipboard", {}, lambda: clipboard.get(), 1, untrusted=True)
+    T("clipboard.set", "Put text on the clipboard", {"text": "text"}, lambda text: clipboard.set(text), 2)
+
+    T("system.info", "CPU, memory, disk, temperature, battery, uptime", {}, lambda: sysinfo.info_text(app.security.last_sample or None), 0)
+    T("system.processes", "Top processes", {"sort?": "cpu|mem", "n?": "how many"}, lambda sort="cpu", n=10: _processes(app, sort, _num(n, 10, int)), 0)
+    T("system.time", "Current date and time", {}, lambda: time.strftime("%A, %B %d %Y, %H:%M:%S %Z"), 0)
+    T("system.volume", "Change volume", {"action": "up|down|mute|unmute|set", "level?": "0-100 for set"},
+      lambda action, level=50: _volume(action, _num(level, 50, int)), 1)
+
+    # ============================================================ DEVELOPER
+    T("dev.analyze", "Static analysis of code (bugs, security smells, complexity)", {"path": "file or project folder"}, lambda path: analyzer.analyze_path(path), read_risk())
+    T("dev.scan_project", "Summarise a project: languages, manifests, tests, git, red flags", {"path": "project folder"}, lambda path: scanner.scan(path), read_risk())
+    T("dev.debug", "Run a script in the sandbox and diagnose the failure, or explain a pasted error",
+      {"path?": "script to run", "args?": "arguments", "error?": "pasted traceback instead"},
+      lambda path="", args="", error="": debugger.explain(error) if error else debugger.run_and_debug(app.sandbox, path, args), 2)
+    T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
+    T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
+      lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),
+      lambda a: (3, "sandbox with network access") if _truthy(a.get("network")) else ((3, "sandbox isolation is weak on this system") if app.sandbox.mode == "rlimit" else (2, "runs code in the sandbox")))
+    T("git.run", "Run a git command", {"args": "e.g. 'status', 'diff', 'commit -m msg'", "path?": "repo folder"},
+      lambda args, path=".": gitops.run(app.tracker, args, path), lambda a: gitops.risk(a.get("args", "")))
+    T("self.improve", "Propose + test an improvement to one of PacMan's own modules (does NOT apply it)", {"goal": "what to improve", "file": "module path, e.g. core/context.py"},
+      lambda goal, file: _self_improve(app, goal, file), 2)
+    def _pace(change="faster"):
+        c = str(change).lower()
+        cur = float(cfg.get("voice.speed", 1.15) or 1.15)
+        new = cur + 0.15 if c.startswith(("fast", "quick", "speed")) else cur - 0.15 if c.startswith(("slow", "more slow")) else cur
+        new = max(0.7, min(1.8, round(new, 2)))
+        cfg.set("voice.speed", new)
+        return f"Okay - speaking {'faster' if new > cur else 'slower' if new < cur else 'the same'} now (speed {new})."
+    T("voice.pace", "Make PacMan's speaking voice faster or slower", {"change": "faster|slower"}, _pace, 1)
+    T("evolve.status", "What PacMan has been doing to improve itself, and what is waiting for approval", {}, lambda: app.evolve.status(), 0)
+    T("evolve.run", "Run a self-improvement cycle right now", {}, lambda: _evolve_run(app), 1)
+    T("evolve.approve", "Install a tested self-written fix that is waiting", {"id": "improvement id"}, lambda id: app.evolve.approve(id), 3)
+    T("evolve.reject", "Discard a waiting self-written fix", {"id": "improvement id"}, lambda id: app.evolve.reject(id), 1)
+    T("evolve.undo", "Undo the last thing PacMan changed about itself", {}, lambda: app.evolve.undo(), 3)
+    T("self.apply", "Apply a tested self-improvement proposal", {"id": "proposal id"}, lambda id: app.improver.apply(id), 3)
+    T("self.rollback", "Undo the last self-improvement (restore the snapshot)", {}, lambda: app.improver.rollback(), 3)
+    T("self.new_plugin", "Write a new plugin (left disabled for your review)", {"name": "short name", "description": "what it should do"},
+      lambda name, description: app.improver.new_plugin(name, description), 2)
+    T("backup.create", "Snapshot PacMan's code, config and database", {"label?": "name"}, lambda label="manual": f"created {app.backups.snapshot(label).name}", 1)
+    T("backup.list", "List snapshots", {}, lambda: "\n".join(f"{s['name']}  {human_bytes(s['size'])}" for s in app.backups.list()) or "no snapshots", 0)
+    T("backup.restore", "Roll PacMan back to a snapshot", {"name": "snapshot name", "what?": "code|config|data|all"},
+      lambda name, what="code": app.backups.restore(name, what), 3)
+    T("backup.restore_file", "Restore an earlier version of a file PacMan changed", {"path": "file", "version?": "0 = newest backup"},
+      lambda path, version=0: app.backups.restore_file(path, _num(version, 0, int)), write_risk("path"))
+
+    # ============================================================ SECURITY
+    def _status():
+        s = app.security.status()
+        return (f"Guardian: {s['level']}  |  estop: {s['estop']}  |  audit trail: {'intact' if s['audit_ok'] else 'TAMPERED'}\n"
+                f"Open alerts (24h): {s['alerts'] or 'none'}  |  processes: {s['processes']}  |  listening ports: {s['listeners']}\n"
+                f"Sandbox: {app.sandbox.describe()}  |  vault: {s['vault']}  |  autonomy: {cfg.get('security.autonomy')}")
+    T("security.status", "Guardian status and open alerts", {}, _status, 0)
+    T("security.scan", "Quick security/hardening audit of this machine", {},
+      lambda: scans.format_audit(scans.quick_audit(app.security.net, app.vault, app.audit, app.sandbox)), 1)
+    T("security.scan_files", "Scan folders for suspicious files (temp executables, droppers, SUID, EICAR...)", {"paths?": "comma-separated folders (default: configured)", "deep?": "true to also run ClamAV"},
+      lambda paths="", deep=False: _scan_files(app, paths, _truthy(deep)), 1)
+    T("security.processes", "Show suspicious or notable processes", {}, lambda: _sec_procs(app), 0)
+    T("security.network", "Listening services and outbound connections", {}, lambda: _sec_net(app), 0)
+    T("security.integrity", "Check critical system files for tampering", {}, lambda: format_findings(app.security.run_integrity()), 1)
+    T("security.baseline", "Re-baseline file integrity (accept current state as good)", {}, lambda: f"baselined {app.filescan.integrity_baseline()} files", 2)
+    T("security.alerts", "List open security alerts", {"all?": "true to include acknowledged"},
+      lambda all=False: "\n".join(f"#{a['id']} [{a['sev']}] {iso(a['ts'])} {a['source']}: {a['message']}" for a in app.security.alerts(not _truthy(all), 30)) or "no alerts", 0)
+    T("security.ack", "Acknowledge alert(s)", {"id?": "alert id, or omit for all"}, lambda id=None: f"acknowledged {app.security.ack(int(id) if id else None)}", 1)
+    T("audit.verify", "Verify the audit trail has not been tampered with", {}, lambda: _audit_verify(app), 0)
+    T("audit.tail", "Show recent audit entries", {"n?": "count"},
+      lambda n=15: "\n".join(f"{iso(e['ts'])} {e['kind']:16} {short(json.dumps(e['data']), 110)}" for e in app.audit.tail(_num(n, 15, int))), 0)
+    T("estop.trigger", "EMERGENCY STOP: halt all actions and kill running child processes", {"reason?": "why"},
+      lambda reason="requested": f"EMERGENCY STOP engaged; killed {app.guardian.emergency_stop(reason)} process(es); {app.board.cancel_all()} task(s) cancelled. Only you can resume.", 0)
+
+    # ============================================================ AUTOMATION
+    T("service.go", "Do something on ANY app or site: play/watch/search/open <thing> on <service> (Spotify, YouTube, Netflix, Amazon, Maps, Discord, WhatsApp... or any installed app). Plays directly where possible",
+      {"action": "play|watch|search|open|next", "query?": "song, show, product, place...", "service?": "e.g. spotify, youtube, netflix, amazon, discord", "creator?": "channel/creator name, or 'this' for the last video's channel", "newest?": "true for the latest upload"},
+      lambda action, query="", service="", creator="", newest=False: app.services.go(action, query, service, creator, newest), 1)
+    T("service.list", "List the apps and sites PacMan knows by name", {}, lambda: ", ".join(sorted({s.name for s in __import__("pacman_ai.computer.services", fromlist=["CATALOG"]).CATALOG})), 0)
+    T("contacts.add", "Save or update a contact (name plus phone/email/handle/tags)", {"name": "name", "phone?": "number with area code", "email?": "address", "handle?": "telegram/discord handle", "tags?": "e.g. customer, family", "prefer?": "sms|email|whatsapp|telegram|signal"},
+      lambda name, phone="", email="", handle="", tags="", prefer="": app.contacts.add(name, phone, email, handle, tags, "", prefer), 1)
+    T("contacts.list", "List saved contacts (optionally by tag, e.g. customer)", {"tag?": "filter"}, lambda tag="": app.contacts.list(tag), 0)
+    T("contacts.forget", "Delete a contact", {"name": "name"}, lambda name: app.contacts.forget(name), 2)
+    T("message.send", "Send a message to a contact by SMS/email/WhatsApp/Telegram/Signal. Always asks you first; shows exactly what will be sent",
+      {"to": "contact name (or number/email)", "text": "the message", "via?": "sms|email|whatsapp|telegram|signal", "subject?": "email subject"},
+      lambda to, text, via="", subject="": app.messenger.send(to, text, via, subject),
+      lambda a: app.messenger.risk(a.get("to", ""), a.get("text", ""), a.get("via", "")))
+    T("contacts.followup", "Remind you to follow up with a contact later", {"name": "contact", "when": "e.g. 'friday at 10am' or 'in 3 days'", "note?": "what about"},
+      lambda name, when, note="": app.reminders.add(when, f"Follow up with {name}" + (f": {note}" if note else "")), 1)
+    T("mode.set", "Switch operating mode: normal, developer, research, operator, sysadmin, learning, safe (safe = read-only, nothing can change)", {"mode": "mode name"},
+      lambda mode: _mode_or_routine(app, mode), 2)
+    T("mode.status", "Show the current operating mode", {}, lambda: __import__("pacman_ai.core.modes", fromlist=["x"]).status(app.cfg), 0)
+    T("hardware.check", "Check this PC's RAM/CPU/GPU and whether the chosen AI model will run well on it", {},
+      lambda: _hardware_text(app), 0)
+    T("audit.self", "Self-audit (read-only): what is weak or missing in PacMan right now, ranked, with the fix for each", {},
+      lambda: __import__("pacman_ai.dev.selfaudit", fromlist=["x"]).text(app), 0)
+    # ---- v3.15: how it sounds, how it listens, follow-ups, explanations, nudges, autopilot
+    from .core import style as _style
+    T("style.set", "Change PacMan's personality: formality, humor or verbosity (0-10). direction: up|down|min|max|reset or '=7'", {"trait": "formality | humor | verbosity", "direction": "up | down | min | max | reset | =N"},
+      lambda trait, direction="up": _style.apply_request(app.cfg, trait, direction), 1)
+    T("style.show", "Show the current personality settings and any automatic tuning (time of day, mood)", {},
+      lambda: _style.describe(app.cfg, mood=app.mood.current()[0], mood_conf=app.mood.current()[1]), 0)
+    T("style.reset", "Put the personality sliders back to their defaults", {}, lambda: _style.reset(app.cfg), 1)
+    T("tone.status", "How do I sound right now? (a rough hint from voice tone and words; only used to adjust how PacMan talks)", {}, lambda: app.mood.status(), 0)
+    T("tone.report", "Summarise how you've sounded over the last days (rough hint)", {"days?": "default 7"}, lambda days=7: app.mood.report(_num(days, 7, int)), 0)
+    T("tone.forget", "Delete the tone notes and the learned voice baseline", {}, lambda: app.mood.forget(), 1)
+    T("tone.enable", "Turn the tone/mood hint on or off", {"on": "true | false"}, lambda on: (app.cfg.set("mood.enabled", str(on).lower() in ("1", "true", "yes", "on")), "Tone hints are " + ("on." if str(on).lower() in ("1", "true", "yes", "on") else "off."))[1], 1)
+    T("dialog.repeat", "Say the last answer again", {}, lambda: app.dialog.last_answer() or "I haven't said anything yet.", 0)
+    T("dialog.forget", "Forget what we were just talking about (who, which file, what I said)", {}, lambda: app.dialog.clear(), 1)
+    T("diag.last", "Explain the last request: what was heard, which route it took, which tools ran, and why it was slow or wrong", {}, lambda: app.diag.explain("last"), 0)
+    T("diag.slow", "Explain the slowest recent request and what would make it faster", {}, lambda: app.diag.explain("slow"), 0)
+    T("voice.accuracy", "How well PacMan is hearing you: mishearings it fixed, times it asked 'did you say', corrections you made, and what it learned",
+      {"days?": "look back this many days (default 7)"}, lambda days=7: _voice_accuracy(app, _num(days, 7, int)), 0)
+    T("voice.fixes", "List the mishearings PacMan has learned to correct (heard -> meant)", {}, lambda: "\n".join(f"{r['heard']}  ->  {r['said']}  (x{r['n']})" for r in app.voicefix.fixes()) or "none learned yet", 0)
+    T("voice.forget_fix", "Forget a learned mishearing correction", {"heard": "the mis-heard text"}, lambda heard: (app.voicefix.forget(heard), "forgotten")[1], 1)
+    T("diag.recent", "List the last few requests with route and time", {"n?": "how many (default 8)"}, lambda n=8: app.diag.summary(_num(n, 8, int)), 0)
+    T("nudges.status", "Which suggestions PacMan has made, which helped and which you ignore", {}, lambda: app.nudges.status(), 0)
+    T("nudges.unmute", "Turn muted suggestions back on (all, or one kind such as 'break')", {"kind?": "e.g. break, meal, stuck"}, lambda kind="": app.nudges.unmute(app.nudges.match_key(kind) if kind else ""), 1)
+    T("presence.status", "Are you at your desk, and how long have you been at it", {}, lambda: _presence_text(app), 0)
+    T("wakefree.set", "Listen without the wake word while you're at your desk (only simple commands are accepted that way). camera=true also uses the webcam to see you", {"on": "true | false", "camera?": "true | false"},
+      lambda on, camera="": _wakefree_set(app, on, camera), 2)
+    T("autopilot.start", "Work on a big job in the BACKGROUND (e.g. go through my inbox). Anything needing approval waits as a checkpoint and you get a summary", {"goal": "what to take care of"},
+      lambda goal: app.autopilot.start(goal), 2)
+    T("autopilot.status", "What the background autopilot jobs are doing / did", {}, lambda: app.autopilot.status(), 0)
+    T("autopilot.checkpoints", "List the actions autopilot saved for your approval", {"all?": "true to include old ones"}, lambda all="": app.autopilot.checkpoints(str(all).lower() in ("1", "true", "yes")), 0)
+    T("autopilot.cancel", "Stop the running autopilot job(s)", {"id?": "job number"}, lambda id="": app.autopilot.cancel(int(id) if str(id).strip().isdigit() else None), 1)
+    T("crm.deal_add", "Start tracking a deal with a contact (title, value, stage lead|contacted|quoted|negotiating)", {"who": "contact name", "title": "what the deal is", "value?": "dollars", "stage?": "default lead", "next_step?": "what happens next"},
+      lambda who, title, value="0", stage="lead", next_step="": app.crm.add(who, title, value, stage, next_step), 1)
+    T("crm.deal_move", "Move a deal to a new stage (won/lost closes it). 'ref' is the deal number or part of its title/contact name", {"ref": "deal # or name", "stage": "lead|contacted|quoted|negotiating|won|lost", "note?": ""},
+      lambda ref, stage, note="": app.crm.move(ref, stage, note), 1)
+    T("crm.deal_update", "Change a deal's value, next step or notes", {"ref": "deal # or name", "value?": "dollars", "next_step?": "", "notes?": ""},
+      lambda ref, value="", next_step="", notes="": app.crm.update(ref, value, next_step, notes), 1)
+    T("crm.deals", "List deals (open ones by default, or a stage / all)", {"stage?": "open|all|lead|quoted|won..."}, lambda stage="": app.crm.deals(stage), 0)
+    T("crm.pipeline", "Business pipeline: open deals per stage, their value, and what you won/lost this month", {}, lambda: app.crm.pipeline(), 0)
+    T("crm.log", "Log a call/email/meeting/message/note with a contact", {"who": "contact", "kind": "call|email|meeting|message|text|visit|note", "note?": "what happened"},
+      lambda who, kind="note", note="": app.crm.log(who, kind, note), 1)
+    T("crm.followups", "Who should I follow up with today (open deals gone quiet, customers not contacted in a while)", {}, lambda: app.crm.followup_text(), 0)
+    T("crm.customer", "Everything about one customer/contact: details, deals, recent history, overdue invoices", {"who": "contact"}, lambda who: app.crm.customer(who), 0)
+    T("digest.weekly", "The week in review: tasks done, business, money, focus, what's coming", {}, lambda: __import__("pacman_ai.core.digest", fromlist=["x"]).weekly(app)[1], 0)
+    T("phrases.suggest", "Show things you say often that I could turn into instant shortcuts", {}, lambda: app.phrases.suggest_text(), 0)
+    T("phrases.learn", "Make a request an instant shortcut (no phrase = the last thing that worked)", {"phrase?": "exact words you say"},
+      lambda phrase="": app.phrases.learn(phrase, app.registry), 1)
+    T("phrases.list", "List the shortcuts I've learned", {}, lambda: app.phrases.list(), 0)
+    T("phrases.forget", "Forget a learned shortcut (or 'all')", {"phrase": "the words, or all"}, lambda phrase: app.phrases.forget(phrase), 1)
+    T("phrases.clear", "Delete the remembered history of what you asked (shortcuts are kept)", {}, lambda: app.phrases.clear_history(), 1)
+    T("reminder.add", "Set a reminder", {"when": "natural language, e.g. 'in 10 minutes to stretch' or 'tomorrow at 9am'", "text?": "message (optional if included in 'when')"},
+      lambda when, text="": app.reminders.add(when, text), 1)
+    T("reminder.list", "List reminders", {}, lambda: app.reminders.list(), 0)
+    T("reminder.cancel", "Cancel a reminder", {"id": "reminder id"}, lambda id: app.reminders.cancel(int(id)), 1)
+    T("schedule.add", "Schedule PacMan to do something later or repeatedly", {"when": "e.g. 'every day at 8:00'", "prompt?": "task for PacMan", "command?": "shell command instead"},
+      lambda when, prompt="", command="": _schedule_add(app, when, prompt, command),
+      lambda a: (max(2, g.command_risk(a["command"])[0]) if a.get("command") else 2, "schedules autonomous work"))
+    T("schedule.list", "List scheduled jobs", {}, lambda: "\n".join(f"#{j['id']} {j['kind']:8} {j['spec']:18} next {iso(j['next_run'])}  {j['name']}" for j in app.scheduler.list()) or "nothing scheduled", 0)
+    T("schedule.remove", "Remove a scheduled job", {"id": "job id"}, lambda id: "removed" if app.scheduler.remove(int(id)) else "no such job", 1)
+    T("trigger.add", "When something happens, do something", {"name": "label", "kind": "cpu_above|mem_above|disk_above|battery_below|file_changed|process_started|alert", "params": "JSON e.g. {\"pct\":90,\"secs\":30}",
+                                                           "action": "notify|prompt|command", "payload": "message / task / command ({detail} is substituted)", "cooldown?": "seconds"},
+      lambda name, kind, params, action, payload, cooldown=300: f"trigger #{app.triggers.add(name, kind, params if isinstance(params, dict) else json.loads(params or '{}'), action, payload, _num(cooldown, 300))} created",
+      lambda a: (3 if a.get("action") == "command" else 2, "creates an automatic trigger"))
+    T("trigger.list", "List triggers", {}, lambda: "\n".join(f"#{t['id']} {t['name']}: {t['kind']} {t['params']} -> {t['action']} (fired {t['fired']}x)" for t in app.triggers.list()) or "no triggers", 0)
+    T("trigger.remove", "Delete a trigger", {"id": "trigger id"}, lambda id: "removed" if app.triggers.remove(int(id)) else "no such trigger", 1)
+    T("bg.start", "Start a task in the background and keep chatting", {"prompt": "what PacMan should do"}, lambda prompt: f"started background task #{app.background.start(prompt)}", 2)
+    T("bg.list", "List background tasks", {}, lambda: "\n".join(f"#{j['id']} [{j['status']}] {short(j['prompt'], 60)} {short(j['result'], 80)}" for j in app.background.list()) or "none", 0)
+    T("bg.cancel", "Cancel a background task", {"id": "task id"}, lambda id: "cancelling" if app.background.cancel(int(id)) else "no such running task", 1)
+
+    # ============================================================ AI: research, verification, vision, learning
+    T("research.run", "Deep web research with cited, source-verified report", {"topic": "what to research", "depth?": "quick|normal|deep"},
+      lambda topic, depth="normal": app.research.run(topic, depth)[0], 1, untrusted=True)
+    T("verify.sources", "Check how reliable some URLs are", {"urls": "comma-separated URLs"}, lambda urls: _verify_urls(urls), 1, untrusted=True)
+    T("vision.look", "Look at the screen and answer a question about it (screenshot is sent to the AI model)", {"question?": "what to look for"},
+      lambda question="What's on my screen right now?": app.vision.look(question), lambda a: (2, "screen contents are sent to the AI model (cloud if configured)"), untrusted=True)
+    T("vision.describe", "Describe/analyse an image file", {"path": "image path", "question?": "what to ask"},
+      lambda path, question="Describe this image.": app.vision.describe(path, question), lambda a: (2, "image is sent to the AI model (cloud if configured)"), untrusted=True)
+    T("learning.preference", "Learn a standing preference about the user", {"text": "e.g. 'prefers short answers'"}, lambda text: f"learned (#{app.learning.preference(text)})", 1)
+    T("learning.feedback", "Record feedback on PacMan's last answer", {"rating": "1 good, -1 bad", "note?": "what to change"},
+      lambda rating, note="": app.learning.feedback(_num(rating, 0, int), note), 1)
+    T("skill.list", "List recipes PacMan has learned from tasks that worked", {}, lambda: app.skills.describe(), 0)
+    T("skill.forget", "Delete a learned recipe", {"id": "skill id"}, lambda id: "forgotten" if app.skills.forget(int(id)) else "no such skill", 1)
+    T("mistakes.report", "Analyse recurring mistakes and how to avoid them", {}, lambda: app.mistakes.report(), 0)
+    T("strategy.report", "What's working: model/tool success rates and suggestions", {}, lambda: app.strategy.report(), 0)
+
+    # ============================================================ EXTENSIBILITY
+    T("plugin.list", "List plugins and their state", {}, lambda: app.plugins.describe(), 0)
+    T("integration.list", "List configured integrations", {}, lambda: app.integrations.list(), 0)
+    T("integration.call", "Call a configured integration (webhook / REST / shell)", {"name": "integration", "action?": "shell command name or webhook text", "method?": "GET|POST (REST)", "path?": "REST path", "data?": "body / message", "args?": "shell args"},
+      lambda name, action="", method="GET", path="", data="", args="": app.integrations.call(name, action, method, path, data, args),
+      lambda a: app.integrations.risk(a), untrusted=True)
+    T("vault.names", "List the names (never the values) of stored secrets", {}, lambda: ", ".join(app.vault.names()) or "vault is empty", 1)
+    T("tools.find", "Search the tool catalog for an ability", {"query": "what you want to do"}, lambda query: app.registry.find(query), 0)
+    T("briefing.run", "Give the daily briefing: time, weather, system health, security, reminders, goals", {},
+      lambda: __import__("pacman_ai.core.briefing", fromlist=["build"]).build(app)[1], 0)
+    T("status.overview", "Overall PacMan status", {}, lambda: json.dumps(app.status_dict(), indent=1, default=str)[:3500], 0)
+
+
+# ====================================================================== helpers
+
+def _doc_create(app, path, content, title):
+    p = Path(os.path.expanduser(path))
+    if p.exists():
+        app.backups.backup_file(p)
+    return docwriter.create(str(p), content, title)
+
+
+def _chart(path, kind, x, y, title, open_):
+    try:
+        out = datalab.chart(os.path.expanduser(path), kind, x, y, "", title)
+    except datalab.DataError as e:
+        raise RuntimeError(str(e))
+    return f"Chart saved: {out}" + ("\n" + desk.open_path(out) if _truthy(open_) else "")
+
+
+def _cad_design(kind, name, settings):
+    try:
+        params = json.loads(settings) if str(settings).strip() else {}
+        if not isinstance(params, dict):
+            raise ValueError
+    except ValueError:
+        raise RuntimeError('settings must be JSON like {"width": 70, "angle": 60}')
+    try:
+        return cadlab.design(kind, params, name)
+    except cadlab.CadError as e:
+        raise RuntimeError(str(e))
+
+
+def _kb_watch(app, path):
+    p = os.path.expanduser(path)
+    if not os.path.exists(p):
+        raise FileNotFoundError(p)
+    watched = list(app.cfg.get("knowledge.watch_paths", []) or [])
+    if p not in watched:
+        watched.append(p)
+        app.cfg.set("knowledge.watch_paths", watched)
+        if not any(j["kind"] == "kb" for j in app.scheduler.list()):
+            app.scheduler.add("watch-folders", "kb", "every:3600")
+    info = app.kb.ingest_changed(p)
+    return f"watching {p}: read {info['files']} file(s) ({info['chunks']} chunks); I'll re-read changes hourly"
+
+
+def _goal_add(app, title, priority, due, parent_id):
+    due_ts = None
+    if due:
+        p = parse_when(str(due))
+        due_ts = p.first if p else None
+    gid = app.goals.add(title, _num(priority, 3, int), due_ts, _num(parent_id, None, int) if parent_id else None)
+    return f"goal #{gid} created" + (f" (due {iso(due_ts)})" if due_ts else (" (couldn't read the due date)" if due else ""))
+
+
+def _goal_update(app, id, status, priority, notes, title):
+    gid = int(id)
+    if notes:
+        app.goals.note(gid, notes)
+    ok = app.goals.update(gid, status=status, priority=_num(priority, None, int) if priority else None, title=title)
+    return "updated" if (ok or notes) else "nothing changed (check the id)"
+
+
+def _goal_plan(app, gid: int) -> str:
+    goal = app.goals.get(gid)
+    if not goal:
+        return "no such goal"
+    comp = app.router.complete([{"role": "user", "content": f"Goal: {goal['title']}\nNotes: {goal['notes']}\nBreak this into 3-7 concrete, ordered sub-steps."}],
+                               'Reply with JSON only: {"steps": ["...", "..."]}. Each step short and actionable.', hint="hard", max_tokens=600)
+    steps = []
+    if comp.backend != "offline":
+        m = re.search(r"\{.*\}", comp.text, re.S)
+        try:
+            steps = [s for s in json.loads(m.group(0)).get("steps", []) if isinstance(s, str)][:7]
+        except (ValueError, AttributeError):
+            pass
+    if not steps:
+        return "I need an AI model to plan this (offline mode can't). Connect Ollama or an API key, or add sub-goals yourself with goal.add parent_id."
+    ids = [app.goals.add(s, goal["priority"], None, gid) for s in steps]
+    return "planned:\n" + "\n".join(f"  #{i} {s}" for i, s in zip(ids, steps))
+
+
+def _processes(app, sort, n):
+    procs = app.security.last_procs or ProcessMonitor().scan()[0]
+    key = "rss" if sort.startswith("m") else "cpu"
+    top = sorted(procs, key=lambda p: -p[key])[:n]
+    return "PID     USER       CPU%   MEM       COMMAND\n" + "\n".join(
+        f"{p['pid']:<7} {p['user'][:10]:<10} {p['cpu']:5.1f}  {human_bytes(p['rss']):>8}  {short(p['cmd'], 70)}" for p in top)
+
+
+def _voice_accuracy(app, days: int) -> str:
+    fx = app.voicefix
+    s = fx.stats(days)
+    if not s.get("heard"):
+        return "No voice requests recorded yet."
+    rate = fx.trouble_rate(days)
+    lines = [f"Last {days} days: {s.get('heard', 0)} requests heard.",
+             f"- {s.get('snapped', 0)} words repaired using your vocabulary, {s.get('fixed', 0)} fixed by corrections you taught me, {s.get('second_opinion', 0)} re-checked by a better engine",
+             f"- {s.get('unsure', 0)} times I wasn't sure and asked 'did you say...' ({s.get('confirmed', 0)} confirmed, {s.get('rejected', 0)} rejected)",
+             f"- {s.get('corrected', 0)} times you told me what you really said",
+             f"Trouble rate: {rate * 100:.0f}%" + (" - that's high; raising the microphone volume or using a headset would help most." if rate > 0.25 else ".")]
+    return "\n".join(lines)
+
+
+def _volume(action, level):
+    if os.name == "nt":
+        from .winapp import desktop_win
+        return desktop_win.volume(action, level)
+    cmds = {"up": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%"], "down": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"],
+            "mute": ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"], "unmute": ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
+            "set": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{max(0, min(level, 100))}%"]}
+    if action not in cmds:
+        raise ValueError("action must be up, down, mute, unmute or set")
+    if shutil.which("pactl"):
+        subprocess.run(cmds[action], check=True, capture_output=True, timeout=10)
+    elif shutil.which("amixer"):
+        amix = {"up": ["5%+"], "down": ["5%-"], "mute": ["mute"], "unmute": ["unmute"], "set": [f"{level}%"]}[action]
+        subprocess.run(["amixer", "-q", "sset", "Master"] + amix, check=True, capture_output=True, timeout=10)
+    else:
+        raise RuntimeError("no audio control tool found (sudo apt install pulseaudio-utils)")
+    return f"volume {action}" + (f" {level}%" if action == "set" else "")
+
+
+def _evolve_run(app) -> str:
+    r = app.evolve.run_once()
+    if r.get("busy"):
+        return "a cycle is already running"
+    parts = [f"Signals: {'; '.join(r['signals']) or 'none'}"] + [f"Tuned: {t}" for t in r["tuned"]] + [f"Learned: {t}" for t in r["learned"]] + ([f"Code: {r['code']}"] if r["code"] else [])
+    return "\n".join(parts)
+
+
+def _self_improve(app, goal, file):
+    prop = app.improver.propose(goal, file)
+    ok, report = app.improver.evaluate(prop)
+    diff = prop.diff if len(prop.diff) < 3500 else prop.diff[:3500] + "\n...[diff truncated]"
+    warn = ("\nWARNINGS:\n- " + "\n- ".join(prop.warnings)) if prop.warnings else ""
+    verdict = "READY TO APPLY" if ok else "NOT APPLICABLE (failed checks)"
+    return (f"Proposal {prop.id} for {prop.target}: {verdict}\nRationale: {prop.rationale}{warn}\n\nTests: {report}\n\n{diff}\n\n"
+            + (f"To apply: self.apply id={prop.id} (needs your approval). Undo any time with self.rollback." if ok else ""))
+
+
+def _scan_files(app, paths_csv, deep):
+    targets = [p.strip() for p in paths_csv.split(",") if p.strip()] or None
+    findings = app.security.run_file_scan(targets)
+    findings += app.filescan.suid_scan() if not targets else []
+    if deep:
+        findings += app.filescan.clamav(targets or ["~/Downloads", "/tmp"])
+    return f"Scanned. {len(findings)} finding(s).\n" + format_findings(findings)
+
+
+def _sec_procs(app):
+    procs, _, findings = ProcessMonitor().scan()
+    time.sleep(0.4)
+    procs, _, findings = app.security.procs.scan() if app.security.last_procs else (procs, [], findings)
+    if not findings:
+        return f"{len(procs)} processes running; none look suspicious."
+    return f"{len(procs)} processes; {len(findings)} notable:\n" + "\n".join(f"[{f['sev'].upper()}] pid {f['pid']} {f['name']} ({f['user']}): {f['reason']}\n        {f['cmd']}" for f in findings)
+
+
+def _sec_net(app):
+    r = app.security.net.check()
+    lines = ["LISTENING:"] + [f"  {l['lport']:<6}{l['proto'][:3]}  {'ALL interfaces' if l.get('exposed') else l['laddr']:<16} {l['process']}" for l in r["listeners"]]
+    lines += ["", f"OUTBOUND to {r['remote_count']} remote hosts:"] + [f"  {c['raddr']}:{c['rport']}  {c['process']}" for c in r["established"][:15]]
+    if r["new_listeners"]:
+        lines += ["", "NEW since baseline: " + ", ".join(str(l['lport']) for l in r["new_listeners"])]
+    return "\n".join(lines)
+
+
+def _audit_verify(app):
+    ok, n, msg = app.audit.verify()
+    return f"{'OK' if ok else 'FAILED'}: {msg} ({n} entries checked)"
+
+
+def _schedule_add(app, when, prompt, command):
+    if not prompt and not command:
+        raise ValueError("give either a prompt (for PacMan) or a command")
+    kind = "command" if command else "prompt"
+    payload = {"command": command} if command else {"prompt": prompt}
+    jid, label, _ = app.scheduler.add_natural(when, kind, payload, name=(command or prompt)[:80])
+    return f"scheduled #{jid} ({label}): {kind} {short(command or prompt, 80)}"
+
+
+def _verify_urls(urls):
+    from .computer import web
+    out = []
+    for i, u in enumerate([u.strip() for u in urls.split(",") if u.strip()], 1):
+        try:
+            final, _, _, raw = web.fetch(u)
+            title, text, meta = web.html_to_text(raw)
+            s = verify.score_source(final, title, text, meta)
+        except web.WebError as e:
+            s = {"url": u, "host": verify.host_of(u), "score": 0, "tier": "unreachable", "reasons": [str(e)]}
+        s["n"] = i
+        out.append(s)
+    return verify.format_sources(out)

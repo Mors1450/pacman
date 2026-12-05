@@ -1,0 +1,154 @@
+"""Filesystem control. Safe by construction: overwritten files are backed up first and deletes go to a
+trash folder instead of being unlinked, so almost everything PacMan does here can be undone."""
+from __future__ import annotations
+
+import fnmatch
+import os
+import shutil
+import stat
+import time
+from pathlib import Path
+
+from .. import paths
+from ..util import human_bytes
+
+
+def resolve(path: str) -> Path:
+    return Path(os.path.expanduser(str(path))).resolve()
+
+
+class FileSystem:
+    def __init__(self, backups):
+        self.backups = backups
+        self.trash = paths.sub("trash")
+
+    def read(self, path: str, start: int = 0, max_chars: int = 12000) -> str:
+        p = resolve(path)
+        if p.is_dir():
+            raise IsADirectoryError(f"{p} is a directory (use fs.list)")
+        raw = p.read_bytes()[: 4 * 1024 * 1024]
+        if b"\x00" in raw[:4096]:
+            return f"{p} looks like a binary file ({human_bytes(p.stat().st_size)}); not displaying it."
+        text = raw.decode("utf-8", errors="replace")
+        start = max(0, int(start))
+        chunk = text[start:start + int(max_chars)]
+        more = len(text) - (start + len(chunk))
+        return chunk + (f"\n...[{more} more chars; call again with start={start + len(chunk)}]" if more > 0 else "")
+
+    def list(self, path: str = ".", depth: int = 1, max_entries: int = 200) -> str:
+        root = resolve(path)
+        if not root.is_dir():
+            raise NotADirectoryError(str(root))
+        lines, count = [], 0
+
+        def walk(d: Path, level: int):
+            nonlocal count
+            try:
+                entries = sorted(d.iterdir(), key=lambda e: (not e.is_dir(), e.name.lower()))
+            except PermissionError:
+                lines.append("  " * level + "[permission denied]")
+                return
+            for e in entries:
+                if count >= max_entries:
+                    return
+                count += 1
+                try:
+                    st = e.lstat()
+                    kind = "d" if stat.S_ISDIR(st.st_mode) else ("l" if stat.S_ISLNK(st.st_mode) else "-")
+                    size = "" if kind == "d" else human_bytes(st.st_size)
+                except OSError:
+                    kind, size = "?", ""
+                lines.append(f"{'  ' * level}{kind} {e.name}{'/' if kind == 'd' else ''}  {size}".rstrip())
+                if kind == "d" and level + 1 < depth:
+                    walk(e, level + 1)
+
+        walk(root, 0)
+        suffix = f"\n...[truncated at {max_entries} entries]" if count >= max_entries else ""
+        return f"{root}\n" + "\n".join(lines) + suffix
+
+    def write(self, path: str, content: str, overwrite: bool = True) -> str:
+        p = resolve(path)
+        existed = p.exists()
+        if existed and not overwrite:
+            raise FileExistsError(str(p))
+        backup = self.backups.backup_file(p) if existed else None
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".pacman-tmp")
+        tmp.write_text(content)
+        os.replace(tmp, p)
+        return f"wrote {len(content)} chars to {p}" + (f" (previous version backed up)" if backup else "")
+
+    def append(self, path: str, content: str) -> str:
+        p = resolve(path)
+        if p.exists():
+            self.backups.backup_file(p)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, "a") as f:
+            f.write(content)
+        return f"appended {len(content)} chars to {p}"
+
+    def mkdir(self, path: str) -> str:
+        resolve(path).mkdir(parents=True, exist_ok=True)
+        return f"created {resolve(path)}"
+
+    def move(self, src: str, dst: str) -> str:
+        s, d = resolve(src), resolve(dst)
+        if d.exists() and d.is_file():
+            self.backups.backup_file(d)
+        shutil.move(str(s), str(d))
+        return f"moved {s} -> {d}"
+
+    def copy(self, src: str, dst: str) -> str:
+        s, d = resolve(src), resolve(dst)
+        if d.is_file():
+            self.backups.backup_file(d)
+        if s.is_dir():
+            shutil.copytree(s, d, dirs_exist_ok=True)
+        else:
+            d.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(s, d)
+        return f"copied {s} -> {d}"
+
+    def delete(self, path: str) -> str:
+        p = resolve(path)
+        if not p.exists() and not p.is_symlink():
+            raise FileNotFoundError(str(p))
+        if str(p) in ("/", str(Path.home())):
+            raise PermissionError("refusing to delete / or your home directory")
+        slot = self.trash / time.strftime("%Y%m%d-%H%M%S")
+        slot.mkdir(parents=True, exist_ok=True)
+        dest = slot / p.name
+        shutil.move(str(p), str(dest))
+        (slot / (p.name + ".origin")).write_text(str(p))
+        return f"moved {p} to trash ({dest}); restore by moving it back"
+
+    def info(self, path: str) -> str:
+        p = resolve(path)
+        st = p.stat()
+        return (f"{p}\n type: {'directory' if p.is_dir() else 'file'}\n size: {human_bytes(st.st_size)}\n"
+                f" mode: {stat.filemode(st.st_mode)}\n modified: {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(st.st_mtime))}")
+
+    def search(self, root: str = ".", name: str = "", text: str = "", limit: int = 40) -> str:
+        base, hits = resolve(root), []
+        skip = {".git", "node_modules", "__pycache__", ".cache", ".venv"}
+        for dirpath, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d not in skip]
+            for f in files:
+                if name and not fnmatch.fnmatch(f.lower(), name.lower() if "*" in name else f"*{name.lower()}*"):
+                    continue
+                fp = Path(dirpath) / f
+                if text:
+                    try:
+                        if fp.stat().st_size > 2_000_000:
+                            continue
+                        for i, line in enumerate(fp.read_text(errors="ignore").splitlines(), 1):
+                            if text.lower() in line.lower():
+                                hits.append(f"{fp}:{i}: {line.strip()[:120]}")
+                                break
+                    except OSError:
+                        continue
+                else:
+                    hits.append(str(fp))
+                if len(hits) >= limit:
+                    return "\n".join(hits) + f"\n...[stopped at {limit} results]"
+        return "\n".join(hits) or "no matches"

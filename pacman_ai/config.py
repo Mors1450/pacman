@@ -1,0 +1,234 @@
+"""Configuration system: JSON file with defaults, dotted get/set, atomic saves."""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import threading
+from pathlib import Path
+
+from . import paths
+
+DEFAULTS: dict = {
+    "name": "PacMan",
+    "user_name": "",
+    "brain": {
+        "mode": "auto",                      # auto | local | cloud
+        "ollama_url": "http://127.0.0.1:11434",
+        "ollama_model": "llama3.1:8b",
+        "base_model": "",                  # the open model your 'pacman' model is built on
+        "num_ctx": 8192,                   # context window sent to Ollama (needs ~1-3 GB extra RAM); raise to 16384+ if you have the memory
+        "keep_alive": "2h",                # keep the model loaded so replies don't wait for a reload
+        "ollama_vision_model": "llava",
+        "cloud_model": "claude-sonnet-5-5",
+        "cloud_fast_model": "claude-haiku-5-5",
+        "anthropic_key_name": "anthropic_api_key",
+        "max_tokens": 2048,
+        "temperature": 0.3,
+        "timeout": 120,
+        "context_chars": 16000,
+        "max_steps": 14,
+        "max_cloud_calls_per_day": 500,
+        "auto_model": False,               # True = pick a different INSTALLED model per task. Off by default: swapping models reloads gigabytes every time. Vision still switches when needed.
+        "fast_path": True,                 # simple commands (time, volume, music, math, open app...) run instantly without the model
+        "direct_answer": True,             # a short tool result is the answer; no second model call to read it back
+        "max_tools": 16,                   # tools shown to the model per request (fewer = faster prompt evaluation)
+        "max_tokens_quick": 600,           # reply cap for simple requests
+        "smalltalk": True,                 # hello / thanks / how are you / who are you / jokes are answered instantly, without the model
+        "lean_prompt": True,               # plain questions get a small prompt (no knowledge base, recipes, goals; 6 tools): several times faster to start answering
+        "lean_tools": 6, "max_tokens_lean": 300,
+        "auto_fast": True,                 # use a small installed model (<= 4B, e.g. llama3.2:3b) for plain chat if you have one
+        "fast_model": "", "fast_num_ctx": 4096,
+        "prewarm": True,
+        "verify_actions": True,            # after an action, check it really happened before claiming success                   # load the models into memory when PacMan starts
+        "native_tools": True,              # structured tool calling for local models that support it (JSON protocol is the fallback)
+    },
+    "security": {
+        "autonomy": "balanced",              # cautious | balanced | autonomous
+        "approval_timeout": 120,
+        "fs_roots": [str(Path.home()), "/tmp"],
+        "protected_paths": ["/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/var/lib",
+                            "~/.ssh", "~/.gnupg", "~/.pacman/vault.enc", "~/.pacman/audit.log",
+                            "~/.pacman/config.json"],
+        "scan_paths": ["/tmp", "/var/tmp", "/dev/shm", "~/Downloads", "~"],
+        "monitor_interval": 3,
+        "file_scan_interval": 900,
+        "integrity_interval": 3600,
+        "alert_cooldown": 300,
+        "notify_min_severity": "high",
+    },
+    "permissions": {},
+    "automation": {"tick": 1.0, "trigger_poll": 5.0},
+    "calendar": {"sources": [], "alert_minutes": 15, "allow_private": False},
+    "mail": {"imap_host": "", "imap_port": 993, "user": "", "local_only": True, "smtp_host": "", "smtp_port": 465},
+    "mode": {"current": "normal"},
+    "backup": {"auto": True, "keep": 7, "copy_to": ""},
+    "digest": {"weekly": True, "weekly_day": 0, "last_weekly": ""},
+    "crm": {"followup_days": 7, "stale_days": 21},
+    "style": {"formality": 6, "humor": 3, "verbosity": 4, "auto_time": True, "auto_mood": True, "night_start": "22:00", "night_end": "06:00",
+              "morning_end": "09:00", "night_volume": 0.6},
+    "mood": {"enabled": True, "audio": True, "min_confidence": 0.5, "baseline_frozen": False},      # tone hint: local, labels only, 14 days
+    "dialog": {"enabled": True, "ttl_minutes": 30, "interrupt_secs": 25},                         # follow-ups: "send that to him", "no, the other one"
+    "nudges": {"stuck": True, "stuck_minutes": 10, "breaks": True, "break_after_minutes": 110, "mute_after": 4},
+    "presence": {"enabled": True, "camera": False, "camera_secs": 20, "desk_secs": 120, "break_idle_secs": 300, "interval": 30},
+    "autopilot": {"max_steps": 30, "max_minutes": 20, "max_checkpoints": 25},
+    "messaging": {"kdeconnect_device": ""},
+    "news": {"feeds": [], "allow_private": False},
+    "companion": {"local_only": True},                # talk-mode replies come from a model on YOUR PC only (set false to allow Claude API)
+    "downloads": {"max_mb": 200},
+    "shopping": {"monthly_limit": 0},                # dollars; 0 = no limit. PacMan never places orders itself.
+    "money": {"skills": [], "opportunity_queries": []},   # e.g. skills ["python","video editing"]
+    "proactive": {"enabled": True, "max_per_day": 6},
+    "knowledge": {"watch_paths": []},                # folders PacMan keeps re-reading, e.g. ["~/Documents/notes", "~/school"]
+    "school": {"canvas_url": "", "allow_private": False},
+    "screen_agent": {"max_steps": 25, "allow_terminal": False},
+    "persona": {"address": "sir", "style": "jarvis"},       # how PacMan addresses you ("sir", "boss", your name...)
+    "briefing": {"on_start": True, "speak_on_start": True, "weather_location": "", "news": False, "mail": True},
+    "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": False,
+               "interval_minutes": 30, "max_proposals_per_day": 3},
+    "voice": {
+        "enabled": False,
+        "wake_words": ["pac man", "pacman", "hey pac man"],
+        "vosk_model": "",                    # path to an unpacked Vosk model directory
+        "speak_replies": True,
+        "piper_model": "",                   # path to a Piper .onnx voice (much nicer than espeak); auto-detected in ~/.pacman/voices
+        "rate": 165,                         # espeak words per minute
+        "follow_up_secs": 8,
+        "hot_max_minutes": 30,                 # after answering, keep listening this long without needing the wake word
+        "max_spoken_chars": 280,
+        "min_command_conf": 0.6, "second_opinion": True, "confirm_unsure": True,   # smarter ears (interface/repair.py)
+        "sapi_voice": "",                    # Windows built-in voice name (blank = the Windows default)
+        "piper_voice": "",                   # name of an installed voice in ~/.pacman/voices (see: pacman-ai voice-setup --list)
+        "speed": 1.15,                       # speaking speed (0.5 - 2.0); 1.15 is a natural conversational pace
+        "volume": 1.0, "pause": 0.06,        # voice loudness (0.05-1) and the gap between sentences (seconds)
+        "vad_sensitivity": 6, "interrupt_sensitivity": 6,   # 1-10: how readily it notices you speaking / talking over it
+        "barge_in": True,                    # talk over PacMan and it stops at once (best with headphones; sensitivity: interrupt_sensitivity)
+        "barge_ratio": 2.4, "barge_floor": 2500,
+        "ack_after_secs": 3.0,               # say "one moment" if an answer takes longer than this (0 = never)
+        "conversation_minutes": 10,          # "let's talk": no wake word needed for this long
+        "wake_confidence": 0.5,              # ignore a wake word the recogniser was unsure about
+        "chunk_bytes": 3200,
+        "speaker_mode": "off",               # off | soft (unknown voices get safe requests only) | strict (unknown voices are ignored)
+        "speaker_strictness": 1.0,           # >1 = pickier about whose voice it is
+        "speaker_adapt": False,              # slowly follow your voice as it changes (only from sentences that match you confidently)
+        "stt_engine": "vosk",                # vosk (fast) | whisper (accurate; push-to-talk only; needs faster-whisper or whisper.cpp)
+        "speech_peak": 1500,                 # how loud counts as speech: `pacman-ai voice-tune` sets this for your mic and room
+        "silence_secs": 1.2,                 # how long a pause ends a push-to-talk sentence
+        "stream": True, "stop_word": True, "wake_free": False, "open_mic": False,                   # no wake word needed, always listening (best with speaker_mode soft/strict; `pacman-ai jarvis --open-mic`)
+        "narrate": True,                     # in `jarvis` mode, say short updates while it works ("Opening Firefox.")
+        "announce": True,                    # in `jarvis` mode, say when a background job / mission finishes or a serious alert fires
+        "quiet_hours": "23:00-07:00",        # nothing is spoken unprompted then (except CRITICAL security alerts)
+        "announce_per_hour": 12,
+        "approve_by_voice": True,            # answer "yes"/"no" out loud when PacMan asks (high-risk actions need the word "approve")
+    },
+    "audio": {"input_device": "auto", "output_device": "auto", "mic_gain": "auto"},       # "auto" = whatever Windows has selected in Sound settings
+    "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "check_updates": True, "update_url": "", "setup_done": False},
+    "routines": {"enabled": True},
+    "lectures": {"local_only": True, "keep_audio": False, "reminder_minutes": 20, "max_hours": 3},
+    "transcribe": {"engine": "auto", "model": "small", "whisper_model": ""},
+    "overnight": {"start": "01:00", "end": "06:00", "max_per_night": 3, "minutes_per_job": 25},
+    "activity": {"enabled": False, "interval": 10, "keep_days": 30, "idle_secs": 300, "paused": False},
+    "eyes": {"local_only": True, "keep_shots": False},
+    "jarvis": {"briefing": True, "last_briefing": "", "offered_enroll": False},
+    "ui": {"default": "face"},          # what plain `pacman-ai` opens: face (full-screen, hands-free) | terminal
+    "face": {"angle": 75, "captions": "alerts", "browser": "", "fullscreen": True, "size": ""},
+    "selftrain": {"enabled": False, "min_examples": 300, "min_days_between": 7, "epochs": 2, "max_hours": 6,
+                  "hf_base": "", "hf_base_dir": "", "convert_script": "", "finetune_script": ""},
+    "objects": {"local_only": True, "threshold": 0.80, "margin": 0.03},
+    "termwatch": {"enabled": False, "notify": True, "max_per_hour": 8},
+    "repos": {"watch": []},
+    "desktop": {"hotkey": "Ctrl+Alt+Space", "voice": True, "approval_timeout": 120},
+    "history": {"clipboard": False, "screen": False, "keep_days": 30, "clip_interval": 2.0, "screen_interval": 120, "paused": False},
+    "index": {"folders": [], "packs": {}, "max_files": 20000},
+    "focus": {"distractions": [], "suggest_cards": True},
+    "phone": {"enabled": False, "chat_ids": [], "allow_high": False, "push_notifications": False, "rate_per_minute": 12, "approval_timeout": 120},
+    "home": {"url": "", "allow_sensitive": False, "timeout": 10},
+    "hud": {"port": 8765, "allow_actions": False},
+    "translate": {"local_only": False},
+    "learning": {"auto_reflect": True, "phrases": True, "reflect_min_steps": 2, "auto_skills": True, "record_traces": True,
+                 "interests": [],                                   # e.g. ["rust", "kali linux tools"]: topics PacMan studies on its own
+                 "web": {"enabled": True, "max_topics_per_day": 6, "use_goals": False}},
+    "research": {"max_sources": 5, "timeout": 15, "search_backend": "ddg", "searxng_url": ""},
+    "api": {"socket": True},
+    "backups": {"keep": 10},
+    "integrations": {},
+}
+
+
+def _merge(base: dict, over: dict) -> dict:
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            _merge(base[k], v)
+        else:
+            base[k] = v
+    return base
+
+
+def _windows_defaults() -> None:
+    """On Windows the 'protected' places are Windows' own, not /etc and /usr."""
+    import os
+    import tempfile
+    home = str(Path.home())
+    data = str(paths.default_home())
+    DEFAULTS["security"]["fs_roots"] = [home, tempfile.gettempdir()]
+    DEFAULTS["security"]["protected_paths"] = [os.environ.get("SystemRoot", r"C:\Windows"), os.environ.get("ProgramFiles", r"C:\Program Files"),
+                                               os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), os.environ.get("ProgramData", r"C:\ProgramData"),
+                                               home + r"\.ssh", home + r"\.gnupg", home + r"\AppData\Roaming\Microsoft", data + r"\vault.enc",
+                                               data + r"\audit.log", data + r"\config.json"]
+    DEFAULTS["security"]["scan_paths"] = [tempfile.gettempdir(), home + r"\Downloads", home + r"\AppData\Local\Temp"]
+    DEFAULTS["hud"]["allow_actions"] = True               # the desktop app IS the local GUI (still token + same-origin protected)
+    DEFAULTS["voice"]["enabled"] = True
+
+
+if os.name == "nt":
+    _windows_defaults()
+
+
+class Config:
+    def __init__(self, path: str | Path | None = None):
+        self.path = Path(path) if path else paths.file("config.json")
+        self._lock = threading.RLock()
+        self.data: dict = copy.deepcopy(DEFAULTS)
+        self.load()
+
+    def load(self) -> None:
+        with self._lock:
+            if self.path.exists():
+                try:
+                    _merge(self.data, json.loads(self.path.read_text()))
+                except (OSError, ValueError):
+                    pass
+
+    def save(self) -> None:
+        with self._lock:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, indent=2))
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, self.path)
+
+    def get(self, key: str, default=None):
+        with self._lock:
+            cur = self.data
+            for part in key.split("."):
+                if not isinstance(cur, dict) or part not in cur:
+                    return default
+                cur = cur[part]
+            return cur
+
+    def set(self, key: str, value):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                pass
+        with self._lock:
+            parts = key.split(".")
+            cur = self.data
+            for part in parts[:-1]:
+                cur = cur.setdefault(part, {})
+            cur[parts[-1]] = value
+            self.save()
+        return value
+
+    def section(self, name: str) -> dict:
+        return self.data.setdefault(name, {})

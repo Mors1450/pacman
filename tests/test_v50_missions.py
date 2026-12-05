@@ -1,0 +1,102 @@
+import json
+import threading
+import time
+import unittest
+
+from base import AlwaysYes, PMCase, Scripted
+from pacman_ai.core import offline
+from pacman_ai.core.missions import parse_plan, split_parts
+
+
+class Parsing(unittest.TestCase):
+    def test_split(self):
+        self.assertEqual(split_parts("1. check disk\n2) list downloads\n- read notes"), ["check disk", "list downloads", "read notes"])
+        self.assertEqual(split_parts("a; b ;c"), ["a", "b", "c"])
+        self.assertEqual(split_parts("just one thing"), [])
+        self.assertEqual(len(split_parts(";".join("p%d" % i for i in range(12)))), 5)       # capped
+
+    def test_parse_plan(self):
+        self.assertEqual(parse_plan('{"parts": ["x", "y"]}'), ["x", "y"])
+        self.assertEqual(parse_plan('sure! ["x","y"]'), ["x", "y"])
+        self.assertEqual(parse_plan("nonsense"), [])
+        self.assertEqual(parse_plan('{"parts": "no"}'), [])
+        self.assertEqual(parse_plan('{"parts": [{"a":1}, "ok"]}'), ["ok"])
+
+
+class Running(PMCase):
+    def wait(self, app, mid, secs=15):
+        end = time.time() + secs
+        while time.time() < end:
+            if app.missions.get(mid)["status"] != "running":
+                return
+            time.sleep(0.05)
+        self.fail("mission did not finish")
+
+    def test_parts_run_in_parallel_and_merge(self):
+        app = self.make_app()
+        barrier = threading.Barrier(3, timeout=5)           # all three parts must be inside the model at the same moment
+
+        class Par(Scripted):
+            def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, tools=None):
+                if "part" in messages[-1]["content"] and "result" not in messages[-1]["content"]:
+                    barrier.wait()
+                return json.dumps({"final": "done: " + messages[-1]["content"][:30]})
+        app.router.backends = {"ollama": Par([]), "offline": app.router.backends["offline"]}
+        r = app.missions.start("compare things", ["part one", "part two", "part three"])
+        self.wait(app, r["id"])
+        m = app.missions.get(r["id"])
+        self.assertEqual(m["status"], "done")
+        self.assertIn("[3]", m["result"])
+        self.assertEqual(app.db.one("SELECT status FROM missions WHERE id=?", (r["id"],))["status"], "done")
+
+    def test_partial_failure_is_reported(self):
+        app = self.make_app()
+        orig = app.background.orch.run
+
+        def run(prompt, **k):
+            if "bad" in prompt:
+                raise RuntimeError("boom")
+            return orig(prompt, **k)
+        app.background.orch.run = run
+        self.script(app, [{"final": "fine"}] * 5)
+        r = app.missions.start("g", ["good one", "bad one"])
+        self.wait(app, r["id"])
+        m = app.missions.get(r["id"])
+        self.assertEqual(m["status"], "partial")
+        self.assertIn("FAILED", m["result"])
+
+    def test_unsplittable_runs_as_single(self):
+        app = self.make_app()
+        self.script(app, [{"final": "ok"}] * 3)
+        r = app.missions.start("just do one thing")
+        self.assertEqual(len(r["parts"]), 1)
+        self.wait(app, r["id"])
+
+    def test_no_recursive_missions(self):
+        app = self.make_app()
+        out = {}
+
+        def inside():
+            try:
+                app.missions.start("x", ["a", "b"])
+            except RuntimeError as e:
+                out["e"] = str(e)
+        t = threading.Thread(target=inside, name="pacman-bg_1")
+        t.start(); t.join()
+        self.assertIn("can't start another mission", out["e"])
+
+    def test_tool_status_and_intents(self):
+        app = self.make_app()
+        self.assertIn("No missions", app.registry.call("mission.status", {}).output)
+        self.assertEqual(offline.intent("in parallel: check my disk; list my downloads")["tool"], "mission.start")
+        self.assertEqual(offline.intent("mission 3")["args"]["id"], "3")
+        self.assertEqual(offline.intent("cancel mission 2")["tool"], "mission.cancel")
+
+    def test_empty_goal_rejected(self):
+        app = self.make_app()
+        with self.assertRaises(ValueError):
+            app.missions.start("  ")
+
+
+if __name__ == "__main__":
+    unittest.main()

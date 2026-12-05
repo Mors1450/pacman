@@ -1,0 +1,95 @@
+# Builds dist\PacMan-Setup.exe on Windows 10/11. Double-click Build-PacMan.bat (it calls this). Needs internet once, for the downloads.
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+Set-Location $Root
+function Step($m) { Write-Host "`n=== $m" -ForegroundColor Yellow }
+function Download($url, $out) {
+    Write-Host "  downloading $url"
+    Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing
+    if (-not (Test-Path $out) -or (Get-Item $out).Length -lt 1000) { throw "download failed: $url" }
+}
+
+# ---- where the bundled speech parts come from (change a URL here if a download ever moves)
+$PiperUrl = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
+$VoiceName = "en_GB-alan-medium"
+$VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium"
+$VoskUrl = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
+
+Step "Python"
+$py = (Get-Command py -ErrorAction SilentlyContinue)
+if (-not $py) { $py = (Get-Command python -ErrorAction SilentlyContinue) }
+if (-not $py) { throw "Python 3.10-3.13 isn't installed. Install it from python.org (tick 'Add to PATH'), then run this again." }
+$pyexe = $py.Source
+$pyargs = @(); if ($py.Name -ieq "py.exe") { $pyargs = @("-3") }
+& $pyexe @pyargs --version
+
+Step "Build environment"
+if (-not (Test-Path "$Root\.buildenv")) { & $pyexe @pyargs -m venv "$Root\.buildenv" }
+$vpy = "$Root\.buildenv\Scripts\python.exe"
+& $vpy -m pip install --upgrade pip | Out-Null
+& $vpy -m pip install -r "$Root\windows\requirements.txt"
+if ($LASTEXITCODE -ne 0) { throw "installing the build requirements failed" }
+
+Step "Tests"
+# A failing test stops the build: nothing gets packaged from code that doesn't pass.
+Push-Location "$Root\tests"
+& $vpy -m unittest test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline
+$testExit = $LASTEXITCODE
+Pop-Location
+if ($testExit -ne 0) { throw "Tests failed - not building. Fix the failures above (or send them to PacMan's author)." }
+
+Step "Icon + program"
+& $vpy "$Root\windows\make_icon.py"
+$Version = (& $vpy -c "import sys; sys.path.insert(0,'$Root'); import pacman_ai; print(pacman_ai.__version__)").Trim()
+Write-Host "  version $Version"
+Remove-Item -Recurse -Force "$Root\dist\PacMan", "$Root\build" -ErrorAction SilentlyContinue
+& $vpy -m PyInstaller --noconfirm --distpath "$Root\dist" --workpath "$Root\build" "$Root\windows\pacman.spec"
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
+$App = "$Root\dist\PacMan"
+Set-Content -Path "$App\version.txt" -Value $Version -NoNewline
+
+Step "Voice (Piper) and speech recognition (Vosk)"
+$tmp = Join-Path $env:TEMP "pacman-build"; New-Item -ItemType Directory -Force $tmp | Out-Null
+Download $PiperUrl "$tmp\piper.zip"
+Expand-Archive "$tmp\piper.zip" -DestinationPath $tmp -Force
+Copy-Item "$tmp\piper" "$App\piper" -Recurse -Force
+New-Item -ItemType Directory -Force "$App\voices" | Out-Null
+Download "$VoiceBase/$VoiceName.onnx" "$App\voices\$VoiceName.onnx"
+Download "$VoiceBase/$VoiceName.onnx.json" "$App\voices\$VoiceName.onnx.json"
+New-Item -ItemType Directory -Force "$App\models" | Out-Null
+Download $VoskUrl "$tmp\vosk.zip"
+Expand-Archive "$tmp\vosk.zip" -DestinationPath "$App\models" -Force
+
+Step "Smoke test the packaged app"
+function Run-Exe([string]$exe, [string[]]$exeArgs) {
+    # PacMan.exe is a windowed program: PowerShell neither waits for it nor captures its output unless we ask Start-Process to.
+    $o = [IO.Path]::GetTempFileName(); $e = [IO.Path]::GetTempFileName()
+    $p = Start-Process $exe -ArgumentList $exeArgs -Wait -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError $e
+    $text = (Get-Content $o -Raw -ErrorAction SilentlyContinue); Remove-Item $o, $e -Force -ErrorAction SilentlyContinue
+    return @{ Code = $p.ExitCode; Out = ("" + $text).Trim() }
+}
+
+$vf = Join-Path $env:TEMP "pm-version.txt"; Remove-Item $vf -ErrorAction SilentlyContinue
+[void](Run-Exe "$App\PacMan.exe" @("--version", "--out", $vf))
+$v = if (Test-Path $vf) { (Get-Content $vf -Raw).Trim() } else { "" }
+if ($v -ne $Version) { throw "packaged app reports '$v', expected '$Version'" }
+$r = Run-Exe "$App\PacMan.exe" @("--pm-helper", "devices")
+$dev = $r.Out
+if ($r.Code -ne 0) { throw "the packaged audio helper failed to start" }
+Write-Host "  audio devices seen: $dev"
+
+Step "Installer"
+$iscc = @("$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) {
+    Write-Host "  installing Inno Setup (needed once)"
+    winget install --id JRSoftware.InnoSetup -e --silent --accept-source-agreements --accept-package-agreements
+    $iscc = @("$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $iscc) { throw "Inno Setup isn't installed. Get it from jrsoftware.org/isdl.php, then run this again." }
+& $iscc "/DAppVersion=$Version" "$Root\windows\installer.iss"
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+$setup = "$Root\dist\PacMan-Setup.exe"
+$hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+Write-Host "`nDONE: $setup" -ForegroundColor Green
+Write-Host "sha256 $hash"

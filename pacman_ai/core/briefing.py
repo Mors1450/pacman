@@ -1,0 +1,187 @@
+"""Briefing: the 'good morning, here's your day' report PacMan gives on start-up, on request, or on a schedule.
+build() returns (spoken, full): `spoken` is a short natural paragraph for text-to-speech, `full` is the detailed screen version."""
+from __future__ import annotations
+
+import time
+
+from ..computer import sysinfo, web
+
+
+def greeting(cfg, now: float | None = None) -> str:
+    h = time.localtime(now or time.time()).tm_hour
+    part = "Good morning" if 4 <= h < 12 else "Good afternoon" if 12 <= h < 18 else "Good evening"
+    who = cfg.get("persona.address") or cfg.get("user_name") or "sir"
+    return f"{part}, {who}."
+
+
+def _weather(cfg) -> str:
+    loc = (cfg.get("briefing.weather_location") or "").strip()
+    if not loc:
+        return ""
+    try:
+        from urllib.parse import quote
+        _final, status, _h, raw = web.fetch(f"https://wttr.in/{quote(loc)}?format=%l:+%C,+%t", timeout=6)
+        text = raw.strip() if isinstance(raw, str) else raw.decode("utf-8", "replace").strip()
+        return text[:120] if status == 200 and "<" not in text else ""
+    except Exception:
+        return ""
+
+
+def build(app) -> tuple[str, str]:
+    cfg = app.cfg
+    now = time.time()
+    said, shown = [greeting(cfg, now)], []
+    shown.append(f"{greeting(cfg, now)}  It is {time.strftime('%A, %B %d, %H:%M', time.localtime(now))}.")
+    said.append(f"It's {time.strftime('%A, %B %d, %I:%M %p', time.localtime(now)).replace(' 0', ' ')}.")
+
+    w = _weather(cfg)
+    if w:
+        shown.append(f"Weather - {w}")
+        said.append(w.replace(":", ",") + ".")
+
+    # machine
+    try:
+        s = app.security.last_sample or sysinfo.SystemSampler().sample()
+        bits = [f"CPU {s['cpu']:.0f}%", f"memory {s['mem_pct']:.0f}%", f"disk {s['disk_pct']:.0f}% full"]
+        if s.get("battery"):
+            bits.append(f"battery {s['battery']['percent']}%")
+        shown.append("System - " + ", ".join(bits) + f", up {sysinfo.fmt_uptime(s['uptime'])}.")
+        warn = []
+        if s["disk_pct"] > 90:
+            warn.append("your disk is almost full")
+        if s["mem_pct"] > 90:
+            warn.append("memory is under pressure")
+        if s.get("battery") and s["battery"]["percent"] < 20 and "dis" in str(s["battery"].get("status", "")).lower():
+            warn.append("battery is low")
+        said.append("All systems nominal." if not warn else "Heads up: " + " and ".join(warn) + ".")
+    except Exception:
+        pass
+
+    # security
+    try:
+        st = app.security.status()
+        lvl = st["level"]
+        shown.append(f"Security - Guardian {lvl}; {st['alerts'] or 'no'} open alert(s); audit trail {'intact' if st['audit_ok'] else 'TAMPERED'}.")
+        if lvl == "ESTOP":
+            said.append("The emergency stop is active.")
+        elif lvl in ("RED", "YELLOW"):
+            said.append(f"Security is {lvl.lower()}, with {st['alerts']} open alerts. Say 'show alerts' when you're ready.")
+        elif not st["audit_ok"]:
+            said.append("Warning: the audit trail failed verification.")
+        else:
+            said.append("Security is green.")
+    except Exception:
+        pass
+
+    # next 24h reminders
+    try:
+        soon = [r for r in app.scheduler.list() if r["kind"] == "reminder" and r["next_run"] < now + 86400]
+        if soon:
+            shown.append("Reminders next 24h:\n" + "\n".join(
+                f"  {time.strftime('%H:%M', time.localtime(r['next_run']))}  {r['payload'].get('text', r['name'])}" for r in soon[:6]))
+            first = soon[0]
+            said.append(f"You have {len(soon)} reminder{'s' if len(soon) != 1 else ''} today; first is {first['payload'].get('text', first['name'])} "
+                        f"at {time.strftime('%I:%M %p', time.localtime(first['next_run'])).lstrip('0')}.")
+    except Exception:
+        pass
+
+    # goals
+    try:
+        gs = app.goals.summary(5)
+        if gs:
+            n = len(app.goals.list("active"))
+            shown.append("Active goals:\n" + gs)
+            top = app.goals.list("active")[0]["title"]
+            said.append(f"You have {n} active goal{'s' if n != 1 else ''}; top priority is {top}.")
+    except Exception:
+        pass
+
+    # self-study
+    try:
+        got = app.curiosity.recent_count()
+        if got:
+            said.append(f"While you were away I studied {len(got)} topic{'s' if len(got) != 1 else ''}, including {got[0]}.")
+            shown.append("Self-study: " + ", ".join(got[:5]))
+    except Exception:
+        pass
+
+    # overnight research
+    try:
+        done = app.overnight.for_briefing()
+        if done:
+            names = ", ".join(r["topic"][:50] for r in done[:3])
+            said.append(f"While you slept I finished {len(done)} research report{'s' if len(done) != 1 else ''}: {names}. Say 'show overnight report {done[0]['id']}' to hear it.")
+            shown.append("Overnight research ready:\n" + "\n".join(f"  #{r['id']} {r['topic'][:70]}" for r in done[:6]))
+    except Exception:
+        pass
+
+    # money
+    try:
+        spent = app.money.spent()
+        lim = int(float(app.cfg.get("shopping.monthly_limit", 0) or 0) * 100)
+        if spent:
+            from ..intel.money import money as _m
+            shown.append(f"Spending this month: {_m(spent)}" + (f" of your {_m(lim)} limit" if lim else ""))
+        drops = app.db.query("SELECT name FROM wishlist WHERE target IS NOT NULL AND last IS NOT NULL AND last<=target")
+        if drops:
+            said.append("Price alert: " + ", ".join(d["name"] for d in drops[:3]) + " reached your target.")
+            shown.append("At your target price: " + ", ".join(d["name"] for d in drops))
+    except Exception:
+        pass
+
+    # business: open deals, overdue invoices, who to follow up with
+    try:
+        spoken_b, shown_b = app.crm.business_line()
+        if spoken_b:
+            said.append(spoken_b)
+            shown.append("Business:\n" + shown_b)
+    except Exception:
+        pass
+
+    # calendar
+    try:
+        line = app.calendar.briefing_line()
+        if line:
+            said.append(line)
+            shown.append("Calendar today:\n" + app.calendar.today())
+    except Exception:
+        pass
+
+    # email (unread count only; never reads message bodies into the briefing)
+    try:
+        if app.cfg.get("briefing.mail", True) and app.mail.configured():
+            n = app.mail.count_unread()
+            shown.append(f"Email - {n} unread.")
+            if n:
+                said.append(f"You have {n} unread email{'s' if n != 1 else ''}.")
+    except Exception:
+        pass
+
+    # news
+    try:
+        if app.cfg.get("briefing.news", False) and app.news.feeds():
+            heads = app.news.headlines(2).splitlines()[:5]
+            shown.append("Headlines:\n" + "\n".join(heads))
+            said.append("Top story: " + heads[0].split("] ", 1)[-1] + ".")
+    except Exception:
+        pass
+
+    # homework
+    try:
+        hw = app.school.briefing_line()
+        if hw:
+            said.append(hw)
+            shown.append("Homework:\n" + app.school.format_open(6))
+    except Exception:
+        pass
+
+    # unfinished background tasks / lessons
+    try:
+        bad = [t for t in app.board.recent(10) if getattr(t, "status", "") in ("failed", "error")]
+        if bad:
+            said.append(f"{len(bad)} background task{'s' if len(bad) != 1 else ''} failed since last time.")
+    except Exception:
+        pass
+
+    said.append("What shall we do?")
+    return " ".join(said), "\n".join(shown)

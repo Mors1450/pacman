@@ -1,0 +1,218 @@
+"""Tool registry: every ability PacMan has is a Tool. Calls are routed through the Guardian,
+logged to the audit trail, timed for the strategy optimizer and fed to the mistake analyzer."""
+from __future__ import annotations
+
+import re
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from ..security.approvals import ApprovalRequest, Approver, DenyApprover
+from ..util import redact, short, truncate
+
+
+@dataclass
+class Tool:
+    name: str
+    description: str
+    params: dict[str, str]                      # arg name -> description; trailing "?" in the name = optional
+    fn: Callable[..., Any]
+    risk: Any = 1                               # int, or fn(args) -> (level, reason)
+    category: str = "misc"
+    untrusted: Any = False                      # bool or fn(args)->bool: output comes from the outside world
+    max_output: int = 6000
+
+    def required(self) -> list[str]:
+        return [k for k in self.params if not k.endswith("?")]
+
+    def all_args(self) -> list[str]:
+        return [k.rstrip("?") for k in self.params]
+
+
+@dataclass
+class ToolResult:
+    ok: bool
+    output: str
+    denied: bool = False
+    untrusted: bool = False
+    level: int = 0
+    data: Any = None
+
+
+@dataclass
+class CallContext:
+    approver: Approver = field(default_factory=DenyApprover)
+    source: str = "user"
+    task_id: int | None = None
+    tainted: bool = False
+
+
+CORE_TOOLS = ("terminal.run", "fs.read", "fs.write", "fs.list", "browser.search", "browser.fetch", "memory.add",
+              "memory.search", "goal.add", "tools.find", "system.info", "app.open")
+
+
+class ToolRegistry:
+    def __init__(self):
+        self._tools: dict[str, Tool] = {}
+        self._lock = threading.RLock()
+        self.guardian = self.audit = self.bus = self.mistakes = self.strategy = None
+
+    def attach(self, guardian, audit, bus, mistakes=None, strategy=None) -> None:
+        self.guardian, self.audit, self.bus, self.mistakes, self.strategy = guardian, audit, bus, mistakes, strategy
+
+    # ---- registration
+    def register(self, tool: Tool) -> Tool:
+        with self._lock:
+            self._tools[tool.name] = tool
+        return tool
+
+    def add(self, name, description, params=None, risk=1, category=None, untrusted=False):
+        """Decorator form: @registry.add("x.y", "does a thing", {"arg": "what"})"""
+        def deco(fn):
+            self.register(Tool(name, description, params or {}, fn, risk, category or name.split(".")[0], untrusted))
+            return fn
+        return deco
+
+    def unregister_prefix(self, prefix: str) -> None:
+        with self._lock:
+            for n in [n for n in self._tools if n.startswith(prefix)]:
+                del self._tools[n]
+
+    def get(self, name: str) -> Tool | None:
+        return self._tools.get(name)
+
+    def names(self) -> list[str]:
+        return sorted(self._tools)
+
+    def all(self) -> list[Tool]:
+        return [self._tools[n] for n in self.names()]
+
+    # ---- discovery (keeps prompts small for local models)
+    def describe(self, names: list[str] | None = None) -> str:
+        lines = []
+        for t in self.all():
+            if names is not None and t.name not in names:
+                continue
+            args = ", ".join(f"{k}: {v}" for k, v in t.params.items())
+            lines.append(f"- {t.name}({args}) - {t.description}")
+        return "\n".join(lines)
+
+    def relevant(self, query: str, k: int = 28, limit: int | None = None, boost: tuple = ()) -> list[str]:
+        words = set(re.findall(r"[a-z0-9]{3,}", query.lower()))
+        scored = []
+        for t in self._tools.values():
+            hay = set(re.findall(r"[a-z0-9]{3,}", f"{t.name} {t.description} {t.category}".lower()))
+            score = len(words & hay) + (2 if t.category in words else 0) + (1 if boost and t.category in boost else 0)
+            scored.append((score, t.name))
+        scored.sort(key=lambda x: (-x[0], x[1]))
+        picked = [n for s, n in scored if s > 0][:k]
+        for n in CORE_TOOLS:
+            if n in self._tools and n not in picked:
+                picked.append(n)
+        if limit and len(picked) > limit:
+            picked = picked[:limit]
+            if "tools.find" in self._tools and "tools.find" not in picked:
+                picked[-1] = "tools.find"          # the model can always ask for more tools; keep that door open
+        return picked
+
+    def schemas(self, names: list[str]) -> list[dict]:
+        """OpenAI/Ollama-style function schemas for native tool calling. '.' in names becomes '__' on the wire."""
+        out = []
+        for n in names:
+            t = self._tools.get(n)
+            if not t:
+                continue
+            props = {k.rstrip("?"): {"type": "string", "description": str(v)[:160]} for k, v in t.params.items()}
+            out.append({"type": "function", "function": {
+                "name": t.name.replace(".", "__"), "description": t.description[:300],
+                "parameters": {"type": "object", "properties": props, "required": t.required()}}})
+        return out
+
+    def find(self, query: str, k: int = 12) -> str:
+        names = self.relevant(query, k)
+        return self.describe(names) or "no matching tools"
+
+    # ---- execution
+    def call(self, name: str, args: dict | None, ctx: CallContext | None = None) -> ToolResult:
+        ctx = ctx or CallContext()
+        args = args if isinstance(args, dict) else {}
+        tool = self.get(name)
+        if tool is None:
+            return ToolResult(False, f"unknown tool '{name}'. Use tools.find to search the catalog.")
+        missing = [r for r in tool.required() if r not in args]
+        if missing:
+            return ToolResult(False, f"missing arguments for {name}: {', '.join(missing)}. Expected: {tool.params}")
+        clean = {k: v for k, v in args.items() if k in tool.all_args()}
+        summary = short(redact(f"{name} {clean}"), 300)
+        if ctx.source == "voice_guest":                # a voice that isn't the owner's: only a short allow-list, whatever the tool's risk
+            from ..security.voiceprint import GUEST_TOOLS
+            if name not in GUEST_TOOLS:
+                self.audit.log("tool_denied", tool=name, args=clean, reason="guest voice", source=ctx.source)
+                return ToolResult(False, "DENIED: that needs your own voice (guests can only ask for the time, volume, music and stop).", denied=True)
+
+        decision = self.guardian.check(tool, clean, ctx.tainted)
+        if decision.verdict == "deny":
+            self.audit.log("tool_denied", tool=name, args=clean, reason=decision.reason, source=ctx.source)
+            self._mistake(name, clean, f"denied: {decision.reason}", ctx)
+            return ToolResult(False, f"DENIED by Guardian: {decision.reason}", denied=True, level=decision.level)
+        if decision.verdict == "ask":
+            req = ApprovalRequest(tool=name, summary=summary, level=decision.level, reason=decision.reason,
+                                  source=ctx.source, task_id=ctx.task_id, args=dict(clean))
+            if self.bus:
+                self.bus.publish("task_waiting", task_id=ctx.task_id, tool=name)
+            if not ctx.approver.request(req):
+                self.audit.log("tool_declined", tool=name, args=clean, reason=decision.reason, source=ctx.source)
+                custom = getattr(ctx.approver, "decline_message", None)
+                msg = custom(req) if callable(custom) else ("The user declined (or did not answer) the approval request. "
+                                                            "Do not retry the same action; suggest an alternative or ask the user.")
+                return ToolResult(False, msg, denied=True, level=decision.level)
+        if self.guardian.estopped:
+            return ToolResult(False, "EMERGENCY STOP is active", denied=True, level=decision.level)
+
+        self.audit.log("tool_call", tool=name, args=clean, level=decision.level, source=ctx.source, task=ctx.task_id)
+        if self.bus:
+            self.bus.publish("tool_start", tool=name, summary=summary, task_id=ctx.task_id, level=decision.level, desc=tool.description[:80])
+        t0 = time.time()
+        try:
+            out = tool.fn(**clean)
+            ok = True
+        except Exception as e:  # noqa: BLE001 - tools may fail in any way; report, don't crash the agent
+            out, ok = f"{type(e).__name__}: {e}", False
+        dt = time.time() - t0
+        if isinstance(out, tuple) and len(out) == 2 and isinstance(out[0], bool):
+            ok, out = out
+        text = truncate(redact(out if isinstance(out, str) else _fmt(out)), tool.max_output)
+        is_untrusted = bool(tool.untrusted(clean) if callable(tool.untrusted) else tool.untrusted)
+        if is_untrusted:
+            ctx.tainted = True
+        self.audit.log("tool_result", tool=name, ok=ok, secs=round(dt, 2), preview=short(text, 200))
+        if self.bus:
+            self.bus.publish("tool_end", tool=name, ok=ok, secs=dt, task_id=ctx.task_id)
+        if self.strategy:
+            self.strategy.record_tool(name, ok, dt)
+        if not ok:
+            self._mistake(name, clean, text, ctx)
+            try:
+                from ..core.friendly import hint
+                h = hint(text)
+                if h and h not in text:
+                    text += f"\n(hint: {h})"
+            except Exception:  # noqa: BLE001 - a hint is a bonus, never a new failure
+                pass
+        return ToolResult(ok, text, untrusted=is_untrusted, level=decision.level)
+
+    def _mistake(self, name, args, error, ctx):
+        if self.mistakes:
+            try:
+                self.mistakes.record(name, args, error, ctx.source)
+            except Exception:
+                pass
+
+
+def _fmt(obj) -> str:
+    import json
+    try:
+        return json.dumps(obj, indent=2, default=str)
+    except (TypeError, ValueError):
+        return str(obj)

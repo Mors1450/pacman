@@ -1,0 +1,7 @@
+{
+  "name": "music",
+  "version": "1.0",
+  "description": "Play and control music (playerctl for any running player, mpv/yt-dlp to play a search)",
+  "entry": "plugin.py",
+  "permissions": ["launch music players", "run playerctl / mpv"]
+}

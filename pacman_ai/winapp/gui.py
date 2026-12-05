@@ -1,0 +1,542 @@
+"""The desktop app's brain-side: routes the GUI page talks to. Plugged into the local server (interface/hud.py), so it inherits that server's
+protections: loopback only, secret token cookie, Host check, same-origin + custom-header check on every POST, size caps, secret redaction."""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from .. import __version__, paths
+from ..compat import CREATE_NO_WINDOW
+from ..interface.desktop import DesktopController
+from ..util import redact
+from . import migrate, platform as P, selfcheck, updater
+
+UI = Path(__file__).resolve().parent / "ui"
+PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "application/javascript")}
+
+# setting key -> (kind, extra).  Only these can be changed from the page; everything is validated.
+SETTINGS: dict[str, tuple[str, object]] = {
+    "brain.ollama_model": ("str", 80), "brain.mode": ("enum", ("auto", "local", "cloud")), "brain.num_ctx": ("int", (2048, 65536)),
+    "voice.enabled": ("bool", None), "voice.wake_words": ("list", 8), "voice.speak_replies": ("bool", None), "voice.speed": ("float", (0.5, 2.0)),
+    "voice.piper_voice": ("str", 80), "voice.sapi_voice": ("str", 80), "voice.barge_in": ("bool", None), "voice.wake_confidence": ("float", (0.0, 1.0)),
+    "voice.stop_word": ("bool", None), "voice.wake_free": ("bool", None), "voice.quiet_hours": ("str", 20), "voice.speech_peak": ("int", (200, 20000)),
+    "voice.volume": ("float", (0.05, 1.0)), "voice.vad_sensitivity": ("int", (1, 10)), "voice.interrupt_sensitivity": ("int", (1, 10)), "voice.vosk_model": ("str", 260),
+    "voice.follow_up_secs": ("int", (0, 60)), "voice.silence_secs": ("float", (0.4, 5.0)), "voice.speaker_mode": ("enum", ("off", "soft", "strict")),
+    "evolve.enabled": ("bool", None), "evolve.auto_apply": ("bool", None), "evolve.study": ("bool", None), "evolve.tune": ("bool", None),
+    "evolve.code": ("bool", None), "voice.second_opinion": ("bool", None), "voice.confirm_unsure": ("bool", None),
+    "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
+    "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
+    "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None),
+    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.close_to_tray": ("bool", None),
+    "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
+}
+RESTART_VOICE = {"voice.vosk_model", "voice.vad_sensitivity", "voice.interrupt_sensitivity", "voice.barge_in", "voice.enabled", "audio.input_device", "audio.output_device", "audio.mic_gain", "voice.wake_words", "voice.speaker_mode", "voice.wake_free"}
+POLICIES = ("allow", "ask", "deny")
+
+
+def coerce(key: str, value):
+    """Validate and convert a value from the page. Raises ValueError with a plain message."""
+    if key not in SETTINGS:
+        raise ValueError("that setting can't be changed here")
+    kind, extra = SETTINGS[key]
+    if kind == "bool":
+        if isinstance(value, bool):
+            return value
+        raise ValueError("expected on/off")
+    if kind == "int":
+        v = int(value)
+        lo, hi = extra
+        if not lo <= v <= hi:
+            raise ValueError(f"must be between {lo} and {hi}")
+        return v
+    if kind == "float":
+        v = float(value)
+        lo, hi = extra
+        if not lo <= v <= hi:
+            raise ValueError(f"must be between {lo} and {hi}")
+        return v
+    if kind == "enum":
+        if value not in extra:
+            raise ValueError("choose one of: " + ", ".join(extra))
+        return value
+    if kind == "list":
+        items = [str(x).strip().lower() for x in (value if isinstance(value, list) else str(value).split(",")) if str(x).strip()]
+        if not items or len(items) > extra:
+            raise ValueError("give at least one, at most %d, separated by commas" % extra)
+        return [i[:40] for i in items]
+    if kind == "gain":
+        if str(value).strip().lower() == "auto":
+            return "auto"
+        v = float(value)
+        if not 0.5 <= v <= 20:
+            raise ValueError("auto, or a number from 0.5 to 20")
+        return v
+    s = str(value).strip()
+    if len(s) > int(extra):
+        raise ValueError("too long")
+    return s
+
+
+class GuiApi:
+    def __init__(self, app, hud, on_quit=None, on_hide=None):
+        self.app, self.hud = app, hud
+        self.on_quit, self.on_hide = on_quit, on_hide
+        self.ctl = DesktopController(app)
+        self.lock = threading.RLock()
+        self.transcript: list[dict] = []
+        self.pull = {"model": "", "status": "", "pct": 0, "done": True, "error": ""}
+        self._env: tuple[float, dict] = (0.0, {})
+        self._busy = False
+        app.bus.subscribe(self._on_event)
+        hud.ext = self
+
+    # ------------------------------------------------------------------ transcript
+    def add(self, who: str, text: str) -> None:
+        text = redact(str(text))[:4000]
+        if not text.strip():
+            return
+        with self.lock:
+            if self.transcript and self.transcript[-1]["who"] == who and self.transcript[-1]["text"] == text and time.time() - self.transcript[-1]["ts"] < 3:
+                return                                          # the same line reported by two paths
+            self.transcript.append({"who": who, "text": text, "ts": time.time()})
+            del self.transcript[:-200]
+
+    def _on_event(self, ev: dict) -> None:
+        k = ev.get("kind")
+        if k == "voice_heard":
+            self.add("you", f"🎤 {ev.get('text', '')}")
+        elif k == "answer":
+            self.add("pacman", ev.get("text", ""))
+        elif k == "alert":
+            self.add("alert", f"[{str(ev.get('sev', '')).upper()}] {ev.get('source')}: {ev.get('message')}")
+        elif k == "reminder":
+            self.add("alert", f"Reminder: {ev.get('text')}")
+        elif k == "proactive":
+            self.add("system", ev.get("text", ""))
+        elif k == "estop":
+            self.add("alert", "EMERGENCY STOP is on. Nothing will run until you press Resume.")
+
+    # ------------------------------------------------------------------ http hooks
+    def get(self, path: str, q: dict):
+        if path in PAGES:
+            name, ctype = PAGES[path]
+            return 200, (UI / name).read_bytes(), ctype
+        routes = {"/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
+                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state}
+        fn = routes.get(path)
+        if fn is None:
+            return None
+        return 200, json.dumps(fn()).encode(), "application/json"
+
+    def post(self, path: str, body: dict):
+        fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
+              "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
+              "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
+              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action}.get(path)
+        if fn is None:
+            return None
+        if not self.hud.actions and path not in ("/api/app/window",):
+            return 403, {"error": "actions are switched off (hud.allow_actions)"}
+        try:
+            return 200, fn(body)
+        except (ValueError, KeyError, TypeError) as e:
+            return 400, {"error": redact(str(e))[:300]}
+        except Exception as e:  # noqa: BLE001
+            return 500, {"error": redact(f"{type(e).__name__}: {e}")[:300]}
+
+    # ------------------------------------------------------------------ state
+    def _environment(self) -> dict:
+        t, cached = self._env
+        if time.time() - t > 6 or not cached:
+            try:
+                cached = P.environment_report(self.app.cfg)
+            except Exception as e:  # noqa: BLE001
+                cached = {"ollama_running": False, "ollama_installed": False, "models": [], "gpus": [], "ram_gb": 0, "recommended": "", "has_recommended": False, "error": str(e)}
+            self._env = (time.time(), cached)
+        return cached
+
+    def mic_level(self) -> dict:
+        try:
+            d = json.loads(paths.file("mic_level.json").read_text())
+            d["age"] = round(time.time() - d.get("ts", 0), 1)
+            return d
+        except (OSError, ValueError):
+            return {}
+
+    def voice_status(self) -> dict:
+        a, v = self.app, self.app.voice
+        running = bool(v and getattr(v, "_thread", None) and v._thread.is_alive())
+        problems = []
+        if v is None:
+            from ..interface.voice import Voice
+            ok, why = Voice(a.cfg, lambda *_: None).check()
+        else:
+            ok, why = v.check()
+        if not ok:
+            problems.append(why)
+        lvl = self.mic_level()
+        if running and (not lvl or lvl.get("age", 99) > 5):
+            problems.append("the microphone isn't delivering audio (check Windows Settings > Privacy > Microphone, then press 'Restart voice')")
+        err = ""
+        try:
+            err = paths.file("audio_error.log").read_text(errors="replace").strip().splitlines()[-1]
+        except (OSError, IndexError):
+            pass
+        return {"running": running, "enabled": bool(a.cfg.get("voice.enabled")), "engine": v.engine() if v else "?", "problems": problems,
+                "last_error": (getattr(v, "last_error", "") or ""), "audio_log": err[-200:], "listening": bool(getattr(v, "listening", False)),
+                "wake_words": a.cfg.get("voice.wake_words"), "mic": lvl}
+
+    def state(self) -> dict:
+        a = self.app
+        st = self.hud.state()
+        approvals = [{"id": str(p["id"]), "level": p["level"], "summary": p["summary"]} for p in st["approvals"]]
+        gp = self.ctl.pending_approval()
+        if gp:
+            approvals.append({"id": "gui", "level": gp["level"], "summary": redact(gp["summary"])[:200]})
+        with self.lock:
+            tr = list(self.transcript[-80:])
+        env = self._environment()
+        return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": self._busy or self.ctl.busy, "status": self.ctl.status_line(),
+                "approvals": approvals, "transcript": tr, "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
+                "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": st["alerts"], "system": st["system"], "memories": st["memories"],
+                "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
+
+    def devices(self) -> dict:
+        from . import audio
+        try:
+            return audio.list_devices()
+        except Exception as e:  # noqa: BLE001
+            return {"inputs": [], "outputs": [], "error": f"{type(e).__name__}: {e}"}
+
+    def voices(self) -> dict:
+        v = self.app.voice
+        piper = sorted(p.stem for p in (paths.home() / "voices").glob("*.onnx"))
+        sapi: list[str] = []
+        try:
+            r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+                                "Add-Type -AssemblyName System.Speech;(New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices()|%{$_.VoiceInfo.Name}"],
+                               capture_output=True, text=True, timeout=15, creationflags=CREATE_NO_WINDOW)
+            sapi = [x.strip() for x in r.stdout.splitlines() if x.strip()]
+        except (OSError, subprocess.SubprocessError):
+            pass
+        models = []
+        for base in (paths.home() / "models", P.bundled("models")):
+            if base.is_dir():
+                models += [{"name": d.name, "path": str(d)} for d in sorted(base.glob("vosk*")) if d.is_dir()]
+        return {"piper": piper, "sapi": sapi, "models": models, "engine": v.engine() if v else "?"}
+
+    def vault_state(self) -> dict:
+        v = self.app.vault
+        return {"exists": v.exists(), "locked": v.locked, "names": [] if v.locked else sorted(v.names())}
+
+    def vault_action(self, b: dict) -> dict:
+        """Create / unlock / lock the encrypted vault and store secrets (API keys etc.) from the window. Secret values are never sent back."""
+        v, act = self.app.vault, str(b.get("action"))
+        pw = str(b.get("password") or "")
+        if act == "create":
+            if v.exists():
+                raise ValueError("a vault already exists - unlock it instead")
+            v.init(pw)
+        elif act == "unlock":
+            v.unlock(pw)
+        elif act == "lock":
+            v.lock()
+        elif act == "set":
+            if v.locked:
+                raise ValueError("unlock the vault first")
+            name = str(b.get("name") or "").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_.-]{1,60}", name) or not str(b.get("value") or ""):
+                raise ValueError("give a name (letters, digits, _ . -) and a value")
+            v.set(name, str(b["value"]))
+        elif act == "delete":
+            v.delete(str(b.get("name")))
+        else:
+            raise ValueError("unknown action")
+        return {"message": {"create": "Vault created and unlocked.", "unlock": "Vault unlocked.", "lock": "Vault locked.", "set": "Saved.", "delete": "Removed."}[act], **self.vault_state()}
+
+    def evolve_state(self) -> dict:
+        e = self.app.evolve
+        log = [{"ts": r["ts"], "kind": r["kind"], "text": redact(r["text"])} for r in e.db.query("SELECT ts,kind,text FROM evolve_log ORDER BY id DESC LIMIT 40")]
+        fx = getattr(self.app, "voicefix", None)
+        acc = {}
+        if fx is not None:
+            try:
+                acc = {"stats": fx.stats(7), "trouble": round(fx.trouble_rate(7), 3)}
+            except Exception:  # noqa: BLE001
+                pass
+        return {"status": e.status(), "queue": [{**q, "diff": redact(q["diff"])[:6000], "report": redact(q["report"])[-600:]} for q in e.queue()],
+                "log": log, "voice": acc, "running": e.cycles, "last_error": redact(e.last_error)}
+
+    def evolve_action(self, b: dict) -> dict:
+        e, act = self.app.evolve, str(b.get("action"))
+        if act == "run":
+            threading.Thread(target=e.run_once, daemon=True, name="evolve-now").start()
+            return {"message": "Working on it now - results appear below in a moment."}
+        if act == "approve":
+            return {"message": e.approve(str(b.get("id")))}
+        if act == "reject":
+            return {"message": e.reject(str(b.get("id")))}
+        if act == "undo":
+            return {"message": e.undo()}
+        raise ValueError("unknown action")
+
+    def health(self) -> list[dict]:
+        return selfcheck.run(self.app)
+
+    def activity(self) -> dict:
+        a = self.app
+        rows = []
+        for e in a.audit.tail(120):
+            rows.append({"ts": e.get("ts"), "kind": e.get("kind"), "text": redact(json.dumps({k: v for k, v in e.items() if k not in ("ts", "kind", "hash", "prev")}, default=str))[:240]})
+        return {"audit": list(reversed(rows)), "alerts": [redact(str(x.get("message") if isinstance(x, dict) else x))[:200] for x in a.security.alerts(True, 20)]}
+
+    def permissions(self) -> dict:
+        return {"overrides": self.app.permissions.all(), "autonomy": self.app.cfg.get("security.autonomy"), "policies": list(POLICIES)}
+
+    def import_candidates(self) -> list[dict]:
+        return migrate.candidates()
+
+    # ------------------------------------------------------------------ actions
+    def send(self, b: dict) -> dict:
+        text = str(b.get("text", "")).strip()[:2000]
+        if not text:
+            raise ValueError("say or type something")
+        with self.lock:
+            if self._busy:
+                return {"ok": False, "error": "still working on the last request"}
+            self._busy = True
+        self.add("you", text)
+
+        def work():
+            try:
+                res = self.app.ask(text, approver=self.ctl.approver, source="user")
+                self.add("pacman", res.answer or "(no answer)")
+                if self.app.voice and self.app.cfg.get("voice.speak_replies", True) and b.get("speak", True):
+                    self.app.voice.speak(res.answer or "", follow=False)
+            except Exception as e:  # noqa: BLE001
+                from ..core.friendly import explain
+                self.add("system", explain(e).text())
+            finally:
+                self._busy = False
+        threading.Thread(target=work, daemon=True, name="pacman-gui-ask").start()
+        return {"ok": True}
+
+    def approve(self, b: dict) -> dict:
+        ok = bool(b.get("approve"))
+        i = str(b.get("id"))
+        if i == "gui":
+            self.ctl.answer_approval(ok)
+            return {"ok": True}
+        return {"ok": bool(self.app.broker.resolve(int(i), ok))}
+
+    def resume(self, b: dict) -> dict:
+        self.ctl.resume()
+        return {"ok": True}
+
+    def clear(self, b: dict) -> dict:
+        with self.lock:
+            self.transcript.clear()
+        return {"ok": True}
+
+    def window(self, b: dict) -> dict:
+        act = b.get("action")
+        if act == "quit" and self.on_quit:
+            threading.Thread(target=self.on_quit, daemon=True).start()
+        elif act == "hide" and self.on_hide:
+            self.on_hide()
+        return {"ok": True}
+
+    def setting(self, b: dict) -> dict:
+        key = str(b.get("key"))
+        val = coerce(key, b.get("value"))
+        cfg = self.app.cfg
+        cfg.set(key, val)
+        note = ""
+        if key == "app.start_with_windows":
+            if not P.set_autostart(bool(val)):
+                note = "couldn't change the Windows startup entry"
+        if key in RESTART_VOICE and key != "voice.enabled" and self._voice_running():
+            self._restart_voice()
+            note = "voice restarted to use the new setting"
+        if key == "voice.enabled":
+            (self._start_voice if val else self._stop_voice)()
+        if key == "brain.ollama_model":
+            cfg.set("brain.ollama_model_chosen", True)
+        return {"ok": True, "value": cfg.get(key), "note": note}
+
+    def _voice_running(self) -> bool:
+        v = self.app.voice
+        return bool(v and getattr(v, "_thread", None) and v._thread.is_alive())
+
+    def _start_voice(self) -> str:
+        return self.app.start_voice()
+
+    def _stop_voice(self) -> None:
+        if self.app.voice:
+            self.app.voice.stop()
+
+    def _restart_voice(self) -> None:
+        self._stop_voice()
+        time.sleep(0.4)
+        self._start_voice()
+
+    def voice_action(self, b: dict) -> dict:
+        act = b.get("action")
+        if act == "start":
+            self.app.cfg.set("voice.enabled", True)
+            return {"ok": True, "message": self._start_voice()}
+        if act == "stop":
+            self.app.cfg.set("voice.enabled", False)
+            self._stop_voice()
+            return {"ok": True}
+        if act == "restart":
+            self._restart_voice()
+            return {"ok": True}
+        raise ValueError("unknown voice action")
+
+    def test(self, b: dict) -> dict:
+        kind = b.get("kind")
+        if kind == "mic":
+            r = subprocess.run(P.helper_cmd("probe", "--device", str(self.app.cfg.get("audio.input_device", "auto"))), capture_output=True, text=True, timeout=20,
+                               creationflags=CREATE_NO_WINDOW)
+            try:
+                return json.loads(r.stdout.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"ok": False, "error": (r.stderr or "the microphone test didn't answer").strip()[-200:]}
+        if kind == "speaker":
+            r = subprocess.run(P.helper_cmd("tone", "--device", str(self.app.cfg.get("audio.output_device", "auto"))), capture_output=True, text=True, timeout=20,
+                               creationflags=CREATE_NO_WINDOW)
+            return {"ok": r.returncode == 0, "error": "" if r.returncode == 0 else "no speaker accepted the test tone"}
+        if kind == "voice":
+            v = self.app.voice
+            if v is None:
+                from ..interface.voice import Voice
+                v = Voice(self.app.cfg, lambda *_: None)
+            threading.Thread(target=v._say_now, args=("Hello. This is how I sound.",), daemon=True).start()
+            return {"ok": True}
+        raise ValueError("unknown test")
+
+    def ollama_action(self, b: dict) -> dict:
+        act = b.get("action")
+        if act == "start":
+            ok, msg = P.start_ollama(self.app.cfg)
+            self._env = (0.0, {})
+            return {"ok": ok, "message": msg}
+        if act == "pull":
+            model = str(b.get("model", "")).strip()
+            if not model or len(model) > 80 or not all(c.isalnum() or c in ".:_-/" for c in model):
+                raise ValueError("that isn't a valid model name")
+            if not self.pull["done"]:
+                return {"ok": False, "message": "a download is already running"}
+            self.pull = {"model": model, "status": "starting", "pct": 0, "done": False, "error": ""}
+            threading.Thread(target=self._pull, args=(model,), daemon=True, name="pacman-pull").start()
+            return {"ok": True}
+        if act == "use":
+            self.setting({"key": "brain.ollama_model", "value": str(b.get("model", ""))})
+            return {"ok": True}
+        raise ValueError("unknown action")
+
+    def _pull(self, model: str) -> None:
+        import urllib.request
+        url = P.ollama_url(self.app.cfg) + "/api/pull"
+        try:
+            req = urllib.request.Request(url, data=json.dumps({"name": model, "stream": True}).encode(), headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=3600) as r:
+                for line in r:
+                    try:
+                        d = json.loads(line)
+                    except ValueError:
+                        continue
+                    if d.get("error"):
+                        raise RuntimeError(d["error"])
+                    self.pull["status"] = str(d.get("status", ""))[:60]
+                    if d.get("total"):
+                        self.pull["pct"] = int(100 * d.get("completed", 0) / d["total"])
+            self.pull["pct"] = 100
+            self.pull["status"] = "ready"
+            self.app.cfg.set("brain.ollama_model", model)
+            self.app.cfg.set("brain.ollama_model_chosen", True)
+        except Exception as e:  # noqa: BLE001
+            self.pull["error"] = str(e)[:200]
+        finally:
+            self.pull["done"] = True
+            self._env = (0.0, {})
+
+    def fix(self, b: dict) -> dict:
+        """One-click repairs offered by the health panel."""
+        what = b.get("fix")
+        cfg = self.app.cfg
+        if what == "start_ollama":
+            return self.ollama_action({"action": "start"})
+        if what == "pull_model":
+            env = self._environment()
+            return self.ollama_action({"action": "pull", "model": env.get("recommended") or "llama3.1:8b"})
+        if what == "audio_auto":
+            cfg.set("audio.input_device", "auto")
+            cfg.set("audio.output_device", "auto")
+            if self._voice_running():
+                self._restart_voice()
+            return {"ok": True, "message": "now using the devices Windows has selected"}
+        if what == "forget_other_copy":
+            paths.file("installed_from.json").unlink(missing_ok=True)
+            return {"ok": True, "message": "ok - this copy is now the one that counts"}
+        if what == "open_mic_privacy":
+            import os
+            os.startfile("ms-settings:privacy-microphone") if sys.platform == "win32" else None   # noqa: S606
+            return {"ok": True, "message": "opened Windows microphone privacy settings"}
+        if what == "open_sound_settings":
+            import os
+            os.startfile("ms-settings:sound") if sys.platform == "win32" else None                 # noqa: S606
+            return {"ok": True, "message": "opened Windows sound settings"}
+        if what == "get_ollama":
+            import webbrowser
+            webbrowser.open("https://ollama.com/download/windows")
+            return {"ok": True, "message": "opened the Ollama download page"}
+        if what == "reinstall":
+            return {"ok": False, "message": "run PacMan-Setup.exe again (Repair); your data is kept"}
+        raise ValueError("unknown fix")
+
+    def permission(self, b: dict) -> dict:
+        pat = str(b.get("pattern", "")).strip()
+        if not pat or len(pat) > 80:
+            raise ValueError("give a tool name or pattern, like files.* or terminal.run")
+        if b.get("remove"):
+            self.app.permissions.unset(pat)
+        else:
+            pol = str(b.get("policy"))
+            if pol not in POLICIES:
+                raise ValueError("policy must be allow, ask or deny")
+            self.app.permissions.set(pat, pol)
+        return {"ok": True}
+
+    def do_import(self, b: dict) -> dict:
+        return migrate.import_any(str(b.get("path", "")), paths.home(), b.get("password") or None) | {"restart": True}
+
+    def update_action(self, b: dict) -> dict:
+        cfg = self.app.cfg
+        if b.get("action") == "check":
+            return updater.check(str(cfg.get("app.update_url") or ""))
+        if b.get("action") == "install":
+            info = updater.check(str(cfg.get("app.update_url") or ""))
+            if info.get("error") or not info.get("available"):
+                return info
+            exe = updater.download(info["url"], info["sha256"])
+            self.app.audit.log("update", version=info["version"], sha256=info["sha256"])
+            updater.run_installer(exe)
+            return {"ok": True, "message": f"installing {info['version']} - PacMan will restart"}
+        if b.get("action") == "install_file":
+            p = Path(str(b.get("path", "")).strip().strip('"'))
+            if not p.is_file() or p.suffix.lower() != ".exe":
+                raise ValueError("choose a PacMan-Setup.exe file")
+            sha = str(b.get("sha256", "")).strip().lower()
+            if sha and updater.sha256_file(p) != sha:
+                raise ValueError("that file doesn't match the checksum you gave - not installing it")
+            self.app.audit.log("update_from_file", path=str(p), sha256=updater.sha256_file(p))
+            updater.run_installer(p)
+            return {"ok": True, "message": "installing - PacMan will restart"}
+        raise ValueError("unknown update action")

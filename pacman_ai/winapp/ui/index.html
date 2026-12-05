@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PacMan</title><link rel="stylesheet" href="/app.css"></head>
+<body>
+<div id="app">
+  <nav>
+    <div class="brand"><span class="orb" id="orb"></span><b>PAC</b><i>MAN</i></div>
+    <button class="tab on" data-tab="home">Home</button>
+    <button class="tab" data-tab="voice">Voice &amp; audio</button>
+    <button class="tab" data-tab="ai">AI model</button>
+    <button class="tab" data-tab="security">Permissions &amp; security</button>
+    <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
+    <button class="tab" data-tab="activity">Activity</button>
+    <button class="tab" data-tab="health">Health <span id="healthbadge" class="badge" hidden></span></button>
+    <button class="tab" data-tab="settings">Settings</button>
+    <div class="grow"></div>
+    <button id="estop" class="danger">EMERGENCY STOP</button>
+    <button id="resume" class="ghost" hidden>Resume</button>
+    <div id="ver" class="dim small"></div>
+  </nav>
+  <main>
+    <div id="banner" class="banner" hidden></div>
+
+    <section id="tab-home" class="tabpane on">
+      <div class="home">
+        <div class="chat">
+          <div id="statusline" class="statusline"></div>
+          <div id="log" class="log"></div>
+          <div id="approvals"></div>
+          <form id="askform"><input id="ask" autocomplete="off" maxlength="2000" placeholder="Type a request, or just say “Hey PacMan…”"><button class="primary">Send</button></form>
+        </div>
+        <aside class="side">
+          <div class="card"><h3>Listening</h3><div id="voicestate" class="big"></div><div class="meter"><div id="meterbar"></div></div><div id="micname" class="dim small"></div>
+            <div class="row"><button id="voicetoggle" class="primary"></button><button id="voicerestart" class="ghost">Restart voice</button></div><div id="voiceproblems" class="warn small"></div></div>
+          <div class="card"><h3>Now</h3><div id="sys" class="mono small"></div><div id="tasks"></div></div>
+          <div class="card"><h3>Alerts</h3><div id="alerts" class="small"></div></div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="tab-voice" class="tabpane">
+      <h2>Voice &amp; audio</h2>
+      <div class="grid">
+        <div class="card"><h3>Microphone</h3>
+          <label>Which microphone<select id="s-audio.input_device"></select></label>
+          <label>Microphone volume boost<input id="s-audio.mic_gain" placeholder="auto or a number like 2"></label>
+          <label>Counts as speech above (loudness)<input id="s-voice.speech_peak" type="number" min="200" max="20000"></label>
+          <label>Voice-activity sensitivity (1 = needs loud speech, 10 = picks up quiet speech)<input id="s-voice.vad_sensitivity" type="number" min="1" max="10"></label>
+          <label>Speech recognition model<select id="s-voice.vosk_model"></select></label>
+          <div class="row"><button id="t-mic" class="primary">Test microphone</button><span id="r-mic" class="small"></span></div></div>
+        <div class="card"><h3>Speakers &amp; voice</h3>
+          <label>Which speaker<select id="s-audio.output_device"></select></label>
+          <label>Piper voice<select id="s-voice.piper_voice"></select></label>
+          <label>Windows voice (used when Piper isn't available)<select id="s-voice.sapi_voice"></select></label>
+          <label>Speaking speed (1.15 = natural conversation pace)<input id="s-voice.speed" type="number" step="0.05" min="0.5" max="2"></label>
+          <label>Voice volume (0.05 – 1)<input id="s-voice.volume" type="number" step="0.05" min="0.05" max="1"></label>
+          <label class="check"><input id="s-voice.speak_replies" type="checkbox"> Speak replies out loud</label>
+          <div class="row"><button id="t-speaker" class="ghost">Test speaker</button><button id="t-voice" class="primary">Hear the voice</button><span id="r-speaker" class="small"></span></div></div>
+        <div class="card"><h3>Wake words &amp; listening</h3>
+          <label class="check"><input id="s-voice.enabled" type="checkbox"> Always listening</label>
+          <label>Wake words (comma separated)<input id="s-voice.wake_words"></label>
+          <label>Wake word confidence (0–1, higher = pickier)<input id="s-voice.wake_confidence" type="number" step="0.05" min="0" max="1"></label>
+          <label>Keep listening after a reply (seconds)<input id="s-voice.follow_up_secs" type="number" min="0" max="60"></label>
+          <label class="check"><input id="s-voice.stop_word" type="checkbox"> Say “stop” to interrupt</label>
+          <label class="check"><input id="s-voice.barge_in" type="checkbox"> Talk over PacMan to interrupt (best with headphones)</label>
+          <label>Interruption sensitivity (1 = needs a loud, deliberate interruption, 10 = reacts to the slightest voice)<input id="s-voice.interrupt_sensitivity" type="number" min="1" max="10"></label>
+          <label class="check"><input id="s-voice.wake_free" type="checkbox"> Listen without the wake word while I'm at my desk</label>
+          <label>Quiet hours (nothing spoken unprompted)<input id="s-voice.quiet_hours" placeholder="23:00-07:00"></label></div>
+        <div class="card"><h3>Whose voice</h3>
+          <label>Speaker recognition<select id="s-voice.speaker_mode"><option value="off">Off – anyone can talk to PacMan</option><option value="soft">Soft – strangers get safe requests only</option><option value="strict">Strict – ignore other voices</option></select></label>
+          <div class="dim small">Teach PacMan your voice by saying “enroll my voice”.</div></div>
+      </div>
+    </section>
+
+    <section id="tab-ai" class="tabpane">
+      <h2>AI model</h2>
+      <div class="grid">
+        <div class="card"><h3>Ollama</h3><div id="ollama-status"></div><div id="gpu" class="small"></div>
+          <div class="row"><button id="ollama-start" class="primary">Start Ollama</button></div></div>
+        <div class="card"><h3>Model</h3>
+          <label>Model PacMan uses<select id="s-brain.ollama_model"></select></label>
+          <label>Mode<select id="s-brain.mode"><option value="auto">Auto (local first)</option><option value="local">Local only</option><option value="cloud">Cloud only</option></select></label>
+          <label>Memory window (tokens)<input id="s-brain.num_ctx" type="number" min="2048" max="65536" step="1024"></label>
+          <div class="dim small">Bigger windows remember more of the conversation but use more graphics memory.</div></div>
+        <div class="card"><h3>Download a model</h3>
+          <div class="row"><input id="pullname" placeholder="e.g. llama3.1:8b"><button id="pullbtn" class="primary">Download</button></div>
+          <div id="recommend" class="small"></div><div class="meter"><div id="pullbar"></div></div><div id="pullstatus" class="small"></div></div>
+      </div>
+    </section>
+
+    <section id="tab-security" class="tabpane">
+      <h2>Permissions &amp; security</h2>
+      <div class="grid">
+        <div class="card"><h3>How careful PacMan is</h3>
+          <label>Autonomy<select id="s-security.autonomy"><option value="cautious">Cautious – asks for most things</option><option value="balanced">Balanced – asks for risky things</option><option value="autonomous">Autonomous – asks only for dangerous things</option></select></label>
+          <label>Approval times out after (seconds)<input id="s-security.approval_timeout" type="number" min="10" max="600"></label>
+          <div class="dim small">Anything that moves money, signs something or messages people always asks first. Deleting system files and similar are blocked.</div></div>
+        <div class="card"><h3>Per-tool rules</h3>
+          <div class="row"><input id="perm-pat" placeholder="tool, e.g. terminal.run or files.*"><select id="perm-pol"><option>allow</option><option selected>ask</option><option>deny</option></select><button id="perm-add" class="primary">Set</button></div>
+          <div id="perms"></div></div>
+      </div>
+    </section>
+
+    <section id="tab-evolve" class="tabpane">
+      <h2>Self-improvement</h2>
+      <div class="dim small">PacMan's standing job: find what it does badly (mishearing you, failing tools), tune itself, study what it keeps getting wrong, and write tested fixes for its own code. Fixes wait for your OK unless you turn auto-apply on. Its security core can never be changed.</div>
+      <div class="row"><label><input type="checkbox" id="s-evolve.enabled"> Always working on itself</label>
+        <label><input type="checkbox" id="s-evolve.study"> Teach itself (study topics)</label>
+        <label><input type="checkbox" id="s-evolve.tune"> Auto-tune settings</label>
+        <label><input type="checkbox" id="s-evolve.code"> Write fixes for its own code</label>
+        <label><input type="checkbox" id="s-evolve.auto_apply"> Install passing fixes without asking</label></div>
+      <div class="row"><label><input type="checkbox" id="s-voice.second_opinion"> Second opinion on doubtful words</label>
+        <label><input type="checkbox" id="s-voice.confirm_unsure"> Ask "did you say…?" when unsure</label>
+        <button id="ev-run" class="primary">Work on itself now</button><button id="ev-undo" class="ghost">Undo last change</button></div>
+      <div id="ev-status" class="small"></div>
+      <h3>Waiting for your OK</h3><div id="ev-queue"></div>
+      <h3>What it has been doing</h3><div id="ev-log" class="mono small"></div>
+    </section>
+
+    <section id="tab-activity" class="tabpane"><h2>Activity log</h2><div class="dim small">Everything PacMan does is written to a tamper-evident log.</div><div id="audit" class="mono small"></div></section>
+
+    <section id="tab-health" class="tabpane"><h2>Health check</h2><div class="row"><button id="health-run" class="primary">Check again</button></div><div id="checks"></div></section>
+
+    <section id="tab-settings" class="tabpane">
+      <h2>Settings</h2>
+      <div class="grid">
+        <div class="card"><h3>Vault (passwords &amp; API keys)</h3><div id="vault-state" class="small dim"></div>
+          <label>Master password (8+ characters)<input id="vault-pw" type="password" autocomplete="off"></label>
+          <div class="row"><button id="vault-go" class="primary">Unlock</button><button id="vault-lock" class="ghost">Lock</button></div>
+          <label>Secret name (e.g. smtp_password)<input id="vault-name"></label><label>Secret value<input id="vault-val" type="password" autocomplete="off"></label>
+          <div class="row"><button id="vault-save" class="primary">Save secret</button></div><div id="vault-names" class="small mono"></div></div>
+        <div class="card"><h3>You</h3><label>Your name<input id="s-user_name"></label><label>What PacMan calls you<input id="s-persona.address"></label>
+          <label class="check"><input id="s-briefing.on_start" type="checkbox"> Give me a briefing when PacMan starts</label></div>
+        <div class="card"><h3>Windows</h3>
+          <label class="check"><input id="s-app.start_with_windows" type="checkbox"> Start PacMan when I sign in to Windows</label>
+          <label class="check"><input id="s-app.start_minimized" type="checkbox"> Start hidden in the tray</label>
+          <label class="check"><input id="s-app.close_to_tray" type="checkbox"> Closing the window keeps PacMan listening in the tray</label>
+          <div class="row"><button id="quit" class="ghost">Quit PacMan completely</button></div></div>
+        <div class="card"><h3>Updates</h3>
+          <label class="check"><input id="s-app.check_updates" type="checkbox"> Check for updates</label>
+          <label>Update source (https address of the update file)<input id="s-app.update_url"></label>
+          <div class="row"><button id="upd-check" class="primary">Check now</button><button id="upd-install" class="ghost" hidden>Install update</button></div><div id="upd-result" class="small"></div>
+          <label>Or install from a file on this PC<input id="upd-file" placeholder="C:\Users\you\Downloads\PacMan-Setup.exe"></label><div class="row"><button id="upd-file-go" class="ghost">Install from file</button></div>
+          <div class="dim small">Your settings, memory, conversations and projects are kept when updating.</div></div>
+        <div class="card"><h3>Bring in my old PacMan</h3>
+          <div class="dim small">Import memory, conversations and settings from the Linux/WSL version or an export file. Your current data is backed up first.</div>
+          <div id="imports" class="small"></div>
+          <label>Folder or .pmbak file<input id="imp-path" placeholder="\\wsl$\Ubuntu\home\you\.pacman"></label>
+          <div class="row"><button id="imp-go" class="primary">Import</button></div><div id="imp-result" class="small"></div></div>
+        <div class="card"><h3>Your data</h3><div id="datadir" class="mono small"></div><div class="dim small">Stored in your Windows profile, separate from the program, so updates and reinstalls never touch it.</div></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body></html>

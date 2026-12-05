@@ -1,0 +1,267 @@
+"""Windows desktop control: launch apps, list/focus/close windows, type, press keys, click, clipboard, media keys, volume, screenshots.
+Uses only ctypes + PowerShell, so nothing extra has to be installed. Every function raises RuntimeError with a plain message on failure."""
+from __future__ import annotations
+
+import ctypes
+import difflib
+import os
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from ..compat import CREATE_NO_WINDOW
+
+APP_ALIASES = {
+    "notepad": "notepad.exe", "calculator": "calc.exe", "calc": "calc.exe", "paint": "mspaint.exe", "file explorer": "explorer.exe", "explorer": "explorer.exe",
+    "task manager": "taskmgr.exe", "command prompt": "cmd.exe", "cmd": "cmd.exe", "powershell": "powershell.exe", "terminal": "wt.exe", "settings": "ms-settings:",
+    "control panel": "control.exe", "snipping tool": "snippingtool.exe", "edge": "msedge.exe", "chrome": "chrome.exe", "firefox": "firefox.exe",
+    "word": "winword.exe", "excel": "excel.exe", "powerpoint": "powerpnt.exe", "outlook": "outlook.exe", "spotify": "spotify.exe", "discord": "discord.exe",
+    "vscode": "code.cmd", "vs code": "code.cmd", "visual studio code": "code.cmd", "steam": "steam.exe",
+}
+_START_DIRS = [Path(os.environ.get("ProgramData", r"C:\ProgramData")) / "Microsoft/Windows/Start Menu/Programs",
+               Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs"]
+
+
+def _need_windows() -> None:
+    if os.name != "nt":
+        raise RuntimeError("this only works on Windows")
+
+
+def start_menu_apps() -> dict[str, str]:
+    """{lower-case name: path of the .lnk} for everything in the Start Menu."""
+    out: dict[str, str] = {}
+    for d in _START_DIRS:
+        if d.is_dir():
+            for p in d.rglob("*.lnk"):
+                n = p.stem.lower()
+                if "uninstall" not in n and n not in out:
+                    out[n] = str(p)
+    return out
+
+
+def resolve_app(name: str, apps: dict[str, str] | None = None) -> tuple[str, str] | None:
+    """(kind, target) for an app name, or None. kind: 'lnk' | 'exe' | 'uri'."""
+    key = name.strip().lower()
+    apps = start_menu_apps() if apps is None else apps
+    if key in apps:
+        return "lnk", apps[key]
+    if key in APP_ALIASES:
+        t = APP_ALIASES[key]
+        return ("uri" if t.endswith(":") else "exe", t)
+    hits = sorted((k for k in apps if key in k), key=len)
+    if hits:
+        return "lnk", apps[hits[0]]
+    close = difflib.get_close_matches(key, list(apps) + list(APP_ALIASES), n=1, cutoff=0.75)
+    if close:
+        return resolve_app(close[0], apps)
+    exe = shutil.which(key.split()[0]) if key else None
+    return ("exe", exe) if exe else None
+
+
+def open_app(name: str, args: str = "") -> str:
+    _need_windows()
+    r = resolve_app(name)
+    if r is None:
+        apps = start_menu_apps()
+        close = difflib.get_close_matches(name.lower(), list(apps), n=3, cutoff=0.5)
+        raise FileNotFoundError(f"couldn't find an app called '{name}'." + (f" Did you mean: {', '.join(close)}?" if close else ""))
+    kind, target = r
+    if kind == "exe" and args:
+        subprocess.Popen([target] + args.split(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        os.startfile(target)                                  # noqa: S606 - the shell's own "open": handles .lnk, .exe, ms-settings:
+    return f"launched {name}"
+
+
+def list_apps(query: str = "") -> str:
+    names = sorted(set(start_menu_apps()) | set(APP_ALIASES))
+    if query:
+        names = [n for n in names if query.lower() in n]
+    return "\n".join(names[:80]) or "no matching applications"
+
+
+def open_path(path: Path) -> str:
+    _need_windows()
+    os.startfile(str(path))                                   # noqa: S606
+    return f"opened {path}"
+
+
+# ------------------------------------------------------------------------------------------------- windows
+def _windows() -> list[tuple[int, str]]:
+    _need_windows()
+    u = ctypes.windll.user32
+    found: list[tuple[int, str]] = []
+    proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def cb(hwnd, _l):
+        if u.IsWindowVisible(hwnd):
+            n = u.GetWindowTextLengthW(hwnd)
+            if n:
+                buf = ctypes.create_unicode_buffer(n + 1)
+                u.GetWindowTextW(hwnd, buf, n + 1)
+                if buf.value and buf.value != "Program Manager":
+                    found.append((hwnd, buf.value))
+        return True
+    u.EnumWindows(proto(cb), 0)
+    return found
+
+
+def list_windows() -> str:
+    return "\n".join(t for _h, t in _windows()) or "no windows"
+
+
+def _find(title: str) -> int:
+    t = title.lower()
+    for h, name in _windows():
+        if t in name.lower():
+            return h
+    raise RuntimeError(f"no window matching '{title}'")
+
+
+def focus(title: str) -> str:
+    h = _find(title)
+    u = ctypes.windll.user32
+    u.ShowWindow(h, 9)                                        # SW_RESTORE
+    u.keybd_event(0x12, 0, 0, 0)                              # a tap of Alt lets us take the foreground
+    u.keybd_event(0x12, 0, 2, 0)
+    u.SetForegroundWindow(h)
+    return f"focused '{title}'"
+
+
+def close(title: str) -> str:
+    ctypes.windll.user32.PostMessageW(_find(title), 0x0010, 0, 0)       # WM_CLOSE: asks politely, the app may ask to save first
+    return f"asked '{title}' to close"
+
+
+# ------------------------------------------------------------------------------------------------- keyboard / mouse
+VK = {"ctrl": 0x11, "control": 0x11, "alt": 0x12, "shift": 0x10, "super": 0x5B, "win": 0x5B, "windows": 0x5B, "enter": 0x0D, "return": 0x0D, "tab": 0x09,
+      "esc": 0x1B, "escape": 0x1B, "space": 0x20, "backspace": 0x08, "delete": 0x2E, "del": 0x2E, "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
+      "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "insert": 0x2D, "printscreen": 0x2C}
+VK.update({f"f{i}": 0x6F + i for i in range(1, 13)})
+MEDIA = {"play-pause": 0xB3, "play": 0xB3, "pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2}
+VOLUME = {"up": 0xAF, "down": 0xAE, "mute": 0xAD, "unmute": 0xAD}
+
+
+def parse_combo(combo: str) -> list[int]:
+    codes = []
+    for part in re.split(r"[+\s]+", combo.strip().lower()):
+        if not part:
+            continue
+        if part in VK:
+            codes.append(VK[part])
+        elif len(part) == 1 and part.isalnum():
+            codes.append(ord(part.upper()))
+        else:
+            raise ValueError(f"unknown key '{part}'")
+    if not codes:
+        raise ValueError("no keys given")
+    return codes
+
+
+def _tap(codes: list[int]) -> None:
+    u = ctypes.windll.user32
+    for c in codes:
+        u.keybd_event(c, 0, 0, 0)
+    for c in reversed(codes):
+        u.keybd_event(c, 0, 2, 0)
+
+
+def press_key(combo: str) -> str:
+    _need_windows()
+    _tap(parse_combo(combo))
+    return f"pressed {combo}"
+
+
+class _KI(ctypes.Structure):
+    _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort), ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong), ("extra", ctypes.c_void_p)]
+
+
+class _IN(ctypes.Structure):
+    class _U(ctypes.Union):
+        _fields_ = [("ki", _KI), ("pad", ctypes.c_byte * 32)]
+    _anonymous_ = ("u",)
+    _fields_ = [("type", ctypes.c_ulong), ("u", _U)]
+
+
+def type_text(text: str, delay_ms: int = 15) -> str:
+    _need_windows()
+    u = ctypes.windll.user32
+    for ch in text:
+        for flags in (0x0004, 0x0004 | 0x0002):               # KEYEVENTF_UNICODE down, then up
+            i = _IN(type=1)
+            i.ki = _KI(0, ord(ch) if ord(ch) < 0x10000 else 0x3F, flags, 0, None)
+            u.SendInput(1, ctypes.byref(i), ctypes.sizeof(_IN))
+        if delay_ms:
+            time.sleep(delay_ms / 1000)
+    return f"typed {len(text)} characters"
+
+
+def click(x: int, y: int, button: int = 1) -> str:
+    _need_windows()
+    u = ctypes.windll.user32
+    u.SetCursorPos(int(x), int(y))
+    down, up = {1: (0x2, 0x4), 2: (0x20, 0x40), 3: (0x8, 0x10)}.get(int(button), (0x2, 0x4))
+    u.mouse_event(down, 0, 0, 0, 0)
+    u.mouse_event(up, 0, 0, 0, 0)
+    return f"clicked ({x}, {y})"
+
+
+def media(action: str) -> str:
+    _need_windows()
+    code = MEDIA.get(action)
+    if code is None:
+        raise ValueError("play, pause, toggle, next, previous or stop")
+    _tap([code])
+    return f"media: {action}"
+
+
+def volume(action: str, level: int = 50) -> str:
+    _need_windows()
+    u = ctypes.windll.user32
+    if action in ("up", "down"):
+        for _ in range(3):                                    # each key press is 2%; 3 presses ~ 5% like the Linux version
+            _tap([VOLUME[action]])
+    elif action in ("mute", "unmute"):
+        _tap([VOLUME["mute"]])
+    elif action == "set":
+        for _ in range(50):
+            _tap([VOLUME["down"]])
+        for _ in range(max(0, min(100, int(level))) // 2):
+            _tap([VOLUME["up"]])
+    else:
+        raise ValueError("action must be up, down, mute, unmute or set")
+    del u
+    return f"volume {action}" + (f" {level}%" if action == "set" else "")
+
+
+# ------------------------------------------------------------------------------------------------- clipboard / screenshot
+def _ps(script: str, stdin: str | None = None, timeout: float = 20) -> subprocess.CompletedProcess:
+    return subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], input=stdin, capture_output=True,
+                          text=True, encoding="utf-8", timeout=timeout, creationflags=CREATE_NO_WINDOW)
+
+
+def clipboard_get(max_chars: int = 8000) -> str:
+    r = _ps("[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard -Raw")
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[:120] or "clipboard is empty")
+    return r.stdout[:max_chars]
+
+
+def clipboard_set(text: str) -> str:
+    r = _ps("[Console]::InputEncoding=[Text.Encoding]::UTF8;$t=[Console]::In.ReadToEnd();Set-Clipboard -Value $t", stdin=text)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[:120] or "couldn't set the clipboard")
+    return f"copied {len(text)} characters to the clipboard"
+
+
+def screenshot(out: str) -> str:
+    script = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
+              "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;$g=[System.Drawing.Graphics]::FromImage($bmp);"
+              "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);$bmp.Save($args[0]);$g.Dispose();$bmp.Dispose()")
+    r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", f"& {{ {script} }}", out], capture_output=True, text=True,
+                       timeout=30, creationflags=CREATE_NO_WINDOW)
+    if r.returncode or not Path(out).exists():
+        raise RuntimeError(r.stderr.strip()[:120] or "screenshot failed")
+    return out

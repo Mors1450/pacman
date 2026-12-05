@@ -1,0 +1,999 @@
+"""Voice: wake word + speech-to-text (Vosk, offline) and text-to-speech (Piper neural voice if installed, else espeak-ng).
+
+Everything stays on your machine. One-command setup:   pacman-ai voice-setup
+Then `/voice on` in the dashboard (or `pacman-ai config set voice.enabled true`). Say "PacMan" ... then your request.
+
+Listening modes (say them any time): "start dictation" / "stop dictation" turns everything you say into a timestamped note file
+(~/.pacman/notes); "stay awake for 10 minutes" / "go to sleep" removes the need for the wake word for a while (auto-expires, 30 min max).
+PacMan only listens locally; nothing is recorded to disk except dictation you start yourself.
+
+Hands-free conversation: after PacMan answers out loud it keeps listening for `voice.follow_up_secs` seconds, so you can
+reply without saying the wake word again. Say "that's all", "thank you" or "never mind" to end the conversation early.
+"""
+from __future__ import annotations
+
+import array
+import collections
+import glob
+import json
+import os
+import queue
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+from .. import paths
+from ..compat import IS_WIN
+
+_END_PHRASES = ("that's all", "thats all", "that is all", "thank you", "thanks", "never mind", "nevermind", "stop listening", "goodbye", "good bye", "dismissed")
+_EMOJI = re.compile("[\U00010000-\U0010ffff☀-➿←-⇿⌀-⏿■-◿️]+")
+
+
+def sapi_command(speed: float, volume: int, voice: str = "") -> list[str]:
+    """Speak stdin with the Windows built-in voice (System.Speech). Text arrives on stdin so quotes in it can never break the command."""
+    rate = max(-10, min(10, round((speed - 1.0) * 10)))
+    pick = ""
+    if voice:
+        pick = "try{$s.SelectVoice(" + "'" + voice.replace("'", "''") + "')}catch{};"
+    script = ("[Console]::InputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+              f"$s.Rate={rate};$s.Volume={max(0, min(100, int(volume)))};{pick}$t=[Console]::In.ReadToEnd();if($t.Trim()){{$s.Speak($t)}}")
+    return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]
+
+
+def clean_for_speech(text: str, limit: int = 400) -> str:
+    """Make text pleasant to hear: no markdown, URLs, code, emoji or giant dumps."""
+    text = re.sub(r"```.*?```", " (code on screen) ", text, flags=re.S)
+    text = re.sub(r"https?://\S+", " link ", text)
+    text = _EMOJI.sub(" ", text)
+    text = re.sub(r"[#*_`>|~\[\]{}]+", " ", text)
+    text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    return (cut[:end + 1] if end > limit // 3 else cut.rsplit(" ", 1)[0]) + " The rest is on screen."
+
+
+def split_sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?])\s+", text.strip())
+    out, buf = [], ""
+    for p in parts:                                     # merge tiny fragments so speech doesn't stutter
+        buf = f"{buf} {p}".strip()
+        if len(buf) >= 25:
+            out.append(buf)
+            buf = ""
+    if buf:
+        if out and len(buf) < 25:
+            out[-1] += " " + buf
+        else:
+            out.append(buf)
+    return out
+
+
+def capture_utterance(read, recognizer, max_secs: float = 12.0, silence_secs: float = 1.2, speech_peak: int = 1500,
+                      now=time.time, peak_of=None) -> str:
+    """Listen until the person has spoken AND then gone quiet (push-to-talk). `read()` returns an audio chunk (b'' = no more audio),
+    `recognizer` is a Vosk-style recogniser. Returns the recognised text ('' if nothing was said before max_secs)."""
+    import struct
+
+    def peak(data: bytes) -> int:
+        n = len(data) // 2
+        return max((abs(x) for x in struct.unpack("<" + "h" * n, data[:n * 2])), default=0) if n else 0
+    peak_of = peak_of or peak
+    start = now()
+    spoke, last_voice = False, start
+    while now() - start < max_secs:
+        data = read()
+        if not data:
+            break
+        recognizer.AcceptWaveform(data)
+        t = now()
+        if peak_of(data) >= speech_peak:
+            spoke, last_voice = True, t
+        elif spoke and t - last_voice >= silence_secs:
+            break
+    return json.loads(recognizer.FinalResult()).get("text", "").strip()
+
+
+def rms_of(data: bytes) -> int:
+    """Average loudness of a 16-bit mono chunk (steadier than the single loudest sample, so a click or a pop doesn't count as speech)."""
+    n = len(data) // 2
+    if n == 0:
+        return 0
+    arr = array.array("h")
+    arr.frombytes(data[: n * 2])
+    return int((sum(x * x for x in arr) / n) ** 0.5)
+
+
+class BargeIn:
+    """Voice-activity detection for talking OVER PacMan (barge-in).
+
+    The microphone also hears PacMan's own voice from the speakers, and there is no echo cancellation, so "is it loud?" is not enough.
+    Instead it keeps the loudest level of PacMan's OWN voice over the last ~1.5 s (`recent`) and fires when you are clearly and
+    steadily louder than that: `ratio` times louder (and above an absolute `floor`) for `need_ms` of audio in a row. The first
+    `warm_ms` of speech are ignored (the speakers haven't started yet and the room is settling). `sensitivity` 1-10 sets ratio, floor and
+    how long you must speak: 10 reacts within about 0.15 s even over speakers, 1 needs a deliberate, loud interruption (headphones are best)."""
+
+    def __init__(self, sensitivity: int = 6, chunk_ms: int = 50, ratio: float | None = None, floor: int | None = None, need_ms: int | None = None, warm_ms: int = 300):
+        s = max(1, min(10, int(sensitivity)))
+        self.ratio = ratio if ratio is not None else round(3.4 - 0.2 * s, 2)
+        self.floor = floor if floor is not None else int(1500 - 110 * s)
+        self.need = max(1, int((need_ms if need_ms is not None else 330 - 18 * s) / chunk_ms))
+        self.warm = max(0, int(warm_ms / chunk_ms))
+        self.keep = max(8, int(1500 / chunk_ms))
+        self.reset()
+
+    def reset(self) -> None:
+        self._seen, self._hits = 0, 0
+        self._recent: list[int] = []
+
+    def feed(self, level: int) -> bool:
+        """One chunk's loudness (rms), only while PacMan is speaking. True = you interrupted."""
+        self._seen += 1
+        base = max(self._recent) if self._recent else 0
+        if self._seen <= self.warm:
+            self._recent.append(level)
+            return False
+        if level > max(base * self.ratio, self.floor):
+            self._hits += 1                       # your voice: don't let it raise the "own voice" baseline
+            if self._hits >= self.need:
+                self.reset()
+                return True
+        else:
+            self._hits = max(0, self._hits - 1)
+            self._recent.append(level)
+            del self._recent[:-self.keep]
+        return False
+
+    @property
+    def needed(self) -> int:
+        return self.need
+
+
+STOP_WORDS = ["stop", "wait", "cancel", "quiet", "enough", "hold on", "never mind", "shut up", "be quiet", "pac man stop", "pac man wait", "pac man cancel"]
+
+
+class StopWatch:
+    """Hears "stop" / "wait" / "cancel" WHILE PacMan is talking (the normal recogniser is deaf during speech so it doesn't transcribe itself).
+
+    A tiny recogniser that only knows a handful of words runs on the microphone during speech; anything else is "[unk]". It must hear the
+    same stop word in `need` consecutive audio chunks (~0.2 s) so a stray syllable in PacMan's own voice doesn't cut it off. Works best
+    with headphones or a moderate speaker volume (a speaker right next to the mic can still confuse it - turn off with voice.stop_word)."""
+
+    def __init__(self, recognizer, need: int = 2):
+        self.rec, self.need, self._hits = recognizer, need, 0
+
+    def reset(self) -> None:
+        self._hits = 0
+        try:
+            self.rec.Reset()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def feed(self, data: bytes) -> bool:
+        try:
+            if self.rec.AcceptWaveform(data):
+                text = json.loads(self.rec.Result()).get("text", "")
+            else:
+                text = json.loads(self.rec.PartialResult()).get("partial", "")
+        except (ValueError, AttributeError):
+            return False
+        word = re.sub(r"^pac man ", "", normalize_wake_text(text).strip())
+        if word in STOP_WORDS or normalize_wake_text(text).strip() in STOP_WORDS:
+            self._hits += 1
+            if self._hits >= self.need:
+                self.reset()
+                return True
+        else:
+            self._hits = 0
+        return False
+
+
+def wake_confident(result_json: str, min_conf: float) -> bool:
+    """Vosk can attach a confidence to each recognised word. Reject a 'wake word' it was unsure about (TV, music, a similar word)."""
+    try:
+        words = json.loads(result_json).get("result") or []
+    except (ValueError, AttributeError):
+        return True
+    confs = [float(w.get("conf", 1.0)) for w in words if isinstance(w, dict) and w.get("word") not in ("[unk]",)]
+    return not confs or (sum(confs) / len(confs)) >= min_conf
+
+
+_WAKE_NORM = re.compile(r"\b(?:pac|pack|pak|pec)[\s-]*(?:man|men|mon)\b")
+
+
+def normalize_wake_text(text: str) -> str:
+    """'Pack man' / 'pac-man' / 'pac men' (common mis-hearings) -> 'pac man'."""
+    return _WAKE_NORM.sub("pac man", text.lower())
+
+
+class Voice:
+    def __init__(self, cfg, on_text, bus=None, notifier=None):
+        self.cfg, self.on_text, self.bus, self.notifier = cfg, on_text, bus, notifier
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._speaking = threading.Event()
+        self._procs: list[subprocess.Popen] = []
+        self._q: queue.Queue = queue.Queue()
+        self._gen = 0                                   # bumped by shut_up() so queued sentences are dropped
+        self._turn = 0                                  # bumped by shut_up() and by every new request: speech from an OLDER turn is dropped
+        self._followup_until = 0.0
+        self._tls = threading.local()               # who is speaking, for the thread that handles one request
+        self._turn_spoken: list[str] = []            # what has been said aloud since your last request (for interruptions)
+        self._turn_full: list[str] = []
+        self._guest_until = 0.0
+        self.stats: dict[str, int] = {}
+        self._vp = None
+        self._speaker: threading.Thread | None = None
+        self.listening = False
+        self._killed = False
+        self.last_error = ""
+        self.fixer = None                                 # set by the app: interface/repair.VoiceFixer
+        self.restarts = 0
+
+    # ---------------------------------------------------------------- speech out
+    def installed_voices(self) -> list[str]:
+        return [os.path.basename(f)[:-5] for f in sorted(glob.glob(str(paths.home() / "voices" / "*.onnx")))]
+
+    def piper_model(self) -> str | None:
+        p = os.path.expanduser(self.cfg.get("voice.piper_model") or "")
+        if p and os.path.isfile(p):
+            return p
+        want = (self.cfg.get("voice.piper_voice") or "").strip()
+        if want:
+            f = paths.home() / "voices" / (want if want.endswith(".onnx") else want + ".onnx")
+            if f.is_file():
+                return str(f)
+        found = sorted(glob.glob(str(paths.home() / "voices" / "*.onnx")))
+        found.sort(key=lambda f: ("small" in f, f))                       # a bigger, more accurate model beats a "small" one
+        return found[0] if found else None
+
+    def _piper_bin(self) -> list[str] | None:
+        if IS_WIN:
+            from ..winapp.platform import bundled_piper
+            b = bundled_piper()
+            if b:
+                return [b]
+        if shutil.which("piper"):
+            return ["piper"]
+        try:
+            import piper  # noqa: F401
+            return [sys.executable, "-m", "piper"]
+        except ImportError:
+            return None
+
+    def _style(self):
+        """Personality/time-of-day/mood tuning (set by the app). Never allowed to break speech."""
+        fn = getattr(self, "style_fn", None)
+        try:
+            return fn() if fn else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _player(self, rate: int, volume: float = 1.0) -> list[str] | None:
+        if IS_WIN:                                       # our own player: picks the right speaker, never silently drops audio
+            from ..winapp.platform import helper_cmd
+            return helper_cmd("play", "--rate", str(rate), "--volume", f"{max(0.05, min(1.0, volume)):.2f}",
+                              "--device", str(self.cfg.get("audio.output_device", "auto") or "auto"))
+        if volume < 0.99 and shutil.which("paplay"):                  # only paplay can lower the volume of a raw stream (aplay can't)
+            return ["paplay", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1", f"--volume={max(8000, int(65536 * volume))}"]
+        if shutil.which("aplay"):
+            return ["aplay", "-q", "-r", str(rate), "-f", "S16_LE", "-t", "raw", "-c", "1", "-"]
+        if shutil.which("paplay"):
+            return ["paplay", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1"]
+        return None
+
+    def _model_rate(self, model: str) -> int:
+        try:
+            with open(model + ".json") as f:
+                return int(json.load(f)["audio"]["sample_rate"])
+        except (OSError, KeyError, ValueError):
+            return 22050
+
+    def engine(self) -> str:
+        if self.piper_model() and self._piper_bin() and self._player(22050):
+            return "piper"
+        if IS_WIN:
+            return "sapi"                                # the built-in Windows voice: always there, so PacMan is never mute
+        for e in ("espeak-ng", "spd-say", "espeak"):
+            if shutil.which(e):
+                return e
+        return "none"
+
+    def _tts_cmds(self, text: str) -> tuple[list[str], list[str] | None]:
+        """Returns (command, player-or-None). With a player, the command's stdout is piped into it."""
+        eng = self.engine()
+        user_vol = max(0.05, min(1.0, float(self.cfg.get("voice.volume", 1.0) or 1.0)))
+        if eng == "piper":
+            model = self.piper_model()
+            st = self._style()
+            speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)))
+            return (self._piper_bin() + ["--model", model, "--output-raw", "--length_scale", f"{1 / speed:.2f}", "--sentence_silence", str(self.cfg.get("voice.pause", 0.06))],
+                    self._player(self._model_rate(model), user_vol * (st.volume if st else 1.0)))
+        st = self._style()
+        if eng == "sapi":
+            speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)))
+            return sapi_command(speed, int(100 * user_vol * (st.volume if st else 1.0)), str(self.cfg.get("voice.sapi_voice", "") or "")), None
+        rate = str(max(80, min(320, int(int(self.cfg.get("voice.rate", 165)) * (st.speed if st else 1.0)))))
+        amp = str(max(20, min(200, int(100 * user_vol * (st.volume if st else 1.0)))))
+        if eng == "espeak-ng":
+            return ["espeak-ng", "-s", rate, "-a", amp, "-p", "35", "-v", "en-gb+m3", "--", text], None
+        if eng == "spd-say":
+            return ["spd-say", "-w", "--", text], None
+        if eng == "espeak":
+            return ["espeak", "-s", rate, "-a", amp, "--", text], None
+        return [], None
+
+    def _say_now(self, text: str) -> None:
+        self._killed = False
+        cmd, player = self._tts_cmds(text)
+        if not cmd:
+            return
+        try:
+            if player:
+                tts = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                play = subprocess.Popen(player, stdin=tts.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                tts.stdout.close()
+                self._procs = [tts, play]
+                try:
+                    tts.stdin.write(text.encode() + b"\n")
+                    tts.stdin.close()
+                except (BrokenPipeError, OSError):
+                    pass
+                play.wait(timeout=90)
+                if IS_WIN and play.returncode not in (0, None) and not self._stopped_by_user():
+                    self.last_error = f"speaker helper failed (exit {play.returncode}); used the Windows voice instead"
+                    self._say_sapi(text)
+            else:
+                p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self._procs = [p]
+                try:
+                    p.stdin.write(text.encode("utf-8"))        # SAPI reads the text from stdin (no quoting problems); other engines ignore it
+                    p.stdin.close()
+                except (BrokenPipeError, OSError):
+                    pass
+                p.wait(timeout=90)
+        except (OSError, subprocess.TimeoutExpired):
+            self._kill_procs()
+
+    def _stopped_by_user(self) -> bool:
+        return self._killed or self._stop.is_set()
+
+    def _say_sapi(self, text: str) -> None:
+        try:
+            p = subprocess.Popen(sapi_command(float(self.cfg.get("voice.speed", 1.0) or 1.0), 100, str(self.cfg.get("voice.sapi_voice", "") or "")),
+                                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self._procs = [p]
+            p.stdin.write(text.encode("utf-8"))
+            p.stdin.close()
+            p.wait(timeout=90)
+        except (OSError, subprocess.TimeoutExpired):
+            self._kill_procs()
+
+    def _kill_procs(self) -> None:
+        self._killed = True
+        for p in self._procs:
+            try:
+                if p.poll() is None:
+                    p.kill()
+            except OSError:
+                pass
+
+    def _speaker_loop(self) -> None:
+        while True:
+            try:
+                gen, sentence, last, follow = self._q.get(timeout=30)
+            except queue.Empty:
+                self._speaker = None
+                return
+            if gen != self._gen:
+                continue
+            if sentence:                                # "" is the end-of-turn marker from end_turn(): nothing to say, only reopen listening
+                if not self._speaking.is_set() and self.bus:
+                    self.bus.publish("speaking", on=True)
+                self._speaking.set()
+                try:
+                    self._say_now(sentence)
+                    if gen == self._gen and sentence not in self.ACKS:
+                        self._turn_spoken.append(sentence)
+                finally:
+                    if self._q.empty():
+                        time.sleep(0.2)                     # let the room echo die before listening again
+                        self._speaking.clear()
+                        if self.bus:
+                            self.bus.publish("speaking", on=False)
+            if last and follow and gen == self._gen:
+                secs = self.followup_secs(self._last_spoken)
+                if secs > 0 and self.listening:
+                    self._followup_until = time.time() + secs
+
+    _last_spoken = ""
+    style_fn = None                     # set by the app: () -> core.style.Style
+    presence_fn = None                  # set by the app: () -> True / False / None (at the desk?)
+    on_features = None                  # set by the app: (text, audio) -> None, to read the tone of a request
+    _ack_timer: threading.Timer | None = None
+
+    def spoken_this_turn(self) -> str:
+        """What PacMan has actually said out loud since your last request (so an interruption knows where it was cut off)."""
+        return " ".join(self._turn_spoken)
+
+    def turn_text(self) -> str:
+        """Everything PacMan meant to say in answer to your last request."""
+        return " ".join(self._turn_full)
+
+    def wake_free_now(self) -> bool:
+        """True while 'listen without the wake word at my desk' is on AND you are at the desk."""
+        if not self.cfg.get("voice.wake_free", False):
+            return False
+        try:
+            return bool(self.presence_fn and self.presence_fn() is True)
+        except Exception:  # noqa: BLE001
+            return False
+
+    def wake_free_utterance(self) -> bool:
+        """Did the request being handled on this thread arrive WITHOUT a wake word (so it must pass the crisp-command check)?"""
+        return bool(getattr(self._tls, "wake_free", False))
+    ACKS = ("One moment.", "Working on it.", "Just a second.", "Checking.")
+
+    def followup_secs(self, last_spoken: str = "") -> float:
+        """How long to keep listening after speaking. A question gets a much longer window: you're expected to answer it."""
+        base = float(self.cfg.get("voice.follow_up_secs", 8))
+        if base > 0 and last_spoken.rstrip().endswith("?"):
+            return max(base * 2.5, 20.0)
+        return base
+
+    def _cancel_ack(self) -> None:
+        t, self._ack_timer = self._ack_timer, None
+        if t:
+            t.cancel()
+
+    def _arm_ack(self) -> None:
+        """If the answer takes longer than `voice.ack_after_secs`, say a short 'one moment' so you know it heard you."""
+        after = float(self.cfg.get("voice.ack_after_secs", 3.0))
+        if after <= 0 or self.engine() == "none":
+            return
+        self._cancel_ack()
+        self._ack_n = getattr(self, "_ack_n", -1) + 1
+        self._ack_timer = threading.Timer(after, lambda: self.speak(self.ACKS[self._ack_n % len(self.ACKS)], follow=False, _ack=True))
+        self._ack_timer.daemon = True
+        self._ack_timer.start()
+
+    def _speech_peak(self) -> int:
+        """Loudness that counts as speech: your tuned `speech_peak`, scaled by the 'voice activity sensitivity' slider (1-10, 6 = as tuned)."""
+        base = int(self.cfg.get("voice.speech_peak", 1500))
+        return max(150, int(base * (1.6 - 0.1 * max(1, min(10, int(self.cfg.get("voice.vad_sensitivity", 6)))))))
+
+    def turn_id(self) -> int:
+        """Token for the request being answered now. Pass it to speak(turn=...): if you interrupt or ask something new, late text from the
+        old answer (a slow model still writing) is silently dropped instead of being read out over your new request."""
+        return self._turn
+
+    def speak(self, text: str, follow: bool = True, _ack: bool = False, turn: int | None = None) -> None:
+        """Queue text to be spoken, sentence by sentence (so speech starts quickly). follow=True re-opens the
+        'no wake word needed' window afterwards."""
+        if turn is not None and turn != self._turn:
+            return
+        if not _ack:
+            self._cancel_ack()
+            self._last_spoken = text
+            self._turn_full.append(text)
+        st = self._style()
+        text = clean_for_speech(text, int(st.max_chars if st else self.cfg.get("voice.max_spoken_chars", 400)))
+        sentences = split_sentences(text) if text else []
+        if not sentences or self.engine() == "none":
+            return
+        for i, s in enumerate(sentences):
+            self._q.put((self._gen, s, i == len(sentences) - 1, follow))
+        if not (self._speaker and self._speaker.is_alive()):
+            self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
+            self._speaker.start()
+
+    def is_busy(self) -> bool:
+        return self._speaking.is_set() or not self._q.empty()
+
+    def end_turn(self, turn: int | None = None) -> None:
+        if turn is not None and turn != self._turn:
+            return
+        """The answer was spoken as it streamed in, so nothing is left to say - just reopen the 'no wake word needed' window afterwards."""
+        self._cancel_ack()
+        self._q.put((self._gen, "", True, True))
+        if not (self._speaker and self._speaker.is_alive()):
+            self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
+            self._speaker.start()
+
+    def shut_up(self) -> None:
+        self._cancel_ack()
+        self._gen += 1
+        self._turn += 1
+        try:                                            # drop everything still waiting to be said, not just the sentence being spoken
+            while True:
+                self._q.get_nowait()
+        except queue.Empty:
+            pass
+        self._followup_until = 0.0
+        self._kill_procs()
+
+    # ---------------------------------------------------------------- speech in
+    def _model_path(self) -> str | None:
+        p = self.cfg.get("voice.vosk_model") or ""
+        if p and os.path.isdir(os.path.expanduser(p)):
+            return os.path.expanduser(p)
+        found = glob.glob(str(paths.home() / "models" / "vosk*")) + glob.glob(os.path.expanduser("~/vosk-model*"))
+        return found[0] if found else None
+
+    def check(self) -> tuple[bool, str]:
+        problems = []
+        try:
+            import vosk  # noqa: F401
+        except ImportError:
+            problems.append("python package 'vosk' missing (run: pacman-ai voice-setup)")
+        if not self._model_path():
+            problems.append("no Vosk speech model found (run: pacman-ai voice-setup)")
+        if IS_WIN:
+            try:
+                import sounddevice  # noqa: F401
+            except Exception as e:  # noqa: BLE001
+                problems.append(f"audio library missing ({e})")
+        elif not (shutil.which("arecord") or shutil.which("parecord")):
+            problems.append("no recorder (sudo apt install alsa-utils)")
+        return (not problems), "; ".join(problems)
+
+    def _recorder(self) -> list[str]:
+        if IS_WIN:
+            from .. import paths
+            from ..winapp.platform import helper_cmd
+            return helper_cmd("record", "--rate", "16000", "--device", str(self.cfg.get("audio.input_device", "auto") or "auto"),
+                              "--gain", str(self.cfg.get("audio.mic_gain", "auto")), "--level-file", str(paths.file("mic_level.json")))
+        if shutil.which("arecord"):
+            return ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]
+        return ["parecord", "--format=s16le", "--rate=16000", "--channels=1", "--raw"]
+
+    def hear_test(self, secs: float = 6) -> tuple[str, int]:
+        """Record a few seconds and return (what was understood, loudest sample). For tuning your mic/model: `pacman-ai voice-test`."""
+        import struct
+        ok, why = self.check()
+        if not ok:
+            raise RuntimeError(why)
+        from vosk import KaldiRecognizer, Model
+        import vosk
+        vosk.SetLogLevel(-1)
+        rec = KaldiRecognizer(Model(self._model_path()), 16000)
+        p = subprocess.Popen(self._recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        end, peak = time.time() + secs, 0
+        try:
+            while time.time() < end:
+                data = p.stdout.read(4000)
+                if not data:
+                    break
+                n = len(data) // 2
+                peak = max(peak, max((abs(x) for x in struct.unpack("<" + "h" * n, data[:n * 2])), default=0))
+                rec.AcceptWaveform(data)
+        finally:
+            p.kill()
+        return json.loads(rec.FinalResult()).get("text", "").strip(), peak
+
+    def listen_once(self, max_secs: float = 12.0, silence_secs: float | None = None) -> str:
+        """Push-to-talk: record ONE request (no wake word needed) and return the text. Used by `pacman-ai ptt` and the window's mic button.
+        `voice.stt_engine` = "vosk" (default, fast, offline) or "whisper" (much more accurate; needs faster-whisper or whisper.cpp,
+        falls back to Vosk if it isn't installed)."""
+        ok, why = self.check()
+        if not ok:
+            raise RuntimeError(why)
+        silence_secs = float(silence_secs if silence_secs is not None else self.cfg.get("voice.silence_secs", 1.2))
+        peak = self._speech_peak()
+        if str(self.cfg.get("voice.stt_engine", "vosk")).lower() == "whisper":
+            from ..computer.transcribe import Transcriber
+            from ..security.voiceprint import capture_pcm
+            from .voicetune import transcribe_pcm
+            p = subprocess.Popen(self._recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            try:
+                pcm = capture_pcm(lambda: p.stdout.read(3200), max_secs, silence_secs, peak)
+            finally:
+                p.kill()
+            if not pcm:
+                return ""
+            try:
+                text, _eng = transcribe_pcm(pcm, Transcriber(self.cfg))
+            except Exception:  # noqa: BLE001
+                text = ""
+            if text:
+                return self.strip_wake(text).strip()
+            # Whisper not installed / failed: fall through to Vosk on a fresh recording would lose the sentence, so transcribe what we have
+            return self._vosk_text(pcm)
+        import vosk
+        from vosk import KaldiRecognizer, Model
+        vosk.SetLogLevel(-1)
+        rec = KaldiRecognizer(Model(self._model_path()), 16000)
+        p = subprocess.Popen(self._recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            return self.strip_wake(capture_utterance(lambda: p.stdout.read(3200), rec, max_secs, silence_secs, peak)).strip()
+        finally:
+            p.kill()
+
+    def _vosk_text(self, pcm: bytes) -> str:
+        import vosk
+        from vosk import KaldiRecognizer, Model
+        vosk.SetLogLevel(-1)
+        rec = KaldiRecognizer(Model(self._model_path()), 16000)
+        for i in range(0, len(pcm), 3200):
+            rec.AcceptWaveform(pcm[i:i + 3200])
+        return self.strip_wake(json.loads(rec.FinalResult()).get("text", "")).strip()
+
+    # pure helpers (unit-tested; the audio loop below is not testable without a microphone)
+    def wake_words(self) -> list[str]:
+        return [w.lower() for w in self.cfg.get("voice.wake_words", ["pac man", "pacman"])]
+
+    def is_wake(self, text: str) -> bool:
+        text = normalize_wake_text(text)
+        return any(w in text for w in self.wake_words())
+
+    def strip_wake(self, text: str) -> str:
+        text = normalize_wake_text(text.strip())
+        for w in sorted(self.wake_words(), key=len, reverse=True):
+            text = re.sub(rf"^(?:hey\s+)?{re.escape(w)}\b[ ,]*", "", text.strip())
+        return text.strip()
+
+    @staticmethod
+    def is_end_phrase(text: str) -> bool:
+        t = text.lower().strip(" .!,")
+        t = re.sub(r"[ ,]+(?:pac ?man|please)$", "", t)
+        return t in _END_PHRASES                 # whole utterance only, so "thanks, now open the file" stays a command
+
+    def followup_active(self, now: float | None = None) -> bool:
+        return (now or time.time()) < self._followup_until
+
+    # ---- listening modes: dictation (everything you say becomes notes) and hot mic (no wake word for a while)
+    dictation = False
+    _hot_until = 0.0
+    _NUM = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty".split())}
+    _NUM.update({"fifteen": 15, "twenty": 20, "thirty": 30})
+
+    def hot_active(self, now: float | None = None) -> bool:
+        if self.cfg.get("voice.open_mic", False):                # always listening: no wake word (see `pacman-ai jarvis --open-mic`)
+            return True
+        return (now or time.time()) < self._hot_until
+
+    def listen_now(self, secs: float = 20.0) -> None:
+        """Take your next sentence without the wake word (used right after PacMan asks you a question)."""
+        self._followup_until = time.time() + secs
+
+    def set_hot(self, minutes: float) -> float:
+        cap = float(self.cfg.get("voice.hot_max_minutes", 30))
+        minutes = max(1.0, min(float(minutes), cap))
+        self._hot_until = time.time() + minutes * 60
+        return minutes
+
+    def notes_file(self):
+        d = paths.sub("notes")
+        return d / f"dictation-{time.strftime('%Y-%m-%d')}.md"
+
+    def dictate(self, text: str) -> None:
+        with open(self.notes_file(), "a") as f:
+            f.write(f"- {time.strftime('%H:%M')} {text}\n")
+        if self.bus:
+            self.bus.publish("dictation", text=text)
+
+    def route(self, text: str) -> str:
+        """Decide what an utterance is. Returns: 'meta' (a listening-mode command, already handled), 'dictation' (saved as a note),
+        'end' (end the conversation window) or 'command' (send to PacMan)."""
+        t = text.lower().strip(" .!,")
+        if re.match(r"^(?:start|begin)\s+(?:dictation|taking notes|notes)$|^take\s+(?:a\s+)?notes?$|^dictate$", t):
+            self.dictation = True
+            self.speak("Dictation on. Say stop dictation when you're done.", follow=False)
+            return "meta"
+        if re.match(r"^(?:stop|end|finish)\s+(?:dictation|dictating|notes|taking notes)$", t):
+            was, self.dictation = self.dictation, False
+            self.speak(f"Dictation off. Saved to {self.notes_file().name}." if was else "Dictation wasn't on.", follow=False)
+            return "meta"
+        m = re.match(r"^(?:stay awake|keep listening|stay on|listen)(?:\s+for\s+(\w+)\s+minutes?)?$", t)
+        if m:
+            raw = m.group(1) or "10"
+            mins = self.set_hot(float(raw) if raw.isdigit() else self._NUM.get(raw, 10))
+            self.speak(f"I'll keep listening for {int(mins)} minutes. Say go to sleep to stop.", follow=False)
+            return "meta"
+        if re.match(r"^(?:let'?s|lets)\s+(?:talk|chat|have a (?:conversation|chat))$|^conversation mode(?: on)?$|^talk to me$", t):
+            mins = self.set_hot(float(self.cfg.get("voice.conversation_minutes", 10)))
+            self.speak(f"Of course. I'm listening, no need to say my name for {int(mins)} minutes.", follow=False)
+            return "meta"
+        if re.match(r"^(?:go to sleep|stop listening|sleep mode|that's enough)$", t):
+            self._hot_until = 0.0
+            self._followup_until = 0.0
+            self.speak("Going quiet.", follow=False)
+            return "meta"
+        if self.dictation:
+            self.dictate(text)
+            return "dictation"
+        if self.is_end_phrase(text):
+            return "end"
+        if self.hot_active() and len(t.split()) < 2:
+            return "meta"                                   # ignore stray one-word noises while the mic is hot
+        return "command"
+
+    def start(self) -> str:
+        ok, why = self.check()
+        if not ok:
+            return f"voice input unavailable: {why}" + ("" if self.engine() != "none" else "; (no text-to-speech engine either: sudo apt install espeak-ng)")
+        if self._thread and self._thread.is_alive():
+            return "voice already listening"
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._supervise, name="voice", daemon=True)
+        self._thread.start()
+        return f"🎤 voice on ({self.engine()} voice) - say \"PacMan\" then your request"
+
+    def _supervise(self) -> None:
+        """Keep the ears alive: if the microphone stream ends or anything crashes, say so, wait, and start again (with a growing pause)."""
+        delay = 2.0
+        while not self._stop.is_set():
+            t0 = time.time()
+            try:
+                self._loop()
+                reason = "the microphone stream ended"
+            except Exception as e:  # noqa: BLE001
+                reason = f"{type(e).__name__}: {e}"
+            self.listening = False
+            if self._stop.is_set():
+                return
+            self.last_error = f"voice stopped ({reason}); restarting"
+            self.restarts += 1
+            if self.bus:
+                self.bus.publish("voice_error", reason=reason, restarts=self.restarts)
+            delay = 2.0 if time.time() - t0 > 60 else min(60.0, delay * 2)         # it ran fine for a while: reset the pause
+            self._stop.wait(delay)
+
+    def stop(self) -> None:
+        self._stop.set()
+        self.shut_up()
+        self.listening = False
+
+    # ---- whose voice is it? (see security/voiceprint.py: a convenience filter, not security)
+    def voiceprint(self):
+        if self._vp is None:
+            from ..security.voiceprint import VoicePrint
+            self._vp = VoicePrint()
+        return self._vp
+
+    def speaker_mode(self) -> str:
+        m = str(self.cfg.get("voice.speaker_mode", "off")).lower()
+        return m if m in ("soft", "strict") else "off"
+
+    def guest_mode_on(self) -> bool:
+        return time.time() < self._guest_until
+
+    def set_guest(self, minutes: float) -> str:
+        """Let other voices in as limited guests for a while (in strict mode they're otherwise ignored). minutes<=0 turns it off."""
+        if minutes <= 0:
+            self._guest_until = 0.0
+            return "Guest mode off."
+        self._guest_until = time.time() + minutes * 60
+        return (f"Guest mode on for {minutes:.0f} minutes: other voices can ask for the time, volume, music and stop - nothing else. "
+                "Say 'guest mode off' to end it early.")
+
+    def speaker(self) -> str:
+        """'owner' or 'guest' for the request being handled on THIS thread."""
+        return getattr(self._tls, "who", "owner")
+
+    def identify(self, pcm: bytes, text: str) -> tuple[str, str]:
+        from ..security.voiceprint import classify
+        return classify(self.voiceprint(), self.speaker_mode(), float(self.cfg.get("voice.speaker_strictness", 1.0)), pcm, text, self.guest_mode_on())
+
+    def _dispatch(self, text: str, who: str = "owner", audio: bytes = b"", wake_free: bool = False, words=None) -> None:
+        if self.bus:
+            self.bus.publish("voice_heard", text=text, speaker=who)
+        self._arm_ack()
+        self._turn += 1
+        self._turn_spoken, self._turn_full = [], []
+
+        def run():
+            nonlocal text
+            self._tls.who = who
+            fx = self.fixer
+            if fx is not None and who == "owner":
+                try:
+                    reply = fx.pending_reply(text)               # "yes"/"no" to "did you say ...?"
+                    if reply is not None:
+                        if not reply:
+                            self._cancel_ack()
+                            self.speak("Okay. Say it again when you're ready.", follow=True)
+                            return
+                        text = reply
+                    else:
+                        fixed = fx.correction(text)                # "no, I said open firefox"
+                        out = fx.process(fixed if fixed else text, None if fixed else words, b"" if fixed else audio)
+                        text = out.text
+                        if not out.unsure:
+                            from .understand import punctuate
+                            text = punctuate(text)
+                        if out.unsure:
+                            self._cancel_ack()
+                            if self.bus:
+                                self.bus.publish("voice_unsure", text=out.text)
+                            self.speak(out.question, follow=True)
+                            return
+                except Exception as e:  # noqa: BLE001 - hearing repair must never stop PacMan from hearing you
+                    self.last_error = f"voice repair failed: {e}"
+            self._tls.wake_free = wake_free
+            if self.on_features and who == "owner":
+                t = threading.Thread(target=self._features_safely, args=(text, audio), daemon=True)
+                t.start()
+                t.join(0.4)                               # read the tone first, but never hold up your request for more than a moment
+            self.on_text(text)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _features_safely(self, text: str, audio: bytes) -> None:
+        try:
+            self.on_features(text, audio)
+        except Exception:  # noqa: BLE001 - tone reading is a nicety
+            pass
+
+    def _loop(self) -> None:
+        import struct
+        from vosk import KaldiRecognizer, Model
+        import vosk
+        vosk.SetLogLevel(-1)
+        model = Model(self._model_path())
+        wake_rec = KaldiRecognizer(model, 16000, json.dumps(self.wake_words() + ["[unk]"]))
+        wake_rec.SetWords(True)
+        cmd_rec = KaldiRecognizer(model, 16000)
+        try:
+            cmd_rec.SetWords(True)                             # per-word confidence: lets PacMan tell "heard clearly" from "guessed"
+        except Exception:  # noqa: BLE001
+            pass
+        # (created ONCE and Reset() per command: building one per utterance was a visible delay
+        rec = subprocess.Popen(self._recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.listening = True
+        mode, deadline = "wake", 0.0
+        cmd_buf = bytearray()                                  # this request's audio, for the speaker check
+        chunk = int(self.cfg.get("voice.chunk_bytes", 1600))     # 50 ms of audio: fast endpointing, and an interruption is noticed within ~0.2 s
+        chunk_ms = chunk // 32
+        barge = BargeIn(int(self.cfg.get("voice.interrupt_sensitivity", 6)), chunk_ms)
+        recent_chunks: collections.deque = collections.deque(maxlen=barge.needed + 3)
+        min_conf = float(self.cfg.get("voice.wake_confidence", 0.5))
+        use_barge = bool(self.cfg.get("voice.barge_in", True))
+        stopw = StopWatch(KaldiRecognizer(model, 16000, json.dumps(STOP_WORDS + ["[unk]"]))) if self.cfg.get("voice.stop_word", True) else None
+        try:
+            while not self._stop.is_set():
+                data = rec.stdout.read(chunk)
+                if not data:
+                    break
+                tap = self._tap
+                if tap is not None:                                 # someone (voice enrolment) is borrowing the microphone stream
+                    tap(data)
+                    continue
+                if self._speaking.is_set() or not self._q.empty():
+                    if stopw is not None and stopw.feed(data):            # you said "stop": be quiet, drop the request, listen
+                        self.shut_up()
+                        self._speaking.clear()
+                        cmd_rec.Reset()
+                        cmd_buf.clear()
+                        mode, deadline = "command", time.time() + 9
+                        self._followup_from_window = False
+                        if self.bus:
+                            self.bus.publish("voice_stop")
+                        continue
+                    if use_barge and mode == "wake":
+                        recent_chunks.append(data)
+                        if barge.feed(rms_of(data)):          # you talked over PacMan: stop talking at once and listen
+                            heard_first = list(recent_chunks)            # the first words of your interruption were already spoken: keep them
+                            recent_chunks.clear()
+                            self.shut_up()
+                            self._speaking.clear()
+                            cmd_rec.Reset()
+                            cmd_buf.clear()
+                            mode, deadline = "command", time.time() + 9
+                            self._followup_from_window = False
+                            self.stats["barge_ins"] = self.stats.get("barge_ins", 0) + 1
+                            if self.bus:
+                                self.bus.publish("voice_barge_in")
+                            joined = b"".join(heard_first)
+                            cmd_rec.AcceptWaveform(joined)            # one call: the recogniser gets your first words, not a chopped-up stream
+                            cmd_buf.extend(joined)
+                    continue                                  # otherwise: don't transcribe our own voice
+                barge.reset()
+                recent_chunks.clear()
+                if mode == "wake":
+                    wf = self.wake_free_now()
+                    if self.dictation or self.hot_active() or self.followup_active() or wf:   # no wake word needed right now
+                        self._wf_utt = wf and not (self.dictation or self.hot_active() or self.followup_active())
+                        cmd_rec.Reset()
+                        cmd_buf.clear()
+                        mode, deadline = "command", time.time() + 9
+                        self._followup_from_window = True
+                        continue
+                    if wake_rec.AcceptWaveform(data):
+                        raw = wake_rec.Result()
+                        text = json.loads(raw).get("text", "")
+                        if self.is_wake(text) and wake_confident(raw, min_conf):
+                            if self.bus:
+                                self.bus.publish("voice_wake")
+                            self._chime()
+                            self._wf_utt = False
+                            cmd_rec.Reset()
+                            cmd_buf.clear()
+                            mode, deadline = "command", time.time() + 9
+                            self._followup_from_window = False
+                else:
+                    if len(cmd_buf) < 640000:
+                        cmd_buf += data
+                    done = cmd_rec.AcceptWaveform(data)
+                    timeout = time.time() > deadline
+                    if done or timeout:
+                        res = json.loads(cmd_rec.Result() if done else cmd_rec.FinalResult())
+                        text = res.get("text", "").strip()
+                        words = res.get("result") or []
+                        text = self.strip_wake(text)
+                        mode = "wake"
+                        wake_rec.Reset()
+                        who = "owner"
+                        if text and self.speaker_mode() != "off":
+                            who, why = self.identify(bytes(cmd_buf), text)
+                            if who == "owner" and self.cfg.get("voice.speaker_adapt", False) and self.voiceprint() is not None:
+                                try:
+                                    self.voiceprint().adapt(bytes(cmd_buf))
+                                except Exception:  # noqa: BLE001
+                                    pass
+                            if who == "ignore":                  # another voice (strict mode): act as if nothing was said
+                                if self.bus:
+                                    self.bus.publish("voice_rejected", why=why)
+                                cmd_buf.clear()
+                                continue
+                        audio = bytes(cmd_buf)
+                        cmd_buf.clear()
+                        if who == "guest":                       # guests never switch listening modes or take dictation
+                            kind = "command" if text else "none"
+                        else:
+                            kind = self.route(text) if text else "none"
+                        if kind == "end":
+                            self._followup_until = 0.0
+                            self.speak("Very good.", follow=False)
+                        elif kind == "command":
+                            self._followup_until = 0.0     # re-armed after the next spoken answer
+                            self._dispatch(text, who, audio, wake_free=self._wf_utt, words=words)
+                        elif kind == "none" and self._followup_from_window:
+                            self._followup_until = 0.0     # silence for the whole window: back to wake word
+        finally:
+            rec.kill()
+            self.listening = False
+
+    _followup_from_window = False
+    _wf_utt = False
+    _tap = None
+
+    def record_sentence(self, max_secs: float = 10.0, silence_secs: float = 1.0, wait_idle: float = 20.0) -> bytes:
+        """Borrow the running microphone stream for ONE sentence (two programs can't both record from the same device). Waits until PacMan
+        has finished talking, then returns the raw 16-bit 16 kHz audio of the next thing you say ('' if you said nothing)."""
+        import queue
+        from ..security.voiceprint import capture_pcm
+        t_end = time.time() + wait_idle
+        while (self._speaking.is_set() or not self._q.empty()) and time.time() < t_end:
+            time.sleep(0.1)
+        time.sleep(0.4)                                             # let the room go quiet
+        q: queue.Queue = queue.Queue()
+        self._tap = q.put
+
+        def read():
+            try:
+                return q.get(timeout=2.0)
+            except queue.Empty:
+                return b""
+        try:
+            return capture_pcm(read, max_secs, silence_secs, self._speech_peak())
+        finally:
+            self._tap = None
+
+    def _chime(self) -> None:
+        if IS_WIN:
+            try:
+                import winsound
+                winsound.MessageBeep(winsound.MB_OK)
+            except Exception:  # noqa: BLE001
+                pass
+            return
+        if shutil.which("paplay") and os.path.exists("/usr/share/sounds/freedesktop/stereo/message.oga"):
+            subprocess.Popen(["paplay", "/usr/share/sounds/freedesktop/stereo/message.oga"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            print("\a", end="", flush=True)
