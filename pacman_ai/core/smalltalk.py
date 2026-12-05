@@ -130,7 +130,7 @@ class SmallTalk:
         if NIGHT.match(t):
             return self._pick("night2", [f"Good night, {a}.", f"Sleep well, {a}. I'll keep an eye on things."])
         if WHO.match(t):
-            name = self.cfg.get("name", "PacMan")
+            name = self.cfg.get("name", "Pakman")
             return f"I'm {name}, {a} - your personal assistant. I run on this machine and can operate it for you: apps, files, music, messages, reminders, research and more."
         if THERE.match(t):
             return self._pick("there", [f"Right here, {a}.", f"Listening, {a}.", f"Loud and clear, {a}."])

@@ -10,7 +10,7 @@ from pathlib import Path
 from . import paths
 
 DEFAULTS: dict = {
-    "name": "PacMan",
+    "name": "Pakman",
     "user_name": "",
     "brain": {
         "mode": "auto",                      # auto | local | cloud
