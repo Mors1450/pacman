@@ -4,11 +4,11 @@ device disappears. Everything hardware-specific goes through `sounddevice` (Port
 Why helper processes? PacMan's voice engine already pipes raw audio through child processes (recorder -> recogniser, Piper -> player).
 Running these helpers the same way keeps one proven design on every OS, and killing a helper is how "stop talking" works.
 
-    PacMan.exe --pm-helper record [--device NAME] [--rate 16000] [--gain auto|1.5] [--level-file F]    raw s16le mono -> stdout
-    PacMan.exe --pm-helper play   --rate 22050 [--device NAME] [--volume 0.8]                         raw s16le mono <- stdin
-    PacMan.exe --pm-helper devices                                                                      JSON list
-    PacMan.exe --pm-helper probe  [--device NAME]                                                       JSON: does it open, how loud
-    PacMan.exe --pm-helper tone   [--device NAME]                                                       plays a short beep"""
+    Pakman.exe --pm-helper record [--device NAME] [--rate 16000] [--gain auto|1.5] [--level-file F]    raw s16le mono -> stdout
+    Pakman.exe --pm-helper play   --rate 22050 [--device NAME] [--volume 0.8]                         raw s16le mono <- stdin
+    Pakman.exe --pm-helper devices                                                                      JSON list
+    Pakman.exe --pm-helper probe  [--device NAME]                                                       JSON: does it open, how loud
+    Pakman.exe --pm-helper tone   [--device NAME]                                                       plays a short beep"""
 from __future__ import annotations
 
 import array

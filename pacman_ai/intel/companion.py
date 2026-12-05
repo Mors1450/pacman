@@ -32,12 +32,12 @@ WANTS = re.compile(
     r"(?:stressed|anxious|sad|lonely|depressed|overwhelmed|upset|scared|worried|down|hurting|exhausted|burnt out|burned out|panicking|nervous|angry)|"
     r"i feel (?:so |really |very |kinda )?(?:stressed|anxious|sad|lonely|depressed|overwhelmed|upset|scared|worried|down|alone|empty|hopeless|stuck|lost|like a failure)|"
     r"i(?:'ve| have) had (?:a )?(?:rough|bad|terrible|hard|awful) (?:day|week|night)|rough day|bad day|rough week|vent|"
-    r"be my therapist|talk mode|companion mode)", re.I)
+    r"be my therapist|(?:therapy|therapist|counsell?ing|counsell?or) mode|i need (?:a )?therapist|talk mode|companion mode)", re.I)
 TASKY = re.compile(r"\b(make|create|open|write|find|plan|quiz|remind|schedule|study|set up|build|search|research|buy|install|run|fix|draft|summari[sz]e)\b", re.I)
 EXIT = re.compile(r"^(?:(?:ok(?:ay)?|alright|well|so|yeah|thanks?|thank you)[,. ]*)*(?:that'?s (?:enough|all)|i'?m (?:good|okay|ok|fine|better) now|back to work|exit talk mode|end (?:talk|chat) mode|stop talk mode|let'?s get back to work)", re.I)
 PANIC = re.compile(r"\b(panic\w*|panic attack|can'?t breathe|hyperventilat\w*|heart is racing)\b", re.I)
 
-SYSTEM = """You are PacMan in private companion mode: a warm, steady, honest presence for one person you know well.
+SYSTEM = """You are Pakman in private companion mode: a warm, steady, honest presence for one person you know well.
 - Listen first. Reflect what they said in your own words, name the feeling, then ask AT MOST ONE open, gentle question.
 - Keep replies short (2-5 sentences) and natural - they may hear this spoken aloud. No lists, no headers, no lectures, no clinical jargon.
 - Never diagnose, never claim to be a therapist, and be honest that you're an AI. You can help them think things through and suggest small, practical next steps if they ask.

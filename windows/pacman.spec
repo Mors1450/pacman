@@ -16,5 +16,5 @@ binaries = collect_dynamic_libs("vosk") + collect_dynamic_libs("sounddevice") + 
 a = Analysis([str(ROOT / "windows" / "PacMan.py")], pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hidden,
              excludes=["tkinter", "matplotlib", "scipy", "pandas", "pytest", "IPython"], noarchive=False)
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="PacMan", console=False, icon=str(ROOT / "windows" / "icon.ico"), upx=False)
-coll = COLLECT(exe, a.binaries, a.datas, name="PacMan", upx=False)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Pakman", console=False, icon=str(ROOT / "windows" / "icon.ico"), upx=False)
+coll = COLLECT(exe, a.binaries, a.datas, name="Pakman", upx=False)

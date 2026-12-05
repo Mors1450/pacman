@@ -1,20 +1,20 @@
-; Inno Setup 6 script. Compile with build.ps1 (or: ISCC /DAppVersion=3.17.0 installer.iss). Produces dist\PacMan-Setup.exe.
+; Inno Setup 6 script. Compile with build.ps1 (or: ISCC /DAppVersion=3.17.0 installer.iss). Produces dist\Pakman-Setup.exe.
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 
 [Setup]
 AppId={{6F1D2C54-8B7E-4A55-9C31-7C2F1B7A9E10}
-AppName=PacMan
+AppName=Pakman
 AppVersion={#AppVersion}
-AppPublisher=PacMan
-DefaultDirName={autopf}\PacMan
-DefaultGroupName=PacMan
+AppPublisher=Pakman
+DefaultDirName={autopf}\Pakman
+DefaultGroupName=Pakman
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=PacMan-Setup
+OutputBaseFilename=Pakman-Setup
 SetupIconFile=icon.ico
-UninstallDisplayIcon={app}\PacMan.exe
+UninstallDisplayIcon={app}\Pakman.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -30,20 +30,20 @@ UsePreviousAppDir=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
-Name: "startupicon"; Description: "Start PacMan when I sign in to Windows (always-on listening)"; GroupDescription: "Startup:"; Flags: unchecked
+Name: "startupicon"; Description: "Start Pakman when I sign in to Windows (always-on listening)"; GroupDescription: "Startup:"; Flags: unchecked
 
 [Files]
-Source: "..\dist\PacMan\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\dist\Pakman\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\PacMan"; Filename: "{app}\PacMan.exe"
-Name: "{autodesktop}\PacMan"; Filename: "{app}\PacMan.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Pakman"; Filename: "{app}\Pakman.exe"
+Name: "{autodesktop}\Pakman"; Filename: "{app}\Pakman.exe"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PacMan"; ValueData: """{app}\PacMan.exe"" --background"; Tasks: startupicon; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PacMan"; ValueData: """{app}\Pakman.exe"" --background"; Tasks: startupicon; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\PacMan.exe"; Description: "Open PacMan now"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Pakman.exe"; Description: "Open Pakman now"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function OllamaInstalled: Boolean;
@@ -54,8 +54,8 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if (CurStep = ssPostInstall) and (not OllamaInstalled) and (not WizardSilent) then
-    MsgBox('PacMan uses Ollama for its local AI, and it was not found on this PC.' + #13#10 + #13#10 +
-           'Install it from ollama.com/download (one click), then open PacMan - it will detect Ollama and your graphics card, and offer the right model.',
+    MsgBox('Pakman uses Ollama for its local AI, and it was not found on this PC.' + #13#10 + #13#10 +
+           'Install it from ollama.com/download (one click), then open Pakman - it will detect Ollama and your graphics card, and offer the right model.',
            mbInformation, MB_OK);
 end;
 
@@ -66,7 +66,7 @@ begin
   begin
     Dir := ExpandConstant('{userappdata}\PacMan');
     if DirExists(Dir) and (not UninstallSilent) then
-      if MsgBox('Also delete your PacMan data (memory, conversations, settings, projects)?' + #13#10 + Dir + #13#10 + #13#10 +
+      if MsgBox('Also delete your Pakman data (memory, conversations, settings, projects)?' + #13#10 + Dir + #13#10 + #13#10 +
                 'Choose No to keep it for a future install.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
         DelTree(Dir, True, True, True);
   end;

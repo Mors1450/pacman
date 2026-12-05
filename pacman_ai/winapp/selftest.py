@@ -1,4 +1,4 @@
-"""`PacMan.exe --selftest [--out results.json]`: exercises the REAL installed program and prints what passed, failed or could not be tried.
+"""`Pakman.exe --selftest [--out results.json]`: exercises the REAL installed program and prints what passed, failed or could not be tried.
 
 Used by the Windows build workflow (on a real Windows machine) and by you ("Run self-test" in Health). Nothing here is mocked: speech is
 synthesised with the bundled Piper voice and then recognised by the bundled Vosk model; the vault, memory, GUI server and safety rules
@@ -120,7 +120,7 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
             op = urllib.request.build_opener()
             op.addheaders = [("Cookie", f"pacman_hud={hud.token}")]
             page = op.open(f"{base}/app", timeout=10).read()
-            if b"PacMan" not in page:
+            if b"Pakman" not in page:
                 return FAIL, "/app didn't return the interface"
             state = json.loads(op.open(f"{base}/api/app/state", timeout=10).read())
             if "version" not in state:

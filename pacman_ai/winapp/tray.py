@@ -33,16 +33,16 @@ class Tray:
         import pystray
         on_open, on_quit, on_estop, on_toggle, is_listening = self._cb
         menu = pystray.Menu(
-            pystray.MenuItem("Open PacMan", lambda *_: on_open(), default=True),
+            pystray.MenuItem("Open Pakman", lambda *_: on_open(), default=True),
             pystray.MenuItem(lambda _i: "Stop listening" if is_listening() else "Start listening", lambda *_: on_toggle()),
             pystray.MenuItem("Emergency stop", lambda *_: on_estop()),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Quit PacMan", lambda *_: on_quit()))
-        self.icon = pystray.Icon("PacMan", make_icon_image(), "PacMan", menu)
+            pystray.MenuItem("Quit Pakman", lambda *_: on_quit()))
+        self.icon = pystray.Icon("Pakman", make_icon_image(), "Pakman", menu)
         self.icon.run_detached()
         return True
 
-    def notify(self, text: str, title: str = "PacMan") -> None:
+    def notify(self, text: str, title: str = "Pakman") -> None:
         try:
             if self.icon:
                 self.icon.notify(text[:250], title)

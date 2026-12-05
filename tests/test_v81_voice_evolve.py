@@ -415,7 +415,7 @@ class SelfTestHarness(PMCase):
         root = Path(__file__).resolve().parent.parent
         wf = (root / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
         e2e = (root / "windows/e2e.ps1").read_text(encoding="utf-8")
-        for needle in ("run_tests.py", "e2e.ps1", "windows-test-results", "PacMan-Setup"):
+        for needle in ("run_tests.py", "e2e.ps1", "windows-test-results", "Pakman-Setup"):
             self.assertIn(needle, wf)
         for needle in ("clean install", "Start Menu shortcut", "desktop shortcut", "upgrade over an older version keeps data", "uninstall removes", "--selftest", "first launch"):
             self.assertIn(needle, e2e)

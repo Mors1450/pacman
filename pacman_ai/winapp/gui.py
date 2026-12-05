@@ -498,7 +498,7 @@ class GuiApi:
             webbrowser.open("https://ollama.com/download/windows")
             return {"ok": True, "message": "opened the Ollama download page"}
         if what == "reinstall":
-            return {"ok": False, "message": "run PacMan-Setup.exe again (Repair); your data is kept"}
+            return {"ok": False, "message": "run Pakman-Setup.exe again (Repair); your data is kept"}
         raise ValueError("unknown fix")
 
     def permission(self, b: dict) -> dict:
@@ -528,15 +528,15 @@ class GuiApi:
             exe = updater.download(info["url"], info["sha256"])
             self.app.audit.log("update", version=info["version"], sha256=info["sha256"])
             updater.run_installer(exe)
-            return {"ok": True, "message": f"installing {info['version']} - PacMan will restart"}
+            return {"ok": True, "message": f"installing {info['version']} - Pakman will restart"}
         if b.get("action") == "install_file":
             p = Path(str(b.get("path", "")).strip().strip('"'))
             if not p.is_file() or p.suffix.lower() != ".exe":
-                raise ValueError("choose a PacMan-Setup.exe file")
+                raise ValueError("choose a Pakman-Setup.exe file")
             sha = str(b.get("sha256", "")).strip().lower()
             if sha and updater.sha256_file(p) != sha:
                 raise ValueError("that file doesn't match the checksum you gave - not installing it")
             self.app.audit.log("update_from_file", path=str(p), sha256=updater.sha256_file(p))
             updater.run_installer(p)
-            return {"ok": True, "message": "installing - PacMan will restart"}
+            return {"ok": True, "message": "installing - Pakman will restart"}
         raise ValueError("unknown update action")

@@ -1,4 +1,4 @@
-# Builds dist\PacMan-Setup.exe on Windows 10/11. Double-click Build-PacMan.bat (it calls this). Needs internet once, for the downloads.
+# Builds dist\Pakman-Setup.exe on Windows 10/11. Double-click Build-Pakman.bat (it calls this). Needs internet once, for the downloads.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
@@ -42,10 +42,10 @@ Step "Icon + program"
 & $vpy "$Root\windows\make_icon.py"
 $Version = (& $vpy -c "import sys; sys.path.insert(0,'$Root'); import pacman_ai; print(pacman_ai.__version__)").Trim()
 Write-Host "  version $Version"
-Remove-Item -Recurse -Force "$Root\dist\PacMan", "$Root\build" -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "$Root\dist\Pakman", "$Root\build" -ErrorAction SilentlyContinue
 & $vpy -m PyInstaller --noconfirm --distpath "$Root\dist" --workpath "$Root\build" "$Root\windows\pacman.spec"
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
-$App = "$Root\dist\PacMan"
+$App = "$Root\dist\Pakman"
 Set-Content -Path "$App\version.txt" -Value $Version -NoNewline
 
 Step "Voice (Piper) and speech recognition (Vosk)"
@@ -62,7 +62,7 @@ Expand-Archive "$tmp\vosk.zip" -DestinationPath "$App\models" -Force
 
 Step "Smoke test the packaged app"
 function Run-Exe([string]$exe, [string[]]$exeArgs) {
-    # PacMan.exe is a windowed program: PowerShell neither waits for it nor captures its output unless we ask Start-Process to.
+    # Pakman.exe is a windowed program: PowerShell neither waits for it nor captures its output unless we ask Start-Process to.
     $o = [IO.Path]::GetTempFileName(); $e = [IO.Path]::GetTempFileName()
     $p = Start-Process $exe -ArgumentList $exeArgs -Wait -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError $e
     $text = (Get-Content $o -Raw -ErrorAction SilentlyContinue); Remove-Item $o, $e -Force -ErrorAction SilentlyContinue
@@ -70,10 +70,10 @@ function Run-Exe([string]$exe, [string[]]$exeArgs) {
 }
 
 $vf = Join-Path $env:TEMP "pm-version.txt"; Remove-Item $vf -ErrorAction SilentlyContinue
-[void](Run-Exe "$App\PacMan.exe" @("--version", "--out", $vf))
+[void](Run-Exe "$App\Pakman.exe" @("--version", "--out", $vf))
 $v = if (Test-Path $vf) { (Get-Content $vf -Raw).Trim() } else { "" }
 if ($v -ne $Version) { throw "packaged app reports '$v', expected '$Version'" }
-$r = Run-Exe "$App\PacMan.exe" @("--pm-helper", "devices")
+$r = Run-Exe "$App\Pakman.exe" @("--pm-helper", "devices")
 $dev = $r.Out
 if ($r.Code -ne 0) { throw "the packaged audio helper failed to start" }
 Write-Host "  audio devices seen: $dev"
@@ -89,7 +89,7 @@ if (-not $iscc) { throw "Inno Setup isn't installed. Get it from jrsoftware.org/
 & $iscc "/DAppVersion=$Version" "$Root\windows\installer.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
-$setup = "$Root\dist\PacMan-Setup.exe"
+$setup = "$Root\dist\Pakman-Setup.exe"
 $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
 Write-Host "`nDONE: $setup" -ForegroundColor Green
 Write-Host "sha256 $hash"

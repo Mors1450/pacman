@@ -250,7 +250,7 @@ class WindowsVoice(PMCase):
             def kill(self): pass
 
         v.engine = lambda: "piper"
-        v._tts_cmds = lambda text: (["piper.exe"], ["PacMan.exe", "--pm-helper", "play"])
+        v._tts_cmds = lambda text: (["piper.exe"], ["Pakman.exe", "--pm-helper", "play"])
         with mock.patch.object(vmod, "IS_WIN", True), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
             v._say_now("hello")
         self.assertIn("powershell.exe", calls)
@@ -271,7 +271,7 @@ class WindowsVoice(PMCase):
             def poll(self): return None
             def kill(self): pass
 
-        v._tts_cmds = lambda text: (["piper.exe"], ["PacMan.exe", "--pm-helper", "play"])
+        v._tts_cmds = lambda text: (["piper.exe"], ["Pakman.exe", "--pm-helper", "play"])
         with mock.patch.object(vmod, "IS_WIN", True), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
             v._say_now("hello")
         self.assertNotIn("powershell.exe", calls)
@@ -446,7 +446,7 @@ class GuiServer(PMCase):
             return e.code, json.loads(e.read())
 
     def test_the_page_and_its_assets_are_served_with_a_strict_csp(self):
-        for p, marker in (("/app", b"PacMan"), ("/app.css", b"--accent"), ("/app.js", b"api/app/state")):
+        for p, marker in (("/app", b"Pakman"), ("/app.css", b"--accent"), ("/app.js", b"api/app/state")):
             st, body, h = self.get(p)
             self.assertEqual(st, 200)
             self.assertIn(marker, body)
@@ -674,7 +674,7 @@ class Updating(unittest.TestCase):
         self.assertGreater(updater.parse_version("3.10.0"), updater.parse_version("3.9.0"))
 
     def test_manifest_checks(self):
-        good = {"version": "99.0.0", "url": "https://x.test/PacMan-Setup.exe", "sha256": "a" * 64}
+        good = {"version": "99.0.0", "url": "https://x.test/Pakman-Setup.exe", "sha256": "a" * 64}
         r = updater.check("https://x.test/latest.json", "3.16.0", opener=self.opener(good))
         self.assertTrue(r["available"])
         self.assertFalse(updater.check("https://x.test/l.json", "99.0.0", opener=self.opener(good))["available"])
@@ -690,7 +690,7 @@ class Updating(unittest.TestCase):
         self.assertEqual(ok.read_bytes(), blob)
         with self.assertRaises(ValueError):
             updater.download("https://x/y.exe", "0" * 64, opener=self.opener(blob))
-        self.assertFalse((ok.parent / "PacMan-Setup.exe").exists() and False)
+        self.assertFalse((ok.parent / "Pakman-Setup.exe").exists() and False)
 
 
 class Compat(unittest.TestCase):
@@ -785,7 +785,7 @@ class PackagingFiles(unittest.TestCase):
         self.assertEqual([m for m in missing if m not in ("app.setup_done",)], [])
 
 
-# ------------------------------------------------------------------------------------------------- the whole runtime, started the way PacMan.exe starts it
+# ------------------------------------------------------------------------------------------------- the whole runtime, started the way Pakman.exe starts it
 class RuntimeStartup(PMCase):
     def _voice_app(self):
         app = self.make_app()

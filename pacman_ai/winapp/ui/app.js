@@ -79,14 +79,14 @@ $('askform').onsubmit = async e => { e.preventDefault(); const t=$('ask').value.
 function renderLog(){
   const sig = JSON.stringify(S.transcript.map(m=>m.ts)); if(sig===lastLog) return; lastLog=sig;
   const log=$('log'); const atEnd = log.scrollTop+log.clientHeight >= log.scrollHeight-40; clear(log);
-  if(!S.transcript.length) log.append(el('div','msg system','Say “Hey PacMan” or type below.'));
+  if(!S.transcript.length) log.append(el('div','msg system','Say “Hey Pakman” or type below.'));
   for(const m of S.transcript) log.append(el('div','msg '+m.who, m.text));
   if(atEnd||true) log.scrollTop = log.scrollHeight;
 }
 function renderApprovals(){
   const box=$('approvals'); clear(box);
   for(const a of S.approvals){
-    const d=el('div','appr', 'PacMan wants to: '+a.summary+'  (risk level '+a.level+')');
+    const d=el('div','appr', 'Pakman wants to: '+a.summary+'  (risk level '+a.level+')');
     const r=el('div','row'); const y=el('button','primary','Approve'); const n=el('button','ghost','Deny');
     y.onclick=async()=>{await post('/api/app/approve',{id:a.id,approve:true});poll()}; n.onclick=async()=>{await post('/api/app/approve',{id:a.id,approve:false});poll()};
     r.append(y,n); d.append(r); box.append(d);
@@ -102,6 +102,7 @@ function renderSide(){
   $('sys').textContent=S.system; $('statusline').textContent=S.status+'  ·  '+S.brain+'  ·  '+S.memories+' memories';
   const tasks=$('tasks'); clear(tasks); for(const t of S.tasks.slice(0,5)) tasks.append(el('div','small '+(t.status==='failed'?'bad':t.status==='done'?'ok':''), '#'+t.id+' '+t.title));
   const al=$('alerts'); clear(al); if(!S.alerts.length) al.append(el('div','dim','Nothing needs attention.')); for(const a of S.alerts.slice(0,4)) al.append(el('div',null,a));
+  window.PK=window.PK||{};PK.state=S.estop?'stopped':S.busy?'busy':(v.running?(v.listening?'listening':'idle'):'off');PK.level=(v.mic&&v.mic.age<5)?Math.min(1,Math.sqrt(v.mic.peak/32767)*1.6):0;{const cl=$('coreline');if(cl)cl.textContent=({stopped:'EMERGENCY STOP',busy:'thinking…',listening:'listening',idle:'standing by — say “Hey Pakman”',off:'voice off'})[PK.state];}
   const orb=$('orb'); orb.className='orb '+(S.estop?'stopped':S.busy?'busy':(v.running?'listening':''));
   $('estop').hidden=S.estop; $('resume').hidden=!S.estop; $('ver').textContent='v'+S.version;
   $('datadir').textContent=S.data_dir;
@@ -122,7 +123,7 @@ async function poll(){
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
 }
 async function welcome(){
-  try{ const h = await api('/api/app/health'); const bad=h.filter(c=>!c.ok); toast(bad.length?('Setup check: '+bad.length+' thing(s) need attention – open the Health tab.'):'Everything checks out. Say “Hey PacMan”!'); await post('/api/app/setting',{key:'app.setup_done',value:true}); }catch(e){}
+  try{ const h = await api('/api/app/health'); const bad=h.filter(c=>!c.ok); toast(bad.length?('Setup check: '+bad.length+' thing(s) need attention – open the Health tab.'):'Everything checks out. Say “Hey Pakman”!'); await post('/api/app/setting',{key:'app.setup_done',value:true}); }catch(e){}
 }
 $('voicetoggle').onclick = async()=>{ try{ const r=await post('/api/app/voice',{action:S.voice.enabled?'stop':'start'}); if(r.message) toast(r.message) }catch(e){toast(e.message)} poll() };
 $('voicerestart').onclick = async()=>{ try{ await post('/api/app/voice',{action:'restart'}); toast('Voice restarted') }catch(e){toast(e.message)} poll() };
@@ -193,8 +194,56 @@ $('upd-check').onclick = async()=>{ const o=$('upd-result'); o.textContent='chec
 $('upd-install').onclick = async()=>{ try{ const r=await post('/api/app/update',{action:'install'}); toast(r.message||r.error) }catch(e){toast(e.message)} };
 $('upd-file-go').onclick = async()=>{ try{ const r=await post('/api/app/update',{action:'install_file',path:$('upd-file').value}); toast(r.message) }catch(e){toast(e.message)} };
 async function loadImports(){ const c=await api('/api/app/imports'); const box=$('imports'); clear(box);
-  for(const x of c){ const b=el('button','ghost',x.label); b.onclick=()=>{$('imp-path').value=x.path}; box.append(b) } if(!c.length) box.append(el('div','dim','No old PacMan found automatically – type its folder below.')) }
+  for(const x of c){ const b=el('button','ghost',x.label); b.onclick=()=>{$('imp-path').value=x.path}; box.append(b) } if(!c.length) box.append(el('div','dim','No old Pakman found automatically – type its folder below.')) }
 $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importing…'; try{ const r=await post('/api/app/import',{path:$('imp-path').value});
-  o.textContent='Done. Backup of your current data: '+r.backup+'. Copied: '+r.copied.join('; ')+(r.notes.length?'. Note: '+r.notes.join('; '):'')+'. Restart PacMan to use it.'; o.className='small ok' }catch(e){o.textContent=e.message;o.className='small bad'} };
+  o.textContent='Done. Backup of your current data: '+r.backup+'. Copied: '+r.copied.join('; ')+(r.notes.length?'. Note: '+r.notes.join('; '):'')+'. Restart Pakman to use it.'; o.className='small ok' }catch(e){o.textContent=e.message;o.className='small bad'} };
 
 poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').then(h=>{const n=h.filter(c=>!c.ok).length;const b=$('healthbadge');b.hidden=!n;b.textContent=n}).catch(()=>{}) }, 60000);
+
+/* ===== Pakman living visuals: aurora background + reactive core ===== */
+(function(){
+  window.PK = window.PK || {state:'off', level:0};
+  const bg = document.getElementById('bg'), core = document.getElementById('core');
+  if(!bg) return;
+  const bx = bg.getContext('2d'); let W=0,H=0,t=0, parts=[];
+  function size(){ const d=Math.min(window.devicePixelRatio||1,2); W=bg.width=innerWidth*d; H=bg.height=innerHeight*d; bx.setTransform(1,0,0,1,0,0);
+    parts=Array.from({length:Math.round(innerWidth*innerHeight/16000)},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.3*d,vy:(Math.random()-.5)*.3*d,r:(Math.random()*1.6+.4)*d,c:Math.random()})); }
+  addEventListener('resize',size); size();
+  const COL=['34,230,255','181,108,255','255,63,208'];
+  function aurora(){
+    bx.clearRect(0,0,W,H);
+    for(let i=0;i<3;i++){
+      const cx=W*(.5+.38*Math.sin(t*.00021*(i+1)+i*2)), cy=H*(.5+.34*Math.cos(t*.00017*(i+2)+i)), r=Math.max(W,H)*(.33+.06*Math.sin(t*.0004+i));
+      const g=bx.createRadialGradient(cx,cy,0,cx,cy,r); g.addColorStop(0,'rgba('+COL[i]+',.22)'); g.addColorStop(1,'rgba('+COL[i]+',0)');
+      bx.fillStyle=g; bx.fillRect(0,0,W,H);
+    }
+    for(const p of parts){ p.x+=p.vx; p.y+=p.vy; if(p.x<0)p.x=W; if(p.x>W)p.x=0; if(p.y<0)p.y=H; if(p.y>H)p.y=0;
+      bx.fillStyle='rgba('+COL[(p.c*3)|0]+','+(.35+.35*Math.sin(t*.002+p.x))+')'; bx.beginPath(); bx.arc(p.x,p.y,p.r,0,6.283); bx.fill(); }
+    for(let i=0;i<parts.length;i++) for(let j=i+1;j<parts.length;j+=7){ const a=parts[i],b=parts[j],dx=a.x-b.x,dy=a.y-b.y,d=dx*dx+dy*dy;
+      if(d<14000){ bx.strokeStyle='rgba(181,108,255,'+(.12*(1-d/14000))+')'; bx.beginPath(); bx.moveTo(a.x,a.y); bx.lineTo(b.x,b.y); bx.stroke(); } }
+  }
+  const cx2 = core ? core.getContext('2d') : null; let amp=0;
+  function drawCore(){
+    if(!cx2) return; const w=core.width,h=core.height,c=w/2; cx2.clearRect(0,0,w,h);
+    const st=PK.state, target = st==='listening'?0.35+PK.level*0.9 : st==='busy'?0.7 : st==='stopped'?0.05 : 0.18+0.06*Math.sin(t*.002);
+    amp+= (target-amp)*.12;
+    const hue = st==='busy'?['255,63,208','181,108,255','34,230,255']: st==='stopped'?['255,93,108','255,93,108','255,93,108']:['34,230,255','181,108,255','255,63,208'];
+    const glow=cx2.createRadialGradient(c,c,10,c,c,c); glow.addColorStop(0,'rgba('+hue[1]+','+(.35+amp*.4)+')'); glow.addColorStop(.55,'rgba('+hue[0]+','+(.1+amp*.15)+')'); glow.addColorStop(1,'rgba(0,0,0,0)');
+    cx2.fillStyle=glow; cx2.fillRect(0,0,w,h);
+    for(let k=0;k<3;k++){ // rotating segmented rings
+      const R=c*(.42+k*.17)*(1+amp*.04), sp=(k%2?-1:1)*(.0006+k*.0004)*(st==='busy'?3:1);
+      cx2.lineWidth=3+k; cx2.strokeStyle='rgba('+hue[k]+',.85)'; cx2.shadowColor='rgba('+hue[k]+',1)'; cx2.shadowBlur=14;
+      for(let s=0;s<6;s++){ const a0=t*sp+s*Math.PI/3, len=Math.PI/3*(.55+.25*Math.sin(t*.0013+s+k)); cx2.beginPath(); cx2.arc(c,c,R,a0,a0+len); cx2.stroke(); }
+    }
+    // voice waveform ring (triangle-ish pulse in the middle)
+    cx2.shadowBlur=18; cx2.shadowColor='rgba('+hue[2]+',1)'; cx2.strokeStyle='rgba('+hue[2]+',.95)'; cx2.lineWidth=3; cx2.beginPath();
+    const n=96, base=c*.24;
+    for(let i=0;i<=n;i++){ const a=i/n*6.283, wob=Math.sin(a*7+t*.006)*amp*c*.07+Math.sin(a*3-t*.004)*amp*c*.05, r=base+wob;
+      const x=c+Math.cos(a)*r, y=c+Math.sin(a)*r; i?cx2.lineTo(x,y):cx2.moveTo(x,y); }
+    cx2.closePath(); cx2.stroke();
+    cx2.shadowBlur=0; cx2.fillStyle='rgba(255,255,255,'+(.55+amp*.4)+')'; cx2.beginPath(); // the "A" triangle at the heart
+    const tr=c*.1*(1+amp*.5); cx2.moveTo(c,c-tr); cx2.lineTo(c+tr*.9,c+tr*.7); cx2.lineTo(c-tr*.9,c+tr*.7); cx2.closePath(); cx2.fill();
+  }
+  function loop(ts){ t=ts; if(!matchMedia('(prefers-reduced-motion:reduce)').matches) aurora(); drawCore(); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+})();

@@ -1,6 +1,6 @@
 """v3.21: the voice problems from real use - garbled commands, YouTube, interrupting, speed, follow-ups.
 The barge-in tests run the REAL listening loop with a REAL (subprocess) speaker and a recorder that emits audio in real time, and measure
-how long the interruption takes. What cannot be tested here (a real microphone, real Vosk accuracy) is covered by `PacMan.exe --selftest`
+how long the interruption takes. What cannot be tested here (a real microphone, real Vosk accuracy) is covered by `Pakman.exe --selftest`
 on Windows, which synthesises these same sentences, recognises them with the real model and pushes them through this same pipeline."""
 import json
 import sys

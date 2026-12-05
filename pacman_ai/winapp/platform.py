@@ -20,7 +20,7 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 # ------------------------------------------------------------------------------------------------- locations
 def install_dir() -> Path:
-    """Where the program files are (the folder with PacMan.exe), or the project folder when run from source."""
+    """Where the program files are (the folder with Pakman.exe), or the project folder when run from source."""
     if frozen():
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parents[2]

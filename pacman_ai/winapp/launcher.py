@@ -1,8 +1,8 @@
-"""PacMan.exe entry point: double-click and it just works. No terminal, no arguments needed.
+"""Pakman.exe entry point: double-click and it just works. No terminal, no arguments needed.
 
-    PacMan.exe                  open the app (starts everything: AI link, voice, security, GUI)
-    PacMan.exe --background     start in the tray without opening the window (what 'start with Windows' uses)
-    PacMan.exe --pm-helper ...  internal: the audio recorder/player child processes
+    Pakman.exe                  open the app (starts everything: AI link, voice, security, GUI)
+    Pakman.exe --background     start in the tray without opening the window (what 'start with Windows' uses)
+    Pakman.exe --pm-helper ...  internal: the audio recorder/player child processes
 """
 from __future__ import annotations
 
@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
             (paths.home() / "crash.log").write_text(text, encoding="utf-8")
         except Exception:  # noqa: BLE001
             pass
-        _message_box("PacMan couldn't start", "PacMan hit a problem while starting:\n\n" + text.splitlines()[-1] + "\n\nDetails were saved to crash.log in your PacMan data folder.")
+        _message_box("Pakman couldn't start", "Pakman hit a problem while starting:\n\n" + text.splitlines()[-1] + "\n\nDetails were saved to crash.log in your PacMan data folder.")
         return 1
 
 

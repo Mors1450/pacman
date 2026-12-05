@@ -1,5 +1,5 @@
-# Builds PacMan-Setup.exe on a real Windows machine and TESTS it there: full unit-test suite, then install -> launch -> self-test -> upgrade -> uninstall.
-# Run it: Actions tab -> "Build Windows installer" -> Run workflow. Download "PacMan-Setup" (the installer) and "windows-test-results" (what really ran).
+# Builds Pakman-Setup.exe on a real Windows machine and TESTS it there: full unit-test suite, then install -> launch -> self-test -> upgrade -> uninstall.
+# Run it: Actions tab -> "Build Windows installer" -> Run workflow. Download "Pakman-Setup" (the installer) and "windows-test-results" (what really ran).
 name: Build Windows installer
 on:
   workflow_dispatch:
@@ -46,7 +46,7 @@ jobs:
         shell: pwsh
         run: |
           $v = (python -c "import pacman_ai; print(pacman_ai.__version__)").Trim()
-          python windows/make_manifest.py $v "https://github.com/${{ github.repository }}/releases/latest/download/PacMan-Setup.exe"
+          python windows/make_manifest.py $v "https://github.com/${{ github.repository }}/releases/latest/download/Pakman-Setup.exe"
       - name: Test report
         if: always()
         shell: pwsh
@@ -64,16 +64,16 @@ jobs:
             dist/selftest-installed.json
       - uses: actions/upload-artifact@v4
         with:
-          name: PacMan-Setup
+          name: Pakman-Setup
           path: |
-            dist/PacMan-Setup.exe
+            dist/Pakman-Setup.exe
             dist/latest.json
-            dist/PacMan-Setup.exe.sha256
+            dist/Pakman-Setup.exe.sha256
       - name: Attach to the release (tag builds)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/PacMan-Setup.exe
+            dist/Pakman-Setup.exe
             dist/latest.json
-            dist/PacMan-Setup.exe.sha256
+            dist/Pakman-Setup.exe.sha256
