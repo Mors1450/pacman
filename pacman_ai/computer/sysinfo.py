@@ -131,7 +131,7 @@ class SystemSampler:
         du = shutil.disk_usage("/")
         try:
             load = os.getloadavg()
-        except OSError:
+        except (OSError, AttributeError):          # Windows has no load average
             load = (0.0, 0.0, 0.0)
         return {
             "ts": now, "cpu": cpu, "cores": os.cpu_count() or 1,

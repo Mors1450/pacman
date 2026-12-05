@@ -27,6 +27,15 @@ def _safe_extract(tar: tarfile.TarFile, dest: Path) -> None:
     tar.extractall(dest)
 
 
+
+def _key(path) -> str:
+    """A file name that stands for a full path on any OS (no slashes, backslashes or drive colons)."""
+    full = str(Path(path).resolve())
+    for ch in ("\\", "/", ":"):
+        full = full.replace(ch, "__")
+    return full.strip("_") or "file"
+
+
 class BackupManager:
     def __init__(self, cfg, db=None):
         self.cfg, self.db = cfg, db
@@ -107,7 +116,7 @@ class BackupManager:
         p = Path(path)
         if not p.is_file():
             return None
-        name = str(p.resolve()).strip("/").replace("/", "__")
+        name = _key(p)
         t = time.time()
         while True:   # millisecond slots, never overwrite an earlier version made in the same second
             slot = self.files_dir / (time.strftime("%Y%m%d-%H%M%S", time.localtime(t)) + f"-{int(t * 1000) % 1000:03d}")
@@ -121,7 +130,7 @@ class BackupManager:
         return dst
 
     def file_versions(self, path: str | Path) -> list[Path]:
-        key = str(Path(path).resolve()).strip("/").replace("/", "__")
+        key = _key(path)
         return sorted(self.files_dir.glob(f"*/{key}"), reverse=True)
 
     def restore_file(self, path: str | Path, version: int = 0) -> str:

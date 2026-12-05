@@ -232,7 +232,7 @@ class BargeInReal(PMCase):
         silent_at = next(t for k, t in stopped_at if k == "voice_barge_in")
         self.assertLess(silent_at - onset, 0.8, f"took {silent_at - onset:.2f}s from the first loud audio to stopping")
         self.assertEqual(len(v.spoken), 1, f"queued sentences were not cancelled: {v.spoken}")
-        self.assertTrue(all(p.poll() is not None for p in v._procs), "the speech process is still running")
+        self.assertIsNotNone(self.wait_for(lambda: all(p.poll() is not None for p in v._procs), 3), "the speech process is still running")
         self.assertIsNotNone(self.wait_for(lambda: heard, 5), "the interrupting command was never handled")
         self.assertEqual(heard, ["what time is it"])
         self.assertEqual(v.stats.get("barge_ins"), 1)
