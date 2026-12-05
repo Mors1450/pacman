@@ -64,3 +64,8 @@ input,select{background:rgba(8,4,26,.7)}input:focus,select:focus{outline:2px sol
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:rgba(181,108,255,.35);border-radius:6px}
 @media(max-width:900px){.hero{flex-direction:column;align-items:flex-start}.hero canvas{width:150px;height:150px}}
 @media(prefers-reduced-motion:reduce){#bg{display:none}}
+
+/* bold everywhere */
+body{font-weight:700}h2{font-weight:800}h3{font-weight:800}.tab,button,label,input,select,.msg,.small,.dim{font-weight:700}
+.big{font-weight:800}.coreline{font-weight:800}input::placeholder{font-weight:700}
+.small-logo{max-width:190px}.logo{filter:drop-shadow(0 0 12px rgba(181,108,255,.85)) drop-shadow(0 0 26px rgba(34,230,255,.5))}
