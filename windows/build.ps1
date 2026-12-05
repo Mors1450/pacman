@@ -16,11 +16,23 @@ $VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/
 $VoskUrl = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
 
 Step "Python"
-$py = (Get-Command py -ErrorAction SilentlyContinue)
-if (-not $py) { $py = (Get-Command python -ErrorAction SilentlyContinue) }
-if (-not $py) { throw "Python 3.10-3.13 isn't installed. Install it from python.org (tick 'Add to PATH'), then run this again." }
-$pyexe = $py.Source
-$pyargs = @(); if ($py.Name -ieq "py.exe") { $pyargs = @("-3") }
+# Use a Python the packaging tools support (3.10-3.13). Never "the newest one": a preview Python breaks PyInstaller/numpy/vosk wheels.
+$pyexe = $null; $pyargs = @()
+$launcher = (Get-Command py -ErrorAction SilentlyContinue)
+if ($launcher) {
+    foreach ($v in "3.12", "3.13", "3.11", "3.10") {
+        & $launcher.Source "-$v" --version 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { $pyexe = $launcher.Source; $pyargs = @("-$v"); break }
+    }
+}
+if (-not $pyexe) {
+    $plain = (Get-Command python -ErrorAction SilentlyContinue)
+    if ($plain) {
+        $ver = (& $plain.Source -c "import sys; print('%d.%d' % sys.version_info[:2])").Trim()
+        if ($ver -in @("3.10", "3.11", "3.12", "3.13")) { $pyexe = $plain.Source }
+    }
+}
+if (-not $pyexe) { throw "Python 3.10-3.13 isn't installed. Install 3.12 from python.org (tick 'Add to PATH'), then run this again." }
 & $pyexe @pyargs --version
 
 Step "Build environment"
@@ -33,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw "installing the build requirements failed" }
 Step "Tests"
 # A failing test stops the build: nothing gets packaged from code that doesn't pass.
 Push-Location "$Root\tests"
-& $vpy -m unittest test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline
+& $vpy -m unittest test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline -v
 $testExit = $LASTEXITCODE
 Pop-Location
 if ($testExit -ne 0) { throw "Tests failed - not building. Fix the failures above (or send them to PacMan's author)." }
