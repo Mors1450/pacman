@@ -241,6 +241,17 @@ The OSV lookup and `systemctl` calls need your real internet / systemd. The mail
 (start, SIGINT, time limit, crash, restart recovery), the transcription engines with fake models, the bash hook in a real interactive bash on a pseudo-terminal, the voice check on synthetic voices (made-up
 harmonic "people" - real voices will behave differently), and the night scheduler against a fake clock. Run `pacman-ai selftest` - it now reports the transcription engine, recorder, hook and speaker check.
 
+## v4.0 - Pakman
+
+**What changed**
+- **New name and look.** The app, installer (`Pakman-Setup.exe`), shortcuts and tray say Pakman. Your data stays in the existing `%APPDATA%\PacMan` folder, so nothing is lost. The window is a purple / cyan / magenta glass interface over a moving aurora, with the PAKMAN logo (the A's are triangles), a core that listens, thinks and speaks, a live caption of what it just heard, and a text bar. Wake word: "Pakman" (and "pac man": same thing).
+- **Windows control (`winapp/control_win.py`).** Exact volume (read and set, mute) through Windows' own audio API, window snapping/maximize/minimize with the taskbar respected, lock, screen off, sleep/restart/shutdown (shutdown is abortable: "cancel shutdown"), brightness (laptop screens; says so honestly when the screen can't), Wi-Fi and Bluetooth switches. New spoken commands: "what's the volume", "snap chrome to the right", "maximize spotify", "put the computer to sleep", "cancel shutdown".
+- **Companion tab.** Talk mode, a 1-10 mood log with a trend line, calming exercises. It is an AI, not a therapist; crisis words always get the fixed helpline reply (no model involved), and these talks are never saved to memory or learning.
+- **Real Windows testing found and fixed real bugs:** a Windows-only startup crash, a hang in per-file backups (drive-letter paths), secret-file protection that missed backslash paths, `rm -rf ~` not being blocked in the Windows classifier, lecture recording not stopping, the code builder finding zero tests when pytest is missing, and the sandbox now says plainly that Windows has no network/file isolation.
+- **Build pipeline.** The Windows workflow runs the full suite with a per-test hang watchdog, builds with a pinned Python 3.10-3.13, builds the installer, installs Ollama + a small model, then installs/launches/upgrades/uninstalls the real installer.
+
+**Not tested here:** the real microphone, speakers, Piper voice quality by ear, brightness/Wi-Fi/Bluetooth switches on your hardware, the RTX 5060. Those need your PC.
+
 ## v3.21 - a voice you can actually talk to
 
 **What changed**
@@ -457,7 +468,7 @@ before anything medium or above. **Ctrl-X in the dashboard (or `pacman-ai estop`
 Self-improvement can never edit the security core; changes are tested, need your approval, and are rollbackable.
 
 ## Honest limits
-- Automated tests (1166) pass in a Linux container with the offline brain. **Not tested on real Kali (or against a real school/Canvas):** the screen agent with a real vision model, the microphone/wake-word loop, Piper playback, screenshots, xdotool/wmctrl app control, clipboard, voice/wake word, Ollama and Claude API calls, bubblewrap sandbox. Run `pacman-ai doctor` first and tell me what it flags.
+- Automated tests (1184) pass in a Linux container with the offline brain. **Not tested on real Kali (or against a real school/Canvas):** the screen agent with a real vision model, the microphone/wake-word loop, Piper playback, screenshots, xdotool/wmctrl app control, clipboard, voice/wake word, Ollama and Claude API calls, bubblewrap sandbox. Run `pacman-ai doctor` first and tell me what it flags.
 - Plugins run in-process (hash-pinned, off until you enable them) — only enable code you trust.
 - The shell-command classifier is defense in depth, not a perfect jail. Keep autonomy on "balanced".
 - Run tests: `python3 -m unittest discover -s tests`
