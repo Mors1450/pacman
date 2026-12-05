@@ -66,6 +66,8 @@ class Sandbox:
         self.mode = self._detect()
 
     def _detect(self) -> str:
+        if os.name == "nt":              # Windows has no bubblewrap/namespaces: be honest instead of pretending
+            return "windows"
         if shutil.which("bwrap") and _try(["bwrap", "--ro-bind", "/", "/", "--unshare-all", "--die-with-parent", "true"]):
             return "bwrap"
         if shutil.which("firejail") and _try(["firejail", "--quiet", "--noprofile", "true"]):
@@ -77,7 +79,8 @@ class Sandbox:
     def describe(self) -> str:
         return {"bwrap": "bubblewrap (strong isolation)", "firejail": "firejail (strong isolation)",
                 "unshare": "namespaces: network blocked, filesystem NOT isolated (install bubblewrap)",
-                "rlimit": "resource limits only (install bubblewrap for real isolation)"}[self.mode]
+                "rlimit": "resource limits only (install bubblewrap for real isolation)",
+                "windows": "Windows: a time limit and a scratch folder only. NO network or file isolation, the code runs as you, so it always asks first"}[self.mode]
 
     def _wrap(self, argv: list[str], work: Path, network: bool, ro: list[str], rw: list[str], env: dict) -> list[str]:
         if self.mode == "bwrap":

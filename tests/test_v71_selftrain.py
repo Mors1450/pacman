@@ -162,6 +162,7 @@ class Pipeline(PMCase):
                          which=lambda n: "/usr/bin/" + n, find=lambda m: object(), extras_dir=d, free_gb=100)
         return st
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "POSIX file permission bits do not exist on Windows")
     def test_full_run_promotes_a_better_model_and_keeps_a_backup(self):
         st = self.build(cur=mk(fail=["c", "d"]), cand=mk(fail=["d"]))
         out = st.start()

@@ -27,7 +27,9 @@ def detect(root: Path) -> tuple[str, list[str]] | None:
             import pytest  # noqa: F401
             return "pytest", [python_cmd(), "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"]
         except ImportError:
-            return "unittest", [python_cmd(), "-m", "unittest", "discover", "-v"]
+            tests = root / "tests"
+            start = ["-s", "tests"] if tests.is_dir() and not (tests / "__init__.py").exists() else []   # plain test folders aren't packages
+            return "unittest", [python_cmd(), "-m", "unittest", "discover", *start, "-v"]
     if (root / "Makefile").exists() and re.search(r"^test:", (root / "Makefile").read_text(errors="ignore", encoding="utf-8"), re.M):
         return "make", ["make", "test"]
     return None

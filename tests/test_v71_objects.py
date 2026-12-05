@@ -112,6 +112,7 @@ class Objs(PMCase):
         with self.assertRaises(O.ObjectError):
             o2.correct("x")
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "POSIX file permission bits do not exist on Windows")
     def test_example_cap_and_forget_deletes_photos(self):
         o = self.build()
         for i in range(O.MAX_EXAMPLES + 4):

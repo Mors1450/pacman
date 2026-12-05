@@ -19,8 +19,8 @@ class Solver:
         return True
 
     def _root(self, text):
-        m = re.search(r"(/tmp/pacman_bench_\w+)", text)
-        return m.group(1) if m else "/tmp"
+        m = re.search(r"(\S*pacman_bench_\w+)", text)
+        return m.group(1).replace("\\", "/") if m else "/tmp"
 
     def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, tools=None):
         first = messages[0]["content"]

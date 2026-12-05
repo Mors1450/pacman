@@ -51,6 +51,7 @@ class Desk(PMCase):
             out = desk.open_many("firefox, nope and code")
         self.assertIn("launched firefox", out); self.assertIn("nope: not found", out); self.assertIn("launched code", out)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests the Linux xdg-open route")
     def test_open_path_folder_words_and_missing(self):
         import os
         os.makedirs(os.path.expanduser("~/Downloads"), exist_ok=True)
@@ -75,6 +76,7 @@ class Desk(PMCase):
             desk.window("maximize")
         self.assertIn("apt install wmctrl", str(e.exception))
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests Linux brightnessctl/playerctl routes")
     def test_switches(self):
         self.assertIn("off", desk.wifi("off")); self.assertEqual(self.c.argv[-1], ["nmcli", "radio", "wifi", "off"])
         desk.bluetooth("on"); self.assertEqual(self.c.argv[-1], ["rfkill", "unblock", "bluetooth"])

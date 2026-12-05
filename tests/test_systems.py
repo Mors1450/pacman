@@ -58,7 +58,7 @@ class FileSafety(PMCase):
 class Detection(PMCase):
     def test_filescanner_flags_bad_files_and_ignores_normal_ones(self):
         app = self.make_app()
-        d = Path("/tmp") / f"pmscan{os.getpid()}"
+        d = Path(__import__("tempfile").gettempdir()) / f"pmscan{os.getpid()}"
         d.mkdir(exist_ok=True)
         self.addCleanup(shutil.rmtree, d, True)
         (d / "eicar.com.txt").write_bytes(EICAR)
@@ -114,7 +114,11 @@ class SandboxAndDev(PMCase):
     def test_sandbox_blocks_network_and_times_out(self):
         app = self.make_app()
         r = app.sandbox.run_code("python", "import socket\ntry:\n socket.create_connection(('1.1.1.1',53),2)\n print('OPEN')\nexcept OSError:\n print('BLOCKED')\n")
-        self.assertIn("BLOCKED", r.stdout)
+        if os.name == "nt":      # no namespaces on Windows: the sandbox says so honestly instead of blocking
+            self.assertEqual(app.sandbox.mode, "windows")
+            self.assertIn("NO network", app.sandbox.describe())
+        else:
+            self.assertIn("BLOCKED", r.stdout)
         t0 = time.time()
         r = app.sandbox.run_code("python", "while True: pass", timeout=2)
         self.assertTrue(r.timed_out)
@@ -263,6 +267,7 @@ class Verification(unittest.TestCase):
         self.assertEqual(s["uncited"], 1)
 
 
+@__import__("unittest").skipIf(__import__("os").name == "nt", "the local Unix-socket API is Linux-only; the Windows app uses its own GUI server")
 class LocalApi(PMCase):
     def test_socket_api_roundtrip(self):
         app = self.make_app()
@@ -295,7 +300,7 @@ class Integrations(PMCase):
         app.cfg.set("integrations.hello", {"type": "shell", "commands": {"say": "echo integration-works {args}"}})
         ok, out = app.integrations.call("hello", "say", args="friend")
         self.assertTrue(ok)
-        self.assertIn("integration-works friend", out)
+        self.assertRegex(out, r"integration-works\s+friend")
         from pacman_ai.ext.integrations import _resolve
         self.assertEqual(_resolve({"Authorization": "Bearer {vault:tok}"}, app.vault)["Authorization"], "Bearer sekret-token-value")
         self.assertGreaterEqual(app.integrations.risk({"name": "nope"})[0], 1)

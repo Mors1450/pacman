@@ -383,9 +383,12 @@ class Lectures:
         marker = Path(row["audio"] or "").name
         if self._proc is not None and self._proc.pid == pid:
             try:
-                self._proc.send_signal(signal.SIGINT)
+                if os.name == "nt":                     # Windows has no SIGINT for child processes: ask it to end, then wait
+                    self._proc.terminate()
+                else:
+                    self._proc.send_signal(signal.SIGINT)
                 self._proc.wait(timeout=10)
-            except (subprocess.TimeoutExpired, OSError):
+            except (subprocess.TimeoutExpired, OSError, ValueError):
                 self._proc.kill()
                 self._proc.wait(timeout=5)
             self._proc = None
@@ -408,7 +411,10 @@ class Lectures:
                 return "I'm not recording anything."
             self._stop_process(row)
             audio = row["audio"]
-            Path(str(audio) + ".err").unlink(missing_ok=True)
+            try:
+                Path(str(audio) + ".err").unlink(missing_ok=True)
+            except OSError:                              # Windows: the recorder may still hold the file for a moment
+                pass
             exists = bool(audio) and os.path.exists(audio) and os.path.getsize(audio) > 44
             secs = duration_of(audio) if exists else 0.0
             if not secs and exists:

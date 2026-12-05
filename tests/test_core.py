@@ -214,7 +214,7 @@ class OrchestratorLoop(PMCase):
         r = app.ask("run rm -rf ~")
         self.assertFalse(r.steps[0]["ok"])
         self.assertIn("DENIED", r.answer)
-        self.assertIn("hi there", app.ask("run echo hi there", approver=AlwaysYes()).answer)
+        self.assertRegex(app.ask("run echo hi there", approver=AlwaysYes()).answer, r"hi\s+there")
 
     def test_background_task(self):
         app = self.make_app()

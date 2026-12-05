@@ -12,6 +12,7 @@ class Hud(PMCase):
     def setUp(self):
         super().setUp()
         self.app = self.make_app()
+        self.app.cfg.set("hud.allow_actions", False)       # the Windows desktop app turns this on; the standalone HUD is read-only unless asked
         self.hud = HudServer(self.app, port=0)
         self.port = self.hud.start()
         self.addCleanup(self.hud.stop)
@@ -32,6 +33,7 @@ class Hud(PMCase):
         h = {**self.auth(), "X-PacMan": "1", "Content-Type": "application/json", **(extra or {})}
         return self.req("POST", path, h, json.dumps(obj))
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "POSIX file permission bits do not exist on Windows")
     def test_token_file_private_and_stable(self):
         p = self.hud.token
         self.assertGreaterEqual(len(p), 32)

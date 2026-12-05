@@ -51,7 +51,14 @@ _PKG_VERBS = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upg
 _SENSITIVE = [re.compile(p) for p in (
     r"/etc/shadow", r"/etc/gshadow", r"\.ssh/(id_|authorized_keys)", r"\.gnupg", r"\.pacman/(vault|audit|config)",
     r"\.aws/credentials", r"\.config/gcloud", r"\.netrc", r"\.kube/config", r"\.docker/config\.json",
+    r"(?i)/pakman?/(vault\.enc|audit\.log|config\.json)", r"(?i)/pacman/(vault\.enc|audit\.log|config\.json)",
 )]
+
+
+def _slashes(s: str) -> str:
+    """Windows paths use backslashes; the patterns above are written with forward slashes."""
+    return str(s).replace("\\", "/")
+
 _CRITICAL_RE = [
     (re.compile(r":\(\)\s*\{.*:\s*\|\s*:.*\}"), "fork bomb"),
     (re.compile(r"\bmkfs(\.\w+)?\b"), "formats a filesystem"),
@@ -156,7 +163,7 @@ def classify_command(cmd: str, protected: list[str] | None = None, _depth: int =
                     bump(3, f"writes to protected location {target}")
                 else:
                     bump(2, "redirects output into a file")
-        if any(rx.search(t) for t in toks for rx in _SENSITIVE):
+        if any(rx.search(_slashes(t)) for t in toks for rx in _SENSITIVE):
             bump(3, "touches a credentials / secret file")
         if base == "rm" or base == "unlink":
             flags = "".join(a for a in args if a.startswith("-"))
@@ -282,7 +289,7 @@ class Guardian:
 
     def path_risk(self, path: str, write: bool) -> tuple[int, str]:
         real = os.path.realpath(os.path.expanduser(str(path)))
-        if any(rx.search(real) for rx in _SENSITIVE):
+        if any(rx.search(_slashes(real)) for rx in _SENSITIVE):
             return 3, "secret/credential file"
         for p in self._protected():
             rp = os.path.realpath(p)

@@ -392,6 +392,7 @@ key = "sk-ant-abcdefghijklmnopqrstuvwxyz"
         out = H.check_permissions(h)
         self.assertEqual(sorted((f["severity"], f["message"].split()[0]) for f in out), [("high", "vault.enc"), ("medium", str(h))])
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "POSIX file permission bits do not exist on Windows")
     def test_database_is_private(self):
         app = self.make_app()
         self.assertEqual(stat.S_IMODE(os.stat(app.db.path).st_mode), 0o600)

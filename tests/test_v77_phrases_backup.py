@@ -206,6 +206,7 @@ class AutoBackup(PMCase):
         self.assertIn("copied to", r["msg"])
         self.assertEqual(len(list(Path(dest).glob("pacman-auto-*.pmbak"))), 1)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "POSIX file permission bits do not exist on Windows")
     def test_unwritable_copy_target_is_reported_not_fatal(self):
         self.app.cfg.set("backup.copy_to", "/proc/definitely/not/writable")
         r = autobackup.run(self.app.cfg, force=True)

@@ -11,7 +11,7 @@ class MyModel(PMCase):
         t = mymodel.modelfile("qwen2.5:7b", 8192, "/x/lora.gguf")
         self.assertTrue(t.startswith("FROM qwen2.5:7b\nADAPTER /x/lora.gguf\n"))
         self.assertIn("PARAMETER num_ctx 8192", t)
-        self.assertIn("You are PacMan", t)
+        self.assertIn("You are Pakman", t)
         self.assertNotIn("ADAPTER", mymodel.modelfile("llama3.1:8b"))
 
     def test_traces_record_clean_runs_only_and_export(self):
