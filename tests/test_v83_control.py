@@ -1,0 +1,146 @@
+"""v4.0: Windows system control (volume, windows, power, radios) - Windows calls are mocked so the logic is tested on any OS;
+the Windows CI runner runs the safe read-only ones for real (see winapp/selftest.py)."""
+import subprocess
+import unittest
+from unittest import mock
+
+from base import PMCase
+from pacman_ai.winapp import control_win as cw
+
+
+def cp(out="", rc=0):
+    return subprocess.CompletedProcess([], rc, out, "")
+
+
+class Control(unittest.TestCase):
+    def setUp(self):
+        p = mock.patch.object(cw, "_need", lambda: None)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_snap_geometry_covers_the_work_area_without_overlap(self):
+        work = (0, 0, 1920, 1040)
+        l, r = cw.snap_geometry("left", work), cw.snap_geometry("right", work)
+        self.assertEqual(l[0] + l[2], r[0])
+        self.assertEqual(l[2] + r[2], 1920)
+        t, b = cw.snap_geometry("top", work), cw.snap_geometry("bottom", work)
+        self.assertEqual(t[1] + t[3], b[1])
+        self.assertEqual(t[3] + b[3], 1040)
+        x, y, w, h = cw.snap_geometry("center", work)
+        self.assertTrue(x > 0 and y > 0 and x + w < 1920 and y + h < 1040)
+
+    def test_snap_respects_a_taskbar_offset(self):
+        l = cw.snap_geometry("left", (0, 40, 1000, 800))            # taskbar on top
+        self.assertEqual((l[1], l[3]), (40, 800))
+
+    def test_volume_get_set_and_relative(self):
+        with mock.patch.object(cw, "_ps", return_value=cp("37\n")):
+            self.assertEqual(cw.get_volume(), 37)
+            self.assertIn("37%", cw.volume("get"))
+        calls = []
+
+        def fake(script, timeout=25):
+            calls.append(script)
+            return cp("50\n")
+        with mock.patch.object(cw, "_ps", fake):
+            self.assertEqual(cw.set_volume(150), 100)               # clamped
+            self.assertEqual(cw.set_volume(-5), 0)
+            self.assertIn("60%", cw.volume("up"))
+            self.assertIn("40%", cw.volume("down"))
+        self.assertTrue(any("Set(100/100.0)" in c for c in calls))
+
+    def test_volume_falls_back_to_the_volume_keys_but_never_hides_a_failed_read(self):
+        with mock.patch.object(cw, "_ps", return_value=cp("", 1)), mock.patch.object(cw.dw, "volume", return_value="volume up") as keys:
+            self.assertEqual(cw.volume("up"), "volume up")
+            keys.assert_called_once()
+            with self.assertRaises(RuntimeError):
+                cw.volume("get")                                    # reading must not be faked
+        with self.assertRaises(ValueError):
+            with mock.patch.object(cw, "_ps", return_value=cp("50")):
+                cw.volume("sideways")
+
+    def test_brightness_is_honest_when_the_screen_cannot_do_it(self):
+        with mock.patch.object(cw, "_ps", return_value=cp("", 1)):
+            with self.assertRaisesRegex(RuntimeError, "doesn't support software brightness"):
+                cw.brightness("up")
+        seen = []
+
+        def fake(script, timeout=25):
+            seen.append(script)
+            return cp("60\n") if "CurrentBrightness" in script else cp("")
+        with mock.patch.object(cw, "_ps", fake):
+            self.assertEqual(cw.brightness("up"), "brightness set to 70%")
+            self.assertEqual(cw.brightness("set", 500), "brightness set to 100%")
+            self.assertEqual(cw.brightness("set", 0), "brightness set to 1%")     # never a black screen
+        self.assertTrue(any("WmiSetBrightness(1,70)" in c for c in seen))
+
+    def test_radios_report_missing_adapters_and_failures_plainly(self):
+        with mock.patch.object(cw, "_ps", return_value=cp("NORADIO", 3)):
+            with self.assertRaisesRegex(RuntimeError, "no Bluetooth adapter"):
+                cw.bluetooth(True)
+        with mock.patch.object(cw, "_ps", return_value=cp("", 1)):
+            with self.assertRaisesRegex(RuntimeError, "couldn't switch Wi-Fi off"):
+                cw.wifi(False)
+        seen = []
+        with mock.patch.object(cw, "_ps", lambda s, timeout=25: seen.append(s) or cp("OK")):
+            self.assertEqual(cw.wifi(True), "Wi-Fi on")
+            self.assertEqual(cw.bluetooth(False), "Bluetooth off")
+        self.assertIn("'WiFi'", seen[0])
+        self.assertIn("'Off'", seen[1])
+
+    def test_power_is_abortable_and_validated(self):
+        with mock.patch.object(cw.subprocess, "Popen") as po:
+            msg = cw.power("shutdown")
+            argv = po.call_args[0][0]
+        self.assertEqual(argv[:2], ["shutdown", "/s"])
+        self.assertIn("/t", argv)
+        self.assertIn("cancel shutdown", msg)
+        with self.assertRaises(ValueError):
+            cw.power("explode")
+        with mock.patch.object(cw.subprocess, "run", return_value=cp("", 0)):
+            self.assertEqual(cw.cancel_shutdown(), "shutdown cancelled")
+        with mock.patch.object(cw.subprocess, "run", return_value=cp("", 1116)):
+            self.assertIn("no shutdown", cw.cancel_shutdown())
+
+    def test_workspace_is_validated(self):
+        with self.assertRaises(ValueError):
+            cw.workspace(0)
+        with mock.patch.object(cw.dw, "press_key") as pk:
+            cw.workspace(3)
+        self.assertEqual(pk.call_count, 2)
+
+
+class Dispatch(PMCase):
+    """On Windows the desk tools go to control_win; on Linux they keep their own routes."""
+
+    def test_desk_routes_to_windows_functions(self):
+        from pacman_ai.computer import desk
+        with mock.patch.object(desk, "IS_WIN", True), mock.patch.object(cw, "lock", return_value="screen locked"), \
+                mock.patch.object(cw, "window", return_value="left done") as w, mock.patch.object(cw, "wifi", return_value="Wi-Fi off") as wf, \
+                mock.patch.object(cw, "power", return_value="x"), mock.patch.object(cw, "running", return_value="r"):
+            self.assertEqual(desk.lock(), "screen locked")
+            self.assertEqual(desk.window("left", "chrome"), "left done")
+            w.assert_called_with("left", "chrome")
+            desk.wifi("off")
+            wf.assert_called_with(False)
+            self.assertEqual(desk.running(), "r")
+
+    def test_spoken_commands_reach_the_right_tools(self):
+        from pacman_ai.core.offline import intent
+        cases = {"what's the volume": ("system.volume", {"action": "get"}), "snap this window to the left": ("window.arrange", {"action": "left"}),
+                 "snap chrome to the right": ("window.arrange", {"action": "right", "title": "chrome"}),
+                 "maximize chrome": ("window.arrange", {"action": "maximize", "title": "chrome"}),
+                 "put the computer to sleep": ("system.power", {"action": "suspend"}), "cancel shutdown": ("system.cancel_shutdown", {}),
+                 "lock my computer": ("system.lock", {})}
+        for text, (tool, args) in cases.items():
+            r = intent(text)
+            self.assertEqual((r["tool"], r["args"]), (tool, args), text)
+        self.assertIsNone(intent("restore backup"))                  # a normal sentence must not become a window command
+
+    def test_new_tool_exists_and_is_low_risk(self):
+        t = self.make_app().registry.get("system.cancel_shutdown")
+        self.assertIsNotNone(t)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -108,6 +108,43 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
         return (PASS, f"destructive command risk {lvl}, harmless {lvl2}") if lvl >= 3 and lvl2 <= 1 else (FAIL, f"risk levels {lvl}/{lvl2}")
     _run(results, "security: dangerous PowerShell is flagged", security)
 
+    # ---- Windows control (safe, read-only or self-restoring checks)
+    def control():
+        if os.name != "nt":
+            return SKIP, "Windows only"
+        from . import control_win, desktop_win
+        notes = []
+        desktop_win.clipboard_set("pakman-selftest")
+        if desktop_win.clipboard_get().strip() != "pakman-selftest":
+            return FAIL, "clipboard round trip failed"
+        notes.append("clipboard round trip")
+        shot = Path(tempfile.gettempdir()) / "pakman-selftest.png"
+        desktop_win.screenshot(str(shot))
+        if not shot.exists() or shot.stat().st_size < 500:
+            return FAIL, "screenshot produced no image"
+        shot.unlink(missing_ok=True)
+        notes.append("screenshot")
+        wins = desktop_win.list_windows()
+        notes.append("window list" + ("" if wins != "no windows" else " (no windows on this session)"))
+        control_win.active_title()
+        x, y, w, h = control_win.snap_geometry("left", control_win._work_area())
+        if w <= 0 or h <= 0:
+            return FAIL, "screen work area unreadable"
+        notes.append(f"work area {w * 2}x{h}")
+        return PASS, ", ".join(notes)
+    _run(results, "Windows control: clipboard, screenshot, windows, screen size", control)
+
+    def exact_volume():
+        if os.name != "nt":
+            return SKIP, "Windows only"
+        from . import control_win
+        try:
+            v = control_win.get_volume()
+        except RuntimeError as e:
+            return SKIP, f"no audio output device to read ({e})"
+        return PASS, f"master volume reads {v}%"
+    _run(results, "Windows control: read the exact volume", exact_volume)
+
     # ---- GUI server
     def gui():
         from ..interface.hud import HudServer

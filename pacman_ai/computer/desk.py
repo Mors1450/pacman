@@ -89,6 +89,9 @@ def open_with(path: str, app: str) -> str:
 
 
 def running() -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.running()
     from . import apps, mouse
     win = apps.list_windows()
     act = mouse.active_window_title()
@@ -104,6 +107,9 @@ def _screen() -> tuple[int, int]:
 
 def window(action: str, title: str = "") -> str:
     """action: maximize | restore | minimize | fullscreen | left | right | top | bottom | center | close-others. title blank = the active window."""
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.window(action, title)
     wm = _need_tool("wmctrl")
     target = title.strip() or ":ACTIVE:"
     a = action.strip().lower().replace("full screen", "fullscreen").replace("snap ", "")
@@ -130,6 +136,9 @@ def window(action: str, title: str = "") -> str:
 
 
 def workspace(n: int) -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.workspace(n)
     n = int(n)
     if not 1 <= n <= 20:
         raise ValueError("workspace 1-20")
@@ -140,12 +149,18 @@ def workspace(n: int) -> str:
 
 
 def show_desktop() -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.show_desktop()
     _run([_need_tool("wmctrl"), "-k", "on"])
     return "showing the desktop"
 
 
 # ------------------------------------------------------------------ system switches
 def brightness(action: str, level: int = 50) -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.brightness(action, level)
     a = action.lower()
     if shutil.which("brightnessctl"):
         argv = {"up": ["brightnessctl", "set", "+10%"], "down": ["brightnessctl", "set", "10%-"]}.get(a) or ["brightnessctl", "set", f"{max(1, min(100, int(level)))}%"]
@@ -175,6 +190,9 @@ def _onoff(v) -> bool:
 
 
 def wifi(state) -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.wifi(_onoff(state))
     on = _onoff(state)
     r = _run([_need_tool("nmcli"), "radio", "wifi", "on" if on else "off"])
     if r.returncode:
@@ -183,6 +201,9 @@ def wifi(state) -> str:
 
 
 def bluetooth(state) -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.bluetooth(_onoff(state))
     on = _onoff(state)
     r = _run([_need_tool("rfkill"), "unblock" if on else "block", "bluetooth"])
     if r.returncode:
@@ -191,6 +212,9 @@ def bluetooth(state) -> str:
 
 
 def lock() -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.lock()
     for argv in (["loginctl", "lock-session"], ["xdg-screensaver", "lock"], ["xflock4"], ["gnome-screensaver-command", "-l"]):
         if shutil.which(argv[0]) and _run(argv).returncode == 0:
             return "screen locked"
@@ -198,6 +222,9 @@ def lock() -> str:
 
 
 def screen_off() -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.screen_off()
     _run([_need_tool("xset"), "dpms", "force", "off"])
     return "screen off (move the mouse to wake it)"
 
@@ -216,6 +243,9 @@ def media(action: str) -> str:
 
 
 def power(action: str) -> str:
+    if IS_WIN:
+        from ..winapp import control_win as cw
+        return cw.power(action)
     a = action.lower()
     argv = {"suspend": ["systemctl", "suspend"], "sleep": ["systemctl", "suspend"], "reboot": ["systemctl", "reboot"], "restart": ["systemctl", "reboot"],
             "shutdown": ["systemctl", "poweroff"], "poweroff": ["systemctl", "poweroff"], "logout": ["loginctl", "terminate-user", os.environ.get("USER", "")]}.get(a)

@@ -1,0 +1,258 @@
+"""Windows system control: exact volume, window layout (snap/maximize/minimize), lock, screen off, power, brightness, Wi-Fi and Bluetooth.
+
+Uses only ctypes and PowerShell (nothing to install). Every function either does the thing or raises RuntimeError with a plain reason
+(for example "this PC's screen doesn't support software brightness"), so Pakman never claims something happened when it didn't."""
+from __future__ import annotations
+
+import ctypes
+import os
+import re
+import subprocess
+
+from ..compat import CREATE_NO_WINDOW
+from . import desktop_win as dw
+
+
+def _need() -> None:
+    if os.name != "nt":
+        raise RuntimeError("this only works on Windows")
+
+
+def _ps(script: str, timeout: float = 25) -> subprocess.CompletedProcess:
+    return subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, creationflags=CREATE_NO_WINDOW)
+
+
+# ------------------------------------------------------------------------------------------------- exact volume
+_VOL_CS = r'''
+using System; using System.Runtime.InteropServices;
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int _0(); int _1(); int _2(); int _3();
+  int SetMasterVolumeLevelScalar(float f, Guid g); int _5();
+  int GetMasterVolumeLevelScalar(out float f);
+  int _7(); int _8(); int _9(); int _10();
+  int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, Guid g);
+  int GetMute(out bool m);
+}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice { int Activate(ref Guid id, int ctx, IntPtr p, out IAudioEndpointVolume v); }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator { int _0(); int GetDefaultAudioEndpoint(int flow, int role, out IMMDevice d); }
+[ComImport, Guid("BCDE0395-E52F-44F3-9B8E-E9E8E9B7A4A1")] class MMDeviceEnumeratorComObject { }
+public class PkVol {
+  static IAudioEndpointVolume V() {
+    var e = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator; IMMDevice d; e.GetDefaultAudioEndpoint(0, 1, out d);
+    Guid g = typeof(IAudioEndpointVolume).GUID; IAudioEndpointVolume v; d.Activate(ref g, 23, IntPtr.Zero, out v); return v; }
+  public static float Get() { float f; V().GetMasterVolumeLevelScalar(out f); return f; }
+  public static void Set(float f) { V().SetMasterVolumeLevelScalar(f, Guid.Empty); }
+  public static bool Muted() { bool m; V().GetMute(out m); return m; }
+  public static void Mute(bool m) { V().SetMute(m, Guid.Empty); }
+}
+'''
+
+
+def _vol_script(body: str) -> str:
+    return f"Add-Type -TypeDefinition @'\n{_VOL_CS}\n'@ -ErrorAction Stop; {body}"
+
+
+def get_volume() -> int:
+    """The master volume as 0-100, read from Windows itself."""
+    _need()
+    r = _ps(_vol_script("[Math]::Round([PkVol]::Get()*100)"))
+    m = re.search(r"\d+", r.stdout or "")
+    if r.returncode or not m:
+        raise RuntimeError("couldn't read the volume (is an audio device present?)")
+    return int(m.group(0))
+
+
+def set_volume(level: int) -> int:
+    _need()
+    level = max(0, min(100, int(level)))
+    r = _ps(_vol_script(f"[PkVol]::Set({level}/100.0)"))
+    if r.returncode:
+        raise RuntimeError("couldn't set the volume (is an audio device present?)")
+    return level
+
+
+def set_mute(on: bool) -> bool:
+    _need()
+    r = _ps(_vol_script(f"[PkVol]::Mute(${'true' if on else 'false'})"))
+    if r.returncode:
+        raise RuntimeError("couldn't change mute (is an audio device present?)")
+    return on
+
+
+def volume(action: str, level: int = 50) -> str:
+    """up | down | mute | unmute | set (exact) | get. Falls back to the volume keys if the exact route is unavailable."""
+    a = action.lower()
+    try:
+        if a == "get":
+            return f"volume is {get_volume()}%"
+        if a == "set":
+            return f"volume set to {set_volume(level)}%"
+        if a in ("up", "down"):
+            cur = get_volume()
+            new = set_volume(cur + (10 if a == "up" else -10))
+            return f"volume {a}: {new}%"
+        if a in ("mute", "unmute"):
+            set_mute(a == "mute")
+            return "muted" if a == "mute" else "unmuted"
+    except (RuntimeError, subprocess.TimeoutExpired):
+        if a == "get":
+            raise
+        return dw.volume(a, level)                          # volume keys still work when the COM route doesn't
+    raise ValueError("action must be up, down, mute, unmute, set or get")
+
+
+# ------------------------------------------------------------------------------------------------- window layout
+class _RECT(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+
+def _work_area() -> tuple[int, int, int, int]:
+    r = _RECT()
+    ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0)         # SPI_GETWORKAREA: the screen minus the taskbar
+    return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
+def snap_geometry(action: str, work: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    x, y, w, h = work
+    return {"left": (x, y, w // 2, h), "right": (x + w // 2, y, w - w // 2, h), "top": (x, y, w, h // 2), "bottom": (x, y + h // 2, w, h - h // 2),
+            "center": (x + w // 6, y + h // 6, w * 2 // 3, h * 2 // 3)}[action]
+
+
+def window(action: str, title: str = "") -> str:
+    """maximize | restore | minimize | fullscreen | left | right | top | bottom | center. Blank title = the window in front."""
+    _need()
+    u = ctypes.windll.user32
+    a = action.strip().lower().replace("full screen", "fullscreen").replace("snap ", "").replace("maximise", "maximize")
+    hwnd = dw._find(title) if title.strip() else u.GetForegroundWindow()
+    if not hwnd:
+        raise RuntimeError("no window to move")
+    if a == "maximize" or a == "fullscreen":
+        u.ShowWindow(hwnd, 3)
+    elif a == "minimize":
+        u.ShowWindow(hwnd, 6)
+    elif a == "restore":
+        u.ShowWindow(hwnd, 9)
+    elif a in ("left", "right", "top", "bottom", "center"):
+        u.ShowWindow(hwnd, 9)
+        x, y, w, h = snap_geometry(a, _work_area())
+        u.SetWindowPos(hwnd, 0, x, y, w, h, 0x0004 | 0x0040)         # SWP_NOZORDER | SWP_SHOWWINDOW
+    else:
+        raise ValueError("choose: maximize, restore, minimize, fullscreen, left, right, top, bottom, center")
+    return f"{a} done" + (f" for '{title}'" if title else "")
+
+
+def active_title() -> str:
+    _need()
+    u = ctypes.windll.user32
+    hwnd = u.GetForegroundWindow()
+    n = u.GetWindowTextLengthW(hwnd)
+    buf = ctypes.create_unicode_buffer(n + 1)
+    u.GetWindowTextW(hwnd, buf, n + 1)
+    return buf.value
+
+
+def running() -> str:
+    act = active_title()
+    return (f"Active window: {act}\n" if act else "") + "Open windows:\n" + dw.list_windows()
+
+
+def show_desktop() -> str:
+    dw.press_key("win+d")
+    return "showing the desktop"
+
+
+def workspace(n: int) -> str:
+    """Windows can step between virtual desktops, but not jump to a number: move there from desktop 1."""
+    n = int(n)
+    if not 1 <= n <= 20:
+        raise ValueError("workspace 1-20")
+    for _ in range(n - 1):
+        dw.press_key("ctrl+win+right")
+    return f"moved right {n - 1} desktop(s)"
+
+
+# ------------------------------------------------------------------------------------------------- screen and power
+def lock() -> str:
+    _need()
+    if not ctypes.windll.user32.LockWorkStation():
+        raise RuntimeError("couldn't lock the screen")
+    return "screen locked"
+
+
+def screen_off() -> str:
+    _need()
+    ctypes.windll.user32.SendMessageW(0xFFFF, 0x0112, 0xF170, 2)            # WM_SYSCOMMAND / SC_MONITORPOWER / off
+    return "screen off (move the mouse to wake it)"
+
+
+def power(action: str) -> str:
+    _need()
+    a = action.lower()
+    argv = {"suspend": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"], "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"],
+            "reboot": ["shutdown", "/r", "/t", "15"], "restart": ["shutdown", "/r", "/t", "15"],
+            "shutdown": ["shutdown", "/s", "/t", "15"], "poweroff": ["shutdown", "/s", "/t", "15"], "logout": ["shutdown", "/l"]}.get(a)
+    if not argv:
+        raise ValueError("suspend, reboot, shutdown or logout")
+    subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+    extra = " in 15 seconds (say 'cancel shutdown' to stop it)" if a in ("reboot", "restart", "shutdown", "poweroff") else ""
+    return f"{a} requested{extra}"
+
+
+def cancel_shutdown() -> str:
+    _need()
+    r = subprocess.run(["shutdown", "/a"], capture_output=True, text=True, creationflags=CREATE_NO_WINDOW)
+    return "shutdown cancelled" if r.returncode == 0 else "no shutdown was pending"
+
+
+def brightness(action: str, level: int = 50) -> str:
+    _need()
+    a = action.lower()
+    cur = _ps("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction Stop).CurrentBrightness")
+    m = re.search(r"\d+", cur.stdout or "")
+    if cur.returncode or not m:
+        raise RuntimeError("this screen doesn't support software brightness (desktop monitors usually don't; use the buttons on the monitor)")
+    now = int(m.group(0))
+    target = {"up": now + 10, "down": now - 10}.get(a, int(level))
+    target = max(1, min(100, target))
+    r = _ps(f"(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods).WmiSetBrightness(1,{target})")
+    if r.returncode:
+        raise RuntimeError("couldn't change the brightness")
+    return f"brightness set to {target}%"
+
+
+_RADIO_PS = r'''
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+Function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
+[Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime] | Out-Null
+[Windows.Devices.Radios.RadioAccessStatus,Windows.System.Devices,ContentType=WindowsRuntime] | Out-Null
+Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null
+$radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
+$r = $radios | Where-Object { $_.Kind -eq '%KIND%' }
+if (-not $r) { Write-Output 'NORADIO'; exit 3 }
+Await ($r.SetStateAsync('%STATE%')) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null
+Write-Output 'OK'
+'''
+
+
+def _radio(kind: str, on: bool, label: str) -> str:
+    _need()
+    r = _ps(_RADIO_PS.replace("%KIND%", kind).replace("%STATE%", "On" if on else "Off"), timeout=40)
+    out = (r.stdout or "").strip()
+    if "NORADIO" in out:
+        raise RuntimeError(f"this PC has no {label} adapter")
+    if r.returncode or "OK" not in out:
+        raise RuntimeError(f"couldn't switch {label} {'on' if on else 'off'} from here; open Windows Settings to do it")
+    return f"{label} {'on' if on else 'off'}"
+
+
+def wifi(on: bool) -> str:
+    return _radio("WiFi", on, "Wi-Fi")
+
+
+def bluetooth(on: bool) -> str:
+    return _radio("Bluetooth", on, "Bluetooth")

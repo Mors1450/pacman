@@ -745,6 +745,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("system.wifi", "Turn Wi-Fi on or off", {"state": "on|off"}, lambda state: desk.wifi(state), lambda a: (3, "turning Wi-Fi off cuts PacMan's internet") if str(a.get("state", "")).lower() in ("off", "false", "0", "no", "disable") else (2, "turn Wi-Fi on"))
     T("system.bluetooth", "Turn Bluetooth on or off", {"state": "on|off"}, lambda state: desk.bluetooth(state), 2)
     T("system.lock", "Lock the screen", {}, lambda: desk.lock(), 1)
+    T("system.cancel_shutdown", "Cancel a shutdown or restart that was just requested (Windows)", {}, lambda: _cancel_shutdown(), 1)
     T("system.screen_off", "Turn the monitor off", {}, lambda: desk.screen_off(), 1)
     T("media.control", "Control whatever is playing: play, pause, toggle, next, previous, stop", {"action": "play|pause|toggle|next|previous|stop"}, lambda action: desk.media(action), 1)
     T("system.power", "Suspend, reboot, shut down or log out (always asks you)", {"action": "suspend|reboot|shutdown|logout"}, lambda action: desk.power(action), 3)
@@ -874,7 +875,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("system.info", "CPU, memory, disk, temperature, battery, uptime", {}, lambda: sysinfo.info_text(app.security.last_sample or None), 0)
     T("system.processes", "Top processes", {"sort?": "cpu|mem", "n?": "how many"}, lambda sort="cpu", n=10: _processes(app, sort, _num(n, 10, int)), 0)
     T("system.time", "Current date and time", {}, lambda: time.strftime("%A, %B %d %Y, %H:%M:%S %Z"), 0)
-    T("system.volume", "Change volume", {"action": "up|down|mute|unmute|set", "level?": "0-100 for set"},
+    T("system.volume", "Change or read the volume", {"action": "up|down|mute|unmute|set|get", "level?": "0-100 for set"},
       lambda action, level=50: _volume(action, _num(level, 50, int)), 1)
 
     # ============================================================ DEVELOPER
@@ -1160,10 +1161,24 @@ def _voice_accuracy(app, days: int) -> str:
     return "\n".join(lines)
 
 
+def _cancel_shutdown():
+    if os.name != "nt":
+        raise RuntimeError("there is no pending shutdown to cancel here")
+    from .winapp import control_win
+    return control_win.cancel_shutdown()
+
+
 def _volume(action, level):
     if os.name == "nt":
-        from .winapp import desktop_win
-        return desktop_win.volume(action, level)
+        from .winapp import control_win
+        return control_win.volume(action, level)
+    if action == "get":
+        if shutil.which("pactl"):
+            out = subprocess.run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], capture_output=True, text=True, timeout=10).stdout
+            m = re.search(r"(\d+)%", out)
+            if m:
+                return f"volume is {m.group(1)}%"
+        raise RuntimeError("couldn't read the volume here")
     cmds = {"up": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%"], "down": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"],
             "mute": ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"], "unmute": ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
             "set": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{max(0, min(level, 100))}%"]}
