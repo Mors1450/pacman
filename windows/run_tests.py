@@ -19,7 +19,10 @@ class Result(unittest.TextTestResult):
 
 
 if __name__ == "__main__":
-    start = sys.argv[1] if len(sys.argv) > 1 else "."
-    suite = unittest.defaultTestLoader.discover(start)
+    sys.path.insert(0, os.getcwd())
+    args = [a for a in sys.argv[1:] if a != "."]
+    loader = unittest.defaultTestLoader
+    suite = loader.loadTestsFromNames(args) if args else loader.discover(".")
     r = unittest.TextTestRunner(verbosity=2, resultclass=Result).run(suite)
-    sys.exit(0 if r.wasSuccessful() else 1)
+    sys.stdout.flush(); sys.stderr.flush()
+    os._exit(0 if r.wasSuccessful() else 1)     # a stray non-daemon thread must never keep a finished test run alive
