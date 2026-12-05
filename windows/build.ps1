@@ -91,13 +91,33 @@ if ($r.Code -ne 0) { throw "the packaged audio helper failed to start" }
 Write-Host "  audio devices seen: $dev"
 
 Step "Installer"
-$iscc = @("$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+function Find-Iscc {
+    # Inno Setup's folder name changes between versions ("Inno Setup 6", "Inno Setup 7", ...) and winget may install per-user or per-machine.
+    $roots = @(${env:ProgramFiles(x86)}, $env:ProgramFiles, "$env:LOCALAPPDATA\Programs") | Where-Object { $_ -and (Test-Path $_) }
+    foreach ($r in $roots) {
+        $hit = Get-ChildItem -Path $r -Directory -Filter "Inno Setup*" -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName "ISCC.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($hit) { return $hit }
+    }
+    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    foreach ($k in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall") {
+        $loc = Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like "Inno Setup*" -and $_.InstallLocation } | Select-Object -First 1
+        if ($loc -and (Test-Path (Join-Path $loc.InstallLocation "ISCC.exe"))) { return (Join-Path $loc.InstallLocation "ISCC.exe") }
+    }
+    foreach ($r in $roots) {
+        $hit = Get-ChildItem -Path $r -Recurse -Filter ISCC.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($hit) { return $hit.FullName }
+    }
+    return $null
+}
+$iscc = Find-Iscc
 if (-not $iscc) {
     Write-Host "  installing Inno Setup (needed once)"
     winget install --id JRSoftware.InnoSetup -e --silent --accept-source-agreements --accept-package-agreements
-    $iscc = @("$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $iscc = Find-Iscc
 }
 if (-not $iscc) { throw "Inno Setup isn't installed. Get it from jrsoftware.org/isdl.php, then run this again." }
+Write-Host "  using $iscc"
 & $iscc "/DAppVersion=$Version" "$Root\windows\installer.iss"
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
