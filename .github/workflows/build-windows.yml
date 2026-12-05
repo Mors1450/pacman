@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,7 +22,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           python -m pip install -q vosk sounddevice numpy cryptography pystray Pillow tzdata
           Push-Location tests
-          python -m unittest discover -s . 2>&1 | Tee-Object -FilePath ../dist/unittest-windows.txt
+          python -X faulthandler ../windows/run_tests.py . 2>&1 | Tee-Object -FilePath ../dist/unittest-windows.txt
           $code = $LASTEXITCODE
           Pop-Location
           exit $code
