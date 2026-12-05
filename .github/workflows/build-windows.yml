@@ -33,6 +33,7 @@ jobs:
         run: ./windows/build.ps1
       - name: Install Ollama and a small model (to test the real AI connection on CPU)
         shell: pwsh
+        timeout-minutes: 8
         continue-on-error: true
         run: |
           Invoke-WebRequest https://ollama.com/download/OllamaSetup.exe -OutFile $env:TEMP\OllamaSetup.exe
