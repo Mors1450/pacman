@@ -789,8 +789,16 @@ class Voice:
         self._turn_spoken, self._turn_full = [], []
 
         def run():
-            nonlocal text
+            nonlocal text, words
             self._tls.who = who
+            if who == "owner" and self.cfg.get("voice.disfluency", True):
+                try:                                              # "um, open open chrome, no wait, firefox" -> "open firefox"
+                    from .disfluency import clean
+                    cleaned = clean(text)
+                    if cleaned != text:
+                        text, words = cleaned, None               # the word-by-word confidences no longer line up
+                except Exception:  # noqa: BLE001
+                    pass
             fx = self.fixer
             if fx is not None and who == "owner":
                 try:
@@ -848,6 +856,7 @@ class Voice:
         rec = subprocess.Popen(self._recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.listening = True
         mode, deadline = "wake", 0.0
+        carry, holds = "", 0
         cmd_buf = bytearray()                                  # this request's audio, for the speaker check
         chunk = int(self.cfg.get("voice.chunk_bytes", 1600))     # 50 ms of audio: fast endpointing, and an interruption is noticed within ~0.2 s
         chunk_ms = chunk // 32
@@ -927,6 +936,21 @@ class Voice:
                         text = res.get("text", "").strip()
                         words = res.get("result") or []
                         text = self.strip_wake(text)
+                        if carry:                                   # you trailed off earlier and kept going: join the two halves
+                            text, words = (carry + " " + text).strip(), []
+                            carry = ""
+                        if text and holds < 2 and not timeout and self.cfg.get("voice.wait_for_finish", True):
+                            from .disfluency import is_unfinished
+                            if is_unfinished(text):                 # "open the..." / "remind me to um": give you a moment instead of acting on half a sentence
+                                carry, holds = text, holds + 1
+                                cmd_rec.Reset()
+                                deadline = time.time() + 3.5
+                                if self.bus:
+                                    self.bus.publish("voice_waiting", text=text)
+                                continue
+                        if timeout and carry:
+                            text, carry = (carry + " " + text).strip(), ""
+                        holds = 0
                         mode = "wake"
                         wake_rec.Reset()
                         who = "owner"

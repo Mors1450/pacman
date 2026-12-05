@@ -103,6 +103,8 @@ DEFAULTS: dict = {
         "volume": 1.0, "pause": 0.06,        # voice loudness (0.05-1) and the gap between sentences (seconds)
         "vad_sensitivity": 6, "interrupt_sensitivity": 6,   # 1-10: how readily it notices you speaking / talking over it
         "barge_in": True,                    # talk over PacMan and it stops at once (best with headphones; sensitivity: interrupt_sensitivity)
+        "disfluency": True,                  # understand "um", stutters and "no wait, I mean..." (pacman_ai/interface/disfluency.py)
+        "wait_for_finish": True,             # a sentence that trails off ("open the...") gets a few more seconds instead of being acted on
         "barge_ratio": 2.4, "barge_floor": 2500,
         "ack_after_secs": 3.0,               # say "one moment" if an answer takes longer than this (0 = never)
         "conversation_minutes": 10,          # "let's talk": no wake word needed for this long
