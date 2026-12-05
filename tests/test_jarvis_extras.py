@@ -59,7 +59,7 @@ class CalendarTests(PMCase):
         later = time.time() + 7200
         path = Path(self.home) / "school.ics"
         path.write_text(make_ics([{"uid": "a", "start": ics_dt(soon), "end": ics_dt(soon + 3600), "summary": "Chemistry quiz"},
-                                  {"uid": "b", "start": ics_dt(later), "end": ics_dt(later + 3600), "summary": "Study group"}]))
+                                  {"uid": "b", "start": ics_dt(later), "end": ics_dt(later + 3600), "summary": "Study group"}]), encoding="utf-8")
         self.assertIn("No calendar connected", app.calendar.today())
         app.calendar.add_source("school", str(path))
         self.assertIn("Chemistry quiz", app.calendar.today())

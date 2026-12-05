@@ -133,7 +133,7 @@ class Phone(PMCase):
 
     def test_code_stored_only_as_hash_and_visible_to_other_process(self):
         code = self.bridge.new_pair_code()
-        raw = self.bridge._pair_path().read_text()
+        raw = self.bridge._pair_path().read_text(encoding="utf-8")
         self.assertNotIn(code, raw)
         other = PhoneBridge(self.app, api_base=self.bridge.api_base)       # a separate bridge (like the running service)
         other.token = self.bridge.token

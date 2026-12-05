@@ -374,5 +374,5 @@ def chart(path: str, kind: str, x: str = "", y: str = "", out: str = "", title: 
         from .. import paths
         dest = paths.sub("charts") / f"{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:40] or 'chart'}.svg"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(svg)
+    dest.write_text(svg, encoding="utf-8")
     return str(dest)

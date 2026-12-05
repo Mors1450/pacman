@@ -157,14 +157,15 @@ class Wiz(PMCase):
         self.assertNotIn("All set", rep.text())
         self.assertNotIn("voice.enabled", c)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_everything_already_done_is_skipped(self):
         Path(self.home, ".config/autostart").mkdir(parents=True)
-        Path(self.home, ".config/autostart", "pacman-jarvis.desktop").write_text("x")
+        Path(self.home, ".config/autostart", "pacman-jarvis.desktop").write_text("x", encoding="utf-8")
         s = FakeSys(have=EVERYTHING | {"ollama"}, py={"PIL", "vosk"}, models=["llama3.1:8b", "pacman"])
         with mock.patch("pacman_ai.paths.home", return_value=Path(self.home)):
             (Path(self.home) / "models" / "vosk-x").mkdir(parents=True)
             (Path(self.home) / "voices").mkdir()
-            (Path(self.home) / "voices" / "v.onnx").write_text("x")
+            (Path(self.home) / "voices" / "v.onnx").write_text("x", encoding="utf-8")
             w, c = self.wiz(s)
             w.go()
         by = {st.name: st.status for st in w.r.steps}
@@ -532,7 +533,7 @@ class Alive(PMCase):
         self.assertEqual(len(said), 1)
 
     def test_install_script_ships_extras_and_has_the_all_switch(self):
-        txt = (Path(__file__).resolve().parent.parent / "install.sh").read_text()
+        txt = (Path(__file__).resolve().parent.parent / "install.sh").read_text(encoding="utf-8")
         self.assertIn("--all", txt)
         self.assertIn("setup-all --yes", txt)
         self.assertIn('cp -r "$HERE/extras"', txt)

@@ -121,7 +121,7 @@ class DocReading(PMCase):
             z.writestr("ppt/slides/slide1.xml", "<a:p><a:t>first</a:t></a:p>")
         t = docs.read(str(p))
         self.assertLess(t.index("first"), t.index("second"))
-        (d / "n.txt").write_text("x" * 50)
+        (d / "n.txt").write_text("x" * 50, encoding="utf-8")
         self.assertIn("truncated", docs.read(str(d / "n.txt"), max_chars=10))
         (d / "a.exe").write_bytes(b"MZ")
         with self.assertRaises(ValueError):

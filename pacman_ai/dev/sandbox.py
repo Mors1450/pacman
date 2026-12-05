@@ -148,7 +148,7 @@ class Sandbox:
         fname, argv = runners[lang.lower()]
         work = paths.sub("sandbox") / uuid.uuid4().hex[:10]
         work.mkdir(parents=True, exist_ok=True)
-        (work / fname).write_text(code)
+        (work / fname).write_text(code, encoding="utf-8")
         try:
             return self.run(argv, timeout=timeout, network=network, cwd=work, mem_mb=None if "node" in argv[0] else 1024)
         finally:

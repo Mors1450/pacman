@@ -25,19 +25,19 @@ class SelfTest(PMCase):
         except RuntimeError as e:
             import sys
             selftest.log_crash(*sys.exc_info())
-        t = selftest.crash_log().read_text()
+        t = selftest.crash_log().read_text(encoding="utf-8")
         self.assertIn("boom", t)
         self.assertNotIn("ABCDEFGH", t)
 
     def test_bugreport(self):
         app = self.make_app()
         p = selftest.bugreport(app)
-        self.assertIn("bug report", Path(p).read_text())
+        self.assertIn("bug report", Path(p).read_text(encoding="utf-8"))
 
 
 class Cleanup(PMCase):
     def test_preview_then_apply(self):
-        home = Path(tempfile.mkdtemp(dir="/tmp"))
+        home = Path(tempfile.mkdtemp(dir=tempfile.gettempdir()))
         self.addCleanup(__import__("shutil").rmtree, home, True)
         (home / ".cache/x").mkdir(parents=True)
         old, new = home / ".cache/x/old.bin", home / ".cache/x/new.bin"
@@ -55,7 +55,7 @@ class Cleanup(PMCase):
         self.assertFalse((home / "proj/__pycache__").exists())
 
     def test_downloads_moved_not_deleted(self):
-        home = Path(tempfile.mkdtemp(dir="/tmp"))
+        home = Path(tempfile.mkdtemp(dir=tempfile.gettempdir()))
         self.addCleanup(__import__("shutil").rmtree, home, True)
         (home / "Downloads").mkdir()
         f = home / "Downloads/old.iso"
@@ -83,7 +83,7 @@ class Cleanup(PMCase):
 class DocWriter(PMCase):
     def test_docx_roundtrip(self):
         import xml.dom.minidom
-        d = tempfile.mkdtemp(dir="/tmp"); self.addCleanup(__import__("shutil").rmtree, d, True)
+        d = tempfile.mkdtemp(dir=tempfile.gettempdir()); self.addCleanup(__import__("shutil").rmtree, d, True)
         p = os.path.join(d, "r.docx")
         docwriter.create(p, "# Head\n- item <one> & two\nplain **bold** text", "My Title")
         with zipfile.ZipFile(p) as z:
@@ -95,12 +95,12 @@ class DocWriter(PMCase):
         self.assertIn("My Title", r.output)
 
     def test_tool_backs_up_and_html_escapes(self):
-        d = tempfile.mkdtemp(dir="/tmp"); self.addCleanup(__import__("shutil").rmtree, d, True)
+        d = tempfile.mkdtemp(dir=tempfile.gettempdir()); self.addCleanup(__import__("shutil").rmtree, d, True)
         app = self.make_app()
         p = os.path.join(d, "a.html")
         ctx = CallContext(approver=AlwaysYes())
         app.registry.call("doc.create", {"path": p, "content": "<script>x</script>"}, ctx)
-        self.assertNotIn("<script>", Path(p).read_text())
+        self.assertNotIn("<script>", Path(p).read_text(encoding="utf-8"))
         r = app.registry.call("doc.create", {"path": p, "content": "v2"}, ctx)
         self.assertTrue(r.ok, r.output)
 

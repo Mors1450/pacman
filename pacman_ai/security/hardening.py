@@ -54,7 +54,7 @@ class Integrity:
         files = self.fingerprint()
         data = {"created": time.time(), "files": files}
         blob = json.dumps(data, sort_keys=True)
-        self.store.write_text(blob)
+        self.store.write_text(blob, encoding="utf-8")
         os.chmod(self.store, 0o600)
         digest = hashlib.sha256(blob.encode()).hexdigest()
         if self.audit:
@@ -68,7 +68,7 @@ class Integrity:
         if not self.store.exists():
             return {"status": "no_baseline", "modified": [], "added": [], "removed": []}
         try:
-            base = json.loads(self.store.read_text())["files"]
+            base = json.loads(self.store.read_text(encoding="utf-8"))["files"]
         except (OSError, ValueError, KeyError):
             return {"status": "damaged", "modified": [], "added": [], "removed": []}
         now = self.fingerprint()
@@ -144,7 +144,7 @@ class CodeScan:
 
     def _accepted(self) -> set[str]:
         try:
-            return set(json.loads(self.store.read_text()))
+            return set(json.loads(self.store.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             return set()
 
@@ -155,7 +155,7 @@ class CodeScan:
                 if "__pycache__" in p.parts:
                     continue
                 try:
-                    src = p.read_text(errors="replace")
+                    src = p.read_text(errors="replace", encoding="utf-8")
                 except OSError:
                     continue
                 lines = src.splitlines()
@@ -173,7 +173,7 @@ class CodeScan:
     def accept_all(self, min_severity: str = "medium") -> int:
         found, _ = self.scan(min_severity)
         keys = self._accepted() | {f["key"] for f in found}
-        self.store.write_text(json.dumps(sorted(keys)))
+        self.store.write_text(json.dumps(sorted(keys)), encoding="utf-8")
         os.chmod(self.store, 0o600)
         return len(found)
 
@@ -228,6 +228,8 @@ PRIVATE_FILES = ("vault.enc", "config.json", "pacman.db", "hud_token", "phone_pa
 def check_permissions(home: Path | None = None) -> list[dict]:
     home = Path(home) if home else paths.home()
     out = []
+    if os.name == "nt":                                   # Unix permission bits don't exist on Windows: your data folder is private to your account by default
+        return out
     try:
         m = stat.S_IMODE(home.stat().st_mode)
         if m & 0o077:

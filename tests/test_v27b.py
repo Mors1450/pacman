@@ -34,9 +34,9 @@ class Ledger(PMCase):
 
     def test_import_debit_credit_and_dedupe(self):
         app = self.make_app()
-        d = tempfile.mkdtemp(dir="/tmp"); self.addCleanup(__import__("shutil").rmtree, d, True)
+        d = tempfile.mkdtemp(dir=tempfile.gettempdir()); self.addCleanup(__import__("shutil").rmtree, d, True)
         p = os.path.join(d, "bank.csv")
-        Path(p).write_text("Account 123\nDate,Description,Debit,Credit\n2026-10-01,Netflix,15.49,\n2026-10-02,Payroll,,1500.00\n2026-10-03,Kroger,82.10,\nbad,row,x,y\n")
+        Path(p).write_text("Account 123\nDate,Description,Debit,Credit\n2026-10-01,Netflix,15.49,\n2026-10-02,Payroll,,1500.00\n2026-10-03,Kroger,82.10,\nbad,row,x,y\n", encoding="utf-8")
         r = app.money.import_csv(p)
         self.assertIn("Imported 3", r)
         self.assertIn("3 transactions"[:0] + "1 unreadable", r)
@@ -45,16 +45,16 @@ class Ledger(PMCase):
 
     def test_import_signed_amount_semicolons(self):
         app = self.make_app()
-        d = tempfile.mkdtemp(dir="/tmp"); self.addCleanup(__import__("shutil").rmtree, d, True)
+        d = tempfile.mkdtemp(dir=tempfile.gettempdir()); self.addCleanup(__import__("shutil").rmtree, d, True)
         p = os.path.join(d, "b.csv")
-        Path(p).write_text("Date;Memo;Amount\n01.09.2026;Rent;-900,00\n02.09.2026;Refund;20,00\n")
+        Path(p).write_text("Date;Memo;Amount\n01.09.2026;Rent;-900,00\n02.09.2026;Refund;20,00\n", encoding="utf-8")
         app.money.import_csv(p)
         self.assertEqual(app.money.spent("2026-09"), 90000)
 
     def test_import_rejects_non_bank_file(self):
         app = self.make_app()
-        d = tempfile.mkdtemp(dir="/tmp"); self.addCleanup(__import__("shutil").rmtree, d, True)
-        p = os.path.join(d, "x.csv"); Path(p).write_text("a,b\n1,2\n")
+        d = tempfile.mkdtemp(dir=tempfile.gettempdir()); self.addCleanup(__import__("shutil").rmtree, d, True)
+        p = os.path.join(d, "x.csv"); Path(p).write_text("a,b\n1,2\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             app.money.import_csv(p)
 
@@ -69,7 +69,7 @@ class Ledger(PMCase):
 
     def test_invoice_flow(self):
         app = self.make_app()
-        d = tempfile.mkdtemp(dir="/tmp"); self.addCleanup(__import__("shutil").rmtree, d, True)
+        d = tempfile.mkdtemp(dir=tempfile.gettempdir()); self.addCleanup(__import__("shutil").rmtree, d, True)
         r = app.money.invoice_create("Acme", "250", "Website work", d)
         self.assertIn("INV-", r)
         self.assertTrue(list(Path(d).glob("INV-*.docx")))

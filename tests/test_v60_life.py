@@ -127,9 +127,9 @@ class Index(PMCase):
         self.fi = FX.FileIndex(Database(), self.cfg)
         self.d = Path(self.home) / "docs"
         (self.d / "sub").mkdir(parents=True)
-        (self.d / "a.md").write_text("The mitochondria is the powerhouse of the cell. Photosynthesis happens in chloroplasts.")
-        (self.d / "sub/b.txt").write_text("Tax return deadline is April fifteenth. Remember the W2 form.")
-        (self.d / "page.html").write_text("<html><script>var secret=1</script><body><p>Kubernetes pods restart policy</p></body></html>")
+        (self.d / "a.md").write_text("The mitochondria is the powerhouse of the cell. Photosynthesis happens in chloroplasts.", encoding="utf-8")
+        (self.d / "sub/b.txt").write_text("Tax return deadline is April fifteenth. Remember the W2 form.", encoding="utf-8")
+        (self.d / "page.html").write_text("<html><script>var secret=1</script><body><p>Kubernetes pods restart policy</p></body></html>", encoding="utf-8")
         with zipfile.ZipFile(self.d / "essay.docx", "w") as z:
             z.writestr("word/document.xml", "<w:document><w:p><w:t>Renaissance painters used perspective</w:t></w:p></w:document>")
 
@@ -146,7 +146,7 @@ class Index(PMCase):
         self.fi.index_folder(self.d)
         self.assertEqual(self.fi.index_folder(self.d)["unchanged"], 4)
         time.sleep(0.02)
-        (self.d / "a.md").write_text("Completely different words about astronomy and telescopes.")
+        (self.d / "a.md").write_text("Completely different words about astronomy and telescopes.", encoding="utf-8")
         os.utime(self.d / "a.md", (time.time() + 5, time.time() + 5))
         s = self.fi.index_folder(self.d)
         self.assertEqual(s["updated"], 1)
@@ -157,12 +157,12 @@ class Index(PMCase):
         self.assertEqual(self.fi.search("W2 form"), [])
 
     def test_never_indexes_secrets(self):
-        (self.d / ".env").write_text("TOKEN=abcdefghijklmnop1234")
-        (self.d / "id_rsa").write_text("-----BEGIN OPENSSH PRIVATE KEY-----")
-        (self.d / "passwords.txt").write_text("bank hunter2")
+        (self.d / ".env").write_text("TOKEN=abcdefghijklmnop1234", encoding="utf-8")
+        (self.d / "id_rsa").write_text("-----BEGIN OPENSSH PRIVATE KEY-----", encoding="utf-8")
+        (self.d / "passwords.txt").write_text("bank hunter2", encoding="utf-8")
         (self.d / ".hidden").mkdir()
-        (self.d / ".hidden/x.txt").write_text("hidden folder text zebra")
-        (self.d / "notes.txt").write_text("my key is sk-ant-abcdefghijklmnopqrstuvwxyz12 remember zebra-crossing")
+        (self.d / ".hidden/x.txt").write_text("hidden folder text zebra", encoding="utf-8")
+        (self.d / "notes.txt").write_text("my key is sk-ant-abcdefghijklmnopqrstuvwxyz12 remember zebra-crossing", encoding="utf-8")
         self.fi.index_folder(self.d)
         self.assertEqual(self.fi.search("abcdefghijklmnop1234"), [])
         self.assertEqual(self.fi.search("hunter2"), [])
@@ -192,7 +192,7 @@ class Index(PMCase):
         self.assertEqual(self.fi.search("!!!"), [])
 
     def test_one_hit_per_file(self):
-        (self.d / "many.txt").write_text(("alpha beta gamma delta. " * 200))
+        (self.d / "many.txt").write_text(("alpha beta gamma delta. " * 200), encoding="utf-8")
         self.fi.index_folder(self.d)
         self.assertEqual(len(self.fi.search("alpha beta")), 1)
 
@@ -353,7 +353,7 @@ class Triage(PMCase):
         self.assertIn("Re: Lunch", app.mailtriage.drafts())
         app.mailtriage.edit(1, "Edited text\r\nBcc: spy@x.com")
         out = app.mailtriage.export(1)
-        eml = Path(out.split()[1].rstrip(".")).read_text()
+        eml = Path(out.split()[1].rstrip(".")).read_text(encoding="utf-8")
         self.assertIn("X-Unsent: 1", eml)
         self.assertIn("To: alice@example.com", eml)
         self.assertNotIn("\nBcc:", eml.split("\n\n")[0])           # body text can never become a header
@@ -387,7 +387,7 @@ class EndToEnd(PMCase):
         self.assertIn("ended", app.ask("stop focus", approver=yes).answer)
         d = Path(self.home) / "stuff"
         d.mkdir()
-        (d / "n.txt").write_text("the quick brown fox jumps over lazy dogs")
+        (d / "n.txt").write_text("the quick brown fox jumps over lazy dogs", encoding="utf-8")
         app.cfg.set("index.folders", [str(d)])
         app.fileindex.index_all()
         self.assertIn("n.txt", app.ask("search my files for quick fox", approver=yes).answer)

@@ -101,7 +101,7 @@ def temp_roots() -> list[str]:
 
 def try_lock_file(path):
     """Non-blocking exclusive lock on a file. Returns the open file (keep a reference) or None if somebody else holds it."""
-    f = open(path, "a+")
+    f = open(path, "a+", encoding="utf-8")
     try:
         if IS_WIN:
             import msvcrt
@@ -128,7 +128,7 @@ def total_ram_bytes() -> int:
     if IS_WIN:
         return win_memory().get("MemTotal", 0)
     try:
-        with open("/proc/meminfo") as f:
+        with open("/proc/meminfo", encoding="utf-8") as f:
             for line in f:
                 if line.startswith("MemTotal:"):
                     return int(line.split()[1]) * 1024

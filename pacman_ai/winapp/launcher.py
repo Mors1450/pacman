@@ -137,7 +137,7 @@ class Runtime:
         from ..interface import hud
         try:
             import json
-            port = int(json.loads(paths.file("config.json").read_text()).get("hud", {}).get("port", 8765))
+            port = int(json.loads(paths.file("config.json").read_text(encoding="utf-8")).get("hud", {}).get("port", 8765))
         except Exception:  # noqa: BLE001
             port = 8765
         open_gui(f"http://127.0.0.1:{port}/app?token={hud.load_token(create=False)}", str(paths.sub("webview-profile")))
@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         from .. import __version__
         print(__version__)
         if "--out" in argv:                                # also write it to a file: the most reliable way for scripts to read it
-            Path(argv[argv.index("--out") + 1]).write_text(__version__)
+            Path(argv[argv.index("--out") + 1]).write_text(__version__, encoding="utf-8")
         return 0
     try:
         rt = Runtime(background="--background" in argv)

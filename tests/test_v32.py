@@ -94,7 +94,7 @@ class Tools(PMCase):
         import pacman_ai.computer.web as w
         real = w.download
         def fake(url, dest, filename="", max_bytes=0, **k):
-            p = os.path.join(dest, "setup.sh"); os.makedirs(dest, exist_ok=True); Path(p).write_text("echo")
+            p = os.path.join(dest, "setup.sh"); os.makedirs(dest, exist_ok=True); Path(p).write_text("echo", encoding="utf-8")
             return {"path": p, "size": 4, "sha256": "ab" * 32, "ctype": "text/x-sh", "url": url}
         w.download = fake
         self.addCleanup(setattr, w, "download", real)

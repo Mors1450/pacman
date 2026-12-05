@@ -47,7 +47,7 @@ def scan(path: str) -> str:
                 big.append(f"{fp.relative_to(root)} ({size // 1_000_000}MB)")
             if lang and size < 1_500_000:
                 try:
-                    text = fp.read_text(errors="ignore")
+                    text = fp.read_text(errors="ignore", encoding="utf-8")
                 except OSError:
                     continue
                 langs[lang] += 1
@@ -63,7 +63,7 @@ def scan(path: str) -> str:
     out.append("Manifests: " + (", ".join(manifests[:10]) or "none"))
     if "package.json" in manifests:
         try:
-            pkg = json.loads((root / "package.json").read_text())
+            pkg = json.loads((root / "package.json").read_text(encoding="utf-8"))
             out.append(f"  npm scripts: {', '.join(list(pkg.get('scripts', {}))[:8]) or 'none'}")
         except (OSError, ValueError):
             pass

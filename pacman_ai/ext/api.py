@@ -49,7 +49,7 @@ class _Handler(socketserver.StreamRequestHandler):
                 return
 
 
-class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+class _Server(socketserver.ThreadingMixIn, getattr(socketserver, "UnixStreamServer", socketserver.TCPServer)):   # no Unix sockets on Windows (the API is off there)
     daemon_threads = True
     allow_reuse_address = True
 

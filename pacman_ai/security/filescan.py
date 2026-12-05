@@ -79,7 +79,7 @@ class FileScanner:
 
     def _iocs(self) -> set[str]:
         try:
-            return {l.strip().lower().split()[0] for l in self.ioc_file.read_text().splitlines()
+            return {l.strip().lower().split()[0] for l in self.ioc_file.read_text(encoding="utf-8").splitlines()
                     if l.strip() and not l.startswith("#")}
         except OSError:
             return set()
@@ -138,7 +138,7 @@ class FileScanner:
                         add("high", path, "hidden executable in a temporary directory")
                     if (ext in SCRIPT_EXT or (is_exec and not is_elf)) and st.st_size < 300_000 and (in_temp or path.startswith(home)):
                         try:
-                            text = open(path, errors="ignore").read()
+                            text = open(path, errors="ignore", encoding="utf-8").read()
                         except OSError:
                             text = ""
                         for rx, why in SCRIPT_BAD:

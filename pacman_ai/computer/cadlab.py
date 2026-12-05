@@ -456,11 +456,11 @@ def design(kind: str, params: dict | None = None, name: str = "") -> str:
         raise CadError(f"unknown setting for {kind}. Valid: {', '.join(inspect.signature(fn).parameters)}") from e
     nm = safe_name(name or kind)
     folder = paths.sub("cad")
-    (folder / f"{nm}.scad").write_text(scad)
+    (folder / f"{nm}.scad").write_text(scad, encoding="utf-8")
     lines = [f"Wrote {folder / (nm + '.scad')} (open it in OpenSCAD to tweak)"]
     if mesh:
-        (folder / f"{nm}.stl").write_text(stl_text(nm, mesh))
-        (folder / f"{nm}.svg").write_text(preview_svg(mesh, nm.replace("_", " ")))
+        (folder / f"{nm}.stl").write_text(stl_text(nm, mesh), encoding="utf-8")
+        (folder / f"{nm}.svg").write_text(preview_svg(mesh, nm.replace("_", " ")), encoding="utf-8")
         lines += [f"Wrote {folder / (nm + '.stl')} (ready for your slicer)", f"Preview: {folder / (nm + '.svg')}", estimate(mesh)]
         if kind in ("enclosure", "pi_case"):
             lines.append("The STL is the base with its screw posts. The matching lid (with screw holes) is in the .scad file: open it in OpenSCAD and export the lid part.")
@@ -492,7 +492,7 @@ def validate_scad(code: str) -> None:
 def write_scad(name: str, code: str) -> str:
     validate_scad(code)
     p = paths.sub("cad") / f"{safe_name(name)}.scad"
-    p.write_text(code)
+    p.write_text(code, encoding="utf-8")
     return f"saved {p}"
 
 
@@ -506,7 +506,7 @@ def render(name: str, fmt: str = "stl", timeout: int = 240) -> str:
     src = paths.sub("cad") / f"{safe_name(name)}.scad"
     if not src.exists():
         raise CadError(f"no design called '{name}'. Make one first (cad.design) or save code (cad.write)")
-    validate_scad(src.read_text())
+    validate_scad(src.read_text(encoding="utf-8"))
     out = src.with_suffix("." + fmt)
     cmd = [exe, "-o", str(out)] + (["--imgsize=900,700", "--autocenter", "--viewall"] if fmt == "png" else []) + [str(src)]
     try:

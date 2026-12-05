@@ -254,7 +254,7 @@ class Guardian:
     def emergency_stop(self, reason: str = "manual") -> int:
         self._estop.set()
         try:
-            self.flag.write_text(f"{reason}\n")
+            self.flag.write_text(f"{reason}\n", encoding="utf-8")
             self._estop_mem_only = False
         except OSError:
             self._estop_mem_only = True

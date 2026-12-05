@@ -1,11 +1,16 @@
-import os, pty, select, signal, sys, time, unittest, tempfile, shutil
+import os, select, signal, sys, time, unittest, tempfile, shutil
+try:
+    import pty
+except ImportError:          # Windows has no pty
+    pty = None
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+@unittest.skipIf(pty is None, 'needs a Unix pty')
 class DashboardSmoke(unittest.TestCase):
     def test_dashboard_starts_accepts_input_and_quits(self):
-        home = tempfile.mkdtemp(dir="/tmp", prefix="pmd")
+        home = tempfile.mkdtemp(dir=tempfile.gettempdir(), prefix="pmd")
         self.addCleanup(shutil.rmtree, home, True)
         pid, fd = pty.fork()
         if pid == 0:

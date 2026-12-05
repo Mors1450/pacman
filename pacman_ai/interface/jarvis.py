@@ -92,10 +92,10 @@ def drm_size(root: str = "/sys/class/drm") -> tuple[int, int] | None:
         for d in sorted(os.listdir(root)):
             base = os.path.join(root, d)
             try:
-                with open(os.path.join(base, "status")) as f:
+                with open(os.path.join(base, "status"), encoding="utf-8") as f:
                     if f.read().strip() != "connected":
                         continue
-                with open(os.path.join(base, "modes")) as f:
+                with open(os.path.join(base, "modes"), encoding="utf-8") as f:
                     first = f.readline().strip()
             except OSError:
                 continue
@@ -174,10 +174,17 @@ def pid_file() -> Path:
 
 def running_pid() -> int | None:
     try:
-        pid = int(pid_file().read_text().strip())
+        pid = int(pid_file().read_text(encoding="utf-8").strip())
         from ..compat import IS_WIN, pid_alive
         if IS_WIN:                                       # os.kill(pid, 0) would TERMINATE the process on Windows
-            return pid if pid_alive(pid) else None
+            if not pid_alive(pid):
+                return None
+            try:                                         # a recycled process id must not look like a running PacMan
+                import subprocess
+                out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=8).stdout.lower()
+                return pid if ("pacman" in out or "python" in out) else None
+            except (OSError, subprocess.SubprocessError):
+                return pid
         os.kill(pid, 0)
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             if b"jarvis" not in f.read():
@@ -190,13 +197,13 @@ def running_pid() -> int | None:
 def claim_pid() -> bool:
     if running_pid():
         return False
-    pid_file().write_text(str(os.getpid()))
+    pid_file().write_text(str(os.getpid()), encoding="utf-8")
     return True
 
 
 def release_pid() -> None:
     try:
-        if pid_file().read_text().strip() == str(os.getpid()):
+        if pid_file().read_text(encoding="utf-8").strip() == str(os.getpid()):
             pid_file().unlink()
     except OSError:
         pass

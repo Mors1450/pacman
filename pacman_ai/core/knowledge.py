@@ -47,7 +47,7 @@ class KnowledgeBase:
         if p.suffix.lower() not in TEXT_EXT or p.stat().st_size > MAX_FILE:
             return 0
         try:
-            text = p.read_text(errors="replace")
+            text = p.read_text(errors="replace", encoding="utf-8")
         except OSError:
             return 0
         src = str(p.resolve())

@@ -360,10 +360,11 @@ class Launch(PMCase):
         app.cfg.set("voice.speaker_mode", "soft")
         self.assertFalse(any("open mic" in p.what for p in J.preflight(app, browser=("chromium", "/x"), display=True)))
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_one_copy_at_a_time(self):
         self.assertIsNone(J.running_pid())
         self.assertTrue(J.claim_pid())
-        J.pid_file().write_text(str(os.getpid()))
+        J.pid_file().write_text(str(os.getpid()), encoding="utf-8")
         self.assertIsNone(J.running_pid())                                 # this test process isn't "jarvis": stale files are ignored
         J.release_pid()
         self.assertFalse(J.pid_file().exists())
@@ -464,7 +465,7 @@ class Wiring(PMCase):
         home = Path(tempfile.mkdtemp())
         lines = service.install_jarvis_autostart(bin_path="/usr/local/bin/pacman-ai", home=home)
         f = home / ".config/autostart" / service.JARVIS_DESKTOP
-        txt = f.read_text()
+        txt = f.read_text(encoding="utf-8")
         self.assertIn("Exec=/usr/local/bin/pacman-ai jarvis", txt)
         self.assertIn("X-GNOME-Autostart-enabled=true", txt)
         self.assertTrue(lines)

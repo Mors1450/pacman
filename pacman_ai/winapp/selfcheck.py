@@ -22,14 +22,14 @@ def run(app, devices_fn=None) -> list[dict]:
     vf = P.install_dir() / "version.txt"
     if vf.exists():
         try:
-            v = vf.read_text().strip()
+            v = vf.read_text(encoding="utf-8").strip()
             out.append(_c("Installed version", v == __version__, f"installer says {v}, running code says {__version__}", "reinstall"))
         except OSError:
             pass
     stamp = paths.file("installed_from.json")
     here = str(P.install_dir())
     try:
-        prev = json.loads(stamp.read_text())
+        prev = json.loads(stamp.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         prev = {}
     if prev.get("path") and prev["path"].lower() != here.lower() and Path(prev["path"]).exists():
@@ -37,7 +37,7 @@ def run(app, devices_fn=None) -> list[dict]:
     else:
         out.append(_c("One copy only", True, here))
     try:
-        stamp.write_text(json.dumps({"path": here, "version": __version__, "ts": time.time()}))
+        stamp.write_text(json.dumps({"path": here, "version": __version__, "ts": time.time()}), encoding="utf-8")
     except OSError:
         pass
     # --- speech
@@ -76,7 +76,7 @@ def run(app, devices_fn=None) -> list[dict]:
     # --- data folder writable
     try:
         t = paths.file(".write_test")
-        t.write_text("x")
+        t.write_text("x", encoding="utf-8")
         t.unlink()
         out.append(_c("Data folder", True, str(paths.home())))
     except OSError as e:

@@ -200,7 +200,7 @@ class Calendar:
 
     def _load(self, src: dict) -> str:
         if src.get("path"):
-            return Path(src["path"]).read_text(errors="replace")
+            return Path(src["path"]).read_text(errors="replace", encoding="utf-8")
         url = self.vault.get(src["vault"]) if (self.vault is not None and not self.vault.locked) else None
         if not url:
             raise RuntimeError(f"calendar '{src['name']}': vault is locked or the link is missing")

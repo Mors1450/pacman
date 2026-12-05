@@ -83,8 +83,8 @@ class SpeechHelpers(PMCase):
     def test_piper_command_is_built_when_available(self):
         app = self.make_app()
         model = Path(app.cfg.path).parent / "voice.onnx" if hasattr(app.cfg, "path") else Path(self.home) / "voice.onnx"
-        model.write_text("x")
-        Path(str(model) + ".json").write_text('{"audio": {"sample_rate": 16000}}')
+        model.write_text("x", encoding="utf-8")
+        Path(str(model) + ".json").write_text('{"audio": {"sample_rate": 16000}}', encoding="utf-8")
         app.cfg.set("voice.piper_model", str(model))
         v = Voice(app.cfg, lambda t: None)
         v._piper_bin = lambda: ["piper"]

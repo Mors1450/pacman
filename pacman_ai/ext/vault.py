@@ -61,7 +61,7 @@ class Vault:
 
     def unlock(self, password: str) -> None:
         try:
-            meta = json.loads(self.path.read_text())
+            meta = json.loads(self.path.read_text(encoding="utf-8"))
             salt = base64.b64decode(meta["salt"])
             key = _derive(password, salt, meta["n"], meta["r"], meta["p"])
             plain = _fernet(key).decrypt(meta["data"].encode())
@@ -85,11 +85,11 @@ class Vault:
 
     def _write(self, salt: bytes | None = None) -> None:
         if salt is None:
-            salt = base64.b64decode(json.loads(self.path.read_text())["salt"])
+            salt = base64.b64decode(json.loads(self.path.read_text(encoding="utf-8"))["salt"])
         token = _fernet(self._key).encrypt(json.dumps(self._data).encode()).decode()
         meta = {"v": 1, "kdf": "scrypt", **SCRYPT, "salt": base64.b64encode(salt).decode(), "data": token}
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(meta))
+        tmp.write_text(json.dumps(meta), encoding="utf-8")
         os.chmod(tmp, 0o600)
         os.replace(tmp, self.path)
 

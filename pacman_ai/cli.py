@@ -153,7 +153,7 @@ def cmd_estop(args):
     """Works even if PacMan isn't running: drops the flag file every PacMan process checks."""
     from .security.audit import AuditLog
     flag = paths.file("ESTOP")
-    flag.write_text("emergency stop from CLI\n")
+    flag.write_text("emergency stop from CLI\n", encoding="utf-8")
     AuditLog().log("emergency_stop", reason="cli")
     try:
         from .ext.api import client_call
@@ -645,7 +645,7 @@ def cmd_selftest(args):
     print(" " * 60, end="\r")
     out = selftest.render(results)
     print(out)
-    paths.file("selftest.txt").write_text(out)
+    paths.file("selftest.txt").write_text(out, encoding="utf-8")
     return 1 if any(r["status"] == "fail" for r in results) else 0
 
 

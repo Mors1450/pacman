@@ -41,7 +41,7 @@ class Traces:
     def export(self, path: str, min_steps: int = 0) -> dict:
         rows = self.db.query("SELECT * FROM traces WHERE rating>=0 AND steps>=? ORDER BY id", (min_steps,))
         seen, n = set(), 0
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             for r in rows:
                 key = (r["prompt"].lower().strip(), r["steps"])
                 if key in seen:

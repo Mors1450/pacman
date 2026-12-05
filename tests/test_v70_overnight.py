@@ -26,7 +26,7 @@ class FakeResearch:
         if self.fail == "offline":
             return "I couldn't retrieve any usable sources (are you online?)", ""
         p = self.home / f"report-{len(self.calls)}.md"
-        p.write_text(f"# Research: {topic}\n\nSummary text about {topic}.\n")
+        p.write_text(f"# Research: {topic}\n\nSummary text about {topic}.\n", encoding="utf-8")
         return f"Summary text about {topic}.\n\nSources checked: [1] example.org (80)\nFull report: {p}", str(p)
 
 

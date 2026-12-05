@@ -10,7 +10,7 @@ datas = [(str(ROOT / "pacman_ai" / "winapp" / "ui"), "pacman_ai/winapp/ui"), (st
          (str(ROOT / "README.md"), "."),
          # editable source + tests: lets PacMan test and rewrite its own modules (overlay.py); the security core is never overlaid
          (str(ROOT / "pacman_ai"), "src/pacman_ai"), (str(ROOT / "tests"), "src/tests")]
-datas += collect_data_files("sounddevice") + collect_data_files("_sounddevice_data") + collect_data_files("vosk")
+datas += collect_data_files("tzdata") + collect_data_files("sounddevice") + collect_data_files("_sounddevice_data") + collect_data_files("vosk")
 binaries = collect_dynamic_libs("vosk") + collect_dynamic_libs("sounddevice") + collect_dynamic_libs("_sounddevice_data")
 
 a = Analysis([str(ROOT / "windows" / "PacMan.py")], pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hidden,

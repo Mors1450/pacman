@@ -26,7 +26,7 @@ def read(path: str, max_chars: int = 12000) -> str:
         raise ValueError("file is larger than 40 MB")
     ext = p.suffix.lower()
     if ext in (".txt", ".md", ".csv", ".tsv", ".json", ".py", ".js", ".html", ".htm", ".log", ".yml", ".yaml", ".rst", ".tex", ".c", ".cpp", ".java", ".sh"):
-        text = p.read_text(errors="replace")
+        text = p.read_text(errors="replace", encoding="utf-8")
         if ext in (".html", ".htm"):
             from .web import html_to_text
             text = html_to_text(text)[1]

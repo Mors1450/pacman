@@ -15,7 +15,7 @@ DANGEROUS_PORTS = {23: "telnet", 21: "ftp", 445: "SMB", 3389: "RDP", 5900: "VNC"
 
 def _read(path: str) -> str:
     try:
-        return Path(path).read_text(errors="replace")
+        return Path(path).read_text(errors="replace", encoding="utf-8")
     except OSError:
         return ""
 
@@ -83,7 +83,7 @@ def quick_audit(network_monitor=None, vault=None, audit=None, sandbox=None) -> l
                 add("high", "ssh-keys", f"private key {key.name} is readable by others", f"chmod 600 {key}")
         ak = sshdir / "authorized_keys"
         if ak.exists():
-            n = len([l for l in ak.read_text(errors="ignore").splitlines() if l.strip() and not l.startswith("#")])
+            n = len([l for l in ak.read_text(errors="ignore", encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")])
             if n:
                 add("info", "ssh-keys", f"{n} SSH key(s) can log in as you", "Review ~/.ssh/authorized_keys and remove keys you don't recognise")
     # exposure

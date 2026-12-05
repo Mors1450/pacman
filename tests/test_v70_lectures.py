@@ -103,10 +103,10 @@ class Transcription(PMCase):
             def run(argv):
                 out = argv[argv.index("-of") + 1]
                 Path(out + ".json").write_text(json.dumps({"transcription": [
-                    {"offsets": {"from": 0, "to": 2500}, "text": " Welcome everyone."}, {"offsets": {"from": 2500, "to": 4000}, "text": "  "}]}))
+                    {"offsets": {"from": 0, "to": 2500}, "text": " Welcome everyone."}, {"offsets": {"from": 2500, "to": 4000}, "text": "  "}]}), encoding="utf-8")
                 return type("R", (), {"returncode": 0, "stderr": ""})
             model = Path(self.home) / "m.bin"
-            model.write_text("x")
+            model.write_text("x", encoding="utf-8")
             eng = T.WhisperCppEngine("/usr/bin/whisper-cli", str(model), run=run)
             self.assertEqual(eng.available(), (True, ""))
             self.assertEqual([(s.start, s.end, s.text) for s in eng.transcribe(p)], [(0.0, 2.5, "Welcome everyone.")])

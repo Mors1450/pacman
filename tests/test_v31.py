@@ -45,7 +45,7 @@ class Talk(PMCase):
             if app.db.one("SELECT name FROM sqlite_master WHERE name=?", (table,)):
                 rows = app.db.query(f"SELECT * FROM {table}")
                 self.assertNotIn("parents", json.dumps(rows, default=str))
-        self.assertNotIn("parents", app.audit.path.read_text())
+        self.assertNotIn("parents", app.audit.path.read_text(encoding="utf-8"))
 
     def test_task_requests_are_not_hijacked(self):
         app = self.make_app()

@@ -74,7 +74,7 @@ class FileSystem:
         backup = self.backups.backup_file(p) if existed else None
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(p.name + ".pacman-tmp")
-        tmp.write_text(content)
+        tmp.write_text(content, encoding="utf-8")
         os.replace(tmp, p)
         return f"wrote {len(content)} chars to {p}" + (f" (previous version backed up)" if backup else "")
 
@@ -83,7 +83,7 @@ class FileSystem:
         if p.exists():
             self.backups.backup_file(p)
         p.parent.mkdir(parents=True, exist_ok=True)
-        with open(p, "a") as f:
+        with open(p, "a", encoding="utf-8") as f:
             f.write(content)
         return f"appended {len(content)} chars to {p}"
 
@@ -119,7 +119,7 @@ class FileSystem:
         slot.mkdir(parents=True, exist_ok=True)
         dest = slot / p.name
         shutil.move(str(p), str(dest))
-        (slot / (p.name + ".origin")).write_text(str(p))
+        (slot / (p.name + ".origin")).write_text(str(p), encoding="utf-8")
         return f"moved {p} to trash ({dest}); restore by moving it back"
 
     def info(self, path: str) -> str:
@@ -141,7 +141,7 @@ class FileSystem:
                     try:
                         if fp.stat().st_size > 2_000_000:
                             continue
-                        for i, line in enumerate(fp.read_text(errors="ignore").splitlines(), 1):
+                        for i, line in enumerate(fp.read_text(errors="ignore", encoding="utf-8").splitlines(), 1):
                             if text.lower() in line.lower():
                                 hits.append(f"{fp}:{i}: {line.strip()[:120]}")
                                 break

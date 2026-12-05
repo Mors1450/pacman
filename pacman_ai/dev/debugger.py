@@ -42,7 +42,7 @@ def parse_traceback(text: str) -> dict:
 
 def source_context(file: str, line: int, radius: int = 3) -> str:
     try:
-        lines = Path(file).read_text(errors="replace").splitlines()
+        lines = Path(file).read_text(errors="replace", encoding="utf-8").splitlines()
     except OSError:
         return ""
     lo, hi = max(0, line - 1 - radius), min(len(lines), line + radius)

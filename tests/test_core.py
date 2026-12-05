@@ -14,11 +14,12 @@ from pacman_ai.security.approvals import DenyApprover
 
 
 class Vaulting(PMCase):
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_roundtrip_and_wrong_password(self):
         v = Vault()
         v.init("correct horse battery")
         v.set("api", "sk-ant-secretvalue123456")
-        self.assertNotIn("secretvalue", v.path.read_text())          # encrypted at rest
+        self.assertNotIn("secretvalue", v.path.read_text(encoding="utf-8"))          # encrypted at rest
         self.assertEqual(oct(os.stat(v.path).st_mode & 0o777), "0o600")
         v2 = Vault()
         with self.assertRaises(VaultError):
@@ -50,7 +51,7 @@ class MemoryKnowledgeGoals(PMCase):
         app = self.make_app()
         d = Path(self.home) / "docs"
         d.mkdir()
-        (d / "wifi.md").write_text("# Router\nThe router admin page lives at 192.168.1.1 and uses WPA3.\n\nUnrelated paragraph about cats.")
+        (d / "wifi.md").write_text("# Router\nThe router admin page lives at 192.168.1.1 and uses WPA3.\n\nUnrelated paragraph about cats.", encoding="utf-8")
         self.assertEqual(app.kb.ingest(d)["files"], 1)
         hit = app.kb.search("router admin page")
         self.assertTrue(hit and "192.168.1.1" in hit[0]["text"])

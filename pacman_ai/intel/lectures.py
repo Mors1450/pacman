@@ -293,7 +293,7 @@ def _alive(pid: int | None, marker: str = "") -> bool:
         return False
     try:
         cmd = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
-        state = Path(f"/proc/{pid}/stat").read_text().split(") ", 1)[-1][:1]
+        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").split(") ", 1)[-1][:1]
         if state == "Z":                               # finished but not yet reaped
             return False
         return (marker in cmd) if marker else True
@@ -490,7 +490,7 @@ class Lectures:
             raise TranscribeError("I couldn't make out any speech in that recording (too quiet, too noisy, or the wrong microphone input).")
         slug = f"{row['id']:04d}-{_slug(row['title'])}"
         tfile = self._dir() / f"{slug}.txt"
-        tfile.write_text(f"{row['title']}\n{time.strftime('%Y-%m-%d %H:%M', time.localtime(row['started']))}  (speech recognition: {engine})\n\n" + timestamped(segs) + "\n")
+        tfile.write_text(f"{row['title']}\n{time.strftime('%Y-%m-%d %H:%M', time.localtime(row['started']))}  (speech recognition: {engine})\n\n" + timestamped(segs) + "\n", encoding="utf-8")
         os.chmod(tfile, 0o600)
         rules = rule_digest(segs)
         d = llm_digest(segs, self.router, self._local_only())
@@ -544,7 +544,7 @@ class Lectures:
             return f"Lecture #{row['id']} is {row['status']}" + (f": {row['error']}" if row["error"] else ".")
         part = (part or "notes").lower()
         if part == "transcript":
-            return Path(row["transcript"]).read_text()[:12000]
+            return Path(row["transcript"]).read_text(encoding="utf-8")[:12000]
         if part in ("todos", "todo", "deadlines"):
             todos = json.loads(row["todos"] or "[]")
             return "\n".join(f"- {t}" + (f" ({clock(ts)})" if ts is not None else "") for t, ts in todos) or "No to-dos or deadlines were mentioned."
@@ -577,7 +577,7 @@ class Lectures:
     @staticmethod
     def _load_lines(row: dict) -> list[tuple[str, str]]:
         out = []
-        for ln in Path(row["transcript"]).read_text().splitlines()[3:]:
+        for ln in Path(row["transcript"]).read_text(encoding="utf-8").splitlines()[3:]:
             m = re.match(r"\[([\d:]+)\]\s*(.*)", ln)
             if m:
                 out.append((m.group(1), m.group(2)))

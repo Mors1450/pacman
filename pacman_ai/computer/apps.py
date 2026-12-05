@@ -24,7 +24,7 @@ def _desktop_entries() -> dict[str, dict]:
             name = exec_ = None
             nodisplay = False
             try:
-                for line in open(f, errors="ignore"):
+                for line in open(f, errors="ignore", encoding="utf-8"):
                     if line.startswith("Name=") and not name:
                         name = line.split("=", 1)[1].strip()
                     elif line.startswith("Exec=") and not exec_:

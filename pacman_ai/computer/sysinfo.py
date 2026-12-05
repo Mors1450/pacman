@@ -11,7 +11,7 @@ import time
 
 def _read(path: str) -> str:
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             return f.read()
     except OSError:
         return ""

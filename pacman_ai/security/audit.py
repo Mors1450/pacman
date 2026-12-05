@@ -47,7 +47,7 @@ class AuditLog:
             entry = {"seq": self._seq, "ts": round(time.time(), 3), "kind": event,
                      "data": deep_redact(data), "prev": self._prev}
             entry["hash"] = _digest(entry)
-            with open(self.path, "a") as f:
+            with open(self.path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, sort_keys=True) + "\n")
                 f.flush()
                 os.fsync(f.fileno())
@@ -58,7 +58,7 @@ class AuditLog:
         if not self.path.exists():
             return []
         out: list[dict] = []
-        with open(self.path) as f:
+        with open(self.path, encoding="utf-8") as f:
             for line in f:
                 try:
                     out.append(json.loads(line))
@@ -69,7 +69,7 @@ class AuditLog:
     def verify(self) -> tuple[bool, int, str]:
         """Returns (ok, entries_checked, message)."""
         prev, seq, count = GENESIS, 0, 0
-        with open(self.path) as f:
+        with open(self.path, encoding="utf-8") as f:
             for lineno, line in enumerate(f, 1):
                 if not line.strip():
                     continue

@@ -162,7 +162,7 @@ class GuiApi:
 
     def mic_level(self) -> dict:
         try:
-            d = json.loads(paths.file("mic_level.json").read_text())
+            d = json.loads(paths.file("mic_level.json").read_text(encoding="utf-8"))
             d["age"] = round(time.time() - d.get("ts", 0), 1)
             return d
         except (OSError, ValueError):
@@ -184,7 +184,7 @@ class GuiApi:
             problems.append("the microphone isn't delivering audio (check Windows Settings > Privacy > Microphone, then press 'Restart voice')")
         err = ""
         try:
-            err = paths.file("audio_error.log").read_text(errors="replace").strip().splitlines()[-1]
+            err = paths.file("audio_error.log").read_text(errors="replace", encoding="utf-8").strip().splitlines()[-1]
         except (OSError, IndexError):
             pass
         return {"running": running, "enabled": bool(a.cfg.get("voice.enabled")), "engine": v.engine() if v else "?", "problems": problems,

@@ -195,14 +195,14 @@ class Config:
         with self._lock:
             if self.path.exists():
                 try:
-                    _merge(self.data, json.loads(self.path.read_text()))
+                    _merge(self.data, json.loads(self.path.read_text(encoding="utf-8")))
                 except (OSError, ValueError):
                     pass
 
     def save(self) -> None:
         with self._lock:
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, indent=2))
+            tmp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
             os.chmod(tmp, 0o600)
             os.replace(tmp, self.path)
 

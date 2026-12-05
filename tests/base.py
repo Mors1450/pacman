@@ -41,7 +41,7 @@ class AlwaysYes(Approver):
 
 class PMCase(unittest.TestCase):
     def setUp(self):
-        self.home = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None, prefix="pmt")
+        self.home = tempfile.mkdtemp(dir=tempfile.gettempdir() if os.path.isdir("/tmp") else None, prefix="pmt")
         os.environ["PACMAN_HOME"] = self.home
         self.addCleanup(shutil.rmtree, self.home, True)
         self._apps = []

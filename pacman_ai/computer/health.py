@@ -115,7 +115,7 @@ def read_battery_capacity() -> tuple[float, float, int | None] | None:
     for base in glob.glob("/sys/class/power_supply/BAT*"):
         def rd(n):
             try:
-                return float(Path(base, n).read_text().strip())
+                return float(Path(base, n).read_text(encoding="utf-8").strip())
             except (OSError, ValueError):
                 return None
         full, design = rd("energy_full") or rd("charge_full"), rd("energy_full_design") or rd("charge_full_design")
@@ -135,8 +135,8 @@ def top_processes(n: int = 12, proc: str = "/proc") -> dict[str, float]:
         return {}
     for pid in pids:
         try:
-            name = Path(proc, pid, "comm").read_text().strip()
-            rss = int(Path(proc, pid, "statm").read_text().split()[1]) * page
+            name = Path(proc, pid, "comm").read_text(encoding="utf-8").strip()
+            rss = int(Path(proc, pid, "statm").read_text(encoding="utf-8").split()[1]) * page
         except (OSError, ValueError, IndexError):
             continue
         agg[name] = agg.get(name, 0) + rss

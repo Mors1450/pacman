@@ -84,7 +84,7 @@ def install(bin_path: str | None = None, window: bool = False, boot: bool = Fals
     sysd, auto = _dirs(home)
     sysd.mkdir(parents=True, exist_ok=True)
     unit = sysd / UNIT_NAME
-    unit.write_text(render_unit(cmd, workdir))
+    unit.write_text(render_unit(cmd, workdir), encoding="utf-8")
     out = [f"wrote {unit}"]
     rc, msg = run(["systemctl", "--user", "daemon-reload"])
     if rc == 127:
@@ -94,7 +94,7 @@ def install(bin_path: str | None = None, window: bool = False, boot: bool = Fals
                if rc == 0 else f"couldn't enable the service ({msg or 'unknown error'}). Try: systemctl --user enable --now {UNIT_NAME}")
     if window:
         auto.mkdir(parents=True, exist_ok=True)
-        (auto / DESKTOP_NAME).write_text(render_desktop(cmd))
+        (auto / DESKTOP_NAME).write_text(render_desktop(cmd), encoding="utf-8")
         out.append(f"the PacMan window will open at login ({auto / DESKTOP_NAME})")
     if boot:
         rc, msg = run(["loginctl", "enable-linger", os.environ.get("USER") or ""])
@@ -128,7 +128,7 @@ def install_jarvis_autostart(bin_path: str | None = None, home: Path | None = No
     _sysd, auto = _dirs(home)
     auto.mkdir(parents=True, exist_ok=True)
     f = auto / JARVIS_DESKTOP
-    f.write_text(render_desktop(cmd, "jarvis"))
+    f.write_text(render_desktop(cmd, "jarvis"), encoding="utf-8")
     return [f"PacMan will open full-screen when you log in ({f})", "Undo: pacman-ai jarvis --no-autostart"]
 
 

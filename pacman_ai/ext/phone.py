@@ -125,7 +125,7 @@ class PhoneBridge:
 
     def _load_pair(self) -> dict | None:
         try:
-            return json.loads(self._pair_path().read_text())
+            return json.loads(self._pair_path().read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
 

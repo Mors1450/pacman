@@ -22,7 +22,7 @@ class Notes:
         for old in d.glob(f"{nid:04d}-*.md"):
             if old != p:
                 old.unlink()
-        p.write_text(f"# {title}\n\n" + (f"Tags: {tags}\n\n" if tags else "") + body + "\n")
+        p.write_text(f"# {title}\n\n" + (f"Tags: {tags}\n\n" if tags else "") + body + "\n", encoding="utf-8")
         return str(p)
 
     def add(self, body: str, title: str = "", tags: str = "", source: str = "you") -> str:

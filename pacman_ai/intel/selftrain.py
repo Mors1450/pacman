@@ -316,7 +316,7 @@ class SelfTrain:
                 raise TrainError("the converter finished but produced no adapter file")
             # 4. candidate (the current model is untouched)
             mf = work / "Modelfile"
-            mf.write_text(modelfile(base, int(self.cfg.get("brain.num_ctx", 8192)), str(gguf)))
+            mf.write_text(modelfile(base, int(self.cfg.get("brain.num_ctx", 8192)), str(gguf)), encoding="utf-8")
             self._sh(rid, "candidate", ["ollama", "create", CAND, "-f", str(mf)], 0.5)
             # 5. benchmark both, same tasks
             self._stage(rid, "benchmark")

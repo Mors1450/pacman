@@ -226,7 +226,7 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
         sh = tw.detect_shell()
         rc = tw.rc_file(sh)
         try:
-            installed = tw.MARK in rc.read_text(errors="replace") or (sh == "fish" and rc.exists())
+            installed = tw.MARK in rc.read_text(errors="replace", encoding="utf-8") or (sh == "fish" and rc.exists())
         except OSError:
             installed = False
         if installed:
@@ -353,7 +353,7 @@ def crash_log() -> Path:
 def log_crash(exc_type, exc, tb, where: str = "main") -> None:
     try:
         text = "".join(traceback.format_exception(exc_type, exc, tb))
-        with open(crash_log(), "a") as f:
+        with open(crash_log(), "a", encoding="utf-8") as f:
             f.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} ({where}) v{__version__} ===\n{redact(text)}")
     except Exception:
         pass
@@ -378,7 +378,7 @@ def bugreport(app, out: str | None = None) -> str:
     lines.append(render(run(app, say=lambda r: None)))
     lines += ["", "== recent crashes =="]
     try:
-        lines.append(crash_log().read_text()[-3000:] or "(none)")
+        lines.append(crash_log().read_text(encoding="utf-8")[-3000:] or "(none)")
     except OSError:
         lines.append("(none)")
     lines += ["", "== last audit entries =="]
@@ -394,5 +394,5 @@ def bugreport(app, out: str | None = None) -> str:
         lines.append("(unavailable)")
     text = redact("\n".join(lines))
     path = Path(out).expanduser() if out else paths.file("bugreport.txt")
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     return str(path)

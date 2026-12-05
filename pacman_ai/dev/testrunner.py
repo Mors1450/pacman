@@ -11,7 +11,7 @@ from pathlib import Path
 def detect(root: Path) -> tuple[str, list[str]] | None:
     if (root / "package.json").exists():
         try:
-            if "test" in json.loads((root / "package.json").read_text()).get("scripts", {}) and shutil.which("npm"):
+            if "test" in json.loads((root / "package.json").read_text(encoding="utf-8")).get("scripts", {}) and shutil.which("npm"):
                 return "npm", ["npm", "test", "--silent"]
         except (OSError, ValueError):
             pass
@@ -26,7 +26,7 @@ def detect(root: Path) -> tuple[str, list[str]] | None:
             return "pytest", ["python3", "-m", "pytest", "-q", "--tb=short", "-p", "no:cacheprovider"]
         except ImportError:
             return "unittest", ["python3", "-m", "unittest", "discover", "-v"]
-    if (root / "Makefile").exists() and re.search(r"^test:", (root / "Makefile").read_text(errors="ignore"), re.M):
+    if (root / "Makefile").exists() and re.search(r"^test:", (root / "Makefile").read_text(errors="ignore", encoding="utf-8"), re.M):
         return "make", ["make", "test"]
     return None
 

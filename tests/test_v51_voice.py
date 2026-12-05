@@ -116,7 +116,7 @@ class Voices(PMCase):
         from pacman_ai import paths
         d = paths.sub("voices")
         for n in ("en_GB-alan-medium", "en_US-lessac-medium"):
-            (d / f"{n}.onnx").write_text("x")
+            (d / f"{n}.onnx").write_text("x", encoding="utf-8")
         v = Voice(app.cfg, lambda t: None)
         self.assertEqual(v.installed_voices(), ["en_GB-alan-medium", "en_US-lessac-medium"])
         self.assertTrue(v.piper_model().endswith("alan-medium.onnx"))
@@ -129,7 +129,7 @@ class Voices(PMCase):
         app = self.make_app()
         from pacman_ai import paths
         m = paths.sub("voices") / "v.onnx"
-        m.write_text("x")
+        m.write_text("x", encoding="utf-8")
         app.cfg.set("voice.piper_model", str(m))
         v = Voice(app.cfg, lambda t: None)
         v._piper_bin, v._player = (lambda: ["piper"]), (lambda r, vol=1.0: ["aplay"])

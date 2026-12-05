@@ -228,7 +228,7 @@ class BargeInReal(PMCase):
         v.speak("First sentence of a long answer. Second sentence of a long answer. Third sentence of a long answer. Fourth sentence of a long answer.")
         self.assertIsNotNone(self.wait_for(v._speaking.is_set, 2), "never started speaking")
         self.assertIsNotNone(self.wait_for(lambda: not v._speaking.is_set() and v._q.empty(), 6), "PacMan kept talking after being interrupted")
-        onset = float(Path(self.onset_file).read_text())
+        onset = float(Path(self.onset_file).read_text(encoding="utf-8"))
         silent_at = next(t for k, t in stopped_at if k == "voice_barge_in")
         self.assertLess(silent_at - onset, 0.8, f"took {silent_at - onset:.2f}s from the first loud audio to stopping")
         self.assertEqual(len(v.spoken), 1, f"queued sentences were not cancelled: {v.spoken}")
@@ -316,7 +316,7 @@ class Speed(PMCase):
         self.assertGreaterEqual(float(app.cfg.get("voice.speed")), 1.1)
         from pacman_ai import paths
         m = paths.sub("voices") / "v.onnx"
-        m.write_text("x")
+        m.write_text("x", encoding="utf-8")
         app.cfg.set("voice.piper_model", str(m))
         v = Voice(app.cfg, lambda t: None)
         v._piper_bin, v._player = (lambda: ["piper"]), (lambda r, vol=1.0: ["play", str(vol)])
@@ -332,7 +332,7 @@ class Speed(PMCase):
         app = self.make_app()
         from pacman_ai import paths
         m = paths.sub("voices") / "v.onnx"
-        m.write_text("x")
+        m.write_text("x", encoding="utf-8")
         app.cfg.set("voice.piper_model", str(m))
         app.cfg.set("voice.volume", 0.4)
         v = Voice(app.cfg, lambda t: None)
@@ -347,7 +347,7 @@ class Speed(PMCase):
 class Settings(PMCase):
     def test_all_requested_voice_settings_exist_in_the_window(self):
         from pacman_ai.winapp.gui import SETTINGS
-        html = (Path(__file__).resolve().parent.parent / "pacman_ai/winapp/ui/index.html").read_text()
+        html = (Path(__file__).resolve().parent.parent / "pacman_ai/winapp/ui/index.html").read_text(encoding="utf-8")
         for key in ("audio.input_device", "audio.output_device", "voice.vosk_model", "voice.speed", "voice.volume", "voice.piper_voice",
                     "voice.wake_confidence", "voice.vad_sensitivity", "voice.interrupt_sensitivity"):
             self.assertIn(key, SETTINGS, key)

@@ -54,8 +54,8 @@ class Updates(PMCase):
         super().setUp()
         self.t = Path(self.home) / "inst"
         (self.t / "pacman_ai").mkdir(parents=True)
-        (self.t / "pacman_ai/__init__.py").write_text('__version__ = "1.0.0"\n')
-        (self.t / "pacman_ai/mod.py").write_text("X = 1\n")
+        (self.t / "pacman_ai/__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
+        (self.t / "pacman_ai/mod.py").write_text("X = 1\n", encoding="utf-8")
         self.pts = Path(self.home) / "pts"
         self.pts.mkdir()
         self.zip = Path(self.home) / "new.zip"
@@ -97,16 +97,16 @@ class Updates(PMCase):
 
     def test_successful_update_swaps_code_and_keeps_rollback(self):
         (self.t / "tests").mkdir()
-        (self.t / "tests/test_old.py").write_text("OLD = 1\n")
-        (self.t / "README.md").write_text("old readme")
+        (self.t / "tests/test_old.py").write_text("OLD = 1\n", encoding="utf-8")
+        (self.t / "README.md").write_text("old readme", encoding="utf-8")
         make_zip(self.zip, "2.0.0", {"pacman_ai/mod.py": "X = 2\n", "tests/test_new.py": "NEW = 1\n", "README.md": "new readme",
                                      "install.sh": "#!/bin/sh\n", "notes/ignored.txt": "x"})
         res = self.up().apply(self.zip, say=lambda m: None)
         self.assertEqual(res["to"], "2.0.0")
-        self.assertEqual((self.t / "pacman_ai/mod.py").read_text(), "X = 2\n")
+        self.assertEqual((self.t / "pacman_ai/mod.py").read_text(encoding="utf-8"), "X = 2\n")
         self.assertTrue((self.t / "tests/test_new.py").exists())            # docs, tests and installer follow the code now
         self.assertFalse((self.t / "tests/test_old.py").exists())
-        self.assertEqual((self.t / "README.md").read_text(), "new readme")
+        self.assertEqual((self.t / "README.md").read_text(encoding="utf-8"), "new readme")
         self.assertTrue(os.access(self.t / "install.sh", os.X_OK))
         self.assertFalse((self.t / "notes").exists())                       # but arbitrary folders in a zip are not
         self.assertFalse((self.t / "pacman_ai.__old").exists())
@@ -114,8 +114,8 @@ class Updates(PMCase):
         self.assertEqual(pts[0]["version"], "1.0.0")
         u = self.up()
         u.rollback(say=lambda m: None)
-        self.assertEqual((self.t / "pacman_ai/mod.py").read_text(), "X = 1\n")
-        self.assertEqual((self.t / "README.md").read_text(), "old readme")
+        self.assertEqual((self.t / "pacman_ai/mod.py").read_text(encoding="utf-8"), "X = 1\n")
+        self.assertEqual((self.t / "README.md").read_text(encoding="utf-8"), "old readme")
         self.assertTrue((self.t / "tests/test_old.py").exists())
         self.assertFalse((self.t / "tests/test_new.py").exists())
 
@@ -127,14 +127,14 @@ class Updates(PMCase):
         make_zip(self.zip, "2.0.0", {"pacman_ai/mod.py": "X = 2\n"})
         with self.assertRaisesRegex(updater.UpdateError, "did NOT install"):
             self.up(ok=False).apply(self.zip, say=lambda m: None)
-        self.assertEqual((self.t / "pacman_ai/mod.py").read_text(), "X = 1\n")
+        self.assertEqual((self.t / "pacman_ai/mod.py").read_text(encoding="utf-8"), "X = 1\n")
 
     def test_failure_after_install_rolls_back(self):
         make_zip(self.zip, "2.0.0", {"pacman_ai/mod.py": "X = 2\n"})
         u = self.up(ok=lambda root: str(root) != str(self.t))              # passes in staging, fails once installed
         with self.assertRaisesRegex(updater.UpdateError, "rolled back"):
             u.apply(self.zip, say=lambda m: None)
-        self.assertEqual((self.t / "pacman_ai/mod.py").read_text(), "X = 1\n")
+        self.assertEqual((self.t / "pacman_ai/mod.py").read_text(encoding="utf-8"), "X = 1\n")
 
     def test_syntax_error_caught_before_anything(self):
         make_zip(self.zip, "2.0.0", {"pacman_ai/mod.py": "def (:\n"})
@@ -149,7 +149,7 @@ class Updates(PMCase):
             self.up().apply(self.zip, say=lambda m: None)
         make_zip(self.zip, "0.5.0")
         self.up().apply(self.zip, allow_downgrade=True, say=lambda m: None)
-        self.assertIn("0.5.0", (self.t / "pacman_ai/__init__.py").read_text())
+        self.assertIn("0.5.0", (self.t / "pacman_ai/__init__.py").read_text(encoding="utf-8"))
 
     def test_rollback_with_nothing_saved(self):
         with self.assertRaisesRegex(updater.UpdateError, "no rollback points"):
@@ -169,21 +169,22 @@ class Updates(PMCase):
 class FullBackup(PMCase):
     def fill(self):
         h = Path(self.home)
-        (h / "config.json").write_text('{"a":1}')
+        (h / "config.json").write_text('{"a":1}', encoding="utf-8")
         (h / "vault.enc").write_bytes(b"ENCRYPTED")
         (h / "notes").mkdir()
-        (h / "notes/n.txt").write_text("remember this")
-        (h / "ESTOP").write_text("x")
-        (h / "hud_token").write_text("secret")
+        (h / "notes/n.txt").write_text("remember this", encoding="utf-8")
+        (h / "ESTOP").write_text("x", encoding="utf-8")
+        (h / "hud_token").write_text("secret", encoding="utf-8")
         (h / "backups").mkdir()
-        (h / "backups/old.tar").write_text("skip me")
+        (h / "backups/old.tar").write_text("skip me", encoding="utf-8")
         (h / "voices").mkdir()
-        (h / "voices/big.onnx").write_text("voice")
+        (h / "voices/big.onnx").write_text("voice", encoding="utf-8")
         import sqlite3
         c = sqlite3.connect(h / "pacman.db")
         c.execute("create table t(x)"); c.execute("insert into t values ('kept')"); c.commit(); c.close()
         return h
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_roundtrip_and_exclusions(self):
         h = self.fill()
         out, m = fullbackup.export(Path(self.home) / "o.pmbak")
@@ -193,8 +194,8 @@ class FullBackup(PMCase):
         for f in ("config.json", "notes/n.txt", "pacman.db"):
             (h / f).unlink()
         res = fullbackup.restore(out)
-        self.assertEqual((h / "notes/n.txt").read_text(), "remember this")
-        self.assertEqual((h / "config.json").read_text(), '{"a":1}')
+        self.assertEqual((h / "notes/n.txt").read_text(encoding="utf-8"), "remember this")
+        self.assertEqual((h / "config.json").read_text(encoding="utf-8"), '{"a":1}')
         import sqlite3
         self.assertEqual(sqlite3.connect(h / "pacman.db").execute("select x from t").fetchone()[0], "kept")
         self.assertTrue((h / "ESTOP").exists())                              # never touched by a restore
@@ -232,10 +233,10 @@ class FullBackup(PMCase):
                 tar.addfile(ti, io.BytesIO(v))
         tampered = Path(self.home) / "t.pmbak"
         tampered.write_bytes(bad.getvalue())
-        (h / "notes/n.txt").write_text("current")
+        (h / "notes/n.txt").write_text("current", encoding="utf-8")
         with self.assertRaisesRegex(fullbackup.BackupError, "checksum"):
             fullbackup.restore(tampered)
-        self.assertEqual((h / "notes/n.txt").read_text(), "current")
+        self.assertEqual((h / "notes/n.txt").read_text(encoding="utf-8"), "current")
         garbage = Path(self.home) / "g.pmbak"
         garbage.write_bytes(b"hello")
         with self.assertRaisesRegex(fullbackup.BackupError, "doesn't look like"):
@@ -332,37 +333,38 @@ key = "sk-ant-abcdefghijklmnopqrstuvwxyz"
     def test_code_scan_accept_flow(self):
         root = Path(self.home) / "code"
         root.mkdir()
-        (root / "a.py").write_text("import os\nos.system('ls')\n")
+        (root / "a.py").write_text("import os\nos.system('ls')\n", encoding="utf-8")
         cs = H.CodeScan([root], Path(self.home) / "acc.json")
         found, hidden = cs.scan()
         self.assertEqual((len(found), hidden), (1, 0))
         self.assertEqual(cs.accept_all(), 1)
         self.assertEqual(cs.scan(), ([], 1))
-        (root / "a.py").write_text("import os\nos.system('rm -rf x')\n")           # a different line is NEW again
+        (root / "a.py").write_text("import os\nos.system('rm -rf x')\n", encoding="utf-8")           # a different line is NEW again
         self.assertEqual(len(cs.scan()[0]), 1)
 
     def test_pacman_itself_is_clean(self):
         found, _ = H.CodeScan().scan("high")
         self.assertEqual(found, [], found)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_integrity(self):
         root = Path(self.home) / "pk"
         root.mkdir()
-        (root / "a.py").write_text("1")
-        (root / "b.py").write_text("2")
+        (root / "a.py").write_text("1", encoding="utf-8")
+        (root / "b.py").write_text("2", encoding="utf-8")
         (root / "__pycache__").mkdir()
-        (root / "__pycache__/c.py").write_text("ignored")
+        (root / "__pycache__/c.py").write_text("ignored", encoding="utf-8")
         i = H.Integrity([root], Path(self.home) / "i.json")
         self.assertEqual(i.check()["status"], "no_baseline")
         i.baseline()
         self.assertEqual(stat.S_IMODE((Path(self.home) / "i.json").stat().st_mode), 0o600)
         self.assertEqual(i.check()["status"], "ok")
-        (root / "a.py").write_text("tampered")
-        (root / "d.py").write_text("new")
+        (root / "a.py").write_text("tampered", encoding="utf-8")
+        (root / "d.py").write_text("new", encoding="utf-8")
         (root / "b.py").unlink()
         r = i.check()
         self.assertEqual((r["modified"], r["added"], r["removed"]), (["pk/a.py"], ["pk/d.py"], ["pk/b.py"]))
-        (Path(self.home) / "i.json").write_text("{broken")
+        (Path(self.home) / "i.json").write_text("{broken", encoding="utf-8")
         self.assertEqual(i.check()["status"], "damaged")
 
     def test_dependency_lookup(self):
@@ -378,13 +380,14 @@ key = "sk-ant-abcdefghijklmnopqrstuvwxyz"
             raise OSError("no net")
         self.assertIn("couldn't reach", H.check_dependencies(offline, {"x": "1"})[0]["message"])
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_permissions(self):
         h = Path(self.home) / "ph"
         h.mkdir()
         os.chmod(h, 0o755)
-        (h / "vault.enc").write_text("x")
+        (h / "vault.enc").write_text("x", encoding="utf-8")
         os.chmod(h / "vault.enc", 0o644)
-        (h / "config.json").write_text("{}")
+        (h / "config.json").write_text("{}", encoding="utf-8")
         os.chmod(h / "config.json", 0o600)
         out = H.check_permissions(h)
         self.assertEqual(sorted((f["severity"], f["message"].split()[0]) for f in out), [("high", "vault.enc"), ("medium", str(h))])
@@ -422,11 +425,11 @@ key = "sk-ant-abcdefghijklmnopqrstuvwxyz"
         app = self.make_app()
         root = Path(self.home) / "pk2"
         root.mkdir()
-        (root / "a.py").write_text("1")
+        (root / "a.py").write_text("1", encoding="utf-8")
         app.securitypass.integrity = H.Integrity([root], Path(self.home) / "i2.json")
         app._on_integrity_job({})
         self.assertEqual(app.securitypass.integrity.check()["status"], "ok")
-        (root / "a.py").write_text("2")
+        (root / "a.py").write_text("2", encoding="utf-8")
         app._on_integrity_job({})
         self.assertTrue(any("own files changed" in a["message"] for a in app.security.alerts(True, 20)))
 

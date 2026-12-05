@@ -247,7 +247,7 @@ def save_last_run(cmd: str, code: int, output: str) -> None:
 
 def load_last_run() -> dict | None:
     try:
-        return json.loads(last_run_path().read_text())
+        return json.loads(last_run_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 

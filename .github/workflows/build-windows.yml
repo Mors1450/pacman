@@ -20,7 +20,7 @@ jobs:
         continue-on-error: true     # the installer is still built so you can use it; the result is reported honestly below
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          python -m pip install -q vosk sounddevice numpy cryptography pystray Pillow
+          python -m pip install -q vosk sounddevice numpy cryptography pystray Pillow tzdata
           Push-Location tests
           python -m unittest discover -s . 2>&1 | Tee-Object -FilePath ../dist/unittest-windows.txt
           $code = $LASTEXITCODE

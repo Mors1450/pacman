@@ -289,7 +289,7 @@ class Voice:
 
     def _model_rate(self, model: str) -> int:
         try:
-            with open(model + ".json") as f:
+            with open(model + ".json", encoding="utf-8") as f:
                 return int(json.load(f)["audio"]["sample_rate"])
         except (OSError, KeyError, ValueError):
             return 22050
@@ -672,7 +672,7 @@ class Voice:
         return d / f"dictation-{time.strftime('%Y-%m-%d')}.md"
 
     def dictate(self, text: str) -> None:
-        with open(self.notes_file(), "a") as f:
+        with open(self.notes_file(), "a", encoding="utf-8") as f:
             f.write(f"- {time.strftime('%H:%M')} {text}\n")
         if self.bus:
             self.bus.publish("dictation", text=text)

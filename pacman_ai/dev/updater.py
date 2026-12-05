@@ -123,7 +123,7 @@ class Updater:
         for d in sorted((p for p in self.points.iterdir() if p.is_dir()), reverse=True):
             meta = {}
             try:
-                meta = json.loads((d / "meta.json").read_text())
+                meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 pass
             out.append({"name": d.name, "version": meta.get("version", "?"), "time": meta.get("time", 0)})
@@ -145,10 +145,10 @@ class Updater:
                 shutil.copy2(self.target / name, d / name)
         ver = "?"
         try:
-            ver = re.search(r'__version__\s*=\s*"([^"]+)"', (self.target / "pacman_ai/__init__.py").read_text()).group(1)
+            ver = re.search(r'__version__\s*=\s*"([^"]+)"', (self.target / "pacman_ai/__init__.py").read_text(encoding="utf-8")).group(1)
         except (OSError, AttributeError):
             pass
-        (d / "meta.json").write_text(json.dumps({"version": ver, "time": time.time()}))
+        (d / "meta.json").write_text(json.dumps({"version": ver, "time": time.time()}), encoding="utf-8")
         for old in sorted((p for p in self.points.iterdir() if p.is_dir()))[:-KEEP_POINTS]:
             shutil.rmtree(old, ignore_errors=True)
         return d
@@ -207,7 +207,7 @@ class Updater:
 
     def current_version(self) -> str:
         try:
-            return re.search(r'__version__\s*=\s*"([^"]+)"', (self.target / "pacman_ai/__init__.py").read_text()).group(1)
+            return re.search(r'__version__\s*=\s*"([^"]+)"', (self.target / "pacman_ai/__init__.py").read_text(encoding="utf-8")).group(1)
         except (OSError, AttributeError):
             return __version__
 
@@ -243,7 +243,7 @@ class Updater:
             self._restore_point(point)
             raise UpdateError(f"update failed after install and was rolled back to v{info['current']}. ({detail})")
         (self.points.parent / "update_log.json").write_text(json.dumps(
-            {"from": info["current"], "to": info["version"], "time": time.time(), "rollback_point": point.name}))
+            {"from": info["current"], "to": info["version"], "time": time.time(), "rollback_point": point.name}), encoding="utf-8")
         if self.on_done:
             try:
                 self.on_done()

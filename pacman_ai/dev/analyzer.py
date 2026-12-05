@@ -161,7 +161,7 @@ def analyze_path(path: str, max_files: int = 400) -> str:
     all_issues, total_lines, nfuncs, worst = [], 0, 0, []
     for f in files:
         try:
-            src = f.read_text(errors="replace")
+            src = f.read_text(errors="replace", encoding="utf-8")
         except OSError:
             continue
         if f.suffix == ".py":

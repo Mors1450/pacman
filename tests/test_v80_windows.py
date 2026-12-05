@@ -142,7 +142,7 @@ class AudioDevices(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             lf = os.path.join(d, "lvl.json")
             audio.record_main(["--level-file", lf, "--gain", "1"], sd=sd, out=io.BytesIO(), max_seconds=0.0)
-            j = json.load(open(lf))
+            j = json.load(open(lf, encoding="utf-8"))
         self.assertGreater(j["peak"], 4000)
         self.assertIn("Microphone", j["device"])
 
@@ -168,7 +168,7 @@ class AudioDevices(unittest.TestCase):
         sd = FakeSD(DEVS, fail=("default", 1, 4))
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"PACMAN_HOME": d}):
             self.assertEqual(audio.play_main([], sd=sd, inp=io.BytesIO(b"\0\0" * 100)), 2)
-            self.assertIn("no working speaker", Path(d, "audio_error.log").read_text())
+            self.assertIn("no working speaker", Path(d, "audio_error.log").read_text(encoding="utf-8"))
 
     def test_probe_reports_loudness_verdicts(self):
         self.assertEqual(audio.probe_main([], sd=FakeSD(DEVS, level=5000))["verdict"], "good")
@@ -395,14 +395,14 @@ class Platform(PMCase):
         app = self.make_app()
         with tempfile.TemporaryDirectory() as inst, tempfile.TemporaryDirectory() as home:
             (Path(inst) / "voices").mkdir()
-            (Path(inst) / "voices" / "amy.onnx").write_text("new")
+            (Path(inst) / "voices" / "amy.onnx").write_text("new", encoding="utf-8")
             (Path(inst) / "models" / "vosk-model-small-en-us").mkdir(parents=True)
-            (Path(inst) / "models" / "vosk-model-small-en-us" / "am").write_text("m")
+            (Path(inst) / "models" / "vosk-model-small-en-us" / "am").write_text("m", encoding="utf-8")
             (Path(home) / "voices").mkdir()
-            (Path(home) / "voices" / "amy.onnx").write_text("MINE")
+            (Path(home) / "voices" / "amy.onnx").write_text("MINE", encoding="utf-8")
             with mock.patch.object(P, "install_dir", lambda: Path(inst)), mock.patch.object(P, "environment_report", lambda cfg=None: {"models": [], "recommended": "x", "has_recommended": False}):
                 done = P.first_run(app.cfg, Path(home))
-            self.assertEqual((Path(home) / "voices" / "amy.onnx").read_text(), "MINE")
+            self.assertEqual((Path(home) / "voices" / "amy.onnx").read_text(encoding="utf-8"), "MINE")
             self.assertTrue((Path(home) / "models" / "vosk-model-small-en-us" / "am").exists())
             self.assertEqual(len(done), 1)
 
@@ -573,7 +573,7 @@ class GuiServer(PMCase):
 
     def test_two_copies_of_pacman_are_detected(self):
         other = Path(tempfile.mkdtemp())
-        (Path(self.home) / "installed_from.json").write_text(json.dumps({"path": str(other), "version": "0"}))
+        (Path(self.home) / "installed_from.json").write_text(json.dumps({"path": str(other), "version": "0"}), encoding="utf-8")
         checks = selfcheck.run(self.app, devices_fn=lambda: {"inputs": [], "outputs": []})
         one = next(c for c in checks if c["name"] == "One copy only")
         self.assertFalse(one["ok"])
@@ -600,21 +600,21 @@ class Importing(PMCase):
         con.commit()
         con.close()
         (d / "config.json").write_text(json.dumps({"user_name": "Sam", "voice": {"piper_model": "/home/sam/x.onnx", "speed": 1.2, "wake_words": ["pacman"]},
-                                                   "security": {"fs_roots": ["/home/sam"]}, "audio": {"input_device": "RDPSource"}, "persona": {"address": "boss"}}))
+                                                   "security": {"fs_roots": ["/home/sam"]}, "audio": {"input_device": "RDPSource"}, "persona": {"address": "boss"}}), encoding="utf-8")
         (d / "vault.enc").write_bytes(b"vault")
         (d / "notes").mkdir()
-        (d / "notes" / "a.md").write_text("hello")
+        (d / "notes" / "a.md").write_text("hello", encoding="utf-8")
         self.addCleanup(lambda: __import__("shutil").rmtree(d, True))
         return d
 
     def test_import_backs_up_first_copies_memory_and_skips_linux_settings(self):
         src, dst = self.old(), Path(tempfile.mkdtemp())
-        (dst / "config.json").write_text(json.dumps({"voice": {"speed": 0.9}}))
+        (dst / "config.json").write_text(json.dumps({"voice": {"speed": 0.9}}), encoding="utf-8")
         rep = migrate.import_folder(src, dst)
         self.assertTrue(Path(rep["backup"]).exists())
         import sqlite3
         self.assertEqual(sqlite3.connect(dst / "pacman.db").execute("SELECT text FROM memories").fetchone()[0], "my dog is Biscuit")
-        cfg = json.loads((dst / "config.json").read_text())
+        cfg = json.loads((dst / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["user_name"], "Sam")
         self.assertEqual(cfg["persona"]["address"], "boss")
         self.assertEqual(cfg["voice"]["speed"], 0.9)                       # the Windows app's own choice wins
@@ -622,7 +622,7 @@ class Importing(PMCase):
         self.assertNotIn("security", cfg)
         self.assertNotIn("audio", cfg)                                     # RDPSource must not come back
         self.assertEqual((dst / "vault.enc").read_bytes(), b"vault")
-        self.assertEqual((dst / "notes" / "a.md").read_text(), "hello")
+        self.assertEqual((dst / "notes" / "a.md").read_text(encoding="utf-8"), "hello")
 
     def test_import_never_overwrites_existing_windows_memory(self):
         src, dst = self.old(), Path(tempfile.mkdtemp())
@@ -651,9 +651,9 @@ class Importing(PMCase):
     def test_candidates_find_dot_pacman_and_export_files(self):
         home = Path(tempfile.mkdtemp())
         (home / ".pacman").mkdir()
-        (home / ".pacman" / "pacman.db").write_text("x")
+        (home / ".pacman" / "pacman.db").write_text("x", encoding="utf-8")
         (home / "Downloads").mkdir()
-        (home / "Downloads" / "backup.pmbak").write_text("x")
+        (home / "Downloads" / "backup.pmbak").write_text("x", encoding="utf-8")
         labels = [c["label"] for c in migrate.candidates(home)]
         self.assertTrue(any(".pacman" in l for l in labels))
         self.assertTrue(any("backup.pmbak" in l for l in labels))
@@ -694,6 +694,7 @@ class Updating(unittest.TestCase):
 
 
 class Compat(unittest.TestCase):
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_linux_behaviour_is_unchanged(self):
         self.assertFalse(compat.IS_WIN)
         self.assertEqual(compat.child_flags(), {"start_new_session": True})
@@ -706,6 +707,7 @@ class Compat(unittest.TestCase):
         self.assertTrue(f["creationflags"] & compat.CREATE_NO_WINDOW)
         self.assertNotIn("start_new_session", f)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_shell_is_powershell_on_windows_and_bash_on_linux(self):
         from pacman_ai.computer import terminal
         self.assertEqual(terminal.shell_argv("ls")[0], "bash")
@@ -758,8 +760,8 @@ class PackagingFiles(unittest.TestCase):
 
     def test_ui_files_exist_and_use_only_known_ids(self):
         ui = self.root / "pacman_ai" / "winapp" / "ui"
-        html = (ui / "index.html").read_text()
-        js = (ui / "app.js").read_text()
+        html = (ui / "index.html").read_text(encoding="utf-8")
+        js = (ui / "app.js").read_text(encoding="utf-8")
         import re
         ids = set(re.findall(r'id="([^"]+)"', html))
         used = set(re.findall(r"\$\('([^']+)'\)", js))
@@ -857,7 +859,7 @@ class RuntimeStartup(PMCase):
         shown = []
         with mock.patch.object(launcher.Runtime, "start", side_effect=RuntimeError("boom")), mock.patch.object(launcher, "_message_box", lambda t, m: shown.append(m)):
             self.assertEqual(launcher.main([]), 1)
-        self.assertIn("boom", Path(os.environ["PACMAN_HOME"], "crash.log").read_text())
+        self.assertIn("boom", Path(os.environ["PACMAN_HOME"], "crash.log").read_text(encoding="utf-8"))
         self.assertIn("crash.log", shown[0])
 
     def test_killing_a_pid_check_never_uses_the_terminating_signal_on_windows(self):

@@ -50,7 +50,7 @@ def main():
             labels += piece if m["role"] == "assistant" else [-100] * len(piece)
         return ids[:a.max_len], labels[:a.max_len]
 
-    examples = [encode(json.loads(l)["messages"]) for l in open(a.data) if l.strip()]
+    examples = [encode(json.loads(l)["messages"]) for l in open(a.data, encoding="utf-8") if l.strip()]
     print(f"{len(examples)} training examples")
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=a.lr)
     model.train()

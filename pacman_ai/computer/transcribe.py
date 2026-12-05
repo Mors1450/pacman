@@ -177,7 +177,7 @@ class WhisperCppEngine:
             if getattr(r, "returncode", 0):
                 raise TranscribeError("whisper.cpp failed: " + ((getattr(r, "stderr", "") or "").strip().splitlines() or ["unknown error"])[-1])
             try:
-                data = json.loads(Path(out + ".json").read_text())
+                data = json.loads(Path(out + ".json").read_text(encoding="utf-8"))
             except (OSError, ValueError) as e:
                 raise TranscribeError("whisper.cpp produced no readable output") from e
         segs = []

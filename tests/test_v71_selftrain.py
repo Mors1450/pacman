@@ -70,6 +70,7 @@ class Curate(unittest.TestCase):
         self.assertEqual(a["train"][0]["messages"][0], {"role": "system", "content": "SYS"})
         self.assertEqual(len(a["train"]) + len(a["val"]), 300)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_small_sets_have_no_validation_split_and_jsonl_is_private(self):
         c = S.curate([row(i) for i in range(1, 30)])
         self.assertEqual(c["val"], [])
@@ -77,8 +78,8 @@ class Curate(unittest.TestCase):
         p = Path(tempfile.mkdtemp()) / "t.jsonl"
         S.write_jsonl(c["train"], p)
         self.assertEqual(oct(p.stat().st_mode & 0o777), "0o600")
-        self.assertEqual(len(p.read_text().splitlines()), 29)
-        self.assertIn("messages", json.loads(p.read_text().splitlines()[0]))
+        self.assertEqual(len(p.read_text(encoding="utf-8").splitlines()), 29)
+        self.assertIn("messages", json.loads(p.read_text(encoding="utf-8").splitlines()[0]))
 
 
 class Gate(unittest.TestCase):
@@ -121,9 +122,9 @@ class Ready(unittest.TestCase):
     def test_all_good(self):
         import tempfile
         d = Path(tempfile.mkdtemp())
-        (d / "finetune_lora.py").write_text("#")
+        (d / "finetune_lora.py").write_text("#", encoding="utf-8")
         conv = d / "conv.py"
-        conv.write_text("#")
+        conv.write_text("#", encoding="utf-8")
         cfg = Cfg({"selftrain.hf_base": "x/y", "selftrain.convert_script": str(conv)})
         rows = S.readiness(cfg, 400, which=lambda n: "/usr/bin/" + n, find=lambda m: object(), free_gb=100, extras_dir=d)
         self.assertTrue(all(ok for ok, *_ in rows), rows)
@@ -134,8 +135,8 @@ class Pipeline(PMCase):
         app = self.make_app()
         self.cmds = []
         d = Path(self.home)
-        (d / "ft.py").write_text("#")
-        (d / "conv.py").write_text("#")
+        (d / "ft.py").write_text("#", encoding="utf-8")
+        (d / "conv.py").write_text("#", encoding="utf-8")
         c = Cfg({"selftrain.enabled": True, "selftrain.min_examples": 300, "selftrain.hf_base": "x/y", "selftrain.convert_script": str(d / "conv.py"),
                  "selftrain.finetune_script": str(d / "ft.py"), "brain.ollama_model": "pacman", "brain.base_model": "llama3.1:8b", "brain.num_ctx": 4096})
         c.update(cfg)
@@ -174,7 +175,7 @@ class Pipeline(PMCase):
         self.assertEqual((r["status"], r["promoted"], r["score_cur"], r["score_cand"]), ("done", 1, 6, 7))
         work = Path(self.home) / "training" / f"run{r['id']}"
         self.assertEqual(oct((work / "train.jsonl").stat().st_mode & 0o777), "0o600")
-        self.assertIn("ADAPTER", (work / "Modelfile").read_text())
+        self.assertIn("ADAPTER", (work / "Modelfile").read_text(encoding="utf-8"))
         self.assertTrue(any("finished" in t.lower() for t, _ in self.msgs))
         del names
 

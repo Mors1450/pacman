@@ -236,7 +236,7 @@ class VoicePrint:
     def _load(self) -> dict | None:
         if self._data is None:
             try:
-                d = json.loads(self.path.read_text())
+                d = json.loads(self.path.read_text(encoding="utf-8"))
                 self._data = d if d.get("version") == 1 and d.get("samples") else None
             except (OSError, ValueError):
                 self._data = None

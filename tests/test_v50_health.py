@@ -67,6 +67,7 @@ class Live(PMCase):
         self.assertEqual(app.registry.call("health.report", {}).ok, True)
         self.assertTrue(app.health.top_processes() if hasattr(app.health, "top_processes") else True)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_top_processes_reads_proc(self):
         self.assertTrue(H.top_processes(3))
 

@@ -43,11 +43,11 @@ class AuditTrail(PMCase):
         for i in range(5):
             a.log("event", n=i, kind="collides-with-param-name")
         self.assertTrue(a.verify()[0])
-        lines = a.path.read_text().splitlines()
+        lines = a.path.read_text(encoding="utf-8").splitlines()
         tampered = json.loads(lines[2])
         tampered["data"]["n"] = 999
         lines[2] = json.dumps(tampered, sort_keys=True)
-        a.path.write_text("\n".join(lines) + "\n")
+        a.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         ok, _, msg = AuditLog(a.path).verify()
         self.assertFalse(ok)
         self.assertIn("modified", msg)
@@ -56,14 +56,14 @@ class AuditTrail(PMCase):
         a = AuditLog()
         for i in range(5):
             a.log("e", n=i)
-        lines = a.path.read_text().splitlines()
-        a.path.write_text("\n".join(lines[:1] + lines[2:]) + "\n")
+        lines = a.path.read_text(encoding="utf-8").splitlines()
+        a.path.write_text("\n".join(lines[:1] + lines[2:]) + "\n", encoding="utf-8")
         self.assertFalse(AuditLog(a.path).verify()[0])
 
     def test_secrets_are_redacted_in_log(self):
         a = AuditLog()
         a.log("tool", key="sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV")
-        self.assertNotIn("ABCDEFGH", a.path.read_text())
+        self.assertNotIn("ABCDEFGH", a.path.read_text(encoding="utf-8"))
 
 
 class GuardianDecisions(PMCase):

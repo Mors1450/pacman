@@ -67,12 +67,12 @@ class PluginManager:
 
     def _state(self) -> dict:
         try:
-            return json.loads(self.state_file.read_text())
+            return json.loads(self.state_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
 
     def _save(self, st: dict) -> None:
-        self.state_file.write_text(json.dumps(st, indent=2))
+        self.state_file.write_text(json.dumps(st, indent=2), encoding="utf-8")
 
     def discover(self) -> list[dict]:
         st, out, seen = self._state(), [], set()
@@ -81,7 +81,7 @@ class PluginManager:
                 continue
             for d in sorted(p for p in base.iterdir() if p.is_dir() and (p / "plugin.json").exists()):
                 try:
-                    man = json.loads((d / "plugin.json").read_text())
+                    man = json.loads((d / "plugin.json").read_text(encoding="utf-8"))
                 except ValueError:
                     continue
                 name = man.get("name", d.name)

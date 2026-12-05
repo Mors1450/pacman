@@ -39,7 +39,7 @@ def build(cfg, base: str | None = None, adapter: str | None = None, say=print) -
         base = cfg.get("brain.base_model") or "llama3.1:8b"
     text = modelfile(base, int(cfg.get("brain.num_ctx", 8192)), adapter)
     mf = paths.file("Modelfile")
-    mf.write_text(text)
+    mf.write_text(text, encoding="utf-8")
     say(f"Building your model '{MODEL_NAME}' on top of {base}" + (f" + your fine-tuned adapter {adapter}" if adapter else "") + " ...")
     r = subprocess.run(["ollama", "create", MODEL_NAME, "-f", str(mf)])
     if r.returncode:

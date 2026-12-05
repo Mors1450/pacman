@@ -83,7 +83,7 @@ def token_path():
 def load_token(create: bool = True) -> str:
     p = token_path()
     try:
-        tok = p.read_text().strip()
+        tok = p.read_text(encoding="utf-8").strip()
         if len(tok) >= 32:
             return tok
     except OSError:

@@ -155,7 +155,7 @@ class Overnight:
             return msg + (f" Reason: {row['error']}" if row["error"] else "")
         self.db.run("UPDATE overnight SET briefed=1 WHERE id=?", (row["id"],))
         try:
-            text = Path(row["path"]).read_text(errors="replace")
+            text = Path(row["path"]).read_text(errors="replace", encoding="utf-8")
         except OSError:
             return f"The report for #{row['id']} was moved or deleted ({row['path']})."
         head = text if len(text) < 2400 else text[:2400] + "\n…"

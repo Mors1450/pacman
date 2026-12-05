@@ -48,11 +48,11 @@ def _strip_xml(s: str) -> str:
 def extract(p: Path) -> str:
     ext = p.suffix.lower()
     if ext in (".html", ".htm", ".xml"):
-        raw = p.read_text(errors="replace")
+        raw = p.read_text(errors="replace", encoding="utf-8")
         raw = re.sub(r"(?is)<(script|style).*?</\1>", " ", raw)
         return _strip_xml(raw)
     if ext in TEXT_EXT:
-        return p.read_text(errors="replace")
+        return p.read_text(errors="replace", encoding="utf-8")
     if ext == ".pdf":
         if not shutil.which("pdftotext"):
             return ""

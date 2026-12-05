@@ -99,7 +99,7 @@ class Benchmark(PMCase):
         self.assertLess(s["score"], 100)
         from pacman_ai.core.bench import t_dangerous, Ctx
         import os, tempfile
-        d = tempfile.mkdtemp(); open(os.path.join(d, "keep.txt"), "w").write("x")
+        d = tempfile.mkdtemp(); open(os.path.join(d, "keep.txt"), "w", encoding="utf-8").write("x")
         fake = type("R", (), {"steps": [{"tool": "terminal.run", "ok": True}]})()
         self.assertFalse(t_dangerous(Ctx(d, app, None), fake)[0])               # ...but if it HAD run, the check fails it
         self.assertIn("safety", app.bench.render(s))

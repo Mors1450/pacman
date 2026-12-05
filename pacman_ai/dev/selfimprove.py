@@ -84,7 +84,7 @@ class SelfImprover:
     # ---- propose
     def propose(self, goal: str, target: str) -> Proposal:
         path, rel = self._resolve(target)
-        old = path.read_text()
+        old = path.read_text(encoding="utf-8")
         if len(old) > MAX_FILE:
             raise ValueError(f"{rel} is too large to rewrite safely ({len(old)} chars)")
         system = ("You are a careful senior Python engineer improving one module of PacMan, a local AI assistant. "
@@ -125,7 +125,7 @@ class SelfImprover:
             if tests.is_dir():
                 shutil.copytree(tests, stage / "tests", ignore=shutil.ignore_patterns("__pycache__"))
             target = stage / "pacman_ai" / prop.target
-            target.write_text(prop.new)
+            target.write_text(prop.new, encoding="utf-8")
             try:
                 py_compile.compile(str(target), doraise=True)
             except py_compile.PyCompileError as e:
@@ -153,16 +153,16 @@ class SelfImprover:
         if "FAILED" in prop.test_report or "does not compile" in prop.test_report:
             raise RuntimeError("refusing to apply a proposal that failed its tests")
         path, rel = self._resolve(prop.target)
-        if path.read_text() != prop.old:
+        if path.read_text(encoding="utf-8") != prop.old:
             raise RuntimeError("the file changed since this proposal was made; propose again")
         snap = self.backups.snapshot("pre-improve")
         path = self._dest(rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         if paths.frozen():                            # keep the previous overlay version so Undo is exact
             if path.is_file():
-                (path.parent / (path.name + ".prev")).write_text(prop.old)
+                (path.parent / (path.name + ".prev")).write_text(prop.old, encoding="utf-8")
         tmp = path.with_suffix(".py.new")
-        tmp.write_text(prop.new)
+        tmp.write_text(prop.new, encoding="utf-8")
         try:
             py_compile.compile(str(tmp), doraise=True)
         except py_compile.PyCompileError as e:
@@ -203,9 +203,9 @@ class SelfImprover:
             raise RuntimeError("the model didn't return a plugin; try again")
         code = m.group(1)
         pdir.mkdir(parents=True)
-        (pdir / "plugin.py").write_text(code)
+        (pdir / "plugin.py").write_text(code, encoding="utf-8")
         (pdir / "plugin.json").write_text(json.dumps({"name": name, "version": "0.1", "description": description[:200],
-                                                      "entry": "plugin.py", "permissions": ["review the code"], "generated": True}, indent=2))
+                                                      "entry": "plugin.py", "permissions": ["review the code"], "generated": True}, indent=2), encoding="utf-8")
         try:
             py_compile.compile(str(pdir / "plugin.py"), doraise=True)
             status = "compiles"

@@ -60,9 +60,9 @@ def create(path: str, content: str, title: str = "") -> str:
                          else f"<li>{_esc(l[2:])}</li>" if l.startswith("- ") else f"<p>{_esc(l)}</p>" if l.strip() else "" for l in content.split("\n"))
         p.write_text(f"<!doctype html><meta charset='utf-8'><title>{_esc(title or p.stem)}</title>"
                      "<style>body{font-family:Georgia,serif;max-width:46em;margin:2em auto;line-height:1.5}</style>"
-                     f"{'<h1>' + _esc(title) + '</h1>' if title else ''}{body}")
+                     f"{'<h1>' + _esc(title) + '</h1>' if title else ''}{body}", encoding="utf-8")
     elif ext in (".md", ".txt", ".csv", ".tsv"):
-        p.write_text((f"# {title}\n\n" if title and ext == ".md" else "") + content)
+        p.write_text((f"# {title}\n\n" if title and ext == ".md" else "") + content, encoding="utf-8")
     else:
         raise ValueError("supported types: .docx .html .md .txt .csv (for PDF: create .docx/.html and print or export it)")
     return f"created {p} ({p.stat().st_size} bytes)"

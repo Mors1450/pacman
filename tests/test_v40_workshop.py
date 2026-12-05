@@ -80,7 +80,7 @@ class DataTests(PMCase):
     def setUp(self):
         super().setUp()
         self.csv = os.path.join(self.home, "s.csv")
-        Path(self.csv).write_text(CSV)
+        Path(self.csv).write_text(CSV, encoding="utf-8")
 
     def test_analyze(self):
         out = datalab.analyze(self.csv)
@@ -107,19 +107,19 @@ class DataTests(PMCase):
 
     def test_chart_text_is_escaped(self):
         p = os.path.join(self.home, "e.csv")
-        Path(p).write_text('name,v\n"<script>alert(1)</script>",5\n"b&c",7\n')
+        Path(p).write_text('name,v\n"<script>alert(1)</script>",5\n"b&c",7\n', encoding="utf-8")
         out = datalab.chart(p, "bar", "name", "v", os.path.join(self.home, "e.svg"), "<b>t</b>")
-        text = Path(out).read_text()
+        text = Path(out).read_text(encoding="utf-8")
         self.assertNotIn("<script>", text)
         ET.parse(out)
 
     def test_json_and_bad_files(self):
         j = os.path.join(self.home, "d.json")
-        Path(j).write_text(json.dumps([{"a": 1, "b": "x"}, {"a": 3, "b": "y"}, {"a": 5, "b": "x"}]))
+        Path(j).write_text(json.dumps([{"a": 1, "b": "x"}, {"a": 3, "b": "y"}, {"a": 5, "b": "x"}]), encoding="utf-8")
         self.assertIn("3 rows", datalab.analyze(j))
         with self.assertRaises(datalab.DataError):
             datalab.analyze(os.path.join(self.home, "nope.csv"))
-        Path(os.path.join(self.home, "one.csv")).write_text("a,b\n")
+        Path(os.path.join(self.home, "one.csv")).write_text("a,b\n", encoding="utf-8")
         with self.assertRaises(datalab.DataError):
             datalab.analyze(os.path.join(self.home, "one.csv"))
         with self.assertRaises(datalab.DataError):
@@ -142,14 +142,14 @@ class CadTests(PMCase):
             self.assertTrue(os.path.exists(os.path.join(self.home, "cad", "my_stand" + ext)))
         self.assertIn("filament", out)
         ET.parse(os.path.join(self.home, "cad", "my_stand.svg"))
-        stl = Path(self.home, "cad", "my_stand.stl").read_text()
+        stl = Path(self.home, "cad", "my_stand.stl").read_text(encoding="utf-8")
         self.assertTrue(stl.startswith("solid") and stl.count("facet normal") == stl.count("endfacet") > 20)
-        self.assertIn("linear_extrude(80)", Path(self.home, "cad", "my_stand.scad").read_text())
+        self.assertIn("linear_extrude(80)", Path(self.home, "cad", "my_stand.scad").read_text(encoding="utf-8"))
 
     def test_scad_only_designs_and_validation(self):
         out = cad.design("gear", {"teeth": 24}, "g")
         self.assertIn("openscad", out.lower())
-        self.assertIn("n=24", Path(self.home, "cad", "g.scad").read_text())
+        self.assertIn("n=24", Path(self.home, "cad", "g.scad").read_text(encoding="utf-8"))
         for kind, bad in (("box", {"width": -5}), ("box", {"wall": 40}), ("cylinder", {"radius": 5, "hole_radius": 9}), ("phone_stand", {"angle": 5}), ("gear", {"teeth": 2}), ("bracket", {"hole_diameter": 50})):
             with self.assertRaises(cad.CadError, msg=str((kind, bad))):
                 cad.design(kind, bad)
@@ -166,7 +166,7 @@ class CadTests(PMCase):
 
     def test_keychain_text_is_sanitised(self):
         cad.design("keychain", {"text": 'A"); import("/etc/passwd"); ("'}, "k")
-        code = Path(self.home, "cad", "k.scad").read_text()
+        code = Path(self.home, "cad", "k.scad").read_text(encoding="utf-8")
         self.assertEqual(code.count('"'), 8)                      # comment pair + text pair + halign/valign pairs: nothing extra to break out of the string
         self.assertNotIn("passwd\"", code)
         cad.validate_scad(code)
@@ -203,7 +203,7 @@ class WorkshopTools(PMCase):
         self.assertIn("1.5", self.call(app, "math.integrate", {"expression": "x", "from": "0", "to": "~"}).output) if False else None
         self.assertTrue(self.call(app, "math.integrate", {"expression": "x", "from": "0", "to": "2"}).ok)
         p = os.path.join(app.cfg.path.parent if hasattr(app.cfg, "path") else self.home, "s.csv")
-        p = os.path.join(self.home, "s.csv"); Path(p).write_text(CSV)
+        p = os.path.join(self.home, "s.csv"); Path(p).write_text(CSV, encoding="utf-8")
         self.assertIn("91 rows", self.call(app, "data.analyze", {"path": p}).output)
         r = self.call(app, "data.chart", {"path": p, "kind": "bar", "x": "region", "y": "units"})
         self.assertTrue(r.ok, r.output)
@@ -250,8 +250,8 @@ class ChartAxisRegression(unittest.TestCase):
         import re
         d = tempfile.mkdtemp()
         p = os.path.join(d, "c.csv")
-        Path(p).write_text("k,v\na,640\nb,575\nc,505\n")
-        svg = Path(datalab.chart(p, "bar", "k", "v", os.path.join(d, "o.svg"))).read_text()
+        Path(p).write_text("k,v\na,640\nb,575\nc,505\n", encoding="utf-8")
+        svg = Path(datalab.chart(p, "bar", "k", "v", os.path.join(d, "o.svg"))).read_text(encoding="utf-8")
         tops = [float(y) for y in re.findall(r'<rect x="[\d.]+" y="([\d.]+)"', svg)[1:]]      # [0] is the background
         self.assertGreaterEqual(min(tops), 44.0)                                               # never above the plot area (title zone)
 

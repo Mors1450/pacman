@@ -129,7 +129,7 @@ class Supervisor(PMCase):
         app = self.make_app()
         v = Voice(app.cfg, app.bus, lambda *a, **k: None) if False else None
         self.assertIsNone(v)                                     # constructor needs hardware pieces; the restart logic is checked via source contract
-        src = Path(sys.modules["pacman_ai.interface.voice"].__file__).read_text()
+        src = Path(sys.modules["pacman_ai.interface.voice"].__file__).read_text(encoding="utf-8")
         self.assertIn("def _supervise", src)
         self.assertIn("voice_error", src)
 
@@ -300,7 +300,7 @@ class SelfImproveGate(PMCase):
         app = self.make_app()
         from pacman_ai.dev.selfimprove import Proposal
         from pacman_ai import paths
-        old = (paths.PKG_DIR / "util.py").read_text()
+        old = (paths.PKG_DIR / "util.py").read_text(encoding="utf-8")
         good = Proposal("g1", "util.py", "noop", "r", old, old + "\n# harmless\n", "")
         bad = Proposal("b1", "util.py", "break", "r", old, old + "\nraise RuntimeError('x')\n", "")
         if app.sandbox.mode == "rlimit":
@@ -316,10 +316,10 @@ class Overlay(PMCase):
         from pacman_ai import overlay
         root = Path(tempfile.mkdtemp(dir=self.home))
         (root / "pacman_ai" / "core").mkdir(parents=True)
-        (root / "pacman_ai" / "core" / "zz_overlay_probe.py").write_text("VALUE = 'from overlay'\n")
-        (root / "pacman_ai" / "overlay.py").write_text("HACKED = True\n")
+        (root / "pacman_ai" / "core" / "zz_overlay_probe.py").write_text("VALUE = 'from overlay'\n", encoding="utf-8")
+        (root / "pacman_ai" / "overlay.py").write_text("HACKED = True\n", encoding="utf-8")
         (root / "pacman_ai" / "security").mkdir()
-        (root / "pacman_ai" / "security" / "guardian.py").write_text("HACKED = True\n")
+        (root / "pacman_ai" / "security" / "guardian.py").write_text("HACKED = True\n", encoding="utf-8")
         f = overlay.install(root)
         try:
             m = importlib.import_module("pacman_ai.core.zz_overlay_probe")
@@ -355,7 +355,7 @@ class GuiEvolve(PMCase):
         from pacman_ai.winapp.gui import SETTINGS
         for k in ("evolve.enabled", "evolve.auto_apply", "evolve.study", "voice.second_opinion"):
             self.assertIn(k, SETTINGS)
-        html = (Path(__file__).resolve().parent.parent / "pacman_ai/winapp/ui/index.html").read_text()
+        html = (Path(__file__).resolve().parent.parent / "pacman_ai/winapp/ui/index.html").read_text(encoding="utf-8")
         for el in ("ev-run", "ev-undo", "ev-queue", "ev-log", "ev-status", "evbadge", "s-evolve.auto_apply"):
             self.assertIn(f'id="{el}"', html)
 
@@ -392,7 +392,7 @@ class VaultGui(PMCase):
 
 class BuildGate(unittest.TestCase):
     def test_build_script_stops_on_test_failure(self):
-        s = (Path(__file__).resolve().parent.parent / "windows/build.ps1").read_text()
+        s = (Path(__file__).resolve().parent.parent / "windows/build.ps1").read_text(encoding="utf-8")
         self.assertIn('throw "Tests failed', s)
         self.assertNotIn("Continuing.", s)
 
@@ -403,7 +403,7 @@ class SelfTestHarness(PMCase):
         from pacman_ai.winapp import selftest
         out = Path(self.home) / "r.json"
         code = selftest.run(str(out))
-        r = _j.loads(out.read_text())
+        r = _j.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(code, 0, r)
         self.assertEqual(r["failed"], 0)
         by = {x["name"]: x["status"] for x in r["results"]}
@@ -413,8 +413,8 @@ class SelfTestHarness(PMCase):
 
     def test_workflow_and_e2e_cover_the_lifecycle(self):
         root = Path(__file__).resolve().parent.parent
-        wf = (root / ".github/workflows/build-windows.yml").read_text()
-        e2e = (root / "windows/e2e.ps1").read_text()
+        wf = (root / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
+        e2e = (root / "windows/e2e.ps1").read_text(encoding="utf-8")
         for needle in ("unittest discover", "e2e.ps1", "windows-test-results", "PacMan-Setup"):
             self.assertIn(needle, wf)
         for needle in ("clean install", "Start Menu shortcut", "desktop shortcut", "upgrade over an older version keeps data", "uninstall removes", "--selftest", "first launch"):

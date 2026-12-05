@@ -6,3 +6,4 @@ cryptography
 pystray
 Pillow
 pyinstaller
+tzdata

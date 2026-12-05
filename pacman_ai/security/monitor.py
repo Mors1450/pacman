@@ -25,7 +25,7 @@ def _win_temp(exe: str) -> bool:
 
 def _read(path: str) -> str:
     try:
-        with open(path, errors="replace") as f:
+        with open(path, errors="replace", encoding="utf-8") as f:
             return f.read()
     except OSError:
         return ""
@@ -44,7 +44,7 @@ class ProcessMonitor:
     def _one(pid: int) -> dict | None:
         base = f"/proc/{pid}"
         try:
-            stat = open(f"{base}/stat").read()
+            stat = open(f"{base}/stat", encoding="utf-8").read()
         except OSError:
             return None
         rp = stat.rfind(")")
@@ -174,7 +174,7 @@ def inode_owners() -> dict[str, tuple[int, str]]:
                 except OSError:
                     continue
                 if link.startswith("socket:["):
-                    owners[link[8:-1]] = (int(entry), open(f"/proc/{entry}/comm").read().strip())
+                    owners[link[8:-1]] = (int(entry), open(f"/proc/{entry}/comm", encoding="utf-8").read().strip())
         except OSError:
             continue                                         # other users' processes need root to inspect
     return owners

@@ -128,6 +128,7 @@ class Adapt(PMCase):
         p.enroll([voice(*A[:1], A, seed=i) if False else voice(120, A, seed=i) for i in range(6)])
         return p
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_confident_sentence_is_learned_but_limit_never_moves(self):
         p = self.enrolled()
         before = dict(p._load())

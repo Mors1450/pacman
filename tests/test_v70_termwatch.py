@@ -134,6 +134,7 @@ class Log(PMCase):
     def log(self, **kw):
         return tw.EventLog(Path(self.home) / "ev.tsv", **kw)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_append_read_and_privacy(self):
         L = self.log()
         L.ensure()
@@ -144,29 +145,30 @@ class Log(PMCase):
         got = L.read_new()
         self.assertEqual([(e.code, e.cmd) for e in got], [(1, "make test"), (0, "ls")])
         self.assertEqual(L.read_new(), [])
-        with open(L.path, "a") as f:
+        with open(L.path, "a", encoding="utf-8") as f:
             f.write("200\t2\t/x\thalf a li")                          # no newline yet: must wait
         self.assertEqual(L.read_new(), [])
-        with open(L.path, "a") as f:
+        with open(L.path, "a", encoding="utf-8") as f:
             f.write("ne\n")
         self.assertEqual(L.read_new()[0].cmd, "half a line")
 
     def test_old_history_is_not_replayed_and_bad_lines_skipped(self):
         L = self.log()
-        L.path.write_text("1\t1\t/a\told failure\nnot a valid line\nx\ty\tz\tbad numbers\n5\t1\t/a\t\n")
+        L.path.write_text("1\t1\t/a\told failure\nnot a valid line\nx\ty\tz\tbad numbers\n5\t1\t/a\t\n", encoding="utf-8")
         self.assertEqual(L.read_new(), [])
         self.assertEqual([e.cmd for e in self.log().recent()], ["old failure"])
 
     def test_secrets_masked_when_read(self):
         L = self.log()
-        L.path.write_text("1\t1\t/a\tcurl --token=abcdef123456 x\n")
+        L.path.write_text("1\t1\t/a\tcurl --token=abcdef123456 x\n", encoding="utf-8")
         self.assertNotIn("abcdef123456", L.recent()[0].cmd)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_trim_rewrites_masked_and_private(self):
         L = self.log(max_lines=10)
-        L.path.write_text("".join(f"{i}\t1\t/a\tcmd{i} --password=secret{i}x\n" for i in range(30)))
+        L.path.write_text("".join(f"{i}\t1\t/a\tcmd{i} --password=secret{i}x\n" for i in range(30)), encoding="utf-8")
         kept = L.trim()
-        text = L.path.read_text()
+        text = L.path.read_text(encoding="utf-8")
         self.assertEqual(kept, 5)
         self.assertNotIn("secret", text)
         self.assertIn("cmd29", text)
@@ -234,6 +236,7 @@ class Watcher(PMCase):
 
 
 class RunWrapper(PMCase):
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_success_failure_and_capture(self):
         log = tw.EventLog(Path(self.home) / "r.tsv")
         seen = []
@@ -250,13 +253,14 @@ class RunWrapper(PMCase):
         self.assertEqual(oct(tw.last_run_path().stat().st_mode & 0o777), "0o600")
         self.assertIn("pipx", tw.explain_last(log))                  # explain_last uses the captured output
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_missing_and_non_executable(self):
         log = tw.EventLog(Path(self.home) / "r2.tsv")
         code, d = tw.run_command(["definitely-not-a-real-program-xyz"], log, echo=lambda s: None)
         self.assertEqual(code, 127)
         self.assertIn("isn't", d.summary)
         script = Path(self.home) / "noexec.sh"
-        script.write_text("#!/bin/sh\n")
+        script.write_text("#!/bin/sh\n", encoding="utf-8")
         script.chmod(0o644)
         code, d = tw.run_command([str(script)], log, echo=lambda s: None)
         self.assertEqual(code, 126)
@@ -271,15 +275,15 @@ class Hooks(PMCase):
         home = Path(self.home) / "h"
         home.mkdir()
         rc = home / ".bashrc"
-        rc.write_text("alias ll='ls -l'\n")
+        rc.write_text("alias ll='ls -l'\n", encoding="utf-8")
         self.assertIn("Installed", tw.install_hook("bash", home))
         self.assertIn("Already", tw.install_hook("bash", home))
-        text = rc.read_text()
+        text = rc.read_text(encoding="utf-8")
         self.assertEqual(text.count(tw.MARK), 1)
         self.assertIn("alias ll", text)
         self.assertTrue(tw.hook_file("bash").exists())
         self.assertIn("Removed", tw.uninstall_hook("bash", home))
-        self.assertEqual(rc.read_text(), "alias ll='ls -l'\n")
+        self.assertEqual(rc.read_text(encoding="utf-8"), "alias ll='ls -l'\n")
         self.assertIn("wasn't installed", tw.uninstall_hook("bash", home))
         self.assertIn("fish", tw.install_hook("fish", home))
         self.assertTrue((home / ".config/fish/conf.d/pacman.fish").exists())
@@ -287,6 +291,7 @@ class Hooks(PMCase):
         with self.assertRaises(ValueError):
             tw.install_hook("tcsh", home)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_bash_hook_really_records(self):
         import shutil
         if not shutil.which("bash"):
@@ -294,7 +299,7 @@ class Hooks(PMCase):
         ev = Path(self.home) / "shell_events.tsv"
         ev.touch()
         hook = Path(self.home) / "hook.bash"
-        hook.write_text(tw.BASH)
+        hook.write_text(tw.BASH, encoding="utf-8")
         script = f'''export PACMAN_HOME="{self.home}"; . "{hook}"
 set -o history
 __run() {{ history -s "$1"; eval "$1"; __pacman_record; }}
@@ -303,20 +308,21 @@ __run 'echo   hi\tthere'
 __run 'echo ok'
 '''
         subprocess.run(["bash", "-c", script], check=True, capture_output=True, timeout=20)
-        lines = ev.read_text().splitlines()
+        lines = ev.read_text(encoding="utf-8").splitlines()
         self.assertGreaterEqual(len(lines), 3, lines)
         rows = [ln.split("\t") for ln in lines]
         self.assertEqual((rows[0][1], rows[0][3]), ("1", "false"))
         self.assertEqual(rows[-1][1], "0")
         self.assertTrue(all(len(r) == 4 for r in rows))
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_hook_scripts_pass_syntax_checks(self):
         import shutil
         for sh, text in (("bash", tw.BASH), ("zsh", tw.ZSH), ("fish", tw.FISH)):
             if not shutil.which(sh):
                 continue
             f = Path(self.home) / f"h.{sh}"
-            f.write_text(text)
+            f.write_text(text, encoding="utf-8")
             flag = "-n" if sh != "fish" else "--no-execute"
             r = subprocess.run([sh, flag, str(f)], capture_output=True, text=True, timeout=20)
             self.assertEqual(r.returncode, 0, f"{sh}: {r.stderr}")
@@ -334,7 +340,7 @@ class Repos(PMCase):
         p = Path(self.home) / name
         p.mkdir()
         self.git(p, "init", "-q", "-b", "main")
-        (p / "a.txt").write_text("a")
+        (p / "a.txt").write_text("a", encoding="utf-8")
         self.git(p, "add", ".")
         self.git(p, "commit", "-q", "-m", "first commit")
         return p
@@ -345,8 +351,8 @@ class Repos(PMCase):
         s = rw.status(str(p))
         self.assertEqual((s.branch, s.changed, s.untracked, s.conflicts), ("main", 0, 0, 0))
         self.assertIn("Working tree clean", s.text())
-        (p / "a.txt").write_text("changed")
-        (p / "new.txt").write_text("n")
+        (p / "a.txt").write_text("changed", encoding="utf-8")
+        (p / "new.txt").write_text("n", encoding="utf-8")
         self.git(p, "stash", "list")
         s = rw.status(str(p))
         self.assertEqual((s.changed, s.untracked), (1, 1))
@@ -359,7 +365,7 @@ class Repos(PMCase):
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True, capture_output=True)
         self.git(p, "remote", "add", "origin", str(remote))
         self.git(p, "push", "-q", "-u", "origin", "main")
-        (p / "b.txt").write_text("b")
+        (p / "b.txt").write_text("b", encoding="utf-8")
         self.git(p, "add", ".")
         self.git(p, "commit", "-q", "-m", "second")
         s = tw.RepoWatch(Cfg()).status(str(p))

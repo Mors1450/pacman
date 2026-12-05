@@ -27,13 +27,13 @@ class NoUndefinedNames(unittest.TestCase):
     def test_detector_catches_the_doctor_bug(self):
         import tempfile
         f = Path(tempfile.mkdtemp()) / "x.py"
-        f.write_text("def doctor():\n    return v.engine()\n")
+        f.write_text("def doctor():\n    return v.engine()\n", encoding="utf-8")
         self.assertEqual([n for _, n, _ in undefined_names(f)], ["v"])
 
 
 class ConfigDefaults(PMCase):
     def test_no_duplicate_keys_anywhere_in_defaults(self):
-        tree = ast.parse((PKG / "config.py").read_text())
+        tree = ast.parse((PKG / "config.py").read_text(encoding="utf-8"))
         dupes = []
 
         def walk(node, path=""):

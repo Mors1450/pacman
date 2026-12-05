@@ -118,11 +118,12 @@ class Accuracy(PMCase):
             p.enroll([b"\x00\x00" * 1000] * 6)
         self.assertFalse(p.enrolled())
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_storage_is_private_numbers_only_and_deletable(self):
         p = self.vpr()
         path = Path(self.home) / "vp.json"
         self.assertEqual(oct(path.stat().st_mode & 0o777), "0o600")
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         self.assertLess(path.stat().st_size, 20000)                               # a few hundred numbers, not audio
         self.assertEqual(len(data["samples"]), 6)
         self.assertTrue(vp.VoicePrint(path).enrolled())                           # survives a restart
@@ -134,7 +135,7 @@ class Accuracy(PMCase):
 
     def test_corrupt_file_is_just_not_enrolled(self):
         path = Path(self.home) / "bad.json"
-        path.write_text("{not json")
+        path.write_text("{not json", encoding="utf-8")
         self.assertFalse(vp.VoicePrint(path).enrolled())
 
 
@@ -322,7 +323,7 @@ class VoiceObject(PMCase):
 
     def test_loop_obeys_the_decision(self):
         """The audio loop can't run without a microphone, so check its source for the three rules that matter."""
-        src = Path(__file__).resolve().parent.parent.joinpath("pacman_ai/interface/voice.py").read_text()
+        src = Path(__file__).resolve().parent.parent.joinpath("pacman_ai/interface/voice.py").read_text(encoding="utf-8")
         loop = src[src.index("def _loop"):src.index("\n    _followup_from_window = False")]
         self.assertIn('who == "ignore"', loop)
         self.assertLess(loop.index("self.identify("), loop.index("self.route(text)"))   # the speaker is checked BEFORE listening-mode commands run

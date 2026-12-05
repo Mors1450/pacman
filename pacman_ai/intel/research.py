@@ -129,7 +129,7 @@ class Research:
         report += ["", "## Sources and reliability", "```", verify.format_sources(sources), "```",
                    "_Reliability scores are heuristics (HTTPS, domain type, authorship, dates, tone) - not a guarantee of truth._"]
         path = paths.sub("reports") / f"{time.strftime('%Y%m%d-%H%M')}_{_slug(topic)}.md"
-        path.write_text("\n".join(report))
+        path.write_text("\n".join(report), encoding="utf-8")
         head = body if len(body) < 1800 else body[:1800] + "…"
         return (f"{head}\n\nSources checked: " + ", ".join(f"[{s['n']}] {s['host']} ({s['score']})" for s in sources)
                 + f"\nSingle-source claims: {support['single_source']} · multi-source: {support['multi_source']}\nFull report: {path}"), str(path)

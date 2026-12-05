@@ -310,10 +310,10 @@ class BugFixes(PMCase):
         self.assertIsNone(parse_size("nothing useful"))
         d = Path(tempfile.mkdtemp())
         (d / "card0-eDP-1").mkdir()
-        (d / "card0-eDP-1" / "status").write_text("connected\n")
-        (d / "card0-eDP-1" / "modes").write_text("1920x1200\n1920x1080\n")
+        (d / "card0-eDP-1" / "status").write_text("connected\n", encoding="utf-8")
+        (d / "card0-eDP-1" / "modes").write_text("1920x1200\n1920x1080\n", encoding="utf-8")
         (d / "card0-DP-1").mkdir()
-        (d / "card0-DP-1" / "status").write_text("disconnected\n")
+        (d / "card0-DP-1" / "status").write_text("disconnected\n", encoding="utf-8")
         self.assertEqual(drm_size(str(d)), (1920, 1200))
         self.assertIsNone(drm_size("/definitely/missing"))
 

@@ -32,7 +32,7 @@ class MyModel(PMCase):
         out = f"{self.home}/train.jsonl"
         info = app.traces.export(out)
         self.assertEqual(info["examples"], 2)
-        rows = [json.loads(l) for l in open(out)]
+        rows = [json.loads(l) for l in open(out, encoding="utf-8")]
         first = next(r for r in rows if "first demo" in r["messages"][1]["content"])
         roles = [m["role"] for m in first["messages"]]
         self.assertEqual(roles, ["system", "user", "assistant", "user", "assistant"])          # system, ask, tool call, result, final

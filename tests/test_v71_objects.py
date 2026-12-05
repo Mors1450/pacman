@@ -135,7 +135,7 @@ class Objs(PMCase):
         with self.assertRaises(O.ObjectError):
             o.teach("mug", path="/nonexistent.png")
         junk = os.path.join(self.home, "j.png")
-        open(junk, "w").write("nope")
+        open(junk, "w", encoding="utf-8").write("nope")
         with self.assertRaises(O.ObjectError):
             o.teach("mug", path=junk)
 
