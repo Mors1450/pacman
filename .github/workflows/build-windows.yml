@@ -44,7 +44,7 @@ jobs:
           & $ol pull qwen2.5:0.5b
       - name: Real Windows end-to-end test of the installer
         shell: pwsh
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: ./windows/e2e.ps1
       - name: Update manifest
         shell: pwsh

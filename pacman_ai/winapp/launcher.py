@@ -209,7 +209,10 @@ def main(argv: list[str] | None = None) -> int:
             pass
     if "--selftest" in argv:
         from . import selftest
-        return selftest.run(argv[argv.index("--out") + 1] if "--out" in argv else None)
+        code = selftest.run(argv[argv.index("--out") + 1] if "--out" in argv else None)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)                                    # the self-test must always end: a lingering helper thread must not keep the process alive
     if "--version" in argv:
         from .. import __version__
         print(__version__)

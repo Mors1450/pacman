@@ -189,5 +189,38 @@ class CompanionApi(PMCase):
         self.assertEqual(v["heard"], "")
 
 
+class SelfTestRobustness(unittest.TestCase):
+    def test_a_hung_check_is_cut_off_and_reported_not_waited_for(self):
+        import time
+        from pacman_ai.winapp import selftest
+        res = []
+        t0 = time.time()
+        selftest._run(res, "stuck", lambda: time.sleep(30) or (selftest.PASS, "never"), timeout=0.5)
+        self.assertLess(time.time() - t0, 5)
+        self.assertEqual(res[0]["status"], selftest.FAIL)
+        self.assertIn("hung", res[0]["detail"])
+        selftest._run(res, "boom", lambda: 1 / 0)
+        self.assertEqual(res[1]["status"], selftest.FAIL)
+        self.assertIn("ZeroDivisionError", res[1]["detail"])
+        selftest._run(res, "fine", lambda: (selftest.PASS, "ok"))
+        self.assertEqual(res[2]["status"], selftest.PASS)
+
+    def test_partial_results_are_saved_after_every_check(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from pacman_ai.winapp import selftest
+        out = Path(tempfile.mkdtemp()) / "r.json"
+        res = []
+        selftest._SAVE["fn"] = lambda: out.write_text(json.dumps({"n": len(res)}), encoding="utf-8")
+        try:
+            selftest._run(res, "a", lambda: (selftest.PASS, "x"))
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["n"], 1)
+            selftest._run(res, "b", lambda: (selftest.SKIP, "x"))
+            self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["n"], 2)
+        finally:
+            selftest._SAVE["fn"] = None
+
+
 if __name__ == "__main__":
     unittest.main()

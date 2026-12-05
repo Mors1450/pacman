@@ -18,14 +18,37 @@ from pathlib import Path
 PASS, FAIL, SKIP = "pass", "fail", "skip"
 
 
-def _run(results: list, name: str, fn) -> None:
+CHECK_TIMEOUT = 90.0                                 # one stuck check (a dead network call, a locked device) must not freeze the whole self-test
+_SAVE = {"fn": None}                                 # set by run(): writes the results so far after every check, so a kill still leaves a report
+
+
+def _run(results: list, name: str, fn, timeout: float | None = None) -> None:
+    import threading
     t0 = time.time()
-    try:
-        status, detail = fn()
-    except Exception as e:  # noqa: BLE001
+    box: dict = {}
+
+    def target():
+        try:
+            box["r"] = fn()
+        except BaseException as e:  # noqa: BLE001
+            box["e"] = e
+    th = threading.Thread(target=target, daemon=True, name="selftest-check")
+    th.start()
+    th.join(timeout or CHECK_TIMEOUT)
+    if th.is_alive():
+        status, detail = FAIL, f"timed out after {int(timeout or CHECK_TIMEOUT)}s - this check hung"
+    elif "e" in box:
+        e = box["e"]
         status, detail = FAIL, f"{type(e).__name__}: {e}"
+    else:
+        status, detail = box["r"]
     results.append({"name": name, "status": status, "detail": str(detail)[:400], "secs": round(time.time() - t0, 2)})
     print(f"[{status.upper():4}] {name}: {str(detail)[:200]}", flush=True)
+    if _SAVE["fn"]:
+        try:
+            _SAVE["fn"]()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def _wav_pcm16k(path: Path) -> bytes:
@@ -72,6 +95,15 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
     from .. import __version__, paths
     from . import audio, platform as P
     results: list[dict] = []
+
+    def _summary(partial: bool = False) -> dict:
+        d = {"version": __version__, "platform": sys.platform, "frozen": bool(getattr(sys, "frozen", False)),
+             "passed": sum(r["status"] == PASS for r in results), "failed": sum(r["status"] == FAIL for r in results),
+             "skipped": sum(r["status"] == SKIP for r in results), "results": results}
+        if partial:
+            d["partial"] = True
+        return d
+    _SAVE["fn"] = (lambda: Path(out_path).write_text(json.dumps(_summary(True), indent=2), encoding="utf-8")) if out_path else None
     tmp = Path(tempfile.mkdtemp(prefix="pm-st-"))
 
     _run(results, "version / install layout", lambda: (PASS, f"v{__version__}, running from {P.install_dir()}, frozen={bool(getattr(sys, 'frozen', False))}"))
@@ -227,7 +259,7 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
         words = set(text.split())
         hit = len(words & {"open", "the", "calculator", "please"})
         return (PASS, f"heard: '{text}'") if hit >= 3 else (FAIL, f"heard: '{text}'")
-    _run(results, "speech recognition (Vosk) understands synthesised speech", stt)
+    _run(results, "speech recognition (Vosk) understands synthesised speech", stt, timeout=300)
 
     def pipeline():
         """The sentences you complained about: speech -> real recogniser -> repair -> command. Same code path as live voice."""
@@ -247,7 +279,7 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
             got += good
             lines.append(f"'{s}' -> heard '{text}' -> {'YouTube ' + it['args']['action'] if good else ('asked to confirm' if out.unsure else 'NOT understood')}")
         return (PASS if got >= 3 else FAIL), f"{got}/{len(sentences)} understood. " + " | ".join(lines)
-    _run(results, "voice pipeline: real speech -> recognition -> YouTube command", pipeline)
+    _run(results, "voice pipeline: real speech -> recognition -> YouTube command", pipeline, timeout=300)
 
     def wake():
         w = tmp / "wake.wav"
@@ -259,7 +291,7 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
         v = Voice(app.cfg, lambda t: None)
         stripped = v.strip_wake(text).strip()
         return (PASS, f"heard '{text}' -> command '{stripped}'") if stripped and stripped != text.strip() or "time" in text else (FAIL, f"heard '{text}'")
-    _run(results, "wake word: 'pacman ...' is recognised and stripped", wake)
+    _run(results, "wake word: 'pacman ...' is recognised and stripped", wake, timeout=300)
 
     # ---- Ollama / GPU
     def gpu():
@@ -282,7 +314,7 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
             return SKIP, "needs a running Ollama with a model"
         r = app.ask("Reply with exactly the word: pong")
         return (PASS, f"model answered: {str(r)[:60]}") if r else (FAIL, "empty answer")
-    _run(results, "AI answers a question through Ollama", answer)
+    _run(results, "AI answers a question through Ollama", answer, timeout=240)   # a small model on a CPU can be slow
 
     def tools():
         from ..ext.registry import CallContext
@@ -290,10 +322,12 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
         return (PASS, r.output.splitlines()[0][:100]) if r.ok and r.output else (FAIL, r.output[:150])
     _run(results, "tools run", tools)
 
-    app.stop_services()
-    summary = {"version": __version__, "platform": sys.platform, "frozen": bool(getattr(sys, "frozen", False)),
-               "passed": sum(r["status"] == PASS for r in results), "failed": sum(r["status"] == FAIL for r in results),
-               "skipped": sum(r["status"] == SKIP for r in results), "results": results}
+    _SAVE["fn"] = None
+    try:
+        app.stop_services()
+    except Exception:  # noqa: BLE001
+        pass
+    summary = _summary()
     if out_path:
         Path(out_path).write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"\nSELFTEST: {summary['passed']} passed, {summary['failed']} failed, {summary['skipped']} skipped (could not be tried here)")

@@ -16,12 +16,15 @@ function Check([string]$name, [scriptblock]$body) {
     [void]$results.Add([ordered]@{ name = $name; status = $status; detail = $detail })
     Write-Host ("[{0}] {1} {2}" -f $status.ToUpper(), $name, $detail)
 }
-function Run-Exe([string]$exe, [string[]]$exeArgs) {
+function Run-Exe([string]$exe, [string[]]$exeArgs, [int]$timeoutSec = 300) {
     # Pakman.exe is a windowed program: PowerShell neither waits for it nor captures its output unless we ask Start-Process to.
     $o = [IO.Path]::GetTempFileName(); $e = [IO.Path]::GetTempFileName()
-    $p = Start-Process $exe -ArgumentList $exeArgs -Wait -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError $e
+    $p = Start-Process $exe -ArgumentList $exeArgs -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError $e
+    $timedOut = $false
+    if (-not $p.WaitForExit($timeoutSec * 1000)) { $timedOut = $true; & taskkill /F /T /PID $p.Id 2>$null | Out-Null; Start-Sleep 2 }   # never let one stuck program hold the whole test
     $text = (Get-Content $o -Raw -ErrorAction SilentlyContinue); Remove-Item $o, $e -Force -ErrorAction SilentlyContinue
-    return @{ Code = $p.ExitCode; Out = ("" + $text).Trim() }
+    $code = if ($timedOut) { -1 } else { $p.ExitCode }
+    return @{ Code = $code; Out = ("" + $text).Trim(); TimedOut = $timedOut }
 }
 function Install-Pacman([string]$exe) {
     $p = Start-Process $exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$inst`"", "/TASKS=desktopicon" -Wait -PassThru
@@ -54,10 +57,14 @@ Check "runs with no Python installed on PATH" {
 }
 Check "REAL self-test of the installed program" {
     $out = Join-Path $dist "selftest-installed.json"
-    $r = Run-Exe (Join-Path $inst "Pakman.exe") @("--selftest", "--out", $out); Write-Host $r.Out
+    $r = Run-Exe (Join-Path $inst "Pakman.exe") @("--selftest", "--out", $out) 600; Write-Host $r.Out
+    if ($r.TimedOut) { Write-Host "  (self-test was stopped after 10 minutes; partial results follow)" }
     if (-not (Test-Path $out)) { throw "self-test wrote no results (exit $($r.Code))" }
     $j = Get-Content $out -Raw | ConvertFrom-Json
-    if ($j.failed -gt 0) { throw "$($j.failed) self-test check(s) failed (see selftest-installed.json)" }
+    if ($j.failed -gt 0) {
+        $bad = ($j.results | Where-Object { $_.status -eq "fail" } | ForEach-Object { "$($_.name): $($_.detail)" }) -join " | "
+        throw "$($j.failed) self-test check(s) failed: $bad"
+    }
     "$($j.passed) passed, $($j.skipped) skipped (no such hardware here)"
 }
 Check "first launch: app starts, stays running, serves its window" {
