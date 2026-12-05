@@ -630,6 +630,7 @@ class NudgesInTheApp(PMCase):
 
     def test_tick_respects_quiet_hours_and_learns_from_ignoring(self):
         app = self.make_app()
+        app.cfg.set("voice.quiet_hours", "")                  # the real clock must not decide this test (CI runs at night)
         sent = []
         app.notifier.send = lambda t, m, u="normal": sent.append(m)
         sample = {"disk_pct": 30, "mem_pct": 95}
@@ -641,6 +642,7 @@ class NudgesInTheApp(PMCase):
 
     def test_thanks_and_not_now_and_stop_reminding(self):
         app = self.make_app()
+        app.cfg.set("voice.quiet_hours", "")
         app.notifier.send = lambda *a, **k: None
         app.proactive.tick({"disk_pct": 30, "mem_pct": 95})
         self.assertIn("keep telling you", app.ask("thanks", source="voice").answer)

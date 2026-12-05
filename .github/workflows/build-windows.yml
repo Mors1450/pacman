@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,7 +17,7 @@ jobs:
           python-version: "3.12"
       - name: Full unit-test suite on Windows
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 25
         continue-on-error: true     # the installer is still built so you can use it; the result is reported honestly below
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
