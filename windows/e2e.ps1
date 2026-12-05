@@ -22,9 +22,10 @@ function Run-Exe([string]$exe, [string[]]$exeArgs, [int]$timeoutSec = 300) {
     $p = Start-Process $exe -ArgumentList $exeArgs -PassThru -NoNewWindow -RedirectStandardOutput $o -RedirectStandardError $e
     $timedOut = $false
     if (-not $p.WaitForExit($timeoutSec * 1000)) { $timedOut = $true; & taskkill /F /T /PID $p.Id 2>$null | Out-Null; Start-Sleep 2 }   # never let one stuck program hold the whole test
-    $text = (Get-Content $o -Raw -ErrorAction SilentlyContinue); Remove-Item $o, $e -Force -ErrorAction SilentlyContinue
+    $text = (Get-Content $o -Raw -ErrorAction SilentlyContinue); $errText = (Get-Content $e -Raw -ErrorAction SilentlyContinue)
+    Remove-Item $o, $e -Force -ErrorAction SilentlyContinue
     $code = if ($timedOut) { -1 } else { $p.ExitCode }
-    return @{ Code = $code; Out = ("" + $text).Trim(); TimedOut = $timedOut }
+    return @{ Code = $code; Out = ("" + $text).Trim(); Err = ("" + $errText).Trim(); TimedOut = $timedOut }
 }
 function Install-Pacman([string]$exe) {
     $p = Start-Process $exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$inst`"", "/TASKS=desktopicon" -Wait -PassThru
@@ -36,7 +37,17 @@ $desktop = Join-Path ([Environment]::GetFolderPath("Desktop")) "Pakman.lnk"
 Check "installer file exists" { if (-not (Test-Path $setup)) { throw "missing $setup" }; "{0:N0} MB" -f ((Get-Item $setup).Length / 1MB) }
 
 # an OLDER build of the installer, to test upgrading over an existing install
-$iscc = @("$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+function Find-Iscc {
+    $roots = @(${env:ProgramFiles(x86)}, $env:ProgramFiles, "$env:LOCALAPPDATA\Programs") | Where-Object { $_ -and (Test-Path $_) }
+    foreach ($r in $roots) {
+        $hit = Get-ChildItem -Path $r -Directory -Filter "Inno Setup*" -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName "ISCC.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($hit) { return $hit }
+    }
+    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+$iscc = Find-Iscc
 $old = Join-Path $dist "Pakman-Setup-old.exe"
 if ($iscc) { & $iscc "/DAppVersion=0.0.1" "/FPakman-Setup-old" (Join-Path $Root "windows\installer.iss") | Out-Null }
 
@@ -57,8 +68,8 @@ Check "runs with no Python installed on PATH" {
 }
 Check "REAL self-test of the installed program" {
     $out = Join-Path $dist "selftest-installed.json"
-    $r = Run-Exe (Join-Path $inst "Pakman.exe") @("--selftest", "--out", $out) 600; Write-Host $r.Out
-    if ($r.TimedOut) { Write-Host "  (self-test was stopped after 10 minutes; partial results follow)" }
+    $r = Run-Exe (Join-Path $inst "Pakman.exe") @("--selftest", "--out", $out) 420; Write-Host $r.Out
+    if ($r.TimedOut) { Write-Host "  (self-test was stopped after 7 minutes; its error output and thread stacks follow)"; Write-Host $r.Err }
     if (-not (Test-Path $out)) { throw "self-test wrote no results (exit $($r.Code))" }
     $j = Get-Content $out -Raw | ConvertFrom-Json
     if ($j.failed -gt 0) {

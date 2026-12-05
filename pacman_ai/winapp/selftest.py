@@ -95,6 +95,11 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
     from .. import __version__, paths
     from . import audio, platform as P
     results: list[dict] = []
+    try:
+        import faulthandler
+        faulthandler.dump_traceback_later(150, repeat=True)          # if anything ever hangs, every thread's stack lands in the error output
+    except Exception:  # noqa: BLE001
+        pass
 
     def _summary(partial: bool = False) -> dict:
         d = {"version": __version__, "platform": sys.platform, "frozen": bool(getattr(sys, "frozen", False)),
