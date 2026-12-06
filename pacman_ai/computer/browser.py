@@ -37,5 +37,6 @@ def read_page(url: str, max_chars: int = 8000) -> str:
 def web_search(query: str, cfg, vault=None, n: int = 8) -> str:
     results = web.search(query, cfg, vault, n)
     if not results:
-        return "no results"
+        why = "; ".join(web.last_search_report) or "no engine answered"
+        return f"No web results for '{query}' - every search engine failed or returned nothing ({why}). Don't repeat this search; tell the user."
     return "\n\n".join(f"{i}. {r['title']}\n   {r['url']}\n   {r['snippet']}" for i, r in enumerate(results, 1))

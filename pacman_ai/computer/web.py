@@ -212,6 +212,72 @@ def _ddg(query: str, n: int, timeout: float) -> list[dict]:
     return parse_ddg(page)[:n]
 
 
+def _ddg_lite(query: str, n: int, timeout: float) -> list[dict]:
+    _, _, _, page = fetch("https://lite.duckduckgo.com/lite/?" + urllib.parse.urlencode({"q": query}), timeout)
+    return parse_ddg_lite(page)[:n]
+
+
+def _unwrap(href: str) -> str:
+    href = html.unescape(href)
+    if href.startswith("//"):
+        href = "https:" + href
+    q = urllib.parse.urlparse(href)
+    host = q.hostname or ""
+    if "duckduckgo.com" in host and "uddg" in q.query:
+        return urllib.parse.parse_qs(q.query).get("uddg", [href])[0]
+    if host.endswith("bing.com") and q.path.startswith("/ck/"):
+        u = urllib.parse.parse_qs(q.query).get("u", [""])[0]
+        if u.startswith("a1"):
+            import base64
+            try:
+                return base64.urlsafe_b64decode(u[2:] + "=" * (-len(u[2:]) % 4)).decode("utf-8", "replace")
+            except ValueError:
+                return href
+    return href
+
+
+def _clean(x: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", x or "")).strip()
+
+
+def parse_ddg_lite(page: str) -> list[dict]:
+    out = []
+    links = list(re.finditer(r"<a[^>]+href=[\"']([^\"']+)[\"'][^>]*class=[\"']result-link[\"'][^>]*>(.*?)</a>", page, re.S))
+    links += [m for m in re.finditer(r"<a[^>]+class=[\"']result-link[\"'][^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", page, re.S)]
+    links.sort(key=lambda m: m.start())
+    for i, m in enumerate(links):
+        end = links[i + 1].start() if i + 1 < len(links) else len(page)
+        sn = re.search(r"class=[\"']result-snippet[\"'][^>]*>(.*?)</td>", page[m.end():end], re.S)
+        href = _unwrap(m.group(1))
+        if href.startswith("http"):
+            out.append({"title": _clean(m.group(2)), "url": href, "snippet": _clean(sn.group(1)) if sn else ""})
+    return out
+
+
+def _bing(query: str, n: int, timeout: float) -> list[dict]:
+    _, _, _, page = fetch("https://www.bing.com/search?" + urllib.parse.urlencode({"q": query, "setlang": "en"}), timeout)
+    return parse_bing(page)[:n]
+
+
+def parse_bing(page: str) -> list[dict]:
+    out = []
+    for blk in re.findall(r'<li class="b_algo"[^>]*>(.*?)</li>', page, re.S):
+        a = re.search(r"<h2[^>]*>\s*<a[^>]+href=\"([^\"]+)\"[^>]*>(.*?)</a>", blk, re.S)
+        if not a:
+            continue
+        sn = re.search(r"<p[^>]*>(.*?)</p>", blk, re.S)
+        href = _unwrap(a.group(1))
+        if href.startswith("http"):
+            out.append({"title": _clean(a.group(2)), "url": href, "snippet": _clean(sn.group(1)) if sn else ""})
+    return out
+
+
+# Set by the app: (query, n) -> list[dict] using Pakman's own Edge window. Search engines often hand scripts a
+# "are you a robot" page with no results; a real browser gets the real page.
+BROWSER_SEARCH = None
+last_search_report: list[str] = []          # which engines were tried and what happened (shown in diagnostics)
+
+
 def parse_ddg(page: str) -> list[dict]:
     results = []
     pat = re.compile(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>(.*?)(?=<a[^>]+class="result__a"|$)', re.S)
@@ -257,4 +323,20 @@ def search(query: str, cfg, vault=None, n: int = 8) -> list[dict]:
         return _searxng(query, cfg.get("research.searxng_url"), n, timeout)
     if backend == "brave" and vault is not None and vault.get("brave_api_key"):
         return _brave(query, vault.get("brave_api_key"), n, timeout)
-    return _ddg(query, n, timeout)
+    report = []
+    engines = [("duckduckgo", _ddg), ("duckduckgo-lite", _ddg_lite), ("bing", _bing)]
+    if BROWSER_SEARCH is not None and cfg.get("research.browser_fallback", True):
+        engines.append(("browser", lambda q, k, t: BROWSER_SEARCH(q, k)))
+    for name, fn in engines:
+        try:
+            res = fn(query, n, timeout)
+        except Exception as e:  # noqa: BLE001 - try the next engine
+            report.append(f"{name}: {type(e).__name__}: {str(e)[:80]}")
+            continue
+        if res:
+            report.append(f"{name}: {len(res)} results")
+            last_search_report[:] = report
+            return res
+        report.append(f"{name}: 0 results (probably a robot check page)")
+    last_search_report[:] = report
+    return []

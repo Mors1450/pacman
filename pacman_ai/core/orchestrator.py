@@ -109,6 +109,14 @@ def format_observation(name: str, ok: bool, output: str, untrusted: bool) -> str
     return head + output
 
 
+_SEARCH_TOOLS = {"browser.search", "eyes.lookup", "opportunity.scan", "shop.compare", "news.search", "browser.pullup"}
+
+
+def _empty(summary: str) -> bool:
+    s = (summary or "").lower()
+    return s.startswith(("no results", "no web results", "found 0 results")) or "every search engine failed" in s
+
+
 class Orchestrator:
     def __init__(self, cfg, router, context, registry, guardian, board, memory, learning, bus, audit):
         self.cfg, self.router, self.context, self.registry = cfg, router, context, registry
@@ -323,6 +331,18 @@ class Orchestrator:
             seen[sig] = seen.get(sig, 0) + 1
             if seen[sig] > 2:
                 answer, ok = f"I keep getting stuck repeating {tool}; stopping here so I don't loop.", False
+                self.router.feedback(comp, False)
+                break
+            if seen[sig] == 2:                                    # the exact same call again: don't spend time re-running it
+                prev = next((s_ for s_ in reversed(steps) if s_["tool"] == tool and s_.get("args") == (args if isinstance(args, dict) else {})), None)
+                messages += [{"role": "assistant", "content": json.dumps({"tool": tool, "args": args})},
+                             {"role": "user", "content": "NOT RUN AGAIN: you already ran exactly this and got: " + (prev["summary"] if prev else "(see above)")
+                              + ". Use that result, try something genuinely different, or answer the user now."}]
+                continue
+            if sum(1 for s_ in steps if s_["tool"] in _SEARCH_TOOLS and _empty(s_["summary"])) >= 2 and tool in _SEARCH_TOOLS:
+                last = next((s_["summary"] for s_ in reversed(steps) if s_["tool"] in _SEARCH_TOOLS), "")
+                answer, ok = ("I can't get any web search results right now, so I can't look that up. "
+                              + ("(" + last + ")" if "engine" in last else "Check the internet connection, or try again in a minute.")), False
                 self.router.feedback(comp, False)
                 break
             self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")

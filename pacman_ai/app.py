@@ -445,6 +445,11 @@ class PacMan:
         self.history.stop()
         self.activity.stop()
         self.phone.stop()
+        if getattr(self, "_bsearch", None):
+            try:
+                self._bsearch.close()
+            except Exception:  # noqa: BLE001
+                pass
         if getattr(self, "webagent", None):
             try:
                 self.webagent.close()
@@ -486,6 +491,35 @@ class PacMan:
             return transcribe_pcm(pcm, Transcriber(self.cfg))[0]
         self.voicefix = VoiceFixer(self.db, self.cfg, vocab_fn=self._voice_vocab, second_opinion=second, crisp_fn=crisp)
         return self.voicefix
+
+    def _browser_search(self, query: str, n: int = 8) -> list:
+        """Last-resort web search through a hidden Edge window (its own profile, separate from Pakman's visible browser)."""
+        import threading as _th
+        from .computer import autobrowser
+        if not autobrowser.find_browser():
+            return []
+        lock = self.__dict__.setdefault("_bsearch_lock", _th.Lock())
+        with lock:
+            if getattr(self, "_bsearch", None) is None:
+                self._bsearch = autobrowser.Session(headless=True, profile="search")
+            try:
+                return self._bsearch.search(query, n)
+            except Exception:  # noqa: BLE001
+                try:
+                    self._bsearch.close()
+                finally:
+                    self._bsearch = None
+                return []
+
+    def mouth(self):
+        """Whatever can speak right now. Speech OUT must work even when the microphone side never started
+        (missing mic, Vosk missing, listening turned off) - otherwise typed questions are answered in silence."""
+        if self.voice is not None:
+            return self.voice
+        if getattr(self, "_tts", None) is None:
+            from .interface.voice import Voice
+            self._tts = Voice(self.cfg, lambda *_: None, self.bus, self.notifier)   # never .start()ed: no mic, speaking only
+        return self._tts
 
     def start_voice(self) -> str:
         from .interface.voice import Voice

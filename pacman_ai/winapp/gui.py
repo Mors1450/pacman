@@ -513,7 +513,7 @@ class GuiApi:
         return {"running": running, "enabled": bool(a.cfg.get("voice.enabled")), "engine": v.engine() if v else "?", "problems": problems,
                 "last_error": (getattr(v, "last_error", "") or ""), "audio_log": err[-200:], "listening": bool(getattr(v, "listening", False)),
                 "wake_words": a.cfg.get("voice.wake_words"), "mic": lvl,
-                "speaking": bool(v.is_busy()) if v else False,
+                "speaking": bool(v.is_busy()) if v else bool(getattr(a, "_tts", None) and a._tts.is_busy()),
                 "saying": str(getattr(v, "now_saying", "") or "") if v else "",
                 "heard": (getattr(v, "last_heard", ("", 0.0))[0] if v and time.time() - getattr(v, "last_heard", ("", 0.0))[1] < 12 else "")}
 
@@ -813,6 +813,12 @@ class GuiApi:
             self._busy += 1                                 # many requests can run at once: each gets its own worker
             gen = self._gen
         self.add("you", b.get("_shown") or text)
+        for v in (self.app.voice, getattr(self.app, "_tts", None)):       # typing a new message interrupts speech, like talking does
+            if v is not None and getattr(v, "is_busy", lambda: False)():
+                try:
+                    v.shut_up()
+                except Exception:  # noqa: BLE001
+                    pass
 
         from ..core.streaming import Stream
         live: list = []
@@ -827,8 +833,11 @@ class GuiApi:
                     return                                  # you pressed Stop: whatever came back late is dropped
                 self._last_reply = (time.time(), bool(res.answer) and getattr(res, "ok", True) is not False, "" if res.answer else "empty answer")
                 self.add("pacman", res.answer or "I didn't come up with an answer that time. Ask again, or check that the AI engine is running (Settings, Brain).")
-                if self.app.voice and self.app.cfg.get("voice.speak_replies", True) and b.get("speak", True):
-                    self.app.voice.speak(res.answer or "", follow=False)
+                if self.app.cfg.get("voice.speak_replies", True) and b.get("speak", True) and res.answer:
+                    try:
+                        self.app.mouth().speak(res.answer, follow=False)
+                    except Exception as e:  # noqa: BLE001 - a broken speaker must not lose the written answer
+                        self.app.audit.log("speak_error", error=f"{type(e).__name__}: {e}"[:200])
             except Exception as e:  # noqa: BLE001
                 from ..core.friendly import explain
                 self._last_reply = (time.time(), False, f"{type(e).__name__}: {e}"[:160])
@@ -940,12 +949,12 @@ class GuiApi:
             self.app.orchestrator.cancel_all()
         except Exception:  # noqa: BLE001
             pass
-        v = self.app.voice
-        if v is not None:
-            try:
-                v.shut_up()
-            except Exception:  # noqa: BLE001
-                pass
+        for v in (self.app.voice, getattr(self.app, "_tts", None)):
+            if v is not None:
+                try:
+                    v.shut_up()
+                except Exception:  # noqa: BLE001
+                    pass
         self.add("system", "Stopped." if n else "Nothing was running.")
         return {"ok": True, "stopped": n}
 

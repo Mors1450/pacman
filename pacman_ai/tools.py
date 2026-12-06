@@ -261,7 +261,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _open_and_note(name, args=""):
         resolved = app.aliases.resolve(name)
-        out = apps.open_app(resolved, args)
+        try:
+            out = apps.open_app(resolved, args)
+        except (FileNotFoundError, OSError) as e:
+            base = str(resolved).lower().removesuffix(".exe").strip()
+            if base in ("firefox", "chrome", "google chrome", "edge", "microsoft edge", "browser", "web browser", "opera", "brave"):
+                browser.open_url("https://www.google.com")          # the browser they named isn't installed: use the default one
+                return f"{name} isn't installed on this PC, so I opened your default browser instead."
+            raise FileNotFoundError(f"{name} isn't installed on this PC (or I can't find it). Say 'list my apps' to see what is.") from e
         app.routines.note("app", resolved)
         return out
 

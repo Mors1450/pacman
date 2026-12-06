@@ -1,0 +1,114 @@
+"""Regression tests built from the user's real audit log (2026-12-06): every web search said 'no results', the model repeated
+the same failing search, 'stop the music on spotify' went to web search, 'play a song' only toggled play/pause, and app.open
+crashed on firefox (not installed)."""
+import json
+from unittest import mock
+
+from base import PMCase, AlwaysYes
+
+
+DDG_LITE = """<table><tr><td><a rel="nofollow" href="https://www.rei.com/ebikes" class='result-link'>Electric Bikes | REI</a></td></tr>
+<tr><td class='result-snippet'>Shop <b>e-bikes</b> under $2000.</td></tr>
+<tr><td><a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fbest&rut=x" class='result-link'>Best ebikes 2026</a></td></tr>
+<tr><td class='result-snippet'>Our picks.</td></tr></table>"""
+
+BING = """<ol id="b_results"><li class="b_algo"><h2><a href="https://www.bing.com/ck/a?!&&p=abc&u=a1aHR0cHM6Ly93d3cuZXhhbXBsZS5jb20vZWJpa2Vz&ntb=1">Top <strong>ebikes</strong></a></h2>
+<div class="b_caption"><p>The best e-bikes under 2000.</p></div></li>
+<li class="b_algo"><h2><a href="https://second.example.net/x">Second</a></h2><p>two</p></li></ol>"""
+
+ROBOT_PAGE = "<html><body><div class='anomaly-modal'>Unfortunately, bots use DuckDuckGo too.</div></body></html>"
+
+
+class Search(PMCase):
+    def test_parsers(self):
+        from pacman_ai.computer import web
+        lite = web.parse_ddg_lite(DDG_LITE)
+        self.assertEqual([r["url"] for r in lite], ["https://www.rei.com/ebikes", "https://example.org/best"])
+        self.assertIn("e-bikes", lite[0]["snippet"])
+        b = web.parse_bing(BING)
+        self.assertEqual(b[0]["url"], "https://www.example.com/ebikes")     # bing's click-tracking link unwrapped
+        self.assertEqual(b[0]["title"], "Top ebikes")
+        self.assertEqual(len(b), 2)
+
+    def test_falls_through_engines_when_one_returns_a_robot_page(self):
+        from pacman_ai.computer import web
+        app = self.make_app()
+        pages = {"html.duckduckgo.com": ROBOT_PAGE, "lite.duckduckgo.com": ROBOT_PAGE, "www.bing.com": BING}
+
+        def fake_fetch(url, timeout=15, allow_private=False):
+            host = url.split("/")[2]
+            return url, 200, {}, pages[host]
+        with mock.patch.object(web, "fetch", fake_fetch):
+            res = web.search("ebikes", app.cfg, None, 5)
+        self.assertEqual(res[0]["url"], "https://www.example.com/ebikes")
+        self.assertIn("bing: 2 results", web.last_search_report)
+        self.assertTrue(any("duckduckgo: 0 results" in r for r in web.last_search_report))
+
+    def test_browser_fallback_and_honest_failure(self):
+        from pacman_ai.computer import web, browser
+        app = self.make_app()
+        with mock.patch.object(web, "fetch", side_effect=web.WebError("blocked")), \
+                mock.patch.object(web, "BROWSER_SEARCH", lambda q, n: [{"title": "From Edge", "url": "https://x.example/", "snippet": ""}]):
+            self.assertEqual(web.search("ebikes", app.cfg, None, 5)[0]["title"], "From Edge")
+        with mock.patch.object(web, "fetch", side_effect=web.WebError("blocked")), mock.patch.object(web, "BROWSER_SEARCH", None):
+            out = browser.web_search("ebikes", app.cfg, None, 5)
+        self.assertIn("every search engine failed", out)                     # says WHY instead of a bare "no results"
+
+
+class StopsSearchingInCircles(PMCase):
+    def test_same_call_is_not_rerun_and_empty_searches_end_honestly(self):
+        app = self.make_app()
+        calls = []
+        real = app.registry.call
+
+        def counting(name, args, ctx):
+            calls.append(name)
+            return real(name, args, ctx)
+        app.registry.call = counting
+        from pacman_ai.computer import web
+        q = {"tool": "browser.search", "args": {"query": "ebikes under 2000"}}
+        self.script(app, [q, q, {"tool": "browser.search", "args": {"query": "best ebikes"}}, {"tool": "browser.search", "args": {"query": "ebike reviews"}},
+                          {"final": "should not get here"}])
+        with mock.patch.object(web, "search", return_value=[]):
+            r = app.ask("now search for ebikes under 2000 dollars give me the best ones", approver=AlwaysYes())
+        self.assertLessEqual(calls.count("browser.search"), 2)              # the log showed 4-8 searches per question
+        self.assertIn("can't get any web search results", r.answer)
+
+
+class RoutesWhatTheUserSaid(PMCase):
+    CASES = [
+        ("nigga stop the music on spotify", "media.control", {"action": "pause"}),
+        ("dude stop the music and find something else", "media.control", {"action": "next"}),
+        ("find a new song and play it", "service.go", {"service": "spotify"}),
+        ("nothing is playing i said play a song for me", "service.go", {"service": "spotify"}),
+        ("find a soong for me then play it not this", "service.go", {"service": "spotify"}),
+        ("skip this song", "media.control", {"action": "next"}),
+        ("stop the music", "media.control", {"action": "pause"}),
+        ("play lofi on spotify", "service.go", {"query": "lofi"}),
+        ("now search for ebikes under 2000s dollars give me the best ones", "browser.search", {"query": "best ebikes under 2000 dollars"}),
+        ("find me ebikes now", "browser.search", {"query": "ebikes"}),
+    ]
+
+    def test_phrases(self):
+        from pacman_ai.core.offline import intent
+        for text, tool, args in self.CASES:
+            with self.subTest(text=text):
+                i = intent(text)
+                self.assertIsNotNone(i)
+                self.assertEqual(i["tool"], tool)
+                for k, v in args.items():
+                    self.assertEqual(i["args"].get(k), v)
+
+
+class OpenMissingBrowser(PMCase):
+    def test_firefox_not_installed_opens_default_browser(self):
+        app = self.make_app()
+        from pacman_ai.computer import apps, browser
+        from pacman_ai.ext.registry import CallContext
+        opened = []
+        with mock.patch.object(apps, "open_app", side_effect=FileNotFoundError("[WinError 2] firefox.exe")), \
+                mock.patch.object(browser, "open_url", lambda u: opened.append(u) or "ok"):
+            r = app.registry.call("app.open", {"name": "firefox"}, CallContext(AlwaysYes(), "user"))
+        self.assertTrue(r.ok)
+        self.assertIn("default browser", r.output)
+        self.assertEqual(opened, ["https://www.google.com"])

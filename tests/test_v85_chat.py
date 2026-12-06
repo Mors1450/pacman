@@ -311,3 +311,43 @@ class SettingsPage(PMCase):
         self.assertEqual(app2.cfg.get("brain.ollama_url"), "http://192.168.1.20:11434")
         self.assertEqual(app2.cfg.get("brain.temperature"), 0.7)
         self.assertFalse(app2.cfg.get("notify.enabled"))
+
+
+class SpeaksTypedReplies(PMCase):
+    """Bug from the user's PC: 'I can't hear anything'. Typed replies were only spoken when the microphone side was running."""
+    def test_reply_is_spoken_without_the_mic_and_stop_silences_it(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        app.voice = None
+        self.script(app, [{"final": "Hello there, I can talk."}, {"final": "Second answer."}])
+        said, hushed = [], []
+
+        class FakeMouth:                                     # stands in for the Windows voice (labelled mock)
+            def speak(self, text, follow=True):
+                said.append(text)
+
+            def is_busy(self):
+                return True
+
+            def shut_up(self):
+                hushed.append(1)
+        app._tts = FakeMouth()
+        self.assertIs(app.mouth(), app._tts)
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g.send({"text": "say hi"})
+        end = time.time() + 5
+        while not said and time.time() < end:
+            time.sleep(0.05)
+        self.assertEqual(said, ["Hello there, I can talk."])
+        g.send({"text": "something else"})                  # a new message cuts the old speech off
+        self.assertTrue(hushed)
+        n = len(hushed)
+        g.stop({})
+        self.assertGreater(len(hushed), n)                    # Stop silences it too
+
+    def test_mouth_is_a_real_speaker_when_voice_never_started(self):
+        app = self.make_app()
+        app.voice = None
+        m = app.mouth()
+        self.assertTrue(hasattr(m, "speak") and hasattr(m, "shut_up"))
+        self.assertIs(app.mouth(), m)

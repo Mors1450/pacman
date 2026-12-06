@@ -403,6 +403,25 @@ class Session:
         out.write_bytes(base64.b64decode(data))
         return str(out)
 
+    def search(self, query: str, n: int = 8) -> list[dict]:
+        """Web search in a real browser page (engines often block scripts but not browsers). Returns [{title,url,snippet}]."""
+        if not self.alive():
+            self.ws = None
+            self._start()
+        for url, parse in (("https://www.bing.com/search?" + urllib.parse.urlencode({"q": query, "setlang": "en"}), web.parse_bing),
+                           ("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query}), web.parse_ddg)):
+            try:
+                r = self.cmd("Page.navigate", {"url": url})
+                if r.get("errorText"):
+                    continue
+                self._wait_loaded(15)
+                res = parse(self.js("document.documentElement.outerHTML") or "")
+            except BrowserError:
+                continue
+            if res:
+                return res[:n]
+        return []
+
     def _need_page(self) -> None:
         if not self.alive() or not self.url:
             raise BrowserError("no page is open in the Pakman browser - open one first (browser.go)")

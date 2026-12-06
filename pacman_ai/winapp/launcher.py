@@ -76,6 +76,8 @@ class Runtime:
         from . import selfrepair
         crashed = selfrepair.begin()
         self.app = make_app(prompt_vault=False)
+        from ..computer import web as _web
+        _web.BROWSER_SEARCH = self.app._browser_search          # when search engines block scripts, search in a hidden Edge window
         if crashed:
             self.app.audit.log("recovered_from_crash", note="the last run did not shut down cleanly; running the startup repair")
         for line in P.first_run(self.app.cfg):

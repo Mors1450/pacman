@@ -53,7 +53,17 @@ def _guest_minutes(phrase: str) -> int:
     return n * (60 if m.group(2).startswith(("hour", "hr")) else 1)
 
 
-_FILLER = re.compile(r"[,.]?\s*(?:i )?(?:you have|you've got|i give you|you got) (?:my )?permission\.?$|[,.]?\s*i (?:don'?t|do not) care (?:what|which)(?: it is)?\.?$|\s+for me\b|^(?:yeah|yes|ok|okay|dude|bro),?\s+|\bplease\b", re.I)
+_FILLER = re.compile(r"[,.]?\s*(?:i )?(?:you have|you've got|i give you|you got) (?:my )?permission\.?$|[,.]?\s*i (?:don'?t|do not) care (?:what|which)(?: it is)?\.?$|\s+for me\b|^(?:yeah|yes|ok|okay|dude|bro|bruh|yo|man|hey|nigga|bro+|pakman|jarvis),?\s+|\bplease\b|^(?:nothing(?:'s| is) playing|you didn'?t play anything|that'?s not it|not this)[,.]?\s*(?:i said\s+)?|^i said\s+", re.I)
+
+
+def _search_q(q: str) -> str:
+    """'ebikes under 2000s dollars give me the best ones' -> 'best ebikes under 2000 dollars'; drops 'now', 'for me', 'please'."""
+    q = q.strip().rstrip("?.!")
+    best = bool(re.search(r"\b(?:give me|show me|find|list)?\s*(?:the )?(?:best|top) ones?\b", q, re.I))
+    q = re.sub(r"[,.]?\s*(?:and\s+)?(?:give|show|tell|list)\s+me\s+(?:the\s+)?(?:best|top|good)(?:\s+ones?)?\s*$", "", q, flags=re.I)
+    q = re.sub(r"\s+(?:right\s+)?now$", "", q, flags=re.I)
+    q = re.sub(r"(\d)s\b", r"\1", q)                      # "2000s dollars" -> "2000 dollars"
+    return ("best " + q if best and not q.lower().startswith(("best", "top")) else q).strip()
 
 
 def _tidy(t: str) -> str:
@@ -86,6 +96,11 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:stop|pause|kill|turn off|shut off|end)(?: the| this| that)? (?:music|song|track|spotify|playback|audio)(?: on spotify| please)?$", lambda m: _tool("media.control", {"action": "pause"}, "Stopped the music.")),
+        (r"^(?:(?:stop|pause|skip)(?: the| this)? (?:music|song|track)(?: on spotify)? and )?(?:find|play|put on|pick|give me) (?:me )?something (?:else|different)(?: on spotify)?$|^(?:skip|next)(?: this)?(?: song| track)?$|^(?:skip|change) (?:the |this )?(?:song|track)$",
+         lambda m: _tool("media.control", {"action": "next"}, "Skipping to the next song.")),
+        (r"^(?:find|play|put on|pick|choose|get)(?: me)? (?:a |some |any )?(?:new |random |good |different )?(?:so+ngs?|music|track|tunes)(?: (?:and|then) play (?:it|them))?(?: on spotify)?(?: not this| instead)?$|^you didn'?t play anything$",
+         lambda m: _tool("service.go", {"action": "play", "query": "Today's Top Hits", "service": "spotify"}, "Putting on Today's Top Hits on Spotify. Tell me a song or artist for something specific.")),
         (r"^(?:go to|open|visit) (\S+\.\S+) in (?:pakman'?s|your|the pakman) browser$|^(?:use|in) (?:your|pakman'?s) browser(?: to)? (?:go to|open) (\S+\.\S+)$", lambda m: _tool("browser.go", {"url": m.group(1) or m.group(2)})),
         (r"^(?:show|list|what are) (?:me )?(?:the )?(?:page )?(?:controls|buttons|links)(?: on (?:the|this) page)?$|^what can i click(?: on this page)?$", lambda m: _tool("browser.controls", {})),
         (r"^click (?:number |#|on )?\[?(\d{1,3})\]?$", lambda m: _tool("browser.click", {"n": m.group(1)})),
@@ -422,7 +437,7 @@ def intent(text: str) -> dict | None:
         (r"^(?:what do you (?:remember|know) about me|what have you learned about me|show (?:me )?(?:my )?memor(?:y|ies))\??$", lambda m: _tool("memory.about_me", {})),
         (r"^(?:what do you (?:remember|know) about|recall|search memory for)\s+(.+)$", lambda m: _tool("memory.search", {"query": m.group(1)})),
         (r"^(?:research|investigate|look up)\s+(.+)$", lambda m: _tool("research.run", {"topic": m.group(1)}, "Researching - this takes a minute")),
-        (r"^(?:search|google|find)\s+(?:the\s+web\s+|online\s+)?(?:for\s+)?(.+)$", lambda m: _tool("browser.search", {"query": m.group(1)})),
+        (r"^(?:now\s+)?(?:search|google|find|look up|look for)\s+(?:me\s+)?(?:the\s+web\s+|online\s+)?(?:for\s+)?(.+)$", lambda m: _tool("browser.search", {"query": _search_q(m.group(1))})),
         (r"^(?:run|execute|\$)\s+(.+)$", lambda m: _tool("terminal.run", {"command": m.group(1)})),
         (r"^(?:read|show|cat|open file)\s+(?:the\s+)?(?:file\s+)?(\S+)$", lambda m: _tool("fs.read", {"path": m.group(1)})),
         (r"^(?:list|ls)(?:\s+files)?(?:\s+in)?\s*(\S*)$", lambda m: _tool("fs.list", {"path": m.group(1) or "."})),
