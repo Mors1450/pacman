@@ -26,7 +26,7 @@ FAST_TOOLS = frozenset({
     "autopilot.start", "autopilot.status", "autopilot.checkpoints", "autopilot.cancel",
     # v4.1: more of the everyday ones skip the model too (the Guardian still decides anything that needs asking, e.g. turning Wi-Fi off)
     "screen.capture", "voice.doctor", "briefing.run", "files.search", "memory.search", "memory.about_me", "mic.autoconfig", "voice.read_last", "person.birthdays", "system.dnd", "voice.quiet", "clipboard.copy_last", "abilities.list", "dev.fix_screen", "system.wifi", "system.bluetooth", "note.search",
-    "image.generate", "weather.get", "briefing.night", "reminder.cancel", "system.cancel_shutdown", "clipboard.set", "app.list", "window.show_desktop",
+    "image.generate", "image.show", "pakman.whats_new", "weather.get", "briefing.night", "reminder.cancel", "system.cancel_shutdown", "clipboard.set", "app.list", "window.show_desktop",
 })
 DIRECT = FAST_TOOLS | {"news.headlines", "mission.status", "plan.status", "health.report", "mood.report", "security.status"}
 

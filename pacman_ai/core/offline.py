@@ -111,6 +111,15 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:what(?:'s| is) new|what (?:changes|updates|improvements) (?:have you|did you) (?:made|make|got|get)(?: to yourself)?|what did you (?:change|improve|update|fix)(?: about yourself| in yourself)?|what have you (?:changed|improved|fixed)(?: about yourself)?)\??$",
+         lambda m: _tool("pakman.whats_new", {})),
+        (r"^(?:(?:can you |could you )?(?:pull up|bring up|show me|show|find|get|search(?: for)?|look up|google)(?: me| us)? )(?:a |an |some |the )?(?:photo|phot|foto|picture|pictre|pitcure|pic|image|imag|photograph|selfie) (?:of |showing )?(.{2,120})$",
+         lambda m: _tool("image.show", {"query": m.group(1).strip()}, "Finding a photo.")),
+        (r"^(?:what does|what do) (.{2,80}) look like\??$", lambda m: _tool("image.show", {"query": m.group(1).strip()})),
+        (r"^(?:play|start|put) (?:it |this |the |that )?(?:song |track )?(?:from the (?:start|beginning|top)|over(?: again)?)$|^(?:restart|replay) (?:the |this |that )?(?:song|track)$|^start (?:it|the song|this song|this track) (?:over|again)$",
+         lambda m: _tool("media.control", {"action": "previous"}, "Back to the start of the song.")),
+        (r"^(?:(?:open|go to|start|launch) )?spotify(?:,)? (?:and )?play (?:me )?(?:a |some |any )?(?:song|songs|music|something|tunes)(?: for me)?$|^(?:.{0,20}\s)?(?:buy|by) me (?:a |some )?(?:song|music|tunes)$",
+         lambda m: _tool("service.go", {"action": "play", "query": "Today's Top Hits", "service": "spotify"}, "Putting on Today's Top Hits on Spotify.")),
         (r"^(?:good ?night|night night|nighty night|i'm (?:going to|gonna|off to) (?:bed|sleep)|going to (?:bed|sleep)|time (?:for|to go to) bed)(?: (?:jarvis|pakman|pac man))?$", lambda m: _tool("briefing.night", {})),
         (r"^(?:(?:can you |could you )?(?:tell|show|give) me |what(?:'s| is| will be) |how(?:'s| is) )?(?:the )?(?:weather|forecast|temperature)(?: (?:like|going to be like))?(?: (?:outside|out|today|right now|now|tomorrow|for tomorrow))?(?: (?:in|for|at) ([a-z .'-]{2,40}?))?(?: (today|tomorrow))?\??$",
          lambda m: _tool("weather.get", {"when": "tomorrow" if "tomorrow" in m.group(0).lower() else "today", **({"place": m.group(1).strip()} if m.group(1) and m.group(1).strip().lower() not in ("today", "tomorrow", "outside") else {})})),

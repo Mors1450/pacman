@@ -52,13 +52,9 @@ CREATE TABLE IF NOT EXISTS agenda(id INTEGER PRIMARY KEY, topic TEXT UNIQUE, why
     def refill(self) -> int:
         """Let PacMan decide what it should study next (privacy-filtered)."""
         n = 0
-        for m in self.mistakes.top(8):
-            if m["count"] >= 2 and m["tool"] and m["category"]:
-                try:
-                    self.add(f"linux how to fix {m['category']} errors in {m['tool'].split('.')[0]} commands", "I keep making this mistake", 2)
-                    n += 1
-                except ValueError:
-                    pass
+        # Pakman's own mistakes are NOT researched on the web any more: "linux how to fix not_found errors in app commands" taught
+        # nothing on a Windows PC and showed up as nonsense in the briefing. Mistakes become lessons in intel/mistakes.py instead.
+        self.db.run("DELETE FROM agenda WHERE status='pending' AND topic LIKE 'linux how to fix %'")
         for i in self.cfg.get("learning.interests", []) or []:
             try:
                 if not self.db.one("SELECT 1 x FROM agenda WHERE topic=? COLLATE NOCASE", (clean_topic(i),)):

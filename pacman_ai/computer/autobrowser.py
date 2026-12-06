@@ -151,7 +151,9 @@ class Session:
             port_file.unlink()
         except OSError:
             pass
-        args = [exe, "--remote-debugging-port=0", "--remote-allow-origins=*", f"--user-data-dir={prof}", "--no-first-run",
+        # No --remote-allow-origins: a web page open in this browser must never be able to connect to its own control port.
+        # (Our client sends no Origin header, which Chrome/Edge accept; any page's WebSocket carries one and is refused.)
+        args = [exe, "--remote-debugging-port=0", f"--user-data-dir={prof}", "--no-first-run",
                 "--no-default-browser-check", "--disable-extensions", "--window-size=1280,900", "about:blank"]
         if self.headless:
             args.insert(1, "--headless=new")

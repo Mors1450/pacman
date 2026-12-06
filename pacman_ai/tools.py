@@ -739,6 +739,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return browser.open_url(url)
 
     T("image.pullup", "Open an image search in your browser (google, bing or ddg)", {"query": "what to look for", "engine?": "google|bing|ddg"}, lambda query, engine="google": _image_pullup(query, engine), 1)
+    T("pakman.whats_new", "What changed in Pakman recently ('what's new', 'what changes have you made to yourself')", {},
+      lambda: __import__("pacman_ai.whatsnew", fromlist=["summary"]).summary(app), 0)
     T("image.find", "Find free-to-use images (Wikimedia Commons) with licences; save=true downloads them to ~/Pictures/PacMan", {"query": "subject", "n?": "how many (max 10)", "save?": "true to download"},
       lambda query, n=5, save=False: _image_find(query, n, save), lambda a: (2, "saves images from the internet") if _truthy(a.get("save")) else (1, "searches images"), untrusted=True)
     T("file.download", "Download a file from a public URL to ~/Downloads/PacMan (size-limited, never executable, asks first)", {"url": "http(s) link", "folder?": "where to save", "filename?": "name"},
@@ -1259,6 +1261,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("weather.get", "Weather now / today / tomorrow, with a tip (umbrella, jacket). Uses your weather city from Settings unless you name a place",
       {"when?": "now | today | tomorrow", "place?": "a city, if not the usual one"},
       lambda when="today", place="": __import__("pacman_ai.intel.weather", fromlist=["x"]).forecast(cfg, when, place), 1, untrusted=True)
+    T("image.show", "Find a real photo of something or someone on the web and SHOW it on the screen ('pull up a photo of ...')", {"query": "what the photo should show"},
+      lambda query: app.images.find_photo(query, browser_html=(lambda u: app._browser_page_html(u))), 1, untrusted=True)
     T("image.generate", "Make a picture from a description (sends the description to the free online Pollinations image service) and show it",
       {"prompt": "what the picture should show, in detail", "size?": "square | wide | tall"},
       lambda prompt, size="square": app.images.generate(prompt, size), 1)

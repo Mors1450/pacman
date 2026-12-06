@@ -1,0 +1,26 @@
+"""'What's new?' / 'What changes have you made to yourself?' - in plain words, newest first. Updated with every release."""
+from __future__ import annotations
+
+from . import __version__
+
+CHANGES = [
+    "Pull up real photos: say \"pull up a photo of ...\" and it shows one on the screen.",
+    "I ignore background noise and half-heard scraps instead of acting on them, and I never run computer commands, write, delete or "
+    "move things unless you actually asked for that.",
+    "I recommend a smarter brain for your graphics card (Qwen 3.5, what OpenJarvis uses) and answer without slow 'thinking'.",
+    "The morning briefing is short and plain: weather, your day, reminders - no security jargon or self-study notes.",
+    "Weather for your city with umbrella and jacket tips; \"good night\" gives you tomorrow.",
+    "AI phone calls to businesses (Phone page), pictures from a description, the glowing memory map, the particle-sphere look.",
+    "Spotify on Windows plays what you ask and checks it really started; \"stop the music\" never starts music.",
+]
+
+
+def summary(app=None) -> str:
+    lines = [f"I'm Pakman v{__version__}. Recent changes to me:"] + [f"- {c}" for c in CHANGES[:6]]
+    try:
+        learned = app.db.one("SELECT COUNT(*) n FROM memories WHERE kind='lesson' AND superseded_by IS NULL")["n"] if app else 0
+        if learned:
+            lines.append(f"- I've also kept {learned} lessons from our conversations (things to do differently).")
+    except Exception:  # noqa: BLE001
+        pass
+    return "\n".join(lines)

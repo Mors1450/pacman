@@ -304,6 +304,8 @@ class Voice:
             return 22050
 
     def engine(self) -> str:
+        if IS_WIN and self.cfg.get("voice.force_windows_voice", False):
+            return "sapi"                                # you chose the built-in Windows voice (e.g. Piper can't be heard on your speakers)
         if self.piper_model() and self._piper_bin() and self._player(22050):
             return "piper"
         if IS_WIN:

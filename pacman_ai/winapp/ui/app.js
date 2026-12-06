@@ -77,6 +77,11 @@ function testBtn(id, kind, out){ $(id).onclick = async () => { const o=$(out); o
     else { o.textContent = r.ok ? (kind==='speaker'?'Did you hear a beep?':'Playing…') : (r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }
   }catch(e){o.textContent=e.message;o.className='small bad'} } }
 $('t-findmic').onclick = async()=>{ const o=$('r-mic'); o.textContent='Say "testing one two three" now...'; o.className='small'; try{ const r=await post('/api/app/test',{kind:'findmic'}); o.textContent=r.message+(r.heard?'  (heard: '+r.heard+')':''); o.className='small '+(r.ok?'ok':'bad'); if(r.ok) loadDevices() }catch(e){ o.textContent=e.message; o.className='small bad' } };
+$('t-allspk').onclick=async()=>{ const box=$('r-allspk'); clear(box); const sel=$('s-audio.output_device'); const devs=[...sel.options].map(o=>o.value).filter(v=>v&&v!=='auto');
+  if(!devs.length){ box.textContent='No speakers listed yet - open this page again in a few seconds.'; return }
+  for(const d of devs){ const line=el('div',null,'🔊 Playing a beep on: '+d+' …'); box.append(line); try{ const r=await post('/api/app/test',{kind:'speaker',device:d}); line.textContent=(r.ok?'Beeped on: ':'Failed on: ')+d }catch(e){ line.textContent='Failed on: '+d } await new Promise(r=>setTimeout(r,700)) }
+  const tip=el('div','ok','Which one did you hear? Click it:'); box.append(tip);
+  for(const d of devs){ const b=el('button','mini',d); b.onclick=async()=>{ sel.value=d; await saveSetting(sel); tip.textContent='Using '+d+'. Press "Hear the voice" to check.' }; box.append(b) } };
 testBtn('t-mic','mic','r-mic'); testBtn('t-speaker','speaker','r-speaker'); testBtn('t-voice','voice','r-speaker');
 
 // ---- chat

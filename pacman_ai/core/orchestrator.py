@@ -328,6 +328,13 @@ class Orchestrator:
                 messages += [{"role": "assistant", "content": json.dumps({"tool": tool, "args": args})},
                              {"role": "user", "content": "NOT RUN: the user just told you that exact action was wrong. Choose a DIFFERENT action or ask them one short question."}]
                 continue
+            from ..ext.registry import explicitly_asked
+            if not explicitly_asked(tool, original):
+                messages += [{"role": "assistant", "content": json.dumps({"tool": tool, "args": args})},
+                             {"role": "user", "content": f"NOT RUN: the user did not ask for anything that needs {tool}. Do not run commands, write, delete, "
+                                                         "move or kill anything they didn't ask for. Answer them, or ask one short question."}]
+                self.audit.log("tool_not_asked_for", tool=tool, prompt=short(original, 120))
+                continue
             seen[sig] = seen.get(sig, 0) + 1
             if seen[sig] > 2:
                 answer, ok = f"I keep getting stuck repeating {tool}; stopping here so I don't loop.", False

@@ -65,6 +65,65 @@ class ImageMaker:
         self.audit.log("image_generated", name=name, prompt=prompt[:200])
         return f"[[image:{name}]]\nHere it is (made by the free Pollinations image service from your description). Saved as {self.folder() / name}"
 
+    # ------------------------------------------------------------------ finding real photos ("pull up a photo of ...")
+    @staticmethod
+    def parse_bing_images(page: str) -> list[dict]:
+        """Bing Images results: each tile carries JSON with the full-size image URL (murl) and the page it's from (purl)."""
+        import html as _html
+        import json as _json
+        out = []
+        for m in re.finditer(r'\bm="(\{[^"]+\})"', page):
+            try:
+                d = _json.loads(_html.unescape(m.group(1)))
+            except ValueError:
+                continue
+            if d.get("murl", "").startswith("http"):
+                out.append({"img": d["murl"], "page": d.get("purl", ""), "title": d.get("t", "")})
+        return out
+
+    def find_photo(self, query: str, fetch=None, opener=None, browser_html=None) -> str:
+        """Find a real photo on the web, save it, and show it. Nothing is generated."""
+        from ..computer import web
+        query = re.sub(r"\s+", " ", str(query or "")).strip(" .?!")[:200]
+        if len(query) < 2:
+            raise ValueError("say what you want a photo of")
+        fetch = fetch or web.fetch
+        url = "https://www.bing.com/images/search?" + urllib.parse.urlencode({"q": query, "form": "HDRSC2", "first": "1"})
+        hits = []
+        try:
+            hits = self.parse_bing_images(fetch(url, timeout=12)[3])
+        except Exception:  # noqa: BLE001
+            hits = []
+        if not hits and browser_html is not None:             # the script got a robot page: ask the hidden Edge window
+            try:
+                hits = self.parse_bing_images(browser_html(url) or "")
+            except Exception:  # noqa: BLE001
+                hits = []
+        opener = opener or urllib.request.urlopen
+        for h in hits[:8]:
+            try:
+                web.check_url(h["img"])
+                with opener(urllib.request.Request(h["img"], headers={"User-Agent": UA, "Accept": "image/*"}), timeout=15) as r:
+                    data = r.read(8 * 1024 * 1024 + 1)
+            except Exception:  # noqa: BLE001 - dead links are common; try the next one
+                continue
+            if len(data) > 8 * 1024 * 1024 or len(data) < 2000:
+                continue
+            if data[:4] == b"\x89PNG":
+                ext = "png"
+            elif data[:3] == b"\xff\xd8\xff":
+                ext = "jpg"
+            else:
+                continue                                       # webp/gif/svg/html: skip rather than show something broken
+            name = time.strftime("img-%Y%m%d-%H%M%S-") + f"{int(time.time() * 1000) % 1_000_000_000}.{ext}"
+            (self.folder() / name).write_bytes(data)
+            src = urllib.parse.urlparse(h["page"] or h["img"]).hostname or "the web"
+            self.audit.log("photo_found", name=name, query=query[:120], source=src)
+            return f"[[image:{name}]]\n{query[:1].upper() + query[1:]} (photo from {src})."
+        import webbrowser
+        webbrowser.open("https://www.bing.com/images/search?" + urllib.parse.urlencode({"q": query}))
+        return f"I couldn't load a photo here, so I opened image results for \"{query}\" in your browser."
+
     def read(self, name: str) -> tuple[bytes, str]:
         if not NAME_RE.match(str(name or "")):
             raise ValueError("bad picture name")

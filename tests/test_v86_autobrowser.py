@@ -145,7 +145,10 @@ class BrowserPageInRealUI(T):
             p.click("[data-tab=browser]")
             p.fill("#w-url", self.base + "/")
             p.click("#w-go")
-            p.wait_for_selector("#b-out:has-text('Test shop')", timeout=40000)
+            try:
+                p.wait_for_selector("#b-out:has-text('Test shop')", timeout=40000)
+            except Exception:
+                self.fail("browser page output was: " + repr(p.inner_text("#b-out"))[:400] + " approvals: " + repr(p.inner_text("#approvals"))[:200])
             p.click("#w-ctl")
             p.wait_for_selector("#b-out:has-text('Buy now')", timeout=30000)
             p.fill("#w-n", "4")

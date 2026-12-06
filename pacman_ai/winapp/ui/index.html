@@ -111,7 +111,9 @@
           <label>Speaking speed (1.15 = natural conversation pace)<input id="s-voice.speed" type="number" step="0.05" min="0.5" max="2"></label>
           <label>Voice volume (0.05 – 1)<input id="s-voice.volume" type="number" step="0.05" min="0.05" max="1"></label>
           <label class="check"><input id="s-voice.speak_replies" type="checkbox"> Speak replies out loud</label>
-          <div class="row"><button id="t-speaker" class="ghost">Test speaker</button><button id="t-voice" class="primary">Hear the voice</button><span id="r-speaker" class="small"></span></div></div>
+          <div class="row"><button id="t-speaker" class="ghost">Test speaker</button><button id="t-voice" class="primary">Hear the voice</button><span id="r-speaker" class="small"></span></div>
+          <div class="row"><button id="t-allspk" class="ghost">Can't hear Pakman? Find my speakers</button></div><div id="r-allspk" class="small"></div>
+          <label class="check"><input id="s-voice.force_windows_voice" type="checkbox"> Use the built-in Windows voice (try this if you hear nothing)</label></div>
         <div class="card"><h3>Wake words &amp; listening</h3>
           <label class="check"><input id="s-voice.enabled" type="checkbox"> Always listening</label>
           <label>Wake words (comma separated)<input id="s-voice.wake_words"></label>

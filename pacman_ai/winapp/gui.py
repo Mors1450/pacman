@@ -34,7 +34,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "evolve.code": ("bool", None), "voice.second_opinion": ("bool", None), "voice.confirm_unsure": ("bool", None),
     "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
     "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
-    "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None), "briefing.weather_location": ("str", 60), "briefing.news": ("bool", None), "ui.core_style": ("enum", ("both", "triangle", "sphere")),
+    "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None), "voice.force_windows_voice": ("bool", None), "briefing.weather_location": ("str", 60), "briefing.news": ("bool", None), "ui.core_style": ("enum", ("both", "triangle", "sphere")),
     "briefing.morning": ("enum", ("off", "time", "wake")), "briefing.morning_time": ("hhmm", 5),
     "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "app.hotkey_opens": ("enum", ("mini", "main")), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None),
     "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
@@ -1362,7 +1362,8 @@ class GuiApi:
                 self._restart_voice()
             return r
         if kind == "speaker":
-            r = subprocess.run(P.helper_cmd("tone", "--device", str(self.app.cfg.get("audio.output_device", "auto"))), capture_output=True, text=True, timeout=20,
+            dev = str(b.get("device") or self.app.cfg.get("audio.output_device", "auto"))
+            r = subprocess.run(P.helper_cmd("tone", "--device", dev), capture_output=True, text=True, timeout=20,
                                creationflags=CREATE_NO_WINDOW)
             return {"ok": r.returncode == 0, "error": "" if r.returncode == 0 else "no speaker accepted the test tone"}
         if kind == "voice":

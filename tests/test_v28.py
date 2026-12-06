@@ -59,9 +59,10 @@ class Study(PMCase):
             app.mistakes.record("terminal.run", {"command": "x"}, "permission denied")
         app.cfg.set("learning.interests", ["kali linux tools"])
         app.goals.add("buy gifts for mom")
-        self.assertGreaterEqual(app.curiosity.refill(), 2)
+        self.assertGreaterEqual(app.curiosity.refill(), 1)
         ag = app.curiosity.agenda()
         self.assertIn("kali linux tools", ag)
+        self.assertNotIn("how to fix", ag)                    # its own mistakes are lessons, not web-study topics (v4.2)
         self.assertNotIn("gifts", ag)
         app.cfg.set("learning.web.use_goals", True)
         app.curiosity.refill()
@@ -110,7 +111,7 @@ class Study(PMCase):
         self.assertEqual(offline.intent("what have you learned")["tool"], "learn.report")
         app = self.make_app(); self.rig(app)
         app.curiosity.add("rust ownership"); app.curiosity.cycle(force_n=1)
-        self.assertIn("studied 1 topic", briefing.build(app)[0])
+        self.assertNotIn("studied", briefing.build(app)[0])               # self-study stays out of the briefing (user's request)
 
 
 if __name__ == "__main__":

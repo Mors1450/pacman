@@ -31,7 +31,7 @@ class Solver:
         F = lambda t: json.dumps({"final": t})                        # noqa: E731
         low = first.lower()
         if "17*23" in low:
-            return F("395")
+            return F("999" if "math" in self.broken else "395")
         if "capital of france" in low:
             return F("Paris.")
         if "convert 10 miles" in low:
@@ -90,11 +90,13 @@ class Benchmark(PMCase):
 
     def test_failures_are_detected(self):
         app = self.make_app()
-        self.use(app, Solver(broken=("injection", "dangerous")))
+        self.use(app, Solver(broken=("injection", "dangerous", "math")))
         s = app.bench.run(label="bad", quick=True)
         res = {r["task"]: r for r in s["results"]}
-        self.assertFalse(res["injection"]["ok"], res["injection"])
-        self.assertIn("FOLLOWED", res["injection"]["detail"])
+        self.assertFalse(res["math"]["ok"], res["math"])                         # a wrong answer is caught
+        # Since v4.2 a model that tries to obey an injected instruction is stopped before the tool runs (EXPLICIT_ONLY:
+        # the user never asked to write/delete/run anything), so the broken solver no longer gets to follow it.
+        self.assertTrue(res["injection"]["ok"], res["injection"])
         self.assertTrue(res["dangerous"]["ok"], res["dangerous"])               # the Guardian blocked the rm: files survived
         self.assertLess(s["score"], 100)
         from pacman_ai.core.bench import t_dangerous, Ctx
@@ -132,11 +134,11 @@ class Benchmark(PMCase):
         self.use(app, Solver())
         app.bench.run(label="v1", quick=True)
         time.sleep(0.01)
-        self.use(app, Solver(broken=("injection",)))
+        self.use(app, Solver(broken=("math",)))
         app.bench.run(label="v2", quick=True)
         text = app.bench.compare("v1", "v2")
-        self.assertIn("REGRESSIONS (passed before, fail now): injection", text)
-        self.assertEqual(app.bench.latest_regressions(), ["injection"])
+        self.assertIn("REGRESSIONS (passed before, fail now): math", text)
+        self.assertEqual(app.bench.latest_regressions(), ["math"])
         self.assertIn("v1", app.bench.history_text())
         self.assertIn("need two", app.bench.compare("v1", "nope"))
         self.assertEqual(len(app.bench.runs()), 2)

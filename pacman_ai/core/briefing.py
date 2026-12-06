@@ -45,7 +45,6 @@ def build(app) -> tuple[str, str]:
         bits = [f"CPU {s['cpu']:.0f}%", f"memory {s['mem_pct']:.0f}%", f"disk {s['disk_pct']:.0f}% full"]
         if s.get("battery"):
             bits.append(f"battery {s['battery']['percent']}%")
-        shown.append("System - " + ", ".join(bits) + f", up {sysinfo.fmt_uptime(s['uptime'])}.")
         warn = []
         if s["disk_pct"] > 90:
             warn.append("your disk is almost full")
@@ -54,22 +53,24 @@ def build(app) -> tuple[str, str]:
         if s.get("battery") and s["battery"]["percent"] < 20 and "dis" in str(s["battery"].get("status", "")).lower():
             warn.append("battery is low")
         said.append("All systems nominal." if not warn else "Heads up: " + " and ".join(warn) + ".")
+        if warn:                                      # the numbers themselves live on the System page; here only what needs you
+            shown.append("Heads up: " + " and ".join(warn) + f" ({', '.join(bits)}).")
     except Exception:
         pass
 
-    # security
+    # security: only what needs you, in plain words (no levels, counts of low notices or internals)
     try:
         st = app.security.status()
-        lvl = st["level"]
-        shown.append(f"Security - Guardian {lvl}; {st['alerts'] or 'no'} open alert(s); audit trail {'intact' if st['audit_ok'] else 'TAMPERED'}.")
-        if lvl == "ESTOP":
-            said.append("The emergency stop is active.")
-        elif lvl in ("RED", "YELLOW"):
-            said.append(f"Security is {lvl.lower()}, with {st['alerts']} open alerts. Say 'show alerts' when you're ready.")
+        recent_high = [a for a in app.security.alerts(True, 200) if str(a.get("sev")) in ("high", "critical") and now - float(a.get("ts") or now) < 86400]
+        if st["level"] == "ESTOP":
+            shown.append("The emergency stop is on - nothing will run until you press Resume.")
+            said.append("The emergency stop is on.")
         elif not st["audit_ok"]:
-            said.append("Warning: the audit trail failed verification.")
-        else:
-            said.append("Security is green.")
+            shown.append("Something changed Pakman's activity log outside Pakman - have a look on the Security page.")
+            said.append("Something changed my activity log. Have a look on the Security page.")
+        elif recent_high:
+            shown.append(f"Security: {len(recent_high)} thing{'s' if len(recent_high) != 1 else ''} worth a look on the Security page.")
+            said.append(f"{len(recent_high)} security thing{'s' if len(recent_high) != 1 else ''} worth a look when you have a minute.")
     except Exception:
         pass
 
@@ -93,15 +94,6 @@ def build(app) -> tuple[str, str]:
             shown.append("Active goals:\n" + gs)
             top = app.goals.list("active")[0]["title"]
             said.append(f"You have {n} active goal{'s' if n != 1 else ''}; top priority is {top}.")
-    except Exception:
-        pass
-
-    # self-study
-    try:
-        got = app.curiosity.recent_count()
-        if got:
-            said.append(f"While you were away I studied {len(got)} topic{'s' if len(got) != 1 else ''}, including {got[0]}.")
-            shown.append("Self-study: " + ", ".join(got[:5]))
     except Exception:
         pass
 

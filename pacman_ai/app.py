@@ -496,6 +496,26 @@ class PacMan:
         self.voicefix = VoiceFixer(self.db, self.cfg, vocab_fn=self._voice_vocab, second_opinion=second, crisp_fn=crisp)
         return self.voicefix
 
+    def _browser_page_html(self, url: str) -> str:
+        """The HTML of a page as the hidden Edge window sees it (used when a site gives scripts a robot page)."""
+        import threading as _th
+        from .computer import autobrowser
+        if not autobrowser.find_browser():
+            return ""
+        lock = self.__dict__.setdefault("_bsearch_lock", _th.Lock())
+        with lock:
+            if getattr(self, "_bsearch", None) is None:
+                self._bsearch = autobrowser.Session(headless=True, profile="search")
+            try:
+                if not self._bsearch.alive():
+                    self._bsearch.ws = None
+                    self._bsearch._start()
+                self._bsearch.cmd("Page.navigate", {"url": url})
+                self._bsearch._wait_loaded(15)
+                return self._bsearch.js("document.documentElement.outerHTML") or ""
+            except Exception:  # noqa: BLE001
+                return ""
+
     def _browser_search(self, query: str, n: int = 8) -> list:
         """Last-resort web search through a hidden Edge window (its own profile, separate from Pakman's visible browser)."""
         import threading as _th
@@ -577,6 +597,42 @@ class PacMan:
         if self.voice:
             self.voice.speak(answer, follow=False)
 
+    _SHORT_OK = {"yes", "no", "yeah", "yep", "nope", "stop", "pause", "next", "skip", "thanks", "thank you", "hello", "hi", "okay", "ok",
+                 "louder", "quieter", "mute", "unmute", "cancel", "again", "repeat", "what", "why", "how", "continue", "resume", "play"}
+
+    _CMD_WORDS = {"play", "open", "show", "find", "search", "what", "what's", "how", "who", "when", "where", "why", "call", "tell", "set", "turn",
+                  "stop", "pause", "go", "give", "make", "close", "send", "remind", "read", "take", "check", "help", "can", "could", "please",
+                  "start", "draw", "pull", "look", "put", "add", "remember", "list", "explain", "write", "is", "are", "do", "does", "i", "my"}
+
+    def _voice_scrap(self, text: str) -> bool:
+        """Short, command-less scraps ("Geez.", "An air drops.", "The it is now the said the.") heard without the wake word are almost
+        always background noise or Pakman's own voice coming back through the mic. Real short commands still get through."""
+        words = re.findall(r"[a-z0-9']+", (text or "").lower())
+        if not words:
+            return True
+        joined = " ".join(words)
+        if joined in self._SHORT_OK or (len(words) <= 2 and words[0] in self._SHORT_OK):
+            return False
+        try:
+            from .core import offline as _off
+            if _off.intent(text):
+                return False
+        except Exception:  # noqa: BLE001
+            return False
+        now = time.time()
+        seen = self.__dict__.setdefault("_scraps", {})
+        for k in [k for k, t in seen.items() if now - t > 3600]:
+            seen.pop(k, None)
+        repeat = joined in seen                          # the same odd phrase again: a noise source, not you
+        seen[joined] = now
+        if repeat:
+            return True
+        starts = self._CMD_WORDS | {"did", "does", "it", "you", "that", "this", "there", "no", "not", "why", "hey"}
+        if len(words) <= 3:
+            return words[0] not in starts
+        filler = {"the", "a", "an", "it", "is", "now", "said", "and", "of", "to", "in", "on", "that", "this", "was", "be", "he", "she", "they", "we", "so", "um", "uh"}
+        return len(words) <= 8 and sum(w in filler for w in words) / len(words) >= 0.7      # word salad like "the it is now the said the"
+
     def _on_voice_text(self, text: str) -> None:
         if self.voice and self.voice.speaker() == "guest":
             threading.Thread(target=self._guest_text, args=(text,), daemon=True).start()
@@ -595,6 +651,9 @@ class PacMan:
             if not ok:
                 self.audit.log("wake_free_ignored", text=text[:80], why=why)
                 return
+        if getattr(self.voice, "_followup_from_window", False) and self._voice_scrap(text):
+            self.audit.log("voice_scrap_ignored", text=text[:60])   # "Geez." / "An air drops" heard with no wake word: room noise, not a request
+            return
         if self.STOP_PHRASE.match(text.strip().rstrip(".!?")) and self.voice and (self.voice.is_busy() or self.orchestrator.busy()):
             self.stop_talking()                             # "stop" while it is talking/thinking means be quiet - not "stop the music"
             return

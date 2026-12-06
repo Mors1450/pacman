@@ -31,6 +31,11 @@ def _read(path: str) -> str:
         return ""
 
 
+# Well-known apps that open listening ports as part of normal use (Spotify Connect, Discord voice, Steam, NVIDIA overlay, game launchers...).
+# A new port from one of these is not news - unless it runs from an odd place (temp folders), which the process scanner still flags.
+KNOWN_LISTENER_APPS = frozenset({"spotify.exe", "discord.exe", "steam.exe", "steamwebhelper.exe", "nvidia overlay.exe", "nvidia share.exe", "nvcontainer.exe",
+                                 "nvidia web helper.exe", "epicgameslauncher.exe", "battle.net.exe", "robloxplayerbeta.exe", "ollama.exe", "ollama app.exe",
+                                 "msedge.exe", "chrome.exe", "firefox.exe", "teams.exe", "ms-teams.exe", "zoom.exe", "onedrive.exe", "dropbox.exe", "pakman.exe"})
 WIN_NOISY_UDP = frozenset({"svchost.exe", "system", "dns.exe", "lsass.exe", "dasHost.exe".lower(), "searchhost.exe", "msedgewebview2.exe", "chrome.exe", "msedge.exe", "firefox.exe", "onedrive.exe", "spotify.exe", "discord.exe", "teams.exe"})
 
 
@@ -284,6 +289,7 @@ class NetworkMonitor:
             remotes[c["raddr"]] = remotes.get(c["raddr"], 0) + 1
         if os.name == "nt":                         # Windows services open random UDP ports all day (mDNS, SSDP, DNS client...): normal, not news
             new = [l for l in new if not (l["proto"][:3].lower() == "udp" and str(l.get("process", "")).lower() in WIN_NOISY_UDP)]
+            new = [l for l in new if str(l.get("process", "")).lower() not in KNOWN_LISTENER_APPS]
         findings = [{"sev": "medium" if l["laddr"] in ("0.0.0.0", "::") else "low",
                      "reason": f"new listening service on port {l['lport']}/{l['proto'][:3]} ({l['process']}, "
                                f"{'all interfaces' if l['laddr'] in ('0.0.0.0', '::') else l['laddr']})"} for l in new]

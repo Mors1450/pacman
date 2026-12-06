@@ -187,3 +187,45 @@ class FindMyFile(PMCase):
         with mock.patch.dict(os.environ, {"HOME": self.home, "USERPROFILE": self.home}):
             r = app.ask("find my resume")
         self.assertIn("Caleb_Resume_2026.pdf", r.answer)
+
+
+class FromTheV42Log(PMCase):
+    """Phrases and noise from the user's v4.2.0 log (2026-12-06 05:40)."""
+    def test_phrases(self):
+        from pacman_ai.core.offline import intent
+        self.assertEqual(intent("Play from the start.")["args"], {"action": "previous"})
+        self.assertEqual(intent("Spotify and play me a song.")["args"]["service"], "spotify")
+        self.assertEqual(intent("Pull ups buy me a song.")["tool"], "service.go")        # misheard "Pakman play me a song" must never BUY anything
+
+    def test_room_noise_after_a_reply_is_ignored_but_real_short_commands_are_not(self):
+        app = self.make_app()
+        for t in ("Geez.", "An air drops.", "Say.", "The it is now the said the."):
+            self.assertTrue(app._voice_scrap(t), t)
+        for t in ("pause", "next song", "yes", "stop", "what time is it", "thanks", "Did you fix the problem?", "It says access denied."):
+            self.assertFalse(app._voice_scrap(t), t)
+
+    def test_known_apps_opening_ports_are_not_alerts(self):
+        from pacman_ai.security import monitor
+        self.assertIn("spotify.exe", monitor.KNOWN_LISTENER_APPS)
+        self.assertIn("nvidia overlay.exe", monitor.KNOWN_LISTENER_APPS)
+
+
+class CantHearIt(PMCase):
+    def test_windows_voice_switch(self):
+        from unittest import mock
+        from pacman_ai.interface import voice as V
+        app = self.make_app()
+        v = V.Voice(app.cfg, lambda *_: None)
+        app.cfg.set("voice.force_windows_voice", True)
+        with mock.patch.object(V, "IS_WIN", True):
+            self.assertEqual(v.engine(), "sapi")                  # Piper skipped when you pick the Windows voice
+
+    def test_briefing_has_no_jargon(self):
+        from pacman_ai.core import briefing
+        app = self.make_app()
+        for i in range(30):
+            app.security.raise_alert("medium", "files", f"noise {i}", f"k{i}")
+        spoken, shown = briefing.build(app)
+        for bad in ("Guardian", "Self-study", "open alert", "audit trail", "linux"):
+            self.assertNotIn(bad, shown)
+            self.assertNotIn(bad, spoken)

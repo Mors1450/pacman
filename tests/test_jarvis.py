@@ -130,7 +130,7 @@ class Briefing(PMCase):
         self.assertTrue(spoken.startswith(("Good morning, boss", "Good afternoon, boss", "Good evening, boss")))
         self.assertIn("ship PacMan", spoken)
         self.assertIn("stretch", spoken)
-        self.assertIn("Security is green", spoken)
+        self.assertNotIn("Guardian", spoken)                     # no internal security jargon in the briefing (user's request)
         self.assertIn("Reminders next 24h", full)
         self.assertTrue(spoken.endswith("What shall we do?"))
 
@@ -138,13 +138,13 @@ class Briefing(PMCase):
         app = self.make_app()
         app.security.raise_alert("high", "test", "bad thing", "k")
         spoken, _ = briefing.build(app)
-        self.assertIn("security is red", spoken.lower())
+        self.assertIn("security thing worth a look", spoken.lower())
 
     def test_briefing_via_ask_and_slash_command(self):
         app = self.make_app()
-        self.assertIn("Guardian", app.ask("good morning", approver=AlwaysYes()).answer)
+        self.assertIn("Good morning", app.ask("good morning", approver=AlwaysYes()).answer)
         from pacman_ai.interface import commands
-        self.assertIn("Security", commands.handle(app, "/briefing"))
+        self.assertIn("Good", commands.handle(app, "/briefing"))
 
     def test_persona_in_system_prompt(self):
         app = self.make_app()

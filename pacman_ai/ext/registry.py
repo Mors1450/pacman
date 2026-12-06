@@ -48,8 +48,28 @@ class CallContext:
     tainted: bool = False
 
 
-CORE_TOOLS = ("terminal.run", "fs.read", "fs.write", "fs.list", "browser.search", "browser.fetch", "memory.add",
+CORE_TOOLS = ("fs.read", "fs.list", "browser.search", "browser.fetch", "memory.add",
               "memory.search", "goal.add", "tools.find", "system.info", "app.open")
+
+# Tools a model may only use when YOUR request clearly asks for that kind of thing. From a real log: a misheard "An air drops."
+# led a small model to run sfc, net user and winget, and to write a file into the Python folder. These are never offered, and
+# never run, unless the request itself mentions what they do.
+EXPLICIT_ONLY = {
+    "terminal.run": re.compile(r"\b(?:command|terminal|powershell|cmd|shell|run|exec|echo|ipconfig|ping|netstat|tasklist|install|pip|winget|choco|script|execute|npm|python)\b", re.I),
+    "fs.write": re.compile(r"\b(?:write|save|create|make|file|note|document|draft|edit|change|update|fix|add)\b", re.I),
+    "fs.append": re.compile(r"\b(?:write|save|add|append|log|note|file)\b", re.I),
+    "fs.delete": re.compile(r"\b(?:delete|remove|trash|get rid|clean ?up|erase)\b", re.I),
+    "fs.move": re.compile(r"\b(?:move|rename|organi[sz]e|sort|put|tidy)\b", re.I),
+    "app.kill": re.compile(r"\b(?:kill|force|end|close|quit|stop)\b", re.I),
+    "system.power": re.compile(r"\b(?:shut ?down|power off|restart|reboot|sleep|hibernate|log ?(?:off|out)|sign out)\b", re.I),
+    "git.run": re.compile(r"\b(?:git|commit|push|pull|branch|repo)\b", re.I),
+    "shop.buy": re.compile(r"\b(?:buy|purchase|order|checkout)\b(?!\s+me\s+(?:a\s+)?(?:song|music))", re.I),
+}
+
+
+def explicitly_asked(tool: str, request: str) -> bool:
+    rx = EXPLICIT_ONLY.get(tool)
+    return True if rx is None else bool(rx.search(request or ""))
 
 
 class ToolRegistry:
@@ -106,7 +126,7 @@ class ToolRegistry:
             score = len(words & hay) + (2 if t.category in words else 0) + (1 if boost and t.category in boost else 0)
             scored.append((score, t.name))
         scored.sort(key=lambda x: (-x[0], x[1]))
-        picked = [n for s, n in scored if s > 0][:k]
+        picked = [n for s, n in scored if s > 0 and explicitly_asked(n, query)][:k]
         for n in CORE_TOOLS:
             if n in self._tools and n not in picked:
                 picked.append(n)

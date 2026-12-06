@@ -109,16 +109,16 @@ def gpu_info() -> list[dict]:
 
 
 def recommend_model(vram_gb: float, ram_gb: float) -> str:
-    """A model that fits in GPU memory with room for the context window. RTX 5060 (8 GB) -> an 8B model at 4-bit."""
+    """The model to suggest for this PC. Qwen3.5 (the family OpenJarvis defaults to) is far better at picking and filling
+    tools than Llama 3.1, which is what makes "do simple tasks" work. Sizes: an 8 GB card (RTX 5060) runs the 9B at 4-bit with
+    room for the context window; CPU-only machines get the small ones so answers don't take minutes."""
     if vram_gb >= 20:
-        return "qwen2.5:32b"
-    if vram_gb >= 11:
-        return "qwen2.5:14b"
-    if vram_gb >= 6:
-        return "llama3.1:8b"
+        return "qwen3.5:27b"
+    if vram_gb >= 7.5:
+        return "qwen3.5:9b"
     if vram_gb >= 3.5:
-        return "llama3.2:3b"
-    return "llama3.2:3b" if ram_gb >= 8 else "llama3.2:1b"
+        return "qwen3.5:4b"
+    return "qwen3.5:4b" if ram_gb >= 16 else "qwen3.5:2b"
 
 
 def environment_report(cfg=None) -> dict:

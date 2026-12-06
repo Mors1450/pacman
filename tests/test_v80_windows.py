@@ -353,10 +353,10 @@ class Platform(PMCase):
             self.assertEqual(P.helper_cmd("play"), [sys.executable, "--pm-helper", "play"])
 
     def test_model_recommendation_fits_the_gpu(self):
-        self.assertEqual(P.recommend_model(8, 32), "llama3.1:8b")            # RTX 5060
-        self.assertEqual(P.recommend_model(24, 64), "qwen2.5:32b")
-        self.assertEqual(P.recommend_model(4, 16), "llama3.2:3b")
-        self.assertEqual(P.recommend_model(0, 4), "llama3.2:1b")
+        self.assertEqual(P.recommend_model(8, 32), "qwen3.5:9b")             # RTX 5060 (Qwen3.5: what OpenJarvis defaults to)
+        self.assertEqual(P.recommend_model(24, 64), "qwen3.5:27b")
+        self.assertEqual(P.recommend_model(4, 16), "qwen3.5:4b")
+        self.assertEqual(P.recommend_model(0, 4), "qwen3.5:2b")
 
     def test_autostart_writes_and_removes_the_run_key(self):
         store = {}

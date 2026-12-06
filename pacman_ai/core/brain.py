@@ -237,6 +237,8 @@ class OllamaBackend(Backend):
                    "options": {"temperature": temperature, "num_predict": max_tokens,
                                "num_ctx": int(self.cfg.get("brain.fast_num_ctx", 4096)) if small else int(self.cfg.get("brain.num_ctx", 8192)),
                                "repeat_penalty": 1.05}}
+        if _models.profile(model).reasoning and self.cfg.get("brain.no_think", True):
+            payload["think"] = False                # Qwen3.x etc.: "thinking" can burn the whole budget before a word is said (OpenJarvis does the same)
         self.last_model, self.last_native = model, False
         native = bool(tools) and not images and _models.profile(model).tools and self.cfg.get("brain.native_tools", True)
         if native:

@@ -80,3 +80,37 @@ class T(PMCase):
         self._maker(app)
         app.cfg.set("images.enabled", False)
         self.assertIn("turned off", app.images.generate("anything at all"))
+
+
+BING_IMG = ('<div class="iusc" m="{&quot;murl&quot;:&quot;https://upload.example.org/a.webp&quot;,&quot;purl&quot;:&quot;https://news.example.org/x&quot;}"></div>'
+            '<div class="iusc" m="{&quot;murl&quot;:&quot;https://img.example.org/b.jpg&quot;,&quot;purl&quot;:&quot;https://www.example.com/story&quot;,&quot;t&quot;:&quot;B&quot;}"></div>')
+
+
+class FindPhoto(PMCase):
+    def test_pull_up_a_photo_downloads_a_real_photo_and_shows_it(self):
+        from pacman_ai.core.offline import intent
+        self.assertEqual(intent("pull up a phot of donald trump")["tool"], "image.show")
+        app = self.make_app()
+        jpeg = b"\xff\xd8\xff\xe0" + b"0" * 5000
+
+        def opener(req, timeout=15):                              # labelled fake image host
+            if req.full_url.endswith(".webp"):
+                return _Resp(b"RIFF....WEBP" + b"0" * 5000)
+            return _Resp(jpeg)
+        fetch = lambda url, timeout=12: (url, 200, {}, BING_IMG)     # labelled fake Bing Images page
+        from unittest import mock
+        with mock.patch("pacman_ai.computer.web.check_url"):         # no DNS in the test sandbox
+            out = app.images.find_photo("donald trump", fetch=fetch, opener=opener)
+        self.assertTrue(out.startswith("[[image:img-"))
+        self.assertIn("photo from www.example.com", out)              # the webp was skipped, the jpg shown, source named
+        name = out.split("[[image:")[1].split("]]")[0]
+        self.assertEqual(app.images.read(name)[1], "image/jpeg")
+
+    def test_robot_page_falls_back_to_the_browser_then_to_opening_results(self):
+        from unittest import mock
+        app = self.make_app()
+        fetch = lambda url, timeout=12: (url, 200, {}, "<html>are you a robot</html>")
+        with mock.patch("webbrowser.open") as wb:
+            out = app.images.find_photo("a capybara", fetch=fetch, opener=lambda *a, **k: _Resp(b""), browser_html=lambda u: "")
+        self.assertIn("opened image results", out)
+        self.assertTrue(wb.called)
