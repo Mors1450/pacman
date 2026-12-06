@@ -584,7 +584,7 @@ class GuiApi:
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
                 "approvals": approvals, "transcript": tr, "conv": self.active, "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
-                "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": st["alerts"], "system": st["system"], "memories": st["memories"],
+                "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": st["system"], "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
 
     def devices(self) -> dict:
@@ -775,6 +775,14 @@ class GuiApi:
         from ..core import abilities
         rows = abilities.selftest(self.app.registry, per_tool_secs=6.0)
         return {"rows": rows, "summary": abilities.summary(rows)}
+
+    def _home_alerts(self) -> list[str]:
+        """Home shows only alerts worth acting on (medium and up). Low/info notices stay in the Security page."""
+        try:
+            rows = self.app.security.alerts(True, 30)
+        except Exception:  # noqa: BLE001
+            return []
+        return [redact(str(r.get("message", "")))[:160] for r in rows if str(r.get("sev", "")).lower() in ("medium", "high", "critical")][:6]
 
     def memory_graph(self) -> dict:
         """Nodes = what Pakman remembers (plus your projects and recent conversations), edges = links Pakman found between them."""

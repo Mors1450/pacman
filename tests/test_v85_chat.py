@@ -264,6 +264,9 @@ class SecurityCenter(PMCase):
         self.assertIn("Microphone", texts["setup"])
         self.assertIn("miner", texts["critical"])
         self.assertIn("disk", texts["info"])
+        home = g._home_alerts()
+        self.assertTrue(any("miner" in h for h in home))
+        self.assertFalse(any("disk" in h for h in home))           # low notices don't clutter Home
         g.security_action({"action": "ack", "id": d["groups"]["critical"][0]["id"]})
         self.assertNotIn("miner", " ".join(r["text"] for r in g.security_view()["groups"]["critical"]))
         g.security_action({"action": "quick", "area": "browser", "policy": "deny"})

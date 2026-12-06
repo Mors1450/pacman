@@ -183,7 +183,7 @@ function renderSide(){
   const pr=$('voiceproblems'); pr.textContent=[...v.problems, v.last_error].filter(Boolean).join('  ·  ');
   $('sys').textContent=S.system; $('statusline').textContent=S.status+'  ·  '+S.brain+'  ·  '+S.memories+' memories';
   const tasks=$('tasks'); clear(tasks); for(const t of S.tasks.slice(0,5)) tasks.append(el('div','small '+(t.status==='failed'?'bad':t.status==='done'?'ok':''), '#'+t.id+' '+t.title));
-  const al=$('alerts'); clear(al); if(!S.alerts.length) al.append(el('div','dim','Nothing needs attention.')); for(const a of S.alerts.slice(0,4)) al.append(el('div',null,a));
+  const al=$('alerts'); clear(al); if(!S.alerts.length) al.append(el('div','dim','Nothing needs attention.')); for(const a of S.alerts.slice(0,4)) al.append(el('div',null,a)); if(S.alerts.length){ const b=el('button','mini ghost','Open Security'); b.onclick=()=>document.querySelector('.tab[data-tab=security]').click(); al.append(b) }
   window.PK=window.PK||{};PK.state=S.estop?'stopped':v.speaking?'speaking':S.busy?'busy':(v.running?(v.listening?'listening':'idle'):'off');PK.level=(v.mic&&v.mic.age<5)?Math.min(1,Math.sqrt(v.mic.peak/32767)*1.6):0;{const cl=$('coreline');if(cl)cl.textContent=({stopped:'EMERGENCY STOP',speaking:'speaking — talk over me to interrupt',busy:'thinking…',listening:'listening',idle:'standing by — say “Hey Pakman”',off:'voice off'})[PK.state];}
   {const cap=$('caption'); if(cap){ cap.textContent = v.speaking&&v.saying ? v.saying : (v.heard?('“'+v.heard+'”'):''); cap.classList.toggle('said', !!(v.speaking&&v.saying)) }
    const ib=$('interrupt'); if(ib) ib.classList.toggle('show', PK.state==='speaking'||PK.state==='busy');}
@@ -482,6 +482,7 @@ $('jv-form').onsubmit=e=>{ e.preventDefault(); submitFrom($('jv-ask')) };
 $('jv-attach').onclick=()=>$('filepick').click();
 // Pakman's own window is in front when you press this, so give you 3 seconds to switch to what you want it to see
 let jvHold=0;
+document.querySelectorAll('#jv-suggest button').forEach(b=>b.addEventListener('click',()=>{ if(b.dataset.say) sendText(b.dataset.say); else { const a=$('jv-ask'); a.value=b.dataset.fill; a.focus(); growJv() } }));
 $('jv-mic').onclick=async()=>{ const st=$('jv-state'); jvHold=Date.now()+2500; st.textContent='starting the microphone…';
   try{ const r=await post('/api/app/voice',{action:'listen'}); jvHold=Date.now()+(r.ok?10000:15000); st.textContent=r.ok?'listening… go ahead':r.message; $('jv-mic').classList.toggle('on',!!r.ok) }
   catch(e){ jvHold=Date.now()+8000; st.textContent=e.message } };
@@ -497,7 +498,7 @@ function jvRender(){
   if(S.busy){ text=S.live||''; cls+=' live' }
   else { const rows=S.transcript.filter(m=>m.who==='pacman'||m.who==='pakman'||m.who==='system'); const last=rows[rows.length-1]; const lastYou=[...S.transcript].reverse().find(m=>m.who==='you');
     if(last && (!lastYou || last.ts>=lastYou.ts-1)){ text=last.text; if(last.who==='system') cls+=' dim' } else if(!last){ text='' } else { text=last.text } }
-  jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
+  $('jv-suggest').hidden=!!(text||S.busy); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
   const v=S.voice||{}; if(Date.now()>jvHold) $('jv-mic').classList.remove('on'); if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
   $('jv-stop').hidden=!S.busy; $('jv-send').hidden=!!S.busy && !$('jv-ask').value.trim();

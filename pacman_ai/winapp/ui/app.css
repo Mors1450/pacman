@@ -229,3 +229,7 @@ input,select,textarea{background:#0f1213}
 .memmap canvas{width:100%;height:auto;display:block;cursor:grab;touch-action:none}
 #mem-pick{padding:6px 4px;min-height:1.4em}
 .genimg{display:block;max-width:min(100%,520px);max-height:60vh;border-radius:12px;margin:8px auto;box-shadow:0 0 30px rgba(34,230,255,.25)}
+.jvsuggest{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:min(760px,92vw);margin:18px auto 0}
+.jvsuggest[hidden]{display:none}
+.jvsuggest button{background:transparent;border:1px solid rgba(34,230,255,.35);color:#bff6ff;border-radius:18px;padding:7px 14px;font-size:13px;cursor:pointer}
+.jvsuggest button:hover{border-color:#ff3fd0;color:#ffd6f5;box-shadow:0 0 12px rgba(255,63,208,.35)}
