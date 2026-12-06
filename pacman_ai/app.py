@@ -189,6 +189,8 @@ class PacMan:
         self.skillpack = SkillPack(self.db, self.cfg)
         from .intel.phone import Phone
         self.telephony = Phone(self.cfg, self.vault, self.audit)
+        from .intel.imagegen import ImageMaker
+        self.images = ImageMaker(self.cfg, self.audit)
         from .intel.aicall import AICaller
         self.aicall = AICaller(self)
         self.context.skills = self.skills

@@ -228,3 +228,4 @@ input,select,textarea{background:#0f1213}
 .memmap{background:#050709;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px;margin:8px 0}
 .memmap canvas{width:100%;height:auto;display:block;cursor:grab;touch-action:none}
 #mem-pick{padding:6px 4px;min-height:1.4em}
+.genimg{display:block;max-width:min(100%,520px);max-height:60vh;border-radius:12px;margin:8px auto;box-shadow:0 0 30px rgba(34,230,255,.25)}

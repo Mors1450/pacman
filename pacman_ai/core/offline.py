@@ -96,6 +96,8 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:can you |could you )?(?:generate|make|create|draw|paint|design|render)(?: me| us)? (?:a |an |some )?(?:(wide|widescreen|landscape|tall|portrait|phone) )?(?:picture|image|photo|pic|drawing|painting|illustration|art|artwork|wallpaper|logo|poster)s? (?:of |showing |with |for |that shows )?(.{3,})$",
+         lambda m: _tool("image.generate", {"prompt": m.group(2).strip(), "size": "wide" if (m.group(1) or "") in ("wide", "widescreen", "landscape") else "tall" if m.group(1) else "square"}, "Making that picture.")),
         (r"^(?:call|phone|ring) (?!me\b)(.+?) (?:at|on) (\+?[\d][\d\s().-]{6,}\d)(?:,)? (?:and |to )(.+)$", lambda m: _tool("calls.ai_call", {"number": m.group(2), "goal": f"(calling {m.group(1).strip()}) {m.group(3).strip()}"})),
         (r"^(?:what happened (?:on|with) (?:the|that|my) (?:ai )?call|how did the call go|(?:show|check) (?:my |the )?(?:ai )?calls?)\??$", lambda m: _tool("calls.status", {})),
         (r"^(?:stop|pause|kill|turn off|shut off|end)(?: the| this| that)? (?:music|song|track|spotify|playback|audio)(?: on spotify| please)?$", lambda m: _tool("media.control", {"action": "pause"}, "Stopped the music.")),

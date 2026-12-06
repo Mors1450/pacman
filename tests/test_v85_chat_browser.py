@@ -246,3 +246,36 @@ class SystemAndSecurityPages(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class PictureInChat(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_generated_picture_is_shown_on_the_pakman_screen(self):
+        from test_v86_images import T as _Img
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("voice.speak_replies", False)
+        app.cfg.set("hud.allow_actions", True)
+        app.cfg.set("brain.fast_path", True)
+        _Img._maker(self, app)                                   # fake picture service (labelled mock)
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                b = pw.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1273, "height": 819})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.fill("#jv-ask", "draw me a picture of a cat astronaut")
+                p.press("#jv-ask", "Enter")
+                p.wait_for_selector("#jv-reply img.genimg", timeout=15000)
+                self.until(lambda: p.evaluate("document.querySelector('#jv-reply img.genimg').naturalWidth") > 0)   # really loaded (CSP allows it)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()

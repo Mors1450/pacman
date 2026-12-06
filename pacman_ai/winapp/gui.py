@@ -273,6 +273,14 @@ class GuiApi:
 
     # ------------------------------------------------------------------ http hooks
     def get(self, path: str, q: dict):
+        if path == "/api/app/image":                         # a picture Pakman made (only from its own images folder, by exact name)
+            name = q.get("name")
+            name = name[0] if isinstance(name, list) else name
+            try:
+                data, ctype = self.app.images.read(str(name or ""))
+            except (ValueError, OSError):
+                return 404, b"not found", "text/plain"
+            return 200, data, ctype
         if path in PAGES:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
@@ -924,10 +932,15 @@ class GuiApi:
                 if gen != self._gen:
                     return                                  # you pressed Stop: whatever came back late is dropped
                 self._last_reply = (time.time(), bool(res.answer) and getattr(res, "ok", True) is not False, "" if res.answer else "empty answer")
-                self.add("pacman", res.answer or "I didn't come up with an answer that time. Ask again, or check that the AI engine is running (Settings, Brain).")
+                ans = res.answer or "I didn't come up with an answer that time. Ask again, or check that the AI engine is running (Settings, Brain)."
+                for st_ in getattr(res, "steps", None) or []:          # a picture Pakman made is always shown, even if the model reworded the answer
+                    for mk in re.findall(r"\[\[image:[^\]]+\]\]", str(st_.get("summary", ""))):
+                        if mk not in ans:
+                            ans = mk + "\n" + ans
+                self.add("pacman", ans)
                 if self.app.cfg.get("voice.speak_replies", True) and b.get("speak", True) and res.answer:
                     try:
-                        self.app.mouth().speak(res.answer, follow=False)
+                        self.app.mouth().speak(re.sub(r"\[\[image:[^\]]+\]\]|Saved as \S+", "", res.answer).strip(), follow=False)
                     except Exception as e:  # noqa: BLE001 - a broken speaker must not lose the written answer
                         self.app.audit.log("speak_error", error=f"{type(e).__name__}: {e}"[:200])
             except Exception as e:  # noqa: BLE001

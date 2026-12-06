@@ -133,6 +133,7 @@ function mdInto(box, text, codeCopy){
         if(!list||list.tagName!==(ordered?'OL':'UL')){ list=el(ordered?'ol':'ul','mdlist'); box.append(list) }
         const li=el('li'); mdInline(li,m[1]); list.append(li); continue }
       list=null;
+      if((m=line.match(/^\[\[image:(img-[0-9-]+\.(?:png|jpg))\]\]$/))){ const im=el('img','genimg'); im.alt='Picture made by Pakman'; im.src='/api/app/image?name='+encodeURIComponent(m[1]); box.append(im); continue }
       if((m=line.match(/^#{1,4}\s+(.*)$/))){ const h=el('div','mdh'); mdInline(h,m[1]); box.append(h); continue }
       if(!line.trim()){ if(box.lastChild && box.lastChild.className!=='mdgap') box.append(el('div','mdgap')); continue }
       const d=el('div','mdp'); mdInline(d,line); box.append(d) }

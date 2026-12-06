@@ -1225,6 +1225,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("skillpack.install", "Install a skill (SKILL.md) as advice for the assistant. It is text only: it never runs code or grants permissions. Asks you first", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.install(source), 3, untrusted=True)
     T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list(), 0)
     T("skillpack.remove", "Remove an installed skill", {"id": "skill id"}, lambda id: app.skillpack.remove(int(id)), 1)
+    T("image.generate", "Make a picture from a description (sends the description to the free online Pollinations image service) and show it",
+      {"prompt": "what the picture should show, in detail", "size?": "square | wide | tall"},
+      lambda prompt, size="square": app.images.generate(prompt, size), 1)
     T("calls.ai_call", "Have an AI voice phone a business or person FOR the user and get something done (book a table, ask opening hours, "
       "reschedule an appointment). Needs the full phone number; find it first with browser.search if the user only gave a name. Always asks first",
       {"number": "full phone number with area code", "goal": "exactly what the call should achieve, with names, dates, times"},
