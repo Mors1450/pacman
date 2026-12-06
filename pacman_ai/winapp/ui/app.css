@@ -130,3 +130,4 @@ input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);box-shad
 .home{height:calc(100vh - 36px)}
 #banner{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:50;max-width:70vw;margin:0;padding:8px 14px;border-radius:6px;background:#1c2124;border:1px solid var(--line);color:var(--fg);box-shadow:0 6px 24px rgba(0,0,0,.5)}
 #banner[hidden]{display:none}
+#cp-chart{width:100%;height:120px}

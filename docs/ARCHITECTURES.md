@@ -1,0 +1,17 @@
+# What to adopt from other assistants (researched Dec 2026)
+
+Sources: [OpenClaw architecture write-up](https://dev.to/jiade/inside-openclaw-how-the-worlds-fastest-growing-ai-agent-actually-works-under-the-hood-4p5n),
+[Home Assistant Wyoming protocol](https://www.home-assistant.io/integrations/wyoming/),
+[Open Interpreter README](https://raw.githubusercontent.com/openinterpreter/open-interpreter/main/README.md). I could only read summaries of these pages; I did not audit their source code, so licences and security below are what those pages state, not a code review.
+
+| Project | What it does well | Adopt? | Why |
+|---|---|---|---|
+| **OpenClaw** | Plain-Markdown memory (`memory/YYYY-MM-DD.md` + curated `MEMORY.md`), hybrid vector + SQLite FTS5 search, a "memory flush" before context is compacted, a **heartbeat** that batches background checks from an editable file, a lane queue (one turn per session unless safe), tool policy filtering, loopback-only binding. Also a documented CVE (missing WebSocket origin check) and a 10k+ skill marketplace with quality-control concerns. | **Ideas only, no code/dependency** | It is a Node gateway for chat channels; Pakman is a Windows desktop app. Worth copying: (1) flush important facts to memory before compacting chat context, (2) one editable "heartbeat" checklist for proactive checks, (3) per-tool policy filtering (Pakman's Guardian already does risk levels). Skip: a public skill marketplace (supply-chain risk), multi-channel gateway. Licence was not stated on the page I read. |
+| **Home Assistant Assist / Wyoming** | Voice pipeline as separate services: wake word (openWakeWord) -> STT (Whisper / Speech-to-Phrase) -> intent -> TTS (Piper), joined by a tiny protocol so each stage can be swapped or moved to another machine. | **Adopt the design, not the stack** | Keep Pakman's stages separable (VAD/AEC -> Vosk -> intent -> Piper). Candidate upgrades once the mic is proven: openWakeWord for the wake word, faster-whisper for accuracy (GPU), both optional. Running them as Wyoming services would add processes and install weight for no gain yet. |
+| **Open Interpreter (new Rust version)** | Coding agent with native sandboxing on Windows/macOS/Linux, harness switching, AGENTS.md/skills interop, Apache-2.0. Computer use via agent-browser and trycua. The original Python project is now only community-maintained. | **Implement independently** | Pakman already has code execution with a sandbox, a Guardian approval layer, and UI-automation tooling. Adding a second agent framework would duplicate it and widen the attack surface. Worth borrowing: browser-driving through a real automation layer (Playwright) for the "browser control" goal, behind the Guardian. |
+| Others considered | LangGraph/CrewAI-style multi-agent frameworks; MCP | **MCP: yes (as a client)**, frameworks: no | MCP gives tool plug-ins without writing glue; a Pakman MCP client behind Guardian permissions is the natural extension point for Phase 6. Heavy agent frameworks would replace the working orchestrator and pull in large dependency trees. |
+
+## Decisions
+1. Do not add a new framework dependency now.
+2. Next adoptions, in order: context-flush-before-compaction for memory; one editable heartbeat file for proactive checks; Playwright-driven browser tool (Guardian risk 3); optional openWakeWord/faster-whisper after the user's diagnostics prove the mic path.
+3. Any third-party code must be reviewed for licence, maintenance, Windows wheels and supply-chain risk before it is added.

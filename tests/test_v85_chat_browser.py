@@ -1,0 +1,88 @@
+"""ACCEPTANCE: chat in a REAL browser against the REAL local server (no stubbed endpoints).
+Type -> Enter -> answer from a real tool -> follow-up -> reload -> restart the server -> history is back.
+Skipped (and reported as skipped) where Playwright/Chromium is not installed."""
+import types
+import unittest
+
+from base import PMCase
+
+try:
+    from playwright.sync_api import sync_playwright
+    HAVE = True
+except Exception:  # noqa: BLE001
+    HAVE = False
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class ChatInRealBrowser(PMCase):
+    def until(self, cond, secs=15):
+        import time
+        end = time.time() + secs
+        while time.time() < end:
+            if cond():
+                return
+            time.sleep(0.1)
+        self.fail("timed out waiting for the page")
+
+    def serve(self, app):
+        from pacman_ai.interface.hud import HudServer
+        from pacman_ai.winapp.gui import GuiApi
+        hud = HudServer(app, port=0)
+        hud.start()
+        g = GuiApi(app, hud, on_quit=lambda: None)
+        return hud, g
+
+    def test_send_receive_follow_up_reload_restart(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("voice.speak_replies", False)
+        app.cfg.set("hud.allow_actions", True)             # the desktop launcher turns this on too
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 819})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.wait_for_selector("#ask")
+                p.fill("#ask", "what is 15 percent of 240")
+                p.press("#ask", "Enter")
+                p.wait_for_selector(".msg.you:has-text('15 percent of 240')", timeout=8000)          # shown immediately
+                p.wait_for_selector(".msg.pacman:has-text('36')", timeout=15000)                      # a real tool computed it
+                self.assertEqual(p.input_value("#ask"), "")
+                p.fill("#ask", "what is 10 percent of 50")
+                p.press("#ask", "Enter")
+                self.until(lambda: p.locator(".msg.pacman").count() >= 2)
+                n = p.locator(".msg.you").count()
+                self.assertEqual(n, 2)                                                               # no duplicate submissions
+                p.reload()
+                p.wait_for_selector(".msg.you:has-text('15 percent of 240')", timeout=8000)          # survives a page reload
+                p.fill("#ask", "line one")
+                p.press("#ask", "Shift+Enter")
+                p.keyboard.type("line two")
+                self.assertEqual(p.input_value("#ask"), "line one\nline two")                        # Shift+Enter = new line, no send
+                self.assertEqual(p.locator(".msg.you").count(), 2)
+                p.fill("#ask", "")
+                # a failed send must give the text back
+                p.route("**/api/app/send", lambda r: r.abort())
+                p.fill("#ask", "do not lose me")
+                p.press("#ask", "Enter")
+                self.until(lambda: p.input_value("#ask") == "do not lose me")
+                self.assertEqual(errs, [])
+                b.close()
+            hud.stop()
+            hud, g = self.serve(app)                                                                 # "restart the application"
+            self.assertGreaterEqual(len([m for m in g.transcript if m["who"] == "you"]), 2)
+            self.assertTrue(any("36" in m["text"] for m in g.transcript if m["who"] == "pacman"))
+        finally:
+            hud.stop()
+
+
+if __name__ == "__main__":
+    unittest.main()

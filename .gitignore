@@ -5,3 +5,4 @@ __pycache__/
 dist/
 build/
 pacman-v2.zip
+.backups/

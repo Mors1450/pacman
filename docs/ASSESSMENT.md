@@ -49,3 +49,15 @@ Evidence levels used below (nothing is called "working" without one):
 - Retraining the model's weights is not possible on this hardware; "learning" means lessons, shortcuts, memory and self-written (tested, approved) code fixes.
 - Money, deleting, sending messages and similar actions always ask first, by design.
 - Not done yet: hold-to-talk key, voice pitch control, YouTube summarising, file-format conversion, faster start-up screen, most of the "540 feature" breadth beyond what is listed above.
+
+
+## Update: chat reliability release (v4.1 work)
+Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85_chat.py`, `tests/test_v85_chat_browser.py`.
+- Conversation is saved to `chat.json` and restored after restart (damaged file moved aside, never fatal).
+- Stop button: bumps a generation counter, calls `orchestrator.cancel_all()`, silences speech; late answers are dropped.
+- Duplicate submits within 1.5 s are ignored; a failed send puts your text back in the box and explains why.
+- Per-message Copy / Edit / Regenerate / Delete, timestamps, a "working" indicator, multiline input (Enter sends, Shift+Enter newline).
+- Theme changed to charcoal + green; hero shrunk so the conversation is the focus; blocked inline style removed (CSP).
+- Evidence: 7 unit tests + 1 real-browser acceptance test pass; screenshot reviewed.
+- Still missing from the UI directive: streaming tokens, per-page redesign of the other tabs, expandable alert details with hash/signature, alert history page, 17-page navigation, syntax highlighting/markdown rendering, resource-usage benchmarks.
+- Engineering workflow added: `CLAUDE.md`, `.claude/{agents,skills,settings.json}`, `.mcp.json`, `scripts/dev/check.py` (gate), `scripts/dev/backup.py`, `docs/ARCHITECTURES.md`, `docs/ACCEPTANCE.md`.
