@@ -20,6 +20,29 @@ def _risk0(tool) -> bool:
     return isinstance(r, int) and r <= 0
 
 
+HIGHLIGHTS = [
+    ("Talk", "say \"Jarvis\" or \"Hey Pakman\", or press the mic. Talk over me or say \"stop\" to interrupt"),
+    ("Music", "\"play lofi on Spotify\", \"skip this song\", \"stop the music\""),
+    ("Your screen", "\"what am I looking at\", \"fix this error on my screen\""),
+    ("Web", "\"search for ebikes under 2000\", \"research local AI agents\" (a report with sources), \"go to wikipedia.org in your browser\""),
+    ("Pictures", "\"draw me a picture of a neon tiger in the rain\""),
+    ("Calls", "\"call Luigi's at 416 555 0100 and book a table for three at 7\" (an AI voice calls for you; asks first)"),
+    ("Your phone", "\"send my morning briefing to my phone\" (free Telegram bot, Phone page)"),
+    ("Your day", "\"good morning\", \"remind me at 5 to call mum\", \"what's on my calendar\""),
+    ("Your PC", "\"open Chrome\", \"volume down\", \"take a screenshot\", \"what's using my CPU\", \"find my physics essay\""),
+    ("Work", "\"every day at 8 research AI news\" (Agents page), projects with tasks (Projects page), \"run the tests\""),
+    ("Memory", "\"remember that I like short answers\", \"what do you know about me\""),
+]
+
+
+def highlights(registry) -> str:
+    """The friendly answer to "what can you do": the big things with an example each, then how to see everything."""
+    lines = ["Here's what I'm good at - just say it in your own words:"]
+    lines += [f"- **{k}**: {v}" for k, v in HIGHLIGHTS]
+    lines.append(f"\nThat's the short version: I have {len(registry.names())} abilities in all. Say \"list every ability\" to see them all.")
+    return "\n".join(lines)
+
+
 def catalog(registry, limit_per_group: int = 40) -> str:
     """Everything Pakman can do, grouped by area, one line each."""
     groups: dict[str, list] = {}

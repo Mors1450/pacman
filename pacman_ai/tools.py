@@ -952,8 +952,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("site.build", "Make a website for the user: writes index.html/style.css into a folder under PakmanSites and opens it in the browser. Asks you first.",
       {"spec": "what the site is for and how it should look", "name?": "folder name"},
       _site_build, lambda a: (3, "build a website into your PakmanSites folder: " + short(str(a.get("spec", "")), 100)))
-    T("abilities.list", "List everything Pakman can do, grouped by area ('what can you do')", {},
-      lambda: __import__("pacman_ai.core.abilities", fromlist=["x"]).catalog(app.registry), 0)
+    T("abilities.list", "What Pakman can do ('what can you do'): the highlights with examples; all=true lists every ability by area", {"all?": "true for the full list"},
+      lambda all=False: (__import__("pacman_ai.core.abilities", fromlist=["x"]).catalog(app.registry) if str(all).lower() in ("true", "1", "yes")
+                         else __import__("pacman_ai.core.abilities", fromlist=["x"]).highlights(app.registry)), 0)
     def _selftest(only=""):
         from .core import abilities
         rows = abilities.selftest(app.registry, only=str(only))

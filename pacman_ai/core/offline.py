@@ -96,6 +96,7 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:list|show)(?: me)? (?:every|all|all of your|all your) (?:abilities|abilit(?:y|ies)|tools|skills|commands)$", lambda m: _tool("abilities.list", {"all": "true"})),
         (r"^(?:give me|read me|tell me|play|do|start|run|what'?s|what is)? ?(?:my |the |a |today'?s )?(?:morning |daily )?(?:briefing|brief|rundown|update for today)$", lambda m: _tool("briefing.run", {})),
         (r"^(?:can you |could you )?(?:generate|make|create|draw|paint|design|render)(?: me| us)? (?:a |an |some )?(?:(wide|widescreen|landscape|tall|portrait|phone) )?(?:picture|image|photo|pic|drawing|painting|illustration|art|artwork|wallpaper|logo|poster)s? (?:of |showing |with |for |that shows )?(.{3,})$",
          lambda m: _tool("image.generate", {"prompt": m.group(2).strip(), "size": "wide" if (m.group(1) or "") in ("wide", "widescreen", "landscape") else "tall" if m.group(1) else "square"}, "Making that picture.")),

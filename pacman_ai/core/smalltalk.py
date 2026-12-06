@@ -137,6 +137,7 @@ class SmallTalk:
         if JOKE.match(t):
             return self._joke()
         if CAN.match(t):
-            return ("Plenty, " + a + ". Try: 'open firefox', 'play lofi on spotify', 'text mom I'm running late', 'remind me to call John at 5', 'what's on my calendar', "
-                    "'handle my inbox', 'research electric cars in the background', 'brief me', or 'why was that slow'. Say 'list shortcuts' to see what I've learned from you.")
+            from .abilities import HIGHLIGHTS
+            return (f"Plenty, {a}. Just say it in your own words:\n" + "\n".join(f"- **{k}**: {v}" for k, v in HIGHLIGHTS)
+                    + "\nSay \"list every ability\" to see all of them.")
         return None
