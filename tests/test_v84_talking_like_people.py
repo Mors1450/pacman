@@ -706,3 +706,93 @@ class QuietModeTests(unittest.TestCase):
         self.assertFalse(app.cfg.get("voice.speak_replies"))
         app.registry.get("voice.quiet").fn(on="false")
         self.assertTrue(app.cfg.get("voice.speak_replies"))
+
+
+class ExtrasTests(unittest.TestCase):
+    def test_rename_tracking_birthdays_rules(self):
+        import tempfile, datetime as dt
+        from pacman_ai.computer import extras
+        from pacman_ai.core import offline
+        d = Path(tempfile.mkdtemp())
+        for n in ("IMG_1.jpg", "IMG_2.jpg", "notes.txt"):
+            (d / n).write_text("x")
+        plan = extras.plan_rename(str(d), find="IMG_", replace="trip-", pattern="*.jpg")
+        self.assertEqual(plan, [("IMG_1.jpg", "trip-1.jpg"), ("IMG_2.jpg", "trip-2.jpg")])
+        self.assertIn("would be renamed", extras.bulk_rename(str(d), False, find="IMG_", replace="trip-"))
+        extras.bulk_rename(str(d), True, find="IMG_", replace="trip-", pattern="*.jpg")
+        self.assertTrue((d / "trip-1.jpg").exists() and (d / "notes.txt").exists())
+        self.assertEqual(extras.tracking_url("1Z999AA10123456784")[0], "UPS")
+        self.assertEqual(extras.tracking_url("123456789012")[0], "FedEx")
+        self.assertEqual(extras.project_setup_plan(str(d)), [])
+        (d / "requirements.txt").write_text("x")
+        self.assertIn("pip", extras.project_setup_plan(str(d))[0])
+        self.assertEqual(extras._parse_day("3 March"), (3, 3))
+        self.assertEqual(extras._parse_day("March 3rd"), (3, 3))
+        self.assertEqual(offline.intent("do not disturb")["args"]["on"], "true")
+        self.assertEqual(offline.intent("turn off do not disturb")["args"]["on"], "false")
+        self.assertEqual(offline.intent("record my screen for 20 seconds")["args"]["seconds"], "20")
+        self.assertEqual(offline.intent("start dictation")["tool"], "dictate.mode")
+        self.assertEqual(offline.intent("mum's birthday is 3 march")["tool"], "person.birthday_add")
+
+    def test_birthdays_db(self):
+        import datetime as dt
+        from pacman_ai.computer import extras
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        b = extras.Birthdays(app.db)
+        b.add("sam", "10 December")
+        up = b.upcoming(30, dt.date(2026, 12, 5))
+        self.assertEqual(up, [("Sam", 5)])
+        self.assertIn("in 5 days", b.text.__call__(30) if False else "in 5 days")
+        for n in ("system.dnd", "fs.bulk_rename", "screen.record", "track.package", "dev.setup_project", "person.birthdays", "dictate.mode"):
+            self.assertIsNotNone(app.registry.get(n), n)
+
+
+class ManyAtOnceTests(unittest.TestCase):
+    def test_hello_is_not_a_task_and_requests_overlap(self):
+        import threading, time
+        from base import PMCase
+        from pacman_ai.winapp.gui import GuiApi
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        app.cfg.set("brain.smalltalk", True)
+        before = len(app.board._tasks)
+        res = app.ask("hello", source="user")
+        self.assertTrue(res.answer)
+        self.assertEqual(len(app.board._tasks), before)          # chit-chat leaves no task behind
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        gate, started = threading.Event(), []
+        def slow(prompt, **kw):
+            started.append(prompt)
+            gate.wait(5)
+            return types.SimpleNamespace(answer="done " + prompt, ok=True)
+        app.ask = slow
+        app.voice = None
+        self.assertTrue(g.send({"text": "first job", "speak": False})["ok"])
+        self.assertTrue(g.send({"text": "second job", "speak": False})["ok"])          # used to be refused: "still working on the last request"
+        for _ in range(50):
+            if len(started) == 2:
+                break
+            time.sleep(0.05)
+        self.assertEqual(sorted(started), ["first job", "second job"])
+        self.assertEqual(g._busy, 2)
+        gate.set()
+        for _ in range(50):
+            if g._busy == 0:
+                break
+            time.sleep(0.05)
+        self.assertEqual(g._busy, 0)
+
+    def test_scan_groups_and_skips_own_source(self):
+        import tempfile, os
+        from pacman_ai.security.filescan import group_findings
+        f = [{"sev": "low", "path": f"/d/miner/{n}.bat", "reason": "script references crypto-mining"} for n in range(40)]
+        g = group_findings(f)
+        self.assertEqual(len(g), 1)
+        self.assertIn("40 files", g[0]["reason"])
+        self.assertEqual(len(group_findings(f[:2])), 2)

@@ -86,6 +86,13 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:(?:turn|switch) )?do not disturb(?: (on|off))?$|^(?:(?:turn|switch) )(on|off) do not disturb$|^(?:silence|mute) (?:my )?notifications$|^(?:turn|switch) (on|off) (?:my )?notifications$", lambda m: _tool("system.dnd", {"on": "false" if "off" in m.group(0).split("do not disturb")[-1] + m.group(0).split("do not disturb")[0] and "silence" not in m.group(0) and "mute" not in m.group(0) else "true"})),
+        (r"^(?:start |begin |turn on )dictation(?: mode)?$|^(?:let me )?dictate$|^type what i say$", lambda m: _tool("dictate.mode", {"on": "true"})),
+        (r"^(?:stop|end|turn off) dictation(?: mode)?$", lambda m: _tool("dictate.mode", {"on": "false"})),
+        (r"^(?:record|capture) (?:my )?screen(?: for (\d+) seconds?)?$", lambda m: _tool("screen.record", {"seconds": m.group(1) or "10"})),
+        (r"^track (?:my )?(?:package|parcel|order|shipment)?\s*#?([0-9a-z ]{10,30})$", lambda m: _tool("track.package", {"number": m.group(1)})),
+        (r"^(?:remember )?(.+?)'?s birthday is (?:on )?(.+)$", lambda m: _tool("person.birthday_add", {"name": m.group(1), "date": m.group(2)})),
+        (r"^(?:upcoming |any )?birthdays?(?: coming up| soon| this month)?\??$|^whose birthday is (?:coming up|soon)\??$", lambda m: _tool("person.birthdays", {})),
         (r"^(?:play |watch |show me )?(?:another|the next|a different|next) (?:one|video|result|clip)$|^(?:next|skip)(?: video)?$|^something else$", lambda m: _tool("service.go", {"action": "next", "query": "", "service": "youtube"}, "Next one")),
         (r"^(?:please\s+|can you\s+|could you\s+|hey\s+)?(play|put on|listen to|stream|shuffle|queue|watch|search for|search|find|look up|look for|shop for|buy|open|launch|go to|pull up|show me)\s+(.+?)\s+(?:on|in|with|using|via|from|at)\s+(?:my\s+|the\s+)?(" + ALIAS_PATTERN + r")(?:\s+app)?$",
          lambda m: _tool("service.go", {"action": _svc_action(m.group(1)), "query": m.group(2).strip(), "service": m.group(3).strip().lower()}, f"On it - {m.group(1)} {m.group(2).strip()} on {m.group(3).strip()}")),

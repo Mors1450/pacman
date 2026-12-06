@@ -41,6 +41,11 @@ class TaskBoard:
         self.bus.publish("task", task_id=t.id, status=t.status, title=t.title)
         return t
 
+    def drop(self, task_id: int) -> None:
+        """Chit-chat ('hello') is not a task: take it off the board without a trace."""
+        with self._lock:
+            self._tasks.pop(task_id, None)
+
     def step(self, task_id: int, text: str) -> None:
         t = self._tasks.get(task_id)
         if t:

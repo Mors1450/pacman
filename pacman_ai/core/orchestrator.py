@@ -366,7 +366,10 @@ class Orchestrator:
 
     def _answer_only(self, prompt: str, answer: str, task, source: str, use_history: bool, t0: float, rule: str = "", path: str = "carry") -> RunResult:
         """A question back to the user (or a canned answer) with no model and no tool."""
-        self.board.finish(task.id, "done", answer)
+        if path == "chat":
+            self.board.drop(task.id)                       # "hello" is a conversation, not a task
+        else:
+            self.board.finish(task.id, "done", answer)
         if use_history:
             with self._hlock:
                 self.history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": truncate(answer, 1500)}]

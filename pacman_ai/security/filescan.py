@@ -86,6 +86,20 @@ def _sha256(path: str) -> str | None:
         return None
 
 
+def group_findings(findings: list[dict], min_group: int = 4) -> list[dict]:
+    """Many files in one folder with the same finding (a whole miner download, an unzipped project) are ONE alert, not forty."""
+    buckets: dict[tuple, list[dict]] = {}
+    for f in findings:
+        buckets.setdefault((f["sev"], f["reason"], os.path.dirname(f["path"])), []).append(f)
+    out = []
+    for (sev, reason, folder), items in buckets.items():
+        if len(items) >= min_group:
+            out.append({"sev": sev, "path": folder, "reason": f"{reason} - {len(items)} files in this folder (e.g. {os.path.basename(items[0]['path'])})"})
+        else:
+            out += items
+    return out
+
+
 class FileScanner:
     def __init__(self, cfg, db):
         self.cfg, self.db = cfg, db
@@ -115,12 +129,15 @@ class FileScanner:
             for dp, dirs, files in os.walk(root, followlinks=False):
                 in_temp = os.path.normcase(dp).startswith(TEMP_ROOTS)
                 dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not os.path.join(dp, d).startswith(("/proc", "/sys"))]
+                if "pacman_ai" in dirs:                            # a copy of this app's own source (its security code names the very things it looks for)
+                    dirs[:] = []
+                    continue
                 if root == home and dp.count("/") - depth0 >= 3 and not in_temp:
                     dirs[:] = []                                   # keep the home scan shallow
                 for name in files:
                     seen += 1
                     if seen > max_files or time.time() > deadline:
-                        return findings
+                        return group_findings(findings)
                     path = os.path.join(dp, name)
                     try:
                         st = os.lstat(path)
@@ -159,13 +176,14 @@ class FileScanner:
                             text = ""
                         for rx, why in SCRIPT_BAD:
                             if rx.search(text):
-                                add("high" if in_temp else "medium", path, f"script {why}")
+                                low = (not in_temp) and why == "references crypto-mining" and ext in (".bat", ".cmd", ".ps1", ".sh")      # someone's own miner launcher
+                                add("high" if in_temp else ("low" if low else "medium"), path, f"script {why}")
                                 break
                     if iocs and (is_exec or in_temp or ext in SCRIPT_EXT):
                         digest = _sha256(path)
                         if digest and digest in iocs:
                             add("high", path, "matches a hash on your IOC list")
-        return findings
+        return group_findings(findings)
 
     # ------------------------------------------------------------ permissions
     def suid_scan(self, roots=("/usr", "/bin", "/sbin", "/opt", "/home", "/tmp", "/var", "/srv"), seconds: float = 45) -> list[dict]:

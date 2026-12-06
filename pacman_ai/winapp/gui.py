@@ -95,7 +95,7 @@ class GuiApi:
         self._shown_alerts: set = set()
         self.vdl = {"voice": "", "pct": 0, "done": True, "error": ""}
         self._env: tuple[float, dict] = (0.0, {})
-        self._busy = False
+        self._busy = 0
         app.bus.subscribe(self._on_event)
         hud.ext = self
 
@@ -213,7 +213,7 @@ class GuiApi:
         with self.lock:
             tr = list(self.transcript[-80:])
         env = self._environment()
-        return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": self._busy or self.ctl.busy, "status": self.ctl.status_line(),
+        return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
                 "approvals": approvals, "transcript": tr, "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": st["alerts"], "system": st["system"], "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
@@ -447,9 +447,7 @@ class GuiApi:
         if not text:
             raise ValueError("say or type something")
         with self.lock:
-            if self._busy:
-                return {"ok": False, "error": "still working on the last request"}
-            self._busy = True
+            self._busy += 1                                 # many requests can run at once: each gets its own worker
         self.add("you", b.get("_shown") or text)
 
         def work():
@@ -462,7 +460,8 @@ class GuiApi:
                 from ..core.friendly import explain
                 self.add("system", explain(e).text())
             finally:
-                self._busy = False
+                with self.lock:
+                    self._busy = max(0, self._busy - 1)
         threading.Thread(target=work, daemon=True, name="pacman-gui-ask").start()
         return {"ok": True}
 

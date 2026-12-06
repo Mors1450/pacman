@@ -948,6 +948,52 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         app.cfg.set("voice.speak_replies", not on)
         return "Quiet mode on: I'll answer on screen only and keep listening." if on else "Quiet mode off: I'll speak my answers again."
     T("voice.quiet", "Quiet mode: answer on screen only, no speech (on) / speak again (off)", {"on?": "true to be quiet, false to speak again"}, _quiet, 1)
+    from .computer import extras
+    T("system.dnd", "Do Not Disturb: silence (on) or restore (off) Windows pop-up notifications", {"on": "true or false"},
+      lambda on: extras.dnd(str(on).lower() not in ("false", "0", "no", "off")), 1)
+    T("fs.bulk_rename", "Rename many files in a folder at once (find/replace, prefix, suffix, numbering). Shows the plan unless apply=true, which asks first.",
+      {"folder": "folder", "find?": "text to replace", "replace?": "replacement", "prefix?": "add before name", "suffix?": "add after name", "number?": "add 001, 002...", "pattern?": "glob like *.jpg", "apply?": "true to really rename"},
+      lambda folder, find="", replace="", prefix="", suffix="", number=False, pattern="*", apply=False: extras.bulk_rename(
+          folder, str(apply).lower() in ("true", "1", "yes"), find=find, replace=replace, prefix=prefix, suffix=suffix,
+          number=str(number).lower() in ("true", "1", "yes"), pattern=pattern or "*"),
+      lambda a: (3, "rename files in " + short(str(a.get("folder", "")), 60)) if str(a.get("apply", "")).lower() in ("true", "1", "yes") else (1, "preview a rename"))
+    T("screen.record", "Record the screen for a few seconds into a video file (needs ffmpeg)", {"seconds?": "1-120, default 10"},
+      lambda seconds=10: extras.record_screen(_num(seconds, 10, int)), 2)
+    def _track(number):
+        carrier, url = extras.tracking_url(number)
+        browser.open_url(url)
+        return f"Opened {carrier} tracking for {number}."
+    T("track.package", "Track a package by tracking number (UPS, USPS, FedEx, DHL): opens the carrier's tracking page", {"number": "tracking number"}, _track, 1)
+    def _project_setup(path, run=False):
+        cmds = extras.project_setup_plan(path)
+        if not cmds:
+            return "I don't see a requirements.txt, package.json, pyproject.toml, Cargo.toml or go.mod there."
+        if str(run).lower() not in ("true", "1", "yes"):
+            return "To set this project up I would run:\n" + "\n".join(cmds)
+        out = []
+        for c in cmds:
+            r = subprocess.run(c, shell=True, cwd=os.path.expanduser(path), capture_output=True, text=True, timeout=900)
+            out.append(f"$ {c}\n" + ((r.stdout + r.stderr).strip()[-400:] or "(done)") + ("" if r.returncode == 0 else f"\n(failed, code {r.returncode})"))
+        return "\n".join(out)
+    T("dev.setup_project", "Install what a project needs (pip/npm/cargo/go). Shows the commands unless run=true, which asks first.",
+      {"path": "project folder", "run?": "true to really install"}, _project_setup,
+      lambda a: (3, "install this project's dependencies in " + short(str(a.get("path", "")), 60)) if str(a.get("run", "")).lower() in ("true", "1", "yes") else (1, "preview the setup commands"))
+    birthdays = extras.Birthdays(app.db)
+    T("person.birthday_add", "Remember someone's birthday", {"name": "who", "date": "like '3 March'"}, lambda name, date: birthdays.add(name, date), 1)
+    T("person.birthdays", "Upcoming birthdays", {"days?": "how far ahead (default 30)"}, lambda days=30: birthdays.text(_num(days, 30, int)), 0)
+    def _dictate(on=True):
+        on = str(on).lower() not in ("false", "0", "no", "off")
+        if on:
+            def _sink(text):
+                if re.match(r"^(?:stop|end|turn off) dictation", text.strip().lower()):
+                    app.voice_sink = None
+                    return
+                apps.type_text(text + " ")
+            app.voice_sink = _sink
+            return "Dictation on: whatever you say is typed into the window you're in. Say 'stop dictation' to end."
+        app.voice_sink = None
+        return "Dictation off."
+    T("dictate.mode", "Dictation: type what the user says into the focused window (on) / back to normal (off)", {"on?": "true or false"}, _dictate, 2)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
     T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),
