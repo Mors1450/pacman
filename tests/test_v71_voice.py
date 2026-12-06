@@ -118,7 +118,7 @@ class Whisper(unittest.TestCase):
         app = PMCase.make_app if False else None
         from pacman_ai.config import DEFAULTS
         v = DEFAULTS["voice"]
-        self.assertEqual((v["stt_engine"], v["speech_peak"], v["speaker_adapt"]), ("vosk", 1500, False))
+        self.assertEqual((v["stt_engine"], v["speech_peak"], v["speaker_adapt"]), ("auto", 1500, False))   # auto: Whisper re-hears requests when installed (v4.2.x)
 
 
 @unittest.skipIf(np is None, "numpy needed to make test voices")

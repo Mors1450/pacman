@@ -366,6 +366,30 @@ def scan_main(argv: list[str], sd=None) -> dict:
     return {"ok": True, "devices": sorted(results.values(), key=lambda e: -e["peak"])}
 
 
+def whisper_check() -> dict:
+    """Build smoke test: can THIS app load the bundled Whisper model and run it? (A tone has no words; this proves it runs.)"""
+    t0 = time.time()
+    try:
+        from ..interface.stt import model_dir
+        from faster_whisper import WhisperModel
+        import numpy as np
+
+        class _Cfg:
+            @staticmethod
+            def get(key, default=None):
+                return default
+        path = model_dir(_Cfg())
+        if not path:
+            return {"ok": False, "error": "no bundled Whisper model"}
+        m = WhisperModel(path, device="cpu", compute_type="int8")
+        audio = np.frombuffer(tone_bytes(rate=16000, secs=1.0), dtype=np.int16).astype(np.float32) / 32768.0
+        segs, info = m.transcribe(audio, language="en", beam_size=1, without_timestamps=True)
+        text = " ".join(s.text for s in segs)
+        return {"ok": True, "model": path, "secs": round(time.time() - t0, 2), "duration": round(float(info.duration), 2), "text": text[:60]}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300]}
+
+
 def _opts(argv: list[str]) -> dict:
     o, i = {}, 0
     while i < len(argv):
@@ -404,6 +428,9 @@ def main(argv: list[str]) -> int:
         return 0
     if mode == "scan":
         print(json.dumps(scan_main(rest)))
+        return 0
+    if mode == "whisper":
+        print(json.dumps(whisper_check()))
         return 0
     if mode == "tone":
         import io

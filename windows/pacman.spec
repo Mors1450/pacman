@@ -12,6 +12,15 @@ datas = [(str(ROOT / "pacman_ai" / "winapp" / "ui"), "pacman_ai/winapp/ui"), (st
          (str(ROOT / "pacman_ai"), "src/pacman_ai"), (str(ROOT / "tests"), "src/tests")]
 datas += collect_data_files("tzdata") + collect_data_files("sounddevice") + collect_data_files("_sounddevice_data") + collect_data_files("vosk")
 binaries = collect_dynamic_libs("vosk") + collect_dynamic_libs("sounddevice") + collect_dynamic_libs("_sounddevice_data")
+# Whisper ears (interface/stt.py): faster-whisper runs on CTranslate2; PyAV and onnxruntime come with it. The build's smoke test
+# ("--pm-helper whisper") fails the build if the packaged app can't load the model and hear a test sentence.
+for _pkg in ("faster_whisper", "ctranslate2", "tokenizers", "onnxruntime", "av", "huggingface_hub"):
+    try:
+        hidden += collect_submodules(_pkg)
+        datas += collect_data_files(_pkg)
+        binaries += collect_dynamic_libs(_pkg)
+    except Exception as _e:  # noqa: BLE001
+        print(f"spec: could not collect {_pkg}: {_e}")
 
 a = Analysis([str(ROOT / "windows" / "PacMan.py")], pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hidden,
              excludes=["tkinter", "matplotlib", "scipy", "pandas", "pytest", "IPython"], noarchive=False)

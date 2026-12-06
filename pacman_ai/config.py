@@ -120,7 +120,9 @@ DEFAULTS: dict = {
         "speaker_mode": "off",               # off | soft (unknown voices get safe requests only) | strict (unknown voices are ignored)
         "speaker_strictness": 1.0,           # >1 = pickier about whose voice it is
         "speaker_adapt": False,              # slowly follow your voice as it changes (only from sentences that match you confidently)
-        "stt_engine": "vosk",                # vosk (fast) | whisper (accurate; push-to-talk only; needs faster-whisper or whisper.cpp)
+        "stt_engine": "auto",                # auto = Whisper re-hears each request when it is installed (the Windows app bundles it), else Vosk | vosk | whisper
+        "whisper_model": "",                 # a faster-whisper model folder; blank = the bundled base.en
+        "whisper_gpu": True,                 # use the graphics card for Whisper when CUDA is available (falls back to the CPU)
         "speech_peak": 1500,                 # how loud counts as speech: `pacman-ai voice-tune` sets this for your mic and room
         "silence_secs": 1.2,                 # how long a pause ends a push-to-talk sentence
         "stream": True, "stop_word": True, "wake_free": False, "open_mic": False,                   # no wake word needed, always listening (best with speaker_mode soft/strict; `pacman-ai jarvis --open-mic`)

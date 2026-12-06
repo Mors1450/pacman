@@ -838,6 +838,21 @@ class Voice:
             return "meta"                                   # ignore stray one-word noises while the mic is hot
         return "command"
 
+    _ears = None
+
+    def ears(self):
+        """The Whisper re-hearing (interface/stt.py), or None when it's off or not installed."""
+        if self._ears is None:
+            from .stt import WhisperEars
+            self._ears = WhisperEars(self.cfg)
+        e = self._ears
+        return e if (e.wanted() and e.available()) else None
+
+    def whisper_hint(self) -> str:
+        """Words Whisper should expect: the wake words and the apps people ask for."""
+        ww = ", ".join(w.title() for w in self.wake_words()[:3])
+        return f"{ww}. Open Spotify, play music, pull up, YouTube, Chrome, Discord, weather, volume up, what am I looking at."
+
     def start(self) -> str:
         ok, why = self.check()
         if not ok:
@@ -853,6 +868,7 @@ class Voice:
         self._thread.start()
         if self.cfg.get("voice.warm_up", True):
             threading.Thread(target=self.warm_up, name="voice-warm", daemon=True).start()
+            threading.Thread(target=lambda: self.ears() and self.ears().warm_up(), name="whisper-warm", daemon=True).start()
         return f"🎤 voice on ({self.engine()} voice) - say \"PacMan\" then your request"
 
     def warm_up(self) -> bool:
@@ -1109,6 +1125,18 @@ class Voice:
                         res = json.loads(cmd_rec.Result() if done else cmd_rec.FinalResult())
                         text = res.get("text", "").strip()
                         words = res.get("result") or []
+                        ears = self.ears()
+                        if ears is not None and cmd_buf:
+                            try:                                    # Whisper re-hears the finished request: far fewer "An air drops."
+                                better = ears.hear(bytes(cmd_buf), self.whisper_hint())
+                                if better:
+                                    from .stt import pick
+                                    picked = pick(text, better)
+                                    if picked != text:
+                                        self.stats["whisper_fixed"] = self.stats.get("whisper_fixed", 0) + 1
+                                        text, words = picked, []     # Vosk's per-word confidences no longer apply
+                            except Exception as e:  # noqa: BLE001 - better ears are a bonus; Vosk's text still works
+                                self.last_error = f"Whisper: {e}"[:200]
                         text = self.strip_wake(text)
                         if carry:                                   # you trailed off earlier and kept going: join the two halves
                             text, words = (carry + " " + text).strip(), []

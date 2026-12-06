@@ -14,6 +14,7 @@ $PiperUrl = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/pip
 $VoiceName = "en_GB-alan-medium"
 $VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium"
 $VoskUrl = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
+$WhisperBase = "https://huggingface.co/Systran/faster-whisper-base.en/resolve/main"
 
 Step "Python"
 # Use a Python the packaging tools support (3.10-3.13). Never "the newest one": a preview Python breaks PyInstaller/numpy/vosk wheels.
@@ -72,6 +73,12 @@ New-Item -ItemType Directory -Force "$App\models" | Out-Null
 Download $VoskUrl "$tmp\vosk.zip"
 Expand-Archive "$tmp\vosk.zip" -DestinationPath "$App\models" -Force
 
+Step "Whisper (accurate speech recognition)"
+New-Item -ItemType Directory -Force "$App\whisper\base.en" | Out-Null
+foreach ($f in "model.bin", "tokenizer.json", "vocabulary.txt") { Download "$WhisperBase/$f" "$App\whisper\base.en\$f" }
+Invoke-WebRequest -Uri "$WhisperBase/config.json" -OutFile "$App\whisper\base.en\config.json" -UseBasicParsing
+if ((Get-Item "$App\whisper\base.en\config.json").Length -lt 50) { throw "download failed: whisper config.json" }
+
 Step "Smoke test the packaged app"
 function Run-Exe([string]$exe, [string[]]$exeArgs) {
     # Pakman.exe is a windowed program: PowerShell neither waits for it nor captures its output unless we ask Start-Process to.
@@ -89,6 +96,9 @@ $r = Run-Exe "$App\Pakman.exe" @("--pm-helper", "devices")
 $dev = $r.Out
 if ($r.Code -ne 0) { throw "the packaged audio helper failed to start" }
 Write-Host "  audio devices seen: $dev"
+$r = Run-Exe "$App\Pakman.exe" @("--pm-helper", "whisper")
+Write-Host "  whisper check: $($r.Out)"
+if ($r.Code -ne 0 -or $r.Out -notmatch '"ok": true') { throw "the packaged app can't run Whisper: $($r.Out)" }
 
 Step "Installer"
 function Find-Iscc {

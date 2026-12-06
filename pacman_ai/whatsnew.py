@@ -4,6 +4,7 @@ from __future__ import annotations
 from . import __version__
 
 CHANGES = [
+    "Much better hearing: every request is re-heard by Whisper (built in, offline, free), so far fewer \"An air drops.\" mishearings.",
     "A full 9-step audio check (Voice page, or say \"check my audio\"): every step is tested for real - mic, sound captured, level, speech heard, speakers, sound played, voice made, interruption speed.",
     "Say several things at once: \"play Drake and pull up the weather\" does both.",
     "\"What am I looking at\" really reads your screen and explains it. Say \"give yourself eyes\" for a free picture-understanding model (no API key).",

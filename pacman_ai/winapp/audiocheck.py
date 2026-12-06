@@ -80,7 +80,10 @@ class Hooks:
         return bytes(buf), "" if buf else "the recorder gave no audio at all"
 
     def recognise(self, pcm: bytes) -> str:
-        return self.voice()._vosk_text(pcm)
+        v = self.voice()
+        e = v.ears() if hasattr(v, "ears") else None
+        text = e.hear(pcm, v.whisper_hint()) if e is not None else ""      # the same ears that hear your requests (Whisper when bundled)
+        return text or v._vosk_text(pcm)
 
     def play_tone(self) -> tuple[int, dict]:
         rep = os.path.join(tempfile.gettempdir(), f"pm-play-{os.getpid()}.json")

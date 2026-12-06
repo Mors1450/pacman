@@ -279,13 +279,14 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
     add("object memory", object_memory)
 
     def speech_engine():
-        eng = str(app.cfg.get("voice.stt_engine", "vosk")).lower()
-        if eng == "whisper":
-            from .computer.transcribe import Transcriber
-            ready = [e.name for e in Transcriber(app.cfg).engines() if e.name != "vosk" and e.available()[0]]
-            return (OK, f"push-to-talk uses {ready[0]}", "") if ready else (WARN, "voice.stt_engine is whisper but no Whisper engine is installed (falls back to Vosk)",
-                                                                          "pip install --user --break-system-packages faster-whisper")
-        return OK, "push-to-talk uses Vosk (for better accuracy: pip install faster-whisper, then config set voice.stt_engine whisper)", ""
+        eng = str(app.cfg.get("voice.stt_engine", "auto")).lower()
+        if eng == "vosk":
+            return OK, "requests are heard by Vosk only (Whisper re-hearing is switched off)", ""
+        from .interface.stt import WhisperEars
+        e = WhisperEars(app.cfg)
+        if e.available():
+            return OK, "requests are re-heard by Whisper (accurate, offline)", ""
+        return (WARN if eng == "whisper" else OK), f"requests are heard by Vosk ({e.error or 'Whisper not available'})", ""
     add("speech engine", speech_engine)
 
     def selftrain_state():
