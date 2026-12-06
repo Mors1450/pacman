@@ -1,0 +1,66 @@
+"""Everyday 'just do it' commands (the user: 'it cant do simple tasks', 'it cant pull stuff up')."""
+import os
+import time
+from pathlib import Path
+from unittest import mock
+
+from base import AlwaysYes, PMCase
+from pacman_ai.ext.registry import CallContext
+
+
+class Everyday(PMCase):
+    def call(self, app, tool, args):
+        return app.registry.call(tool, args, CallContext(approver=AlwaysYes()))
+
+    def test_latest_download_is_shown_not_run(self):
+        app = self.make_app()
+        home = Path(self.tmp if hasattr(self, "tmp") else __import__("tempfile").mkdtemp())
+        dl = home / "Downloads"; dl.mkdir(parents=True, exist_ok=True)
+        old = dl / "old.pdf"; old.write_text("x"); os.utime(old, (time.time() - 7200, time.time() - 7200))
+        (dl / "new-setup.exe").write_text("x")
+        (dl / "half.crdownload").write_text("x")
+        opened = []
+        with mock.patch.object(Path, "home", return_value=home), \
+             mock.patch("pacman_ai.computer.desk.open_path", side_effect=lambda p: opened.append(p) or "ok"), \
+             mock.patch("subprocess.Popen", side_effect=lambda a, **k: opened.append(a)):
+            r = self.call(app, "files.latest_download", {})
+        self.assertTrue(r.ok, r.output)
+        self.assertIn("new-setup.exe", r.output)                       # newest finished file, not the half download
+        self.assertIn("just now", r.output)
+        self.assertEqual(opened, ["downloads"])                         # the folder is opened; the exe is NOT run
+
+    def test_maps_and_directions_open_google_maps(self):
+        app = self.make_app()
+        import pacman_ai.computer.browser as b
+        urls = []
+        with mock.patch.object(b, "open_url", side_effect=lambda u: urls.append(u) or "opened"):
+            self.assertIn("directions to the cn tower", self.call(app, "maps.open", {"place": "the cn tower", "how": "directions"}).output)
+            self.assertIn("on the map", self.call(app, "maps.open", {"place": "toronto"}).output)
+        self.assertEqual(urls, ["https://www.google.com/maps/dir/?api=1&destination=the+cn+tower", "https://www.google.com/maps/search/?api=1&query=toronto"])
+
+    def test_now_playing_reads_spotify(self):
+        app = self.make_app()
+        from pacman_ai.winapp import desktop_win as dw
+        with mock.patch("os.name", "nt"), mock.patch.object(dw, "spotify_title", return_value="Drake - Headlines"):
+            self.assertIn("Drake - Headlines on Spotify", self.call(app, "media.now", {}).output)
+        with mock.patch("os.name", "nt"), mock.patch.object(dw, "spotify_title", return_value=None):
+            self.assertIn("isn't open", self.call(app, "media.now", {}).output)
+
+    def test_news_works_without_setup(self):
+        from pacman_ai.intel.news import News
+        app = self.make_app()
+        self.assertEqual(app.news.feeds(), News.DEFAULT_FEEDS)
+
+    def test_phrases(self):
+        from pacman_ai.core import offline
+        i = offline.intent
+        self.assertEqual(i("pull up my downloads")["args"], {"path": "downloads"})
+        self.assertEqual(i("pull up my photos")["args"], {"path": "pictures"})
+        self.assertEqual(i("pull up my last download")["tool"], "files.latest_download")
+        self.assertEqual(i("show me the news")["tool"], "news.headlines")
+        self.assertEqual(i("what song is this")["tool"], "media.now")
+        self.assertEqual(i("how do i get to union station")["args"], {"place": "union station", "how": "directions"})
+        self.assertEqual(i("is my pc running hot")["tool"], "system.info")
+        self.assertEqual(i("pull up the weather")["tool"], "weather.get")
+        self.assertEqual(i("pull up a photo of donald trump")["tool"], "image.show")          # older rules still win
+        self.assertEqual(i("show me e bikes under 2000")["tool"], "browser.pullup")

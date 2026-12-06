@@ -790,6 +790,54 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("system.power", "Suspend, reboot, shut down or log out (always asks you)", {"action": "suspend|reboot|shutdown|logout"}, lambda action: desk.power(action), 3)
 
     # ---- pull things up in your browser + research notes
+    def _latest_download():
+        """'pull up my last download': show the newest file in Downloads (selected in Explorer). It is NOT run or opened."""
+        folder = Path.home() / "Downloads"
+        files = [f for f in folder.iterdir() if f.is_file() and not f.name.startswith(".")
+                 and f.suffix.lower() not in (".crdownload", ".part", ".tmp", ".partial")] if folder.is_dir() else []
+        if not files:
+            return "Your Downloads folder is empty."
+        f = max(files, key=lambda x: x.stat().st_mtime)
+        age = time.time() - f.stat().st_mtime
+        when = "just now" if age < 90 else f"{int(age // 60)} minutes ago" if age < 3600 else f"{int(age // 3600)} hours ago" if age < 172800 else f"{int(age // 86400)} days ago"
+        if os.name == "nt":
+            subprocess.Popen(["explorer", "/select,", str(f)])                    # highlights it; doesn't open it
+        else:
+            desk.open_path("downloads")
+        return f"Your newest download is {f.name} ({when}). I opened Downloads with it highlighted."
+
+    def _now_playing():
+        if os.name == "nt":
+            from .winapp import desktop_win as dw
+            t = dw.spotify_title()
+            st = dw.spotify_state(t) if t else None
+            if st == "playing":
+                return f"{t} on Spotify."
+            if t:
+                return "Spotify is paused right now."
+            return "Spotify isn't open, so I can't tell. (I can read what Spotify is playing, not other apps yet.)"
+        if shutil.which("playerctl"):
+            r = subprocess.run(["playerctl", "metadata", "--format", "{{artist}} - {{title}}"], capture_output=True, text=True, timeout=5)
+            if r.returncode == 0 and r.stdout.strip(" -\n"):
+                return r.stdout.strip() + "."
+        return "Nothing I can see is playing."
+
+    def _maps(place, origin=""):
+        from urllib.parse import urlencode
+        place = re.sub(r"\s+", " ", str(place or "")).strip(" .?!")
+        if len(place) < 2:
+            raise ValueError("say where")
+        if str(origin).strip().lower() in ("directions", "route", "here", "true", "yes", "1"):
+            browser.open_url("https://www.google.com/maps/dir/?" + urlencode({"api": 1, "destination": place}))
+            return f"Opened directions to {place} in Google Maps."
+        browser.open_url("https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": place}))
+        return f"Opened {place} on the map."
+
+    T("files.latest_download", "Show your newest download (highlighted in the Downloads folder; it is not opened or run)", {}, _latest_download, 1)
+    T("media.now", "What song is playing right now (reads Spotify's window)", {}, _now_playing, 0)
+    T("maps.open", "Show a place on Google Maps, or directions to it (how='directions')", {"place": "where", "how?": "map|directions"},
+      lambda place, how="map": _maps(place, how), 1)
+
     def _google(query):
         from urllib.parse import quote_plus
         return browser.open_url("https://www.google.com/search?q=" + quote_plus(query))

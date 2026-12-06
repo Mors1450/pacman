@@ -168,7 +168,7 @@ class NewsTests(unittest.TestCase):
         os.environ["PACMAN_HOME"] = __import__("tempfile").mkdtemp()
         cfg = Config()
         n = News(cfg)
-        self.assertIn("No news feeds", n.headlines())
+        self.assertEqual(n.feeds(), News.DEFAULT_FEEDS)                        # works out of the box (no command-line setup)
         cfg.set("news.feeds", [f"http://127.0.0.1:{srv.server_port}/rss"])
         self.assertIn("couldn't read", n.headlines())                           # private hosts blocked by default
         cfg.set("news.allow_private", True)

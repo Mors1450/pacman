@@ -111,6 +111,22 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:(?:can you |could you )?(?:pull up|bring up|open|show(?: me)?|go to|take me to) )(?:my |the )?(downloads|documents|desktop|pictures|photos|music|videos|home)(?: folder)?$",
+         lambda m: _tool("app.open_path", {"path": {"photos": "pictures"}.get(m.group(1), m.group(1))})),
+        (r"^(?:(?:can you |could you )?(?:pull up|bring up|open|show(?: me)?|find|where(?:'s| is)) )?(?:my |the )?(?:last|latest|newest|most recent) (?:download|downloaded file|thing i downloaded|file i downloaded)\??$",
+         lambda m: _tool("files.latest_download", {})),
+        (r"^(?:pull up|bring up|show(?: me)?|open|check|get(?: me)?) (?:the |today'?s )?(?:weather|forecast)(?: (today|tomorrow))?$",
+         lambda m: _tool("weather.get", {"when": "tomorrow" if m.group(1) == "tomorrow" else "today"})),
+        (r"^(?:pull up|bring up|show(?: me)?|give me|read(?: me)?|tell me|get(?: me)?|what(?:'s| is)) (?:the |today'?s |some |latest )*(?:news|headlines)(?: today| headlines)?$|^what(?:'s| is) (?:going on|happening) in the world\??$",
+         lambda m: _tool("news.headlines", {})),
+        (r"^(?:what(?:'s| is) (?:playing|this song|the song|this track|on spotify)(?: right now| now)?|what song is (?:this|playing|on)|who (?:sings|is singing) (?:this|it))\??$",
+         lambda m: _tool("media.now", {})),
+        (r"^(?:read|show|list|open|pull up)(?: me)? (?:all )?(?:my|the) notes$|^what(?:'s| is| are) (?:in )?my notes\??$", lambda m: _tool("note.list", {})),
+        (r"^(?:(?:give me |get me |show me |pull up |open )?directions|navigate|take me|how do i get) to (.{2,80}?)\??$", lambda m: _tool("maps.open", {"place": m.group(1), "how": "directions"})),
+        (r"^(?:pull up|bring up|show(?: me)?|open)(?: me)? (?:a |the )?map (?:of|for) (.{2,80})$|^where is (.{2,60}) on (?:a|the) map\??$|^show (.{2,60}) on (?:a|the) map$",
+         lambda m: _tool("maps.open", {"place": m.group(1) or m.group(2) or m.group(3)})),
+        (r"^(?:is my (?:pc|computer|laptop|cpu|gpu)(?: running| getting)? (?:hot|warm|overheating)|how (?:hot|warm) is my (?:pc|computer|laptop|cpu|gpu)|(?:what(?:'s| is) )?(?:my )?(?:cpu|gpu|pc) temp(?:erature)?)\??$",
+         lambda m: _tool("system.info", {})),
         (r"^(?:what(?:'s| is) new|what (?:changes|updates|improvements) (?:have you|did you) (?:made|make|got|get)(?: to yourself)?|what did you (?:change|improve|update|fix)(?: about yourself| in yourself)?|what have you (?:changed|improved|fixed)(?: about yourself)?)\??$",
          lambda m: _tool("pakman.whats_new", {})),
         (r"^(?:(?:can you |could you )?(?:pull up|bring up|show me|show|find|get|search(?: for)?|look up|google)(?: me| us)? )(?:a |an |some |the )?(?:photo|phot|foto|picture|pictre|pitcure|pic|image|imag|photograph|selfie) (?:of |showing )?(.{2,120})$",

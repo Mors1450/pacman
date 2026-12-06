@@ -40,8 +40,11 @@ class News:
         self.cfg = cfg
         self._cache: tuple[float, str] | None = None
 
+    DEFAULT_FEEDS = ["https://www.cbc.ca/webfeed/rss/rss-topstories", "https://feeds.bbci.co.uk/news/world/rss.xml"]
+
     def feeds(self) -> list[str]:
-        return list(self.cfg.get("news.feeds", []) or [])
+        """Your feeds, or two public ones (CBC, BBC) so "show me the news" works out of the box."""
+        return list(self.cfg.get("news.feeds", []) or []) or list(self.DEFAULT_FEEDS)
 
     def headlines(self, per_feed: int = 4, refresh: bool = False) -> str:
         if not self.feeds():
