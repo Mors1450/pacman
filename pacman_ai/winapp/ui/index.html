@@ -195,7 +195,7 @@
       <div class="row"><input id="mem-new" placeholder="Tell Pakman something to remember"><select id="mem-kind"><option value="preference">Preference</option><option value="fact" selected>Fact</option><option value="instruction">Instruction</option><option value="project">Project</option></select><button id="mem-add" class="primary">Remember</button></div>
       <div class="row"><div id="mem-filters" class="chips"></div><input id="mem-find" placeholder="Search memories" autocomplete="off"></div>
       <div class="row"><button id="mem-mapbtn" class="ghost">Show the memory map</button></div>
-      <div id="mem-map" class="memmap" hidden><canvas id="mem-canvas" width="1100" height="520"></canvas><div id="mem-pick" class="small"></div></div>
+      <div id="mem-map" class="memmap" hidden><div class="row memmaphead"><div id="mem-legend" class="memlegend"></div><button id="mem-full" class="mini ghost">Full screen</button></div><canvas id="mem-canvas" width="1100" height="520"></canvas><div id="mem-pick" class="small"></div></div>
       <div id="mem-list"></div></section>
     <section id="tab-phone" class="tabpane"><h2>Your phone</h2>
       <div class="dim small">Free and private. Nothing can ring or answer using your own phone number, so Pakman uses a Telegram bot that only you can talk to: it sends you updates and a morning briefing, and you can message it to ask things. Make the bot in Telegram: open @BotFather, send /newbot, and copy the token it gives you.</div>

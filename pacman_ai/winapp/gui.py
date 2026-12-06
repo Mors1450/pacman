@@ -939,6 +939,10 @@ class GuiApi:
             x, y = f"m{l['a']}", f"m{l['b']}"
             if x in ids and y in ids:
                 edges.append([x, y])
+        for c in sorted(self.convs.values(), key=lambda c: -c.get("updated", 0))[:30]:      # your conversations are hubs too
+            t = str(c.get("title") or "").strip()
+            if t and t.lower() != "new conversation":
+                nodes.append({"id": f"c{c['id']}", "kind": "chat", "label": redact(t)[:80], "w": 2})
         stop = {"that", "this", "with", "have", "like", "want", "from", "your", "about", "always", "never", "prefer", "when", "what", "they", "them",
                 "will", "would", "should", "there", "their", "been", "into", "uses", "using", "make", "more", "just", "some", "only", "very"}
         words = {n["id"]: {w for w in re.findall(r"[a-z0-9]{4,}", n["label"].lower()) if w not in stop} for n in nodes}
@@ -947,7 +951,7 @@ class GuiApi:
         mids = [n["id"] for n in nodes]
         for i, x in enumerate(mids):                      # memories that mention the same thing (a name, a place, a project) are connected
             for y in mids[i + 1:]:
-                if deg.get(x, 0) >= 5 or deg.get(y, 0) >= 5:
+                if deg.get(x, 0) >= 8 or deg.get(y, 0) >= 8:
                     continue
                 if words[x] & words[y] and (x, y) not in seen:
                     seen.add((x, y))

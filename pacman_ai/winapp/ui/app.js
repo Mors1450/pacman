@@ -630,30 +630,39 @@ $('ac-save').onclick=async()=>{ try{ const r=await post('/api/app/phone',{action
 $('ac-call').onclick=async()=>{ const number=$('ac-num').value.trim(), goal=$('ac-goal').value.trim(); if(!number||!goal) return; await runTool('calls.ai_call',{number,goal},$('ac-out')); loadCalls() };
 document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
 
-// ---- memory map: a live force-directed picture of what Pakman knows and how it connects (drag to move, click to read)
+// ---- memory map: a live, glowing force-directed picture of what Pakman knows and how it connects (drag to move, click to read)
 (function(){
-  const COL={preference:'#ff3fd0',fact:'#22e6ff',instruction:'#ffd166',project:'#3ddc84',lesson:'#b48cff',goal:'#3ddc84'};
+  const COL={preference:'#ff3fd0',fact:'#22e6ff',instruction:'#ffd166',project:'#3ddc84',lesson:'#b48cff',goal:'#3ddc84',chat:'#ff9f43'};
+  const NAME={preference:'Preference',fact:'Fact',instruction:'Instruction',project:'Project',lesson:'Lesson',goal:'Project',chat:'Conversation'};
   let G=null, run=false, drag=null, pick=null;
-  const cv=$('mem-canvas'), x=cv.getContext('2d');
-  async function load(){ try{ const d=await api('/api/app/memgraph'); const W=cv.width,H=cv.height;
-    const idx={}; G={n:d.nodes.map((n,i)=>{ idx[n.id]=i; return {...n, x:W/2+Math.cos(i*2.4)*(60+i*3)%W*.4, y:H/2+Math.sin(i*2.4)*(60+i*2)%H*.4, vx:0, vy:0} }),
-      e:d.edges.map(([a,b])=>[idx[a],idx[b]]).filter(([a,b])=>a!=null&&b!=null)}; if(!run){ run=true; requestAnimationFrame(step) } }catch(e){ toast(e.message) } }
-  function step(){ if(!G||$('mem-map').hidden||!$('tab-memory').classList.contains('on')){ run=false; return } requestAnimationFrame(step);
+  const wrap=$('mem-map'), cv=$('mem-canvas'), x=cv.getContext('2d');
+  function size(){ if(document.fullscreenElement===wrap){ cv.width=window.innerWidth; cv.height=window.innerHeight-40 } else { cv.width=1100; cv.height=520 } }
+  async function load(){ try{ const d=await api('/api/app/memgraph'); size(); const W=cv.width,H=cv.height; const idx={};
+    const kinds=[...new Set(d.nodes.map(n=>n.kind))]; const anchor={}; kinds.forEach((k,i)=>{ const a=i/kinds.length*6.283; anchor[k]=[W/2+Math.cos(a)*W*.25, H/2+Math.sin(a)*H*.25] });
+    G={n:d.nodes.map((n,i)=>{ idx[n.id]=i; const an=anchor[n.kind]; return {...n, deg:0, ax:an[0], ay:an[1], x:an[0]+Math.cos(i*2.4)*40, y:an[1]+Math.sin(i*2.4)*40, vx:0, vy:0} }), e:[]};
+    for(const [a,b] of d.edges){ const i=idx[a], j=idx[b]; if(i==null||j==null) continue; G.e.push([i,j]); G.n[i].deg++; G.n[j].deg++ }
+    const lg=$('mem-legend'); clear(lg); const seenL=new Set(); for(const k of kinds){ if(seenL.has(NAME[k]||k)) continue; seenL.add(NAME[k]||k); const s=el('span','lg'); const dot=el('i'); dot.className='lgdot'; dot.dataset.k=k; s.append(dot, document.createTextNode(' '+(NAME[k]||k))); lg.append(s) }
+    if(!run){ run=true; requestAnimationFrame(step) } }catch(e){ toast(e.message) } }
+  function step(t){ if(!G||wrap.hidden||!$('tab-memory').classList.contains('on')){ run=false; return } requestAnimationFrame(step);
     const N=G.n, W=cv.width, H=cv.height;
-    for(let i=0;i<N.length;i++){ const a=N[i]; for(let j=i+1;j<N.length;j++){ const b=N[j]; let dx=a.x-b.x, dy=a.y-b.y, d2=dx*dx+dy*dy+.01; if(d2>40000) continue; const f=900/d2; dx*=f; dy*=f; a.vx+=dx; a.vy+=dy; b.vx-=dx; b.vy-=dy } }
-    for(const [i,j] of G.e){ const a=N[i], b=N[j]; const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy)||1, f=(d-70)*.02/d; a.vx+=dx*f; a.vy+=dy*f; b.vx-=dx*f; b.vy-=dy*f }
-    for(const n of N){ if(n===drag) continue; n.vx+=(W/2-n.x)*.0008; n.vy+=(H/2-n.y)*.0012; n.vx*=.82; n.vy*=.82; n.x=Math.max(10,Math.min(W-10,n.x+n.vx)); n.y=Math.max(22,Math.min(H-12,n.y+n.vy)) }
+    for(let i=0;i<N.length;i++){ const a=N[i]; for(let j=i+1;j<N.length;j++){ const b=N[j]; let dx=a.x-b.x, dy=a.y-b.y, d2=dx*dx+dy*dy+.01; if(d2>60000) continue; const f=1100/d2; dx*=f; dy*=f; a.vx+=dx; a.vy+=dy; b.vx-=dx; b.vy-=dy } }
+    for(const [i,j] of G.e){ const a=N[i], b=N[j]; const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy)||1, f=(d-80)*.015/d; a.vx+=dx*f; a.vy+=dy*f; b.vx-=dx*f; b.vy-=dy*f }
+    for(const n of N){ if(n===drag) continue; n.vx+=(n.ax-n.x)*.0015; n.vy+=(n.ay-n.y)*.0015; n.vx*=.84; n.vy*=.84; n.x=Math.max(14,Math.min(W-14,n.x+n.vx)); n.y=Math.max(24,Math.min(H-14,n.y+n.vy)) }
     x.clearRect(0,0,W,H); x.lineWidth=1;
-    for(const [i,j] of G.e){ const a=N[i], b=N[j]; x.globalAlpha=(pick===a||pick===b)?.8:.18; x.strokeStyle='#4fd6ff'; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke() }
-    for(const n of N){ x.globalAlpha=pick&&pick!==n?.7:1; x.fillStyle=COL[n.kind]||'#aab'; x.shadowColor=x.fillStyle; x.shadowBlur=pick===n?18:6; x.beginPath(); x.arc(n.x,n.y,4+n.w*1.6,0,6.283); x.fill() }
-    x.shadowBlur=0; x.globalAlpha=1; x.fillStyle='#cfe7f2'; x.font='11px Inter, Segoe UI, sans-serif';
-    for(const n of N) if(n.w>=3||n===pick||N.length<25) x.fillText(n.label.slice(0,28)+(n.label.length>28?'…':''), n.x+8, n.y-6) }
+    for(const [i,j] of G.e){ const a=N[i], b=N[j]; x.globalAlpha=(pick===a||pick===b)?.85:.16; x.strokeStyle=pick===a||pick===b?'#ffffff':'#3ddc84'; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke() }
+    const pulse=1+.06*Math.sin((t||0)/500);
+    for(const n of N){ const r=(4+Math.sqrt(n.deg)*3+n.w)*(n===pick?1.25:1); x.globalAlpha=pick&&pick!==n?.75:1; x.fillStyle=COL[n.kind]||'#aab'; x.shadowColor=x.fillStyle; x.shadowBlur=n===pick?26:14;
+      x.beginPath(); x.arc(n.x,n.y,r*(n.deg>=3?pulse:1),0,6.283); x.fill() }
+    x.shadowBlur=0; x.globalAlpha=1; x.fillStyle='#d8eef6'; x.font='12px Inter, Segoe UI, sans-serif';
+    for(const n of N) if(n.deg>=3||n.kind==='goal'||n.kind==='chat'||n===pick||N.length<25) { const lab=n.label.slice(0,30)+(n.label.length>30?'…':''); const w=x.measureText(lab).width; x.fillText(lab, n.x+10+w>W-6?n.x-10-w:n.x+10, n.y-8) } }
   function at(ev){ const r=cv.getBoundingClientRect(), mx=(ev.clientX-r.left)*cv.width/r.width, my=(ev.clientY-r.top)*cv.height/r.height;
-    let best=null, bd=400; for(const n of (G?G.n:[])){ const d=(n.x-mx)**2+(n.y-my)**2; if(d<bd){ bd=d; best=n } } return [best,mx,my] }
-  cv.addEventListener('pointerdown',ev=>{ const [n]=at(ev); if(n){ drag=n; pick=n; $('mem-pick').textContent=(({preference:'Preference',fact:'Fact',instruction:'Instruction',project:'Project',lesson:'Lesson',goal:'Goal'})[n.kind]||n.kind)+': '+n.label; cv.setPointerCapture(ev.pointerId) } });
+    let best=null, bd=500; for(const n of (G?G.n:[])){ const d=(n.x-mx)**2+(n.y-my)**2; if(d<bd){ bd=d; best=n } } return [best,mx,my] }
+  cv.addEventListener('pointerdown',ev=>{ const [n]=at(ev); if(n){ drag=n; pick=n; $('mem-pick').textContent=(NAME[n.kind]||n.kind)+': '+n.label+'  ('+n.deg+' connection'+(n.deg===1?'':'s')+')'; cv.setPointerCapture(ev.pointerId) } });
   cv.addEventListener('pointermove',ev=>{ if(!drag) return; const [,mx,my]=at(ev); drag.x=mx; drag.y=my; drag.vx=drag.vy=0 });
   cv.addEventListener('pointerup',()=>{ drag=null });
-  $('mem-mapbtn').onclick=()=>{ const m=$('mem-map'); m.hidden=!m.hidden; $('mem-mapbtn').textContent=m.hidden?'Show the memory map':'Hide the memory map'; if(!m.hidden) load() };
+  $('mem-mapbtn').onclick=()=>{ wrap.hidden=!wrap.hidden; $('mem-mapbtn').textContent=wrap.hidden?'Show the memory map':'Hide the memory map'; if(!wrap.hidden) load() };
+  $('mem-full').onclick=()=>{ if(document.fullscreenElement) document.exitFullscreen(); else if(wrap.requestFullscreen) wrap.requestFullscreen().catch(()=>{}) };
+  document.addEventListener('fullscreenchange',()=>{ if(G) load() });
 })();
 
 // ---- Projects workspace
