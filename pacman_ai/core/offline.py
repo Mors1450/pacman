@@ -86,6 +86,7 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:fix|find|set ?up|config(?:ure)?|check|test) (?:my |the )?(?:mic|microphone)$|^(?:my )?(?:mic|microphone) (?:isn'?t|is not|doesn'?t|does not|not) (?:working|work|picking up)|^(?:you )?(?:can(?:'|no)?t|cannot|can not|don'?t|do not|aren'?t|are not) (?:hear|hearing|picking up) me(?: at all| well| properly)?$|^(?:why )?(?:can'?t|can not) you hear me\??$|^(?:i )?(?:can'?t|cannot) get you to hear me$", lambda m: _tool("mic.autoconfig", {}, "Say something for three seconds")),
         (r"^(?:say|read|tell me) (?:the rest|that all|it all|all of (?:that|it)|that out|it out|that to me|that out loud)$|^(?:read|say) (?:that|it)(?: (?:out loud|aloud|to me|again|all))?$|^(?:go on|continue reading|keep reading)$", lambda m: _tool("voice.read_last", {})),
         (r"^(?:free up|clear up|make) (?:some )?(?:storage|space|disk space|room)(?: on my (?:pc|computer|drive|disk))?$|^(?:clean|clear)(?: out| up)? my (?:pc|computer|disk|drive|storage)$|^clean ?up(?: my (?:pc|computer))?$|^what(?:'s| is) (?:taking|using) (?:up )?(?:all )?(?:my )?(?:space|storage)\??$", lambda m: _tool("cleanup.run", {})),
         (r"^(?:clean|clear)(?: out| up)? my (?:pc|computer|disk|drive|storage|junk)(?: for real| now| properly)$|^(?:actually |really )(?:delete|clean|clear) (?:the )?(?:junk|cache|trash|temp files?)$|^(?:yes,? )?(?:go ahead and )?(?:delete|clean|clear) (?:the )?(?:junk|cache|trash|temp files?)$", lambda m: _tool("cleanup.run", {"apply": "true"})),

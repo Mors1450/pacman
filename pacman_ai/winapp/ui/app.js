@@ -73,6 +73,7 @@ function testBtn(id, kind, out){ $(id).onclick = async () => { const o=$(out); o
     if(kind==='mic'){ o.textContent = r.ok ? ('Heard '+r.verdict+' on “'+r.device+'”'+(r.peak<60?' – check the mute switch / Windows microphone privacy':'')) : (r.error||'no microphone worked'); o.className = 'small '+(r.ok&&r.peak>=60?'ok':'bad') }
     else { o.textContent = r.ok ? (kind==='speaker'?'Did you hear a beep?':'Playing…') : (r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }
   }catch(e){o.textContent=e.message;o.className='small bad'} } }
+$('t-findmic').onclick = async()=>{ const o=$('r-mic'); o.textContent='Say "testing one two three" now...'; o.className='small'; try{ const r=await post('/api/app/test',{kind:'findmic'}); o.textContent=r.message+(r.heard?'  (heard: '+r.heard+')':''); o.className='small '+(r.ok?'ok':'bad'); if(r.ok) loadDevices() }catch(e){ o.textContent=e.message; o.className='small bad' } };
 testBtn('t-mic','mic','r-mic'); testBtn('t-speaker','speaker','r-speaker'); testBtn('t-voice','voice','r-speaker');
 
 // ---- chat
@@ -162,7 +163,7 @@ async function welcome(){
   }catch(e){}
 }
 async function setupTest(kind,label){ const o=$('setup-out'); o.textContent='Testing '+label+'...'; try{ const r=await post('/api/app/test',{kind:kind}); o.textContent=r.ok?(kind==='speaker'?'Did you hear a beep? If not, pick another speaker in Voice & audio.':(r.peak!=null&&r.peak<300?'I can barely hear the mic - raise Windows input volume or pick another mic.':'Microphone works.')):(r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }catch(e){ o.textContent=e.message; o.className='small bad' } }
-$('setup-mic').onclick=()=>setupTest('mic','microphone'); $('setup-spk').onclick=()=>setupTest('speaker','speakers');
+$('setup-mic').onclick=async()=>{ const o=$('setup-out'); o.textContent='Say "testing one two three" now...'; try{ const r=await post('/api/app/test',{kind:'findmic'}); o.textContent=r.message; o.className='small '+(r.ok?'ok':'bad') }catch(e){ o.textContent=e.message; o.className='small bad' } }; $('setup-spk').onclick=()=>setupTest('speaker','speakers');
 $('setup-voice').onclick = async()=>{ try{ await post('/api/app/send',{text:'voice test'}) }catch(e){toast(e.message)} poll() };
 $('setup-done').onclick = ()=>{ $('setup').hidden=true };
 $('interrupt').onclick = async()=>{ try{ await post('/api/app/voice',{action:'interrupt'}) }catch(e){toast(e.message)} poll() };

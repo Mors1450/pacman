@@ -305,6 +305,47 @@ def probe_main(argv: list[str], sd=None) -> dict:
             "verdict": "silent" if peak < 60 else "very quiet" if peak < 600 else "good"}
 
 
+def scan_main(argv: list[str], sd=None) -> dict:
+    """Listen on EVERY real microphone at the same time for a few seconds (the user talks), and report how loud each one heard them."""
+    import threading
+    import time as _t
+    opt = _opts(argv)
+    secs = max(1.0, min(float(opt.get("seconds", 3)), 8.0))
+    sd = sd or _sd()
+    devs = list_devices(sd)
+    results: dict[int, dict] = {}
+    lock = threading.Lock()
+
+    def listen(d):
+        entry = {"index": d["index"], "name": d["name"], "virtual": d["virtual"], "default": d["default"], "peak": 0, "rms": 0, "ok": False, "error": ""}
+        try:
+            info = sd.query_devices(d["index"], "input")
+            sr = int(info.get("default_samplerate") or 16000)
+            ch = 1
+            st = sd.RawInputStream(samplerate=sr, channels=ch, dtype="int16", device=d["index"], blocksize=int(sr * 0.1))
+            st.start()
+            entry["ok"] = True
+            end = _t.time() + secs
+            rms_sum, n = 0, 0
+            while _t.time() < end:
+                data, _o = st.read(int(sr * 0.1))
+                pk, rm = peak_rms(to_mono(bytes(data), ch))
+                entry["peak"] = max(entry["peak"], pk)
+                rms_sum, n = rms_sum + rm, n + 1
+            entry["rms"] = int(rms_sum / max(1, n))
+            st.close()
+        except Exception as e:  # noqa: BLE001
+            entry["error"] = str(e)[:120]
+        with lock:
+            results[d["index"]] = entry
+    threads = [threading.Thread(target=listen, args=(d,), daemon=True) for d in devs["inputs"][:8]]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(secs + 6)
+    return {"ok": True, "devices": sorted(results.values(), key=lambda e: -e["peak"])}
+
+
 def _opts(argv: list[str]) -> dict:
     o, i = {}, 0
     while i < len(argv):
@@ -341,10 +382,13 @@ def main(argv: list[str]) -> int:
     if mode == "probe":
         print(json.dumps(probe_main(rest)))
         return 0
+    if mode == "scan":
+        print(json.dumps(scan_main(rest)))
+        return 0
     if mode == "tone":
         import io
         return play_main(["--rate", "22050"] + rest, inp=io.BytesIO(tone_bytes()))
-    print("usage: record | play | devices | probe | tone", file=sys.stderr)
+    print("usage: record | play | devices | probe | scan | tone", file=sys.stderr)
     return 64
 
 

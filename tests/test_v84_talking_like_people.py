@@ -850,3 +850,63 @@ class ReadLastTests(unittest.TestCase):
         from pacman_ai.core import offline
         for p in ("say the rest", "read that to me", "read it all"):
             self.assertEqual((offline.intent(p) or {}).get("tool"), "voice.read_last", p)
+
+
+class FindMicTests(unittest.TestCase):
+    DEVS = [{"index": 1, "name": "Headset Mic", "ok": True, "virtual": False, "default": False, "peak": 3200},
+            {"index": 2, "name": "Webcam Mic", "ok": True, "virtual": False, "default": True, "peak": 80},
+            {"index": 3, "name": "VoiceMeeter Output", "ok": True, "virtual": True, "default": False, "peak": 9000}]
+
+    def test_choice_prefers_real_loud_mic(self):
+        from pacman_ai.winapp import micscan
+        best, why = micscan.choose(self.DEVS)
+        self.assertEqual(best["name"], "Headset Mic")
+        self.assertEqual(why, "good")
+        none, why2 = micscan.choose([dict(d, peak=20) for d in self.DEVS])
+        self.assertIsNone(none)
+        self.assertIn("muted", why2)
+        none2, why3 = micscan.choose([{"ok": False, "name": "x", "peak": 0}])
+        self.assertIn("privacy", why3.lower())
+
+    def test_autoconfig_saves_and_quiet_mic_gets_boost(self):
+        from base import PMCase
+        from pacman_ai.winapp import micscan
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        r = micscan.autoconfig(app, run={"devices": [dict(self.DEVS[0], peak=700)]})
+        self.assertTrue(r["ok"])
+        self.assertEqual(app.cfg.get("audio.input_device"), "Headset Mic")
+        self.assertEqual(app.cfg.get("voice.speech_peak"), 200)
+        r2 = micscan.autoconfig(app, run={"devices": [dict(d, peak=10) for d in self.DEVS]})
+        self.assertFalse(r2["ok"])
+
+    def test_scan_helper_with_fake_audio(self):
+        from pacman_ai.winapp import audio
+        import struct
+        class FakeStream:
+            def __init__(self, level): self.level = level
+            def start(self): pass
+            def close(self): pass
+            def read(self, n): return struct.pack("<h", self.level) * n, False
+        class FakeSD:
+            class default: device = (1, None); hostapi = 0
+            def query_hostapis(self, i): return {"devices": [1, 2], "default_input_device": 1, "default_output_device": -1}
+            def query_devices(self, dev=None, kind=None):
+                if dev is None:
+                    return [{"name": "none", "max_input_channels": 0, "max_output_channels": 0, "default_samplerate": 16000},
+                            {"name": "Loud Mic", "max_input_channels": 1, "max_output_channels": 0, "default_samplerate": 16000},
+                            {"name": "Quiet Mic", "max_input_channels": 1, "max_output_channels": 0, "default_samplerate": 16000}]
+                return self.query_devices()[dev]
+            def RawInputStream(self, samplerate, channels, dtype, device, blocksize):
+                return FakeStream(5000 if device == 1 else 40)
+        out = audio.scan_main(["--seconds", "1"], sd=FakeSD())
+        self.assertEqual(out["devices"][0]["name"], "Loud Mic")
+        self.assertGreater(out["devices"][0]["peak"], out["devices"][1]["peak"])
+
+    def test_phrases(self):
+        from pacman_ai.core import offline
+        for p in ("fix my mic", "you can't hear me", "my mic isn't working", "why can't you hear me"):
+            self.assertEqual((offline.intent(p) or {}).get("tool"), "mic.autoconfig", p)
+        self.assertEqual((offline.intent("i can't hear you") or {}).get("tool"), "voice.doctor")

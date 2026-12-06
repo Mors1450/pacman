@@ -568,6 +568,12 @@ class GuiApi:
                 return json.loads(r.stdout.strip().splitlines()[-1])
             except (ValueError, IndexError):
                 return {"ok": False, "error": (r.stderr or "the microphone test didn't answer").strip()[-200:]}
+        if kind == "findmic":
+            from . import micscan
+            r = micscan.autoconfig(self.app)
+            if r.get("ok") and self._voice_running():
+                self._restart_voice()
+            return r
         if kind == "speaker":
             r = subprocess.run(P.helper_cmd("tone", "--device", str(self.app.cfg.get("audio.output_device", "auto"))), capture_output=True, text=True, timeout=20,
                                creationflags=CREATE_NO_WINDOW)

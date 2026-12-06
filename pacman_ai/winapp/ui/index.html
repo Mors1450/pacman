@@ -26,7 +26,7 @@
 
     <section id="tab-home" class="tabpane on">
       <div id="setup" class="card" hidden><h3>Welcome - let's get you set up</h3><div id="setup-list"></div>
-        <div class="row"><button id="setup-mic" class="primary">1. Test microphone</button><button id="setup-spk" class="primary">2. Test speakers</button><span id="setup-out" class="small"></span></div>
+        <div class="row"><button id="setup-mic" class="primary">1. Find my microphone (talk for 3 seconds)</button><button id="setup-spk" class="primary">2. Test speakers</button><span id="setup-out" class="small"></span></div>
         <div class="row"><button id="setup-voice" class="primary">3. Test voice end to end</button><button id="setup-done">Done</button></div></div>
       <div class="home">
         <div class="chat">
@@ -56,7 +56,7 @@
           <label>Counts as speech above (loudness)<input id="s-voice.speech_peak" type="number" min="200" max="20000"></label>
           <label>Voice-activity sensitivity (1 = needs loud speech, 10 = picks up quiet speech)<input id="s-voice.vad_sensitivity" type="number" min="1" max="10"></label>
           <label>Speech recognition model<select id="s-voice.vosk_model"></select></label>
-          <div class="row"><button id="t-mic" class="primary">Test microphone</button><span id="r-mic" class="small"></span></div></div>
+          <div class="row"><button id="t-findmic" class="primary">Find my microphone (talk for 3 seconds)</button><button id="t-mic">Test microphone</button><span id="r-mic" class="small"></span></div></div>
         <div class="card"><h3>Speakers &amp; voice</h3>
           <label>Which speaker<select id="s-audio.output_device"></select></label>
           <label>Piper voice<select id="s-voice.piper_voice"></select></label>

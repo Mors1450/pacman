@@ -1004,6 +1004,17 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         app.voice.speak(clean[:4000], follow=False)
         return "Reading my last answer in full."
     T("voice.read_last", "Read Pakman's last answer out loud in full ('say the rest', 'read that to me')", {}, _say_rest, 1)
+    def _find_mic():
+        from .winapp import micscan
+        r = micscan.autoconfig(app)
+        if r.get("ok") and app.voice is not None:
+            try:
+                app.voice.stop()
+                app.start_voice()
+            except Exception:  # noqa: BLE001
+                pass
+        return r["message"]
+    T("mic.autoconfig", "Fix the microphone: listen on every mic for 3 seconds while the user talks, pick the one that hears them, and set it up", {}, _find_mic, 1)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
     T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),
