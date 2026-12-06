@@ -47,6 +47,21 @@ def unverified_claim(answer: str, steps: list[dict]) -> str | None:
     return None
 
 
+PROMISE = re.compile(r"\b(let me (?:try|correct|fix|redo|retry|attempt|check|do|run|open|look|take|get|find)|i(?:'ll| will| shall| am going to|'m going to) (?:try|correct|fix|redo|retry|attempt|check|do|run|open|look|take|get|find|now)|"
+                     r"(?:try|attempt|trying) (?:that )?again|one moment|give me a (?:moment|second)|(?:correct|fix) (?:that|this|it) and)\b", re.I)
+
+
+def unkept_promise(answer: str, steps: list[dict]) -> str | None:
+    """The model said it WILL do something ('let me correct that and try again') instead of doing it. Make it act now."""
+    a = (answer or "").strip()
+    if not a or len(a) > 400 or not PROMISE.search(a):
+        return None
+    if steps and steps[-1]["ok"] and not re.search(r"(?:misconfigur|apolog|sorry|error|fail|mistake)", a, re.I):
+        return None
+    return ("You just said you would do something, but you only wrote words, so NOTHING happened. Do it now: reply with the tool call (valid JSON) that performs it. "
+            "If you really cannot, say plainly what is stopping you and what the user can do.")
+
+
 def extract_json(text: str) -> dict | None:
     """Pull the first JSON object out of a model reply (tolerates code fences and chatter around it)."""
     text = text.strip()
@@ -212,6 +227,7 @@ class Orchestrator:
         seen: dict[str, int] = {}
         answer, ok, bad_format, backend = "", True, 0, ""
         nudged, repaired, avoid_hits, unverified = False, 0, 0, False
+        promised = 0
 
         for n in range(limit):
             if self.guardian.estopped:
@@ -256,10 +272,16 @@ class Orchestrator:
             if "final" in action:
                 answer = str(action["final"])
                 warn = None if nudged else unverified_claim(answer, steps)
+                kept = False
+                if warn is None and promised < 2:
+                    warn = unkept_promise(answer, steps)
+                    kept = bool(warn)
+                    promised += 1 if kept else 0
                 if stream is not None:
                     stream.discard() if warn else stream.commit()
-                if warn:                                   # claimed success after a failed call: make it re-check once
-                    nudged = unverified = True
+                if warn:                                   # claimed success after a failed call, or promised instead of acting: make it do it
+                    if not kept:
+                        nudged = unverified = True
                     messages += [{"role": "assistant", "content": json.dumps({"final": answer})},
                                  {"role": "user", "content": warn}]
                     answer = ""
@@ -304,6 +326,9 @@ class Orchestrator:
 
         if self.guardian.estopped and not answer:
             answer, ok = "Emergency stop is active.", False
+        if ok and promised >= 2 and unkept_promise(answer, steps):
+            ok = False                                               # it kept saying "let me try again" and never did: do not tick it off as done
+            answer = answer.rstrip() + " (I didn't manage to actually do it. Tell me to try again, or say it a different way.)"
         if not str(answer).strip():                                  # never go silent: say what happened and what I can do instead
             from . import abilities
             if steps and steps[-1]["ok"]:

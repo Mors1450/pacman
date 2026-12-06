@@ -811,3 +811,13 @@ class FixAllTests(unittest.TestCase):
         r = g.fix_all({})
         self.assertEqual(len(r["fixed"]), 1)
         self.assertIn("Fixed 1", r["message"])
+
+
+class PromiseTests(unittest.TestCase):
+    def test_promise_without_action_is_caught(self):
+        from pacman_ai.core.orchestrator import unkept_promise
+        said = "Apologies, sir. It seems I misconfigured the parameters. Let me correct that and attempt again."
+        self.assertIsNotNone(unkept_promise(said, [{"ok": False, "tool": "x", "summary": "bad args"}]))
+        self.assertIsNotNone(unkept_promise("I'll try again.", []))
+        self.assertIsNone(unkept_promise("Done. I opened Chrome.", [{"ok": True, "tool": "app.open", "summary": "ok"}]))
+        self.assertIsNone(unkept_promise("The capital of France is Paris.", []))
