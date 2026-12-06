@@ -75,6 +75,14 @@ def set_volume(level: int) -> int:
     return level
 
 
+def is_muted() -> bool:
+    _need()
+    r = _ps(_vol_script("[PkVol]::Muted()"))
+    if r.returncode or not (r.stdout or "").strip():
+        raise RuntimeError("couldn't read mute (is an audio device present?)")
+    return (r.stdout or "").strip().lower().startswith("t")
+
+
 def set_mute(on: bool) -> bool:
     _need()
     r = _ps(_vol_script(f"[PkVol]::Mute(${'true' if on else 'false'})"))

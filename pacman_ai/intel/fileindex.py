@@ -1,6 +1,6 @@
 """Search your own files, and keep offline knowledge packs.
 
-* Index folders you choose (index.folders) - text, code, markdown, HTML, PDF (needs pdftotext), Word/OpenOffice documents.
+* Index folders you choose (index.folders) - text, code, markdown, HTML, PDF (pdftotext, or the bundled pypdf), Word/OpenOffice documents.
   Incremental: only changed files are re-read. Deleted files drop out of the index.
 * A *knowledge pack* is a named folder of reference documents (a saved wiki, language docs, man pages as text, your course notes...).
   Packs are searched like everything else but can be asked for by name, and work with no internet at all.
@@ -54,10 +54,8 @@ def extract(p: Path) -> str:
     if ext in TEXT_EXT:
         return p.read_text(errors="replace", encoding="utf-8")
     if ext == ".pdf":
-        if not shutil.which("pdftotext"):
-            return ""
-        r = subprocess.run(["pdftotext", "-q", "-layout", str(p), "-"], capture_output=True, text=True, timeout=60)
-        return r.stdout
+        from ..computer.pdftext import pdf_text
+        return pdf_text(p, 60) or ""
     if ext in (".docx", ".odt", ".pptx"):
         try:
             with zipfile.ZipFile(p) as z:

@@ -7,3 +7,4 @@ pystray
 Pillow
 pyinstaller
 tzdata
+pypdf

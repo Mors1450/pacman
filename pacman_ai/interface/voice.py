@@ -217,6 +217,13 @@ class Voice:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._speaking = threading.Event()
+        self.aec = None                                 # echo canceller (interface/aec.py): hears you over Pakman's own voice
+        if cfg.get("voice.echo_cancel", True):
+            try:
+                from .aec import EchoGuard
+                self.aec = EchoGuard(parts=int(cfg.get("voice.echo_parts", 16)))
+            except Exception:  # noqa: BLE001 - numpy missing or broken: barge-in simply works the old way
+                self.aec = None
         self._procs: list[subprocess.Popen] = []
         self._q: queue.Queue = queue.Queue()
         self._gen = 0                                   # bumped by shut_up() so queued sentences are dropped
@@ -337,8 +344,14 @@ class Voice:
         try:
             if player:
                 tts = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                play = subprocess.Popen(player, stdin=tts.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                tts.stdout.close()
+                tee = self.aec is not None and self.engine() == "piper"
+                play = subprocess.Popen(player, stdin=subprocess.PIPE if tee else tts.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                pump = None
+                if tee:                                   # copy the audio on its way to the speakers: it is the reference the echo canceller subtracts
+                    pump = threading.Thread(target=self._pump_audio, args=(tts, play, self._model_rate(self.piper_model() or "")), daemon=True, name="voice-pump")
+                    pump.start()
+                else:
+                    tts.stdout.close()
                 self._procs = [tts, play]
                 try:
                     tts.stdin.write(text.encode() + b"\n")
@@ -360,6 +373,27 @@ class Voice:
                 p.wait(timeout=90)
         except (OSError, subprocess.TimeoutExpired):
             self._kill_procs()
+
+    def _pump_audio(self, tts, play, rate: int) -> None:
+        try:
+            while True:
+                chunk = tts.stdout.read1(4096)
+                if not chunk:
+                    break
+                try:
+                    self.aec.push_reference(chunk, rate)
+                except Exception:  # noqa: BLE001 - the reference is a nicety; the audio must keep flowing
+                    pass
+                play.stdin.write(chunk)
+                play.stdin.flush()
+        except (OSError, ValueError):
+            pass
+        finally:
+            for f in (play.stdin, tts.stdout):
+                try:
+                    f.close()
+                except (OSError, ValueError):
+                    pass
 
     def _stopped_by_user(self) -> bool:
         return self._killed or self._stop.is_set()
@@ -438,7 +472,22 @@ class Voice:
     def wake_free_utterance(self) -> bool:
         """Did the request being handled on this thread arrive WITHOUT a wake word (so it must pass the crisp-command check)?"""
         return bool(getattr(self._tls, "wake_free", False))
-    ACKS = ("One moment.", "Working on it.", "Just a second.", "Checking.")
+    ACKS_ACT = ("On it.", "Right away.", "Sure thing.", "Doing that now.")
+    ACKS_ASK = ("Let me think.", "Good question, one moment.", "Let me check.", "Hmm, one second.")
+    ACKS_ANY = ("One moment.", "Working on it.", "Just a second.", "Checking.")
+    ACKS = ACKS_ACT + ACKS_ASK + ACKS_ANY
+
+    @classmethod
+    def ack_kind(cls, text: str) -> tuple:
+        """Which kind of 'I heard you' fits what was said: a command ('open...', 'play...') or a question ('why...', 'how...')."""
+        t = (text or "").strip().lower()
+        first = t.split()[0] if t.split() else ""
+        if first in ("open", "play", "start", "launch", "search", "find", "make", "build", "create", "send", "write", "turn", "set", "close",
+                     "take", "show", "go", "run", "put", "remind", "add", "delete", "download", "install", "look", "check", "fix", "pause", "stop"):
+            return cls.ACKS_ACT
+        if first in ("what", "what's", "why", "how", "who", "when", "where", "which", "is", "are", "can", "could", "do", "does", "explain", "tell", "should") or t.endswith("?"):
+            return cls.ACKS_ASK
+        return cls.ACKS_ANY
 
     def followup_secs(self, last_spoken: str = "") -> float:
         """How long to keep listening after speaking. A question gets a much longer window: you're expected to answer it."""
@@ -452,14 +501,15 @@ class Voice:
         if t:
             t.cancel()
 
-    def _arm_ack(self) -> None:
+    def _arm_ack(self, text: str = "") -> None:
         """If the answer takes longer than `voice.ack_after_secs`, say a short 'one moment' so you know it heard you."""
-        after = float(self.cfg.get("voice.ack_after_secs", 3.0))
+        after = float(self.cfg.get("voice.ack_after_secs", 1.4))
         if after <= 0 or self.engine() == "none":
             return
         self._cancel_ack()
         self._ack_n = getattr(self, "_ack_n", -1) + 1
-        self._ack_timer = threading.Timer(after, lambda: self.speak(self.ACKS[self._ack_n % len(self.ACKS)], follow=False, _ack=True))
+        pool = self.ack_kind(text)
+        self._ack_timer = threading.Timer(after, lambda: self.speak(pool[self._ack_n % len(pool)], follow=False, _ack=True))
         self._ack_timer.daemon = True
         self._ack_timer.start()
 
@@ -804,7 +854,7 @@ class Voice:
     def _dispatch(self, text: str, who: str = "owner", audio: bytes = b"", wake_free: bool = False, words=None) -> None:
         if self.bus:
             self.bus.publish("voice_heard", text=text, speaker=who)
-        self._arm_ack()
+        self._arm_ack(text)
         self._turn += 1
         self._turn_spoken, self._turn_full = [], []
 
@@ -877,6 +927,10 @@ class Voice:
         self.listening = True
         mode, deadline = "wake", 0.0
         carry, holds = "", 0
+        gain = None
+        if self.cfg.get("voice.auto_gain", True):
+            from .agc import MicGain
+            gain = MicGain()
         cmd_buf = bytearray()                                  # this request's audio, for the speaker check
         chunk = int(self.cfg.get("voice.chunk_bytes", 1600))     # 50 ms of audio: fast endpointing, and an interruption is noticed within ~0.2 s
         chunk_ms = chunk // 32
@@ -890,11 +944,18 @@ class Voice:
                 data = rec.stdout.read(chunk)
                 if not data:
                     break
+                if gain is not None:
+                    data = gain.apply(data)                         # a quiet microphone is brought up to a healthy level
                 tap = self._tap
                 if tap is not None:                                 # someone (voice enrolment) is borrowing the microphone stream
                     tap(data)
                     continue
                 if self._speaking.is_set() or not self._q.empty():
+                    if self.aec is not None:
+                        try:
+                            data = self.aec.clean(data)       # Pakman's own voice taken out of what the microphone heard
+                        except Exception:  # noqa: BLE001
+                            pass
                     if stopw is not None and stopw.feed(data):            # you said "stop": be quiet, drop the request, listen
                         self.shut_up()
                         self._speaking.clear()

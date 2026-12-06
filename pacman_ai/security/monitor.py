@@ -31,6 +31,35 @@ def _read(path: str) -> str:
         return ""
 
 
+WIN_NOISY_UDP = frozenset({"svchost.exe", "system", "dns.exe", "lsass.exe", "dasHost.exe".lower(), "searchhost.exe", "msedgewebview2.exe", "chrome.exe", "msedge.exe", "firefox.exe", "onedrive.exe", "spotify.exe", "discord.exe", "teams.exe"})
+
+
+# Names that only ever belong in the Windows folder: malware loves to borrow them. Fake "updater" names are a classic too.
+WIN_SYSTEM_NAMES = frozenset({"svchost.exe", "lsass.exe", "csrss.exe", "winlogon.exe", "services.exe", "smss.exe", "wininit.exe", "spoolsv.exe",
+                              "taskhostw.exe", "dllhost.exe", "conhost.exe", "explorer.exe", "searchindexer.exe", "audiodg.exe", "runtimebroker.exe"})
+WIN_FAKE_UPDATERS = frozenset({"windowsupdater.exe", "windowsupdate.exe", "winupdater.exe", "windowsdefender.exe", "windowshost.exe", "systemupdater.exe",
+                               "windowsupdateservice.exe", "microsoftupdate.exe", "winupdate.exe", "windowsupdates.exe"})
+
+
+def win_trusted_location(exe: str) -> bool:
+    """Is this program inside the Windows folder or Program Files (where installed software lives)?"""
+    e = os.path.normcase(str(exe)).replace("/", "\\")
+    roots = [os.environ.get("SystemRoot", r"C:\Windows"), os.environ.get("ProgramFiles", r"C:\Program Files"),
+             os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")]
+    return any(r and e.startswith(os.path.normcase(r).rstrip("\\") + "\\") for r in roots)
+
+
+def win_masquerade(name: str, exe: str) -> list[tuple[str, str]]:
+    """A program that wears a Windows file's name but runs from somewhere else, or a made-up 'Windows updater'."""
+    n = str(name).lower()
+    e = os.path.normcase(str(exe)).replace("/", "\\")
+    if n in WIN_FAKE_UPDATERS and not e.startswith(os.path.normcase(os.environ.get("SystemRoot", r"C:\Windows")).rstrip("\\") + "\\"):
+        return [("high", f"is named like a Windows component but is not one (real Windows updates don't run as '{name}'): {exe or 'location unknown'}")]
+    if exe and n in WIN_SYSTEM_NAMES and not e.startswith(os.path.normcase(os.environ.get("SystemRoot", r"C:\Windows")).rstrip("\\") + "\\"):
+        return [("high", f"pretends to be the Windows file {name} but runs from {exe}")]
+    return []
+
+
 class ProcessMonitor:
     def __init__(self):
         self._known: set[int] = set()
@@ -106,10 +135,15 @@ class ProcessMonitor:
             out.append(("high", "looks like a cryptocurrency miner"))
         if REVERSE_SHELL.search(cmd):
             out.append(("high", "command line looks like a reverse shell"))
+        out += win_masquerade(name, exe)
         if p["cpu"] > 90:
             self._hot[p["pid"]] = self._hot.get(p["pid"], 0) + 1
             if self._hot[p["pid"]] >= 4:
-                out.append(("medium", f"sustained very high CPU ({p['cpu']:.0f}%)"))
+                if os.name == "nt" and exe and not win_trusted_location(exe):
+                    out.append(("high", f"using nearly all your CPU ({p['cpu']:.0f}%) and it is not a standard Windows or installed program ({exe}). "
+                                        "Open Task Manager, right-click it, 'Open file location', and scan it with Microsoft Defender"))
+                else:
+                    out.append(("medium", f"sustained very high CPU ({p['cpu']:.0f}%)"))
         else:
             self._hot.pop(p["pid"], None)
         return out
@@ -229,6 +263,8 @@ class NetworkMonitor:
         remotes: dict[str, int] = {}
         for c in est:
             remotes[c["raddr"]] = remotes.get(c["raddr"], 0) + 1
+        if os.name == "nt":                         # Windows services open random UDP ports all day (mDNS, SSDP, DNS client...): normal, not news
+            new = [l for l in new if not (l["proto"][:3].lower() == "udp" and str(l.get("process", "")).lower() in WIN_NOISY_UDP)]
         findings = [{"sev": "medium" if l["laddr"] in ("0.0.0.0", "::") else "low",
                      "reason": f"new listening service on port {l['lport']}/{l['proto'][:3]} ({l['process']}, "
                                f"{'all interfaces' if l['laddr'] in ('0.0.0.0', '::') else l['laddr']})"} for l in new]

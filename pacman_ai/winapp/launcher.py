@@ -99,6 +99,10 @@ class Runtime:
             ok, msg = P.start_ollama(self.app.cfg)
             self.app.audit.log("ollama", ok=ok, note=msg)
             if ok:
+                try:                                       # build the file index in the background (only changed files are re-read after the first time)
+                    threading.Thread(target=self.app.fileindex.index_all, daemon=True, name="pacman-index").start()
+                except Exception:  # noqa: BLE001
+                    pass
                 try:                                       # no good model for this GPU yet: fetch the right one in the background
                     self.app.audit.log("auto_brain", note=self.gui.auto_brain())
                 except Exception as e:  # noqa: BLE001

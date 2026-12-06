@@ -404,7 +404,7 @@ class Platform(PMCase):
                 done = P.first_run(app.cfg, Path(home))
             self.assertEqual((Path(home) / "voices" / "amy.onnx").read_text(encoding="utf-8"), "MINE")
             self.assertTrue((Path(home) / "models" / "vosk-model-small-en-us" / "am").exists())
-            self.assertEqual(len(done), 1)
+            self.assertEqual(len([d for d in done if d.startswith("installed")]), 1)      # (first_run also reports the one-time freedom settings)
 
     def test_first_run_picks_an_installed_model_when_the_default_is_missing(self):
         app = self.make_app()

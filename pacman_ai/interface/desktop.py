@@ -95,7 +95,7 @@ class DesktopController:
     def _work(self, text: str, speak_answer: bool) -> None:
         try:
             res = self.app.ask(text, approver=self.approver, source="user")
-            answer = res.answer or "(no answer)"
+            answer = res.answer or "I didn't come up with an answer that time. Ask again, or check that the AI engine is running."
             self.add("pacman", answer)
             if speak_answer and self.speak:
                 self.speak(answer)

@@ -33,7 +33,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
     "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
     "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None),
-    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "voice.warm_up": ("bool", None), "app.close_to_tray": ("bool", None),
+    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None),
     "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
 }
 RESTART_VOICE = {"voice.vosk_model", "voice.vad_sensitivity", "voice.interrupt_sensitivity", "voice.barge_in", "voice.enabled", "audio.input_device", "audio.output_device", "audio.mic_gain", "voice.wake_words", "voice.speaker_mode", "voice.wake_free"}
@@ -91,6 +91,7 @@ class GuiApi:
         self.lock = threading.RLock()
         self.transcript: list[dict] = []
         self.pull = {"model": "", "status": "", "pct": 0, "done": True, "error": ""}
+        self._shown_alerts: set = set()
         self._env: tuple[float, dict] = (0.0, {})
         self._busy = False
         app.bus.subscribe(self._on_event)
@@ -114,7 +115,12 @@ class GuiApi:
         elif k == "answer":
             self.add("pacman", ev.get("text", ""))
         elif k == "alert":
-            self.add("alert", f"[{str(ev.get('sev', '')).upper()}] {ev.get('source')}: {ev.get('message')}")
+            # Only serious things interrupt the conversation, once each and in plain words. Everything else is in the Security tab.
+            if str(ev.get("sev", "")).lower() in ("high", "critical"):
+                key = re.sub(r"[0-9]+", "#", f"{ev.get('source')}:{ev.get('message')}")
+                if key not in self._shown_alerts:
+                    self._shown_alerts.add(key)
+                    self.add("alert", f"Security warning: {ev.get('message')}")
         elif k == "reminder":
             self.add("alert", f"Reminder: {ev.get('text')}")
         elif k == "proactive":
@@ -342,7 +348,7 @@ class GuiApi:
         def work():
             try:
                 res = self.app.ask(text, approver=self.ctl.approver, source="user")
-                self.add("pacman", res.answer or "(no answer)")
+                self.add("pacman", res.answer or "I didn't come up with an answer that time. Ask again, or check that the AI engine is running (Settings, Brain).")
                 if self.app.voice and self.app.cfg.get("voice.speak_replies", True) and b.get("speak", True):
                     self.app.voice.speak(res.answer or "", follow=False)
             except Exception as e:  # noqa: BLE001

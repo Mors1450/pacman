@@ -60,6 +60,7 @@ class Desk(PMCase):
         with self.assertRaises(FileNotFoundError):
             desk.open_path("/definitely/not/here")
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "wmctrl is a Linux tool; Windows uses winapp.control_win")
     def test_window_actions(self):
         desk.window("maximize")
         self.assertIn("add,maximized_vert,maximized_horz", self.c.argv[-1])
@@ -103,6 +104,7 @@ class Desk(PMCase):
             with self.assertRaises(ValueError):
                 desk.kill_app(n)
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "wmctrl is a Linux tool; Windows uses winapp.control_win")
     def test_shell_metacharacters_are_inert(self):
         desk.window("maximize", "x; rm -rf ~")
         self.assertEqual(self.c.argv[-1][:3], ["wmctrl", "-r", "x; rm -rf ~"])      # passed as ONE argument, never to a shell

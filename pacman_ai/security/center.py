@@ -3,6 +3,7 @@ runs periodic file/integrity scans, raises de-duplicated alerts and keeps the li
 from __future__ import annotations
 
 import threading
+import re
 import time
 
 from ..computer.sysinfo import SystemSampler
@@ -97,13 +98,13 @@ class SecurityCenter:
         procs, new, findings = self.procs.scan()
         self.last_procs = procs
         for fd in findings:
-            self.raise_alert(fd["sev"], "process", f"{fd['name']} (pid {fd['pid']}, {fd['user']}): {fd['reason']}", f"proc:{fd['name']}:{fd['reason']}")
+            self.raise_alert(fd["sev"], "process", f"{fd['name']} (pid {fd['pid']}, {fd['user']}): {fd['reason']}", f"proc:{fd['name']}:{re.sub(r'[0-9]+', '#', fd['reason'])}")
         for p in new:
             self.bus.publish("process_started", pid=p["pid"], name=p["name"], cmd=p["cmd"][:120])
         if self._tick_n % 3 == 0:
             self.last_net = self.net.check()
             for fd in self.last_net["findings"]:
-                self.raise_alert(fd["sev"], "network", fd["reason"], f"net:{fd['reason']}")
+                self.raise_alert(fd["sev"], "network", fd["reason"], f"net:{re.sub(r'[0-9]+', '#', fd['reason'])}")
         now = time.time()
         if now - self.last_file_scan > float(self.cfg.get("security.file_scan_interval", 900)):
             self.run_file_scan(quick=True)

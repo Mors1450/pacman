@@ -245,7 +245,7 @@ class OllamaPayload(PMCase):
             b.complete([{"role": "user", "content": "hi"}], "sys", json_mode=True)
             self.assertEqual(seen["options"]["num_ctx"], 8192)        # not Ollama's tiny default
             self.assertEqual(seen["format"], "json")
-            self.assertEqual(seen["keep_alive"], "2h")
+            self.assertEqual(seen["keep_alive"], "24h")
             seen.clear()
             b.complete([{"role": "user", "content": "hi"}], "sys")
             self.assertNotIn("format", seen)

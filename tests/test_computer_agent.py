@@ -36,6 +36,7 @@ def make_agent(app, replies, title="Firefox", est=lambda: False, backend="anthro
 
 
 class MouseTools(unittest.TestCase):
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "xdotool is the Linux mouse backend; Windows uses user32 (see test_v84)")
     def test_bounds_and_buttons_validated_before_running(self):
         calls = []
         orig = mouse._xdo

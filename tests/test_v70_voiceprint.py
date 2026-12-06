@@ -296,7 +296,7 @@ class VoiceObject(PMCase):
 
     def test_speaker_travels_with_the_request_thread(self):
         v, seen = self.make()
-        v._arm_ack = lambda: None
+        v._arm_ack = lambda *a: None
         self.assertEqual(v.speaker(), "owner")
         v._dispatch("one", "guest")
         v._dispatch("two", "owner")

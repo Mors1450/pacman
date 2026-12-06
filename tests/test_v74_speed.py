@@ -198,7 +198,7 @@ class Prewarm(PMCase):
         self.assertTrue(any(u.endswith("/api/generate") for u in urls))
         self.assertTrue(any(u.endswith("/api/embeddings") for u in urls))
         gen = next(p for u, p in sent if u.endswith("/api/generate"))
-        self.assertEqual(gen["keep_alive"], "2h")
+        self.assertEqual(gen["keep_alive"], "24h")
         self.assertEqual(gen["prompt"], "")
 
     def test_prewarm_without_ollama_is_silent(self):

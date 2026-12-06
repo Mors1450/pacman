@@ -190,6 +190,11 @@ def windows_protected() -> list[str]:
     return [c for c in dict.fromkeys(cands) if c]
 
 
+def default_index_folders(home: Path | None = None) -> list[str]:
+    home = home or Path.home()
+    return [str(home / n) for n in ("Documents", "Desktop", "Downloads") if (home / n).is_dir()]
+
+
 def apply_freedom(cfg, drives: list[str] | None = None) -> list[str]:
     """ONE time (key app.freedom_v4): give Pakman the most room it can safely have on Windows.
       - autonomy "autonomous": everything up to risk 2 (open apps, change settings, write inside allowed folders, install) runs without asking.
@@ -207,6 +212,11 @@ def apply_freedom(cfg, drives: list[str] | None = None) -> list[str]:
     cfg.set("security.fs_roots", list(dict.fromkeys(roots)))
     cfg.set("security.protected_paths", windows_protected())
     done.append(f"allowed folders: {len(roots)}, protected system folders: {len(windows_protected())}")
+    if not (cfg.get("index.folders") or []):                      # so "find my essay about frogs" works from day one (local only, never keys or secrets)
+        folders = default_index_folders()
+        if folders:
+            cfg.set("index.folders", folders)
+            done.append(f"file search: indexing {', '.join(Path(f).name for f in folders)}")
     cfg.set("app.freedom_v4", True)
     return done
 

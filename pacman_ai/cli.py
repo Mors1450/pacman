@@ -125,7 +125,8 @@ def cmd_daemon(args):
     if app.cfg.get("voice.enabled"):
         print(app.start_voice())
     app.bus.subscribe(lambda ev: print(f"[{time.strftime('%H:%M:%S')}] {ev['kind']}: {ev.get('message') or ev.get('text') or ''}", flush=True)
-                      if ev["kind"] in ("alert", "reminder", "estop", "approval_request", "trigger") else None)
+                      if ev["kind"] in ("alert", "reminder", "estop", "approval_request", "trigger")
+                      and not (ev["kind"] == "alert" and str(ev.get("sev")) in ("low", "medium", "info")) else None)
     print(f"PacMan daemon running (security + automation + API socket {paths.file('pacman.sock')}). Ctrl-C to stop.", flush=True)
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):

@@ -19,6 +19,9 @@ BANNER = r"""
 """
 
 
+SEV_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+
+
 def run_chat(app) -> None:
     color = sys.stdout.isatty()
     c = (lambda k: C[k]) if color else (lambda k: "")
@@ -31,6 +34,8 @@ def run_chat(app) -> None:
         elif k == "tool_start":
             print(f"{c('dim')}  ⚙ {ev['summary'][:100]}{c('off')}")
         elif k == "alert":
+            if SEV_ORDER.get(str(ev.get("sev")), 0) < SEV_ORDER.get(str(app.cfg.get("ui.console_alert_min", "high")), 3):
+                return                                  # medium/low alerts are kept in the Security tab, not printed over your conversation
             print(f"\n{c('red')}🛡  [{ev['sev'].upper()}] {ev['source']}: {ev['message']}{c('off')}")
         elif k == "reminder":
             print(f"\n{c('yellow')}⏰ Reminder: {ev['text']}{c('off')}")

@@ -19,7 +19,7 @@ DEFAULTS: dict = {
         "auto_download": True,                # first launch: download the best model for this GPU by itself (once)
         "base_model": "",                  # the open model your 'pacman' model is built on
         "num_ctx": 8192,                   # context window sent to Ollama (needs ~1-3 GB extra RAM); raise to 16384+ if you have the memory
-        "keep_alive": "2h",                # keep the model loaded so replies don't wait for a reload
+        "keep_alive": "24h",               # keep the model loaded on the GPU all day so replies never wait for a reload
         "ollama_vision_model": "llava",
         "cloud_model": "claude-sonnet-5-5",
         "cloud_fast_model": "claude-haiku-5-5",
@@ -103,12 +103,14 @@ DEFAULTS: dict = {
         "speed": 1.15,                       # speaking speed (0.5 - 2.0); 1.15 is a natural conversational pace
         "volume": 1.0, "pause": 0.06,        # voice loudness (0.05-1) and the gap between sentences (seconds)
         "vad_sensitivity": 6, "interrupt_sensitivity": 6,   # 1-10: how readily it notices you speaking / talking over it
+        "echo_cancel": True, "echo_parts": 16,   # hear you over its own voice on speakers (interface/aec.py); 16 parts = up to 0.8 s of speaker delay
+        "auto_gain": True,                   # raise a quiet microphone to a healthy level (interface/agc.py)
         "warm_up": True,                     # load the voice model silently at start so the first answer is not slow
         "barge_in": True,                    # talk over PacMan and it stops at once (best with headphones; sensitivity: interrupt_sensitivity)
         "disfluency": True,                  # understand "um", stutters and "no wait, I mean..." (pacman_ai/interface/disfluency.py)
         "wait_for_finish": True,             # a sentence that trails off ("open the...") gets a few more seconds instead of being acted on
         "barge_ratio": 2.4, "barge_floor": 2500,
-        "ack_after_secs": 3.0,               # say "one moment" if an answer takes longer than this (0 = never)
+        "ack_after_secs": 1.4,               # say "on it" / "let me think" if an answer takes longer than this (0 = never)
         "conversation_minutes": 10,          # "let's talk": no wake word needed for this long
         "wake_confidence": 0.5,              # ignore a wake word the recogniser was unsure about
         "chunk_bytes": 3200,

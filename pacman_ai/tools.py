@@ -977,6 +977,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("dialog.forget", "Forget what we were just talking about (who, which file, what I said)", {}, lambda: app.dialog.clear(), 1)
     T("diag.last", "Explain the last request: what was heard, which route it took, which tools ran, and why it was slow or wrong", {}, lambda: app.diag.explain("last"), 0)
     T("diag.slow", "Explain the slowest recent request and what would make it faster", {}, lambda: app.diag.explain("slow"), 0)
+    def _voice_doctor():
+        from .winapp.voicedoctor import diagnose_and_fix
+        return diagnose_and_fix(app)
+    T("voice.doctor", "Fix 'I can't hear you' / 'you're too quiet': check the voice engine, speakers, mute and volume, fix what is safe, and say a test sentence", {}, _voice_doctor, 1)
     T("voice.accuracy", "How well PacMan is hearing you: mishearings it fixed, times it asked 'did you say', corrections you made, and what it learned",
       {"days?": "look back this many days (default 7)"}, lambda days=7: _voice_accuracy(app, _num(days, 7, int)), 0)
     T("voice.fixes", "List the mishearings PacMan has learned to correct (heard -> meant)", {}, lambda: "\n".join(f"{r['heard']}  ->  {r['said']}  (x{r['n']})" for r in app.voicefix.fixes()) or "none learned yet", 0)

@@ -261,7 +261,8 @@ class Service(PMCase):
         self.assertEqual(row["engine"], "fake")
         self.assertFalse(os.path.exists(row["audio"]))                  # raw audio removed after transcription
         self.assertTrue(os.path.exists(row["transcript"]))
-        self.assertEqual(oct(os.stat(row["transcript"]).st_mode & 0o777), "0o600")
+        if os.name != "nt":                                              # Windows has no POSIX permission bits (its folders are per-user already)
+            self.assertEqual(oct(os.stat(row["transcript"]).st_mode & 0o777), "0o600")
         notes = lec.show(1)
         self.assertIn("## Terms", notes)
         self.assertIn("homework three", notes.lower())

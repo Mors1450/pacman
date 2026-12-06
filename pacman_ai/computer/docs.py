@@ -38,10 +38,10 @@ def read(path: str, max_chars: int = 12000) -> str:
             slides = sorted((n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)), key=lambda n: int(re.findall(r"\d+", n)[0]))
             text = "\n\n".join(f"--- slide {i} ---\n" + _xml_text(z.read(n).decode("utf8", "replace")) for i, n in enumerate(slides, 1))
     elif ext == ".pdf":
-        if not shutil.which("pdftotext"):
-            raise RuntimeError("pdftotext isn't installed (sudo apt install poppler-utils)")
-        r = subprocess.run(["pdftotext", "-layout", str(p), "-"], capture_output=True, text=True, timeout=90)
-        text = r.stdout
+        from .pdftext import pdf_text
+        text = pdf_text(p)
+        if text is None:
+            raise RuntimeError("no PDF reader is installed (Linux: sudo apt install poppler-utils, or pip install pypdf)")
         if len(text.strip()) < 20:                       # scanned PDF: fall back to OCR if possible
             if shutil.which("pdftoppm") and shutil.which("tesseract"):
                 import tempfile
