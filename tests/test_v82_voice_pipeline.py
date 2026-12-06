@@ -368,7 +368,7 @@ if __name__ == "__main__":
 
 class EverydayCommands(PMCase):
     def test_gaps_found_in_real_use_are_covered(self):
-        self.assertEqual(offline.intent("tell me the weather in hamilton ontario")["args"]["url"], "https://wttr.in/hamilton+ontario?format=4")
+        self.assertEqual(offline.intent("tell me the weather in hamilton ontario")["args"]["place"], "hamilton ontario")
         self.assertEqual(offline.intent("you're talking too slow")["args"]["change"], "faster")
         self.assertEqual(offline.intent("you're talking too fast")["args"]["change"], "slower")
         self.assertEqual(offline.intent("speak faster")["tool"], "voice.pace")

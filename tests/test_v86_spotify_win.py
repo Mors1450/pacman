@@ -79,3 +79,14 @@ class SpotifyWindows(PMCase):
             out = s._spotify_win("some obscure thing")
         self.assertTrue(opened[0].startswith("spotify:search:"))
         self.assertIn("press play", out)
+
+
+class PlayWithoutNamingSpotify(SpotifyWindows):
+    def test_play_x_uses_spotify_when_it_is_running(self):
+        win = FakeWin(["Spotify Premium", "Spotify Premium", "Drake - Headlines"])
+        s, opened = self._svc(win)
+        hits = [{"title": "Drake | Spotify", "url": "https://open.spotify.com/artist/3TVXtAsR1Inumwj472S9r4", "snippet": ""}]
+        with mock.patch("pacman_ai.computer.web.search", return_value=hits):
+            out = s._play_anywhere("some drake")
+        self.assertEqual(opened, ["spotify:artist:3TVXtAsR1Inumwj472S9r4"])
+        self.assertIn("Playing Drake - Headlines", out)

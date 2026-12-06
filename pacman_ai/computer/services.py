@@ -176,7 +176,22 @@ class Services:
         text = f"{name} {query}".strip()
         return f"{self.opener('https://duckduckgo.com/?q=' + q('!ducky ' + text))} (I don't know \"{name}\" by name, so I searched the web for it)"
 
+    def _spotify_installed_win(self) -> bool:
+        win = self.win
+        if win is None:
+            from ..winapp import desktop_win as win
+        try:
+            if win.spotify_title() is not None:
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        return any(os.path.isfile(os.path.join(os.environ.get(v, ""), *rel)) for v, rel in
+                   (("APPDATA", ("Spotify", "Spotify.exe")), ("LOCALAPPDATA", ("Microsoft", "WindowsApps", "Spotify.exe"))) if os.environ.get(v))
+
     def _play_anywhere(self, query: str) -> str:
+        query = re.sub(r"^(?:some|a few|a bit of)\s+", "", query.strip(), flags=re.I) or query
+        if (os.name == "nt" or self.force_windows) and self._spotify_installed_win():
+            return self._spotify_win(query)                  # "play drake": Spotify if you have it
         if self.which("playerctl"):
             r = self.run(["playerctl", "-l"], capture_output=True, text=True, timeout=5)
             if r.returncode == 0 and "spotify" in r.stdout.lower():

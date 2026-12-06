@@ -19,7 +19,7 @@ class OfflineIntents(unittest.TestCase):
     def test_new_abilities(self):
         cases = {
             "good morning": "briefing.run", "volume up": "system.volume", "mute": "system.volume", "set volume to 40": "system.volume",
-            "set a timer for 5 minutes": "reminder.add", "weather in London": "browser.fetch", "open github.com": "browser.open",
+            "set a timer for 5 minutes": "reminder.add", "weather in London": "weather.get", "open github.com": "browser.open",
             "open firefox": "app.open", "type hello": "app.type", "press ctrl s": "app.key", "switch to terminal": "app.focus",
             "show alerts": "security.alerts", "cancel reminder 3": "reminder.cancel", "lock the screen": "system.lock",
             "pause": "media.control", "stop everything": "estop.trigger", "what's running": "system.processes"}

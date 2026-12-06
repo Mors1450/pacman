@@ -139,3 +139,36 @@ class AuditTailIsFast(PMCase):
         self.assertEqual([r["seq"] for r in rows[:4]], [100000 + 19996, 100000 + 19997, 100000 + 19998, 100000 + 19999])
         self.assertLess(dt, 0.05)                                   # was a full parse of every line
         self.assertEqual(len(app.audit.tail(300)), 300)
+
+
+class TypedFastNoApostrophes(PMCase):
+    def test_common_phrases_without_apostrophes(self):
+        from pacman_ai.core.offline import intent
+        cases = {"whats the weather": "weather.get", "whats on my calendar today": "calendar.today", "whats using my cpu": "system.processes",
+                 "whats the news": "news.headlines", "is it going to rain tomorrow": "weather.get", "find my resume": "files.search",
+                 "do i need a jacket": "weather.get"}
+        for t, tool in cases.items():
+            with self.subTest(t=t):
+                self.assertEqual((intent(t) or {}).get("tool"), tool)
+        self.assertIsNone(intent("text my mom"))                         # no message given: don't send "mom" to "my"
+        self.assertEqual(intent("text my mom im running late")["args"]["to"], "my mom")
+
+    def test_weather_tool_reads_wttr_json(self):
+        import json
+        from pacman_ai.intel.weather import forecast
+        app = self.make_app()
+        app.cfg.set("briefing.weather_location", "Toronto")
+        data = {"nearest_area": [{"areaName": [{"value": "Toronto"}]}],
+                "current_condition": [{"temp_C": "-3", "FeelsLikeC": "-8", "weatherDesc": [{"value": "Light snow"}]}],
+                "weather": [{"maxtempC": "1", "mintempC": "-6", "hourly": [{"chanceofrain": "10", "chanceofsnow": "70", "weatherDesc": [{"value": "Snow"}]}] * 8},
+                            {"maxtempC": "4", "mintempC": "0", "hourly": [{"chanceofrain": "80", "chanceofsnow": "0", "weatherDesc": [{"value": "Rain"}]}] * 8}]}
+        seen = []
+        fake = lambda url, timeout=8: (seen.append(url) or (url, 200, {}, json.dumps(data)))   # labelled fake wttr.in
+        today = forecast(app.cfg, "today", fetch=fake)
+        self.assertIn("Toronto now: Light snow, -3°C", today)
+        self.assertIn("70% chance of snow", today)
+        self.assertIn("warm jacket", today)
+        self.assertIn("/Toronto?format=j1", seen[0])
+        tom = forecast(app.cfg, "tomorrow", fetch=fake)
+        self.assertTrue(tom.startswith("Tomorrow: rain"))
+        self.assertIn("umbrella", tom)

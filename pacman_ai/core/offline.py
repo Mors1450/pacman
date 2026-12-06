@@ -56,6 +56,15 @@ def _guest_minutes(phrase: str) -> int:
 _FILLER = re.compile(r"[,.]?\s*(?:i )?(?:you have|you've got|i give you|you got) (?:my )?permission\.?$|[,.]?\s*i (?:don'?t|do not) care (?:what|which)(?: it is)?\.?$|\s+for me\b|^(?:yeah|yes|ok|okay|dude|bro|bruh|yo|man|hey|nigga|bro+|pakman|jarvis),?\s+|\bplease\b|^(?:nothing(?:'s| is) playing|you didn'?t play anything|that'?s not it|not this)[,.]?\s*(?:i said\s+)?|^i said\s+", re.I)
 
 
+def _img_prompt(m) -> str:
+    """'draw me a logo for my gaming channel' -> 'a logo for my gaming channel' (the kind of picture matters)."""
+    kind = re.search(r"(picture|image|photo|pic|drawing|painting|illustration|art|artwork|wallpaper|logo|poster)s?\s+(of|showing|with|for|that shows)?", m.group(0), re.I)
+    rest = m.group(2).strip()
+    if kind and kind.group(1).lower() in ("logo", "poster", "wallpaper", "illustration", "painting", "drawing"):
+        return f"a {kind.group(1).lower()} {(kind.group(2) or 'of').lower()} {rest}"
+    return rest
+
+
 def _search_q(q: str) -> str:
     """'ebikes under 2000s dollars give me the best ones' -> 'best ebikes under 2000 dollars'; drops 'now', 'for me', 'please'."""
     q = q.strip().rstrip("?.!")
@@ -69,6 +78,12 @@ def _search_q(q: str) -> str:
 def _tidy(t: str) -> str:
     """Spoken-English clean-up before matching: 'you tube' -> youtube, 'open up X' -> 'open X', drop 'you have my permission' / 'for me' padding."""
     t = re.sub(r"\byou ?tube\b", "youtube", t, flags=re.I)
+    # people type fast: "whats", "hows", "im", "dont" - every rule is written with the apostrophe
+    t = re.sub(r"\b(what|how|where|who|that|there|when)s\b", r"\1's", t, flags=re.I)
+    t = re.sub(r"\b(don|can|won|didn|isn|aren|doesn|wasn|shouldn|couldn|wouldn)t\b", r"\1't", t, flags=re.I)
+    t = re.sub(r"\bim\b", "i'm", t, flags=re.I)
+    t = re.sub(r"\bu\b", "you", t, flags=re.I)
+    t = re.sub(r"\bpls\b|\bplz\b", "please", t, flags=re.I)
     t = re.sub(r"\b(open|launch|start) up\b", r"\1", t, flags=re.I)
     for _ in range(3):
         t2 = _FILLER.sub(" ", t).strip()
@@ -96,10 +111,15 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:(?:can you |could you )?(?:tell|show|give) me |what(?:'s| is| will be) |how(?:'s| is) )?(?:the )?(?:weather|forecast|temperature)(?: (?:like|going to be like))?(?: (?:outside|out|today|right now|now|tomorrow|for tomorrow))?(?: (?:in|for|at) ([a-z .'-]{2,40}?))?(?: (today|tomorrow))?\??$",
+         lambda m: _tool("weather.get", {"when": "tomorrow" if "tomorrow" in m.group(0).lower() else "today", **({"place": m.group(1).strip()} if m.group(1) and m.group(1).strip().lower() not in ("today", "tomorrow", "outside") else {})})),
+        (r"^(?:is it|will it|is it going to|it's going to) (?:rain|snow|be (?:cold|hot|warm|sunny))(?: (today|tomorrow|tonight|later))?\??$|^do i need (?:a |an )?(?:jacket|coat|umbrella)(?: (today|tomorrow))?\??$|^how (?:cold|hot|warm) is it(?: outside)?\??$|^how(?:'s| is| does) it (?:look )?(?:look )?(?:outside|out there)\??$",
+         lambda m: _tool("weather.get", {"when": "tomorrow" if "tomorrow" in m.group(0).lower() else "today"})),
+        (r"^find (?:my|our) (?!.*\b(?:about|on|for)\b)((?!phone\b|keys\b|car\b).{2,80}?)(?: file| document| doc| pdf| folder)?$", lambda m: _tool("files.search", {"query": m.group(1).strip()})),
         (r"^(?:list|show)(?: me)? (?:every|all|all of your|all your) (?:abilities|abilit(?:y|ies)|tools|skills|commands)$", lambda m: _tool("abilities.list", {"all": "true"})),
         (r"^(?:give me|read me|tell me|play|do|start|run|what'?s|what is)? ?(?:my |the |a |today'?s )?(?:morning |daily )?(?:briefing|brief|rundown|update for today)$", lambda m: _tool("briefing.run", {})),
         (r"^(?:can you |could you )?(?:generate|make|create|draw|paint|design|render)(?: me| us)? (?:a |an |some )?(?:(wide|widescreen|landscape|tall|portrait|phone) )?(?:picture|image|photo|pic|drawing|painting|illustration|art|artwork|wallpaper|logo|poster)s? (?:of |showing |with |for |that shows )?(.{3,})$",
-         lambda m: _tool("image.generate", {"prompt": m.group(2).strip(), "size": "wide" if (m.group(1) or "") in ("wide", "widescreen", "landscape") else "tall" if m.group(1) else "square"}, "Making that picture.")),
+         lambda m: _tool("image.generate", {"prompt": _img_prompt(m), "size": "wide" if (m.group(1) or "") in ("wide", "widescreen", "landscape") else "tall" if m.group(1) else "square"}, "Making that picture.")),
         (r"^(?:call|phone|ring) (?!me\b)(.+?) (?:at|on) (\+?[\d][\d\s().-]{6,}\d)(?:,)? (?:and |to )(.+)$", lambda m: _tool("calls.ai_call", {"number": m.group(2), "goal": f"(calling {m.group(1).strip()}) {m.group(3).strip()}"})),
         (r"^(?:what happened (?:on|with) (?:the|that|my) (?:ai )?call|how did the call go|(?:show|check) (?:my |the )?(?:ai )?calls?)\??$", lambda m: _tool("calls.status", {})),
         (r"^(?:stop|pause|kill|turn off|shut off|end)(?: the| this| that)? (?:music|song|track|spotify|playback|audio)(?: on spotify| please)?$", lambda m: _tool("media.control", {"action": "pause"}, "Stopped the music.")),
@@ -189,7 +209,7 @@ def intent(text: str) -> dict | None:
         (r"^(?:autopilot|background jobs?)(?: status)?$|^what(?:'s| is) (?:autopilot|the (?:background )?job|the autopilot) (?:doing|up to)$", lambda m: _tool("autopilot.status", {})),
         (r"^(?:show|list|what(?:'s| are| is)) (?:my |the )?(?:checkpoints?|(?:actions? )?(?:waiting|pending)(?: for (?:my )?(?:approval|ok))?|pending (?:approvals?|actions?))$|^what(?:'s| is) waiting for (?:my )?(?:approval|ok)$", lambda m: _tool("autopilot.checkpoints", {})),
         (r"^(?:cancel|stop) (?:the )?autopilot(?: job)?$", lambda m: _tool("autopilot.cancel", {})),
-        (r"^(?:send\s+(?:an?\s+)?(?:text|sms|email|e-mail|whatsapp|message)\s+to|(?:text|sms|whatsapp|email|message|dm))\s+([\w'.-]+)\s+(?:saying|that|to say|:)?\s*(.+)$",
+        (r"^(?:send\s+(?:an?\s+)?(?:text|sms|email|e-mail|whatsapp|message)\s+to|(?:text|sms|whatsapp|email|message|dm))\s+((?:my\s+)?(?!my\b|me\b|the\b)[\w'.-]+)\s+(?:saying|that|to say|:)?\s*(.+)$",
          lambda m: _tool("message.send", {"to": m.group(1), "text": m.group(2).strip(), **({"via": _text_via(m.group(0).split(m.group(1))[0])} if _text_via(m.group(0).split(m.group(1))[0]) else {})})),
         (r"^(?:what am i (?:doing|working on)(?: right now)?|what window am i (?:in|on)|what(?:'s| is) (?:in )?front of me)$", lambda m: _tool("activity.now", {})),
         (r"^what (?:was i|did i|have i been)\s+(?:doing|working on|do|up to)(?:\s+(.+))?$", lambda m: _tool("activity.summary", {"when": (m.group(1) or "today").strip()})),
