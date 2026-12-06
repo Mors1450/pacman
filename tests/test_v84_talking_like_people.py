@@ -821,3 +821,15 @@ class PromiseTests(unittest.TestCase):
         self.assertIsNotNone(unkept_promise("I'll try again.", []))
         self.assertIsNone(unkept_promise("Done. I opened Chrome.", [{"ok": True, "tool": "app.open", "summary": "ok"}]))
         self.assertIsNone(unkept_promise("The capital of France is Paris.", []))
+
+
+class DoThingsRoutingTests(unittest.TestCase):
+    def test_commands_reach_real_tools(self):
+        from pacman_ai.core import offline
+        want = {"free up storage": "cleanup.run", "clean up my pc": "cleanup.run", "recode yourself": "evolve.run", "improve yourself": "evolve.run",
+                "do my homework": "school.homework", "i'm leaving, research ebikes": "autopilot.start", "while i'm away check my email": "autopilot.start",
+                "run ipconfig in the terminal": "terminal.run", "configure this": "screen.agent", "play lofi on youtube": "service.go"}
+        for phrase, tool in want.items():
+            self.assertEqual((offline.intent(phrase) or {}).get("tool"), tool, phrase)
+        self.assertEqual(offline.intent("clean my pc for real")["args"], {"apply": "true"})
+        self.assertEqual(offline.intent("while i'm away check my email")["args"]["goal"], "check my email")
