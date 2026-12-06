@@ -92,49 +92,128 @@ class GuiApi:
         self.lock = threading.RLock()
         self.transcript: list[dict] = []
         self._next_id = 1
+        self._gen = 0                                       # bumped by Stop / switching conversations: replies from before it are dropped
         self._load_chat()
         self.pull = {"model": "", "status": "", "pct": 0, "done": True, "error": ""}
         self._shown_alerts: set = set()
         self.vdl = {"voice": "", "pct": 0, "done": True, "error": ""}
         self._env: tuple[float, dict] = (0.0, {})
         self._busy = 0
-        self._gen = 0                                       # bumped by Stop: replies from before it are dropped
         self._last_send: tuple[str, float] = ("", 0.0)
         app.bus.subscribe(self._on_event)
         hud.ext = self
 
     # ------------------------------------------------------------------ transcript
     def _chat_file(self) -> Path:
-        return paths.home() / "chat.json"
+        return paths.home() / "conversations.json"
+
+    def _clean_rows(self, rows) -> list:
+        out = []
+        for r in rows if isinstance(rows, list) else []:
+            if isinstance(r, dict) and r.get("who") in ("you", "pacman", "pakman", "system", "alert") and isinstance(r.get("text"), str):
+                out.append({"id": self._next_id, "who": r["who"], "text": r["text"][:4000], "ts": float(r.get("ts") or time.time())})
+                self._next_id += 1
+        return out[-200:]
+
+    def _new_conv(self, title: str = "New conversation", rows=None) -> dict:
+        cid = "c" + str(int(time.time() * 1000)) + str(len(self.convs))
+        c = {"id": cid, "title": title, "created": time.time(), "updated": time.time(), "messages": rows or []}
+        self.convs[cid] = c
+        return c
 
     def _load_chat(self) -> None:
-        """The conversation survives a restart. A damaged file is set aside, never fatal."""
+        """Conversations survive a restart. A damaged file is set aside, never fatal. The older single-chat file is adopted as the first conversation."""
+        self.convs: dict = {}
+        self.active = ""
         f = self._chat_file()
         try:
-            rows = json.loads(f.read_text(encoding="utf-8"))
-            rows = [r for r in rows if isinstance(r, dict) and r.get("who") in ("you", "pacman", "pakman", "system", "alert") and isinstance(r.get("text"), str)]
+            d = json.loads(f.read_text(encoding="utf-8"))
+            for c in d.get("convs", []):
+                if isinstance(c, dict) and isinstance(c.get("id"), str):
+                    self.convs[c["id"]] = {"id": c["id"], "title": str(c.get("title") or "New conversation")[:80], "created": float(c.get("created") or time.time()),
+                                           "updated": float(c.get("updated") or time.time()), "messages": self._clean_rows(c.get("messages"))}
+            self.active = d.get("active") if d.get("active") in self.convs else ""
         except FileNotFoundError:
-            return
-        except (OSError, ValueError):
+            old = paths.home() / "chat.json"
+            try:
+                rows = self._clean_rows(json.loads(old.read_text(encoding="utf-8")))
+                if rows:
+                    c = self._new_conv(self._title_from(rows), rows)
+                    self.active = c["id"]
+            except (OSError, ValueError):
+                pass
+        except (OSError, ValueError, AttributeError):
             try:
                 f.replace(f.with_suffix(".bad"))
             except OSError:
                 pass
-            return
-        for r in rows[-200:]:
-            r["id"] = self._next_id
-            r["ts"] = float(r.get("ts") or time.time())
-            self._next_id += 1
-            self.transcript.append(r)
+        if not self.active:
+            self.active = (max(self.convs.values(), key=lambda c: c["updated"])["id"] if self.convs else self._new_conv()["id"])
+        self.transcript = self.convs[self.active]["messages"]
+
+    @staticmethod
+    def _title_from(rows) -> str:
+        for m in rows:
+            if m["who"] == "you":
+                return re.sub(r"\s+\[[^\]]*\]$", "", m["text"]).strip()[:48] or "New conversation"
+        return "New conversation"
 
     def _save_chat(self) -> None:
         try:
+            c = self.convs.get(self.active)
+            if c is not None:
+                c["updated"] = time.time()
+                if c["title"] == "New conversation":
+                    c["title"] = self._title_from(c["messages"])
             f = self._chat_file()
             tmp = f.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.transcript[-200:], ensure_ascii=False), encoding="utf-8")
+            tmp.write_text(json.dumps({"active": self.active, "convs": list(self.convs.values())}, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, f)
         except OSError:
             pass                                                # a full disk must not break chatting
+
+    def conversation(self, b: dict) -> dict:
+        """new / switch / delete / rename. Each conversation has its own context: the model's short-term memory is reset when you change."""
+        act = str(b.get("action") or "")
+        with self.lock:
+            if act == "new":
+                if not self.transcript:                         # an empty one already exists: reuse it
+                    return {"ok": True, "id": self.active}
+                c = self._new_conv()
+                self.active, self.transcript = c["id"], c["messages"]
+            elif act == "switch":
+                cid = str(b.get("id"))
+                if cid not in self.convs:
+                    raise ValueError("that conversation is gone")
+                self.active, self.transcript = cid, self.convs[cid]["messages"]
+            elif act == "delete":
+                cid = str(b.get("id"))
+                if cid not in self.convs:
+                    raise ValueError("that conversation is gone")
+                del self.convs[cid]
+                if cid == self.active:
+                    if self.convs:
+                        nxt = max(self.convs.values(), key=lambda c: c["updated"])
+                    else:
+                        nxt = self._new_conv()
+                    self.active, self.transcript = nxt["id"], nxt["messages"]
+            elif act == "rename":
+                cid = str(b.get("id"))
+                if cid not in self.convs:
+                    raise ValueError("that conversation is gone")
+                self.convs[cid]["title"] = str(b.get("title") or "").strip()[:80] or "New conversation"
+            else:
+                raise ValueError("unknown conversation action")
+            self._gen += 1                                      # whatever was still running for the old conversation must not answer into the new one
+            self._busy = 0
+            self._last_send = ("", 0.0)
+            self._save_chat()
+        try:
+            self.app.orchestrator.cancel_all()
+            self.app.orchestrator.reset()
+        except Exception:  # noqa: BLE001
+            pass
+        return {"ok": True, "id": self.active}
 
     def add(self, who: str, text: str) -> None:
         text = redact(str(text))[:4000]
@@ -184,7 +263,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -206,6 +285,58 @@ class GuiApi:
                 cached = {"ollama_running": False, "ollama_installed": False, "models": [], "gpus": [], "ram_gb": 0, "recommended": "", "has_recommended": False, "error": str(e)}
             self._env = (time.time(), cached)
         return cached
+
+    def ai_status(self) -> dict:
+        """Six separate facts, never one fake "connected": installed / running / reachable / model installed / model loaded / model responding."""
+        t, cached = getattr(self, "_ai", (0.0, None))
+        if cached is None or time.time() - t > 6:
+            env = self._environment()
+            model = str(self.app.cfg.get("brain.ollama_model", "") or "")
+            st = {"installed": bool(env.get("ollama_installed")), "running": bool(env.get("ollama_running")), "reachable": False, "model": model,
+                  "model_installed": bool(model) and any(m == model or m.split(":")[0] == model.split(":")[0] and ":" not in model for m in env.get("models", [])),
+                  "loaded": False, "on_gpu_pct": None, "gpu": (env.get("gpus") or [{}])[0].get("name", "") if env.get("gpus") else ""}
+            if st["running"]:
+                try:
+                    import urllib.request as _u
+                    base = P.ollama_url(self.app.cfg)
+                    with _u.urlopen(base + "/api/tags", timeout=2) as r:
+                        st["reachable"] = r.status == 200
+                    with _u.urlopen(base + "/api/ps", timeout=2) as r:
+                        loaded = json.loads(r.read().decode("utf-8")).get("models") or []
+                    st["loaded"] = any(str(m.get("name", "")).split(":")[0] == model.split(":")[0] for m in loaded) if model else bool(loaded)
+                    size = sum(m.get("size", 0) for m in loaded) or 0
+                    if size:
+                        st["on_gpu_pct"] = int(100 * sum(m.get("size_vram", 0) for m in loaded) / size)
+                except Exception:  # noqa: BLE001
+                    st["reachable"] = False
+            cached = st
+            self._ai = (time.time(), cached)
+        lr = getattr(self, "_last_reply", None)
+        out = dict(cached)
+        out["responding"] = None if lr is None else bool(lr[1])          # None = nothing asked yet this session
+        out["last_reply_ago"] = None if lr is None else round(time.time() - lr[0])
+        out["last_error"] = "" if lr is None or lr[1] else lr[2]
+        return out
+
+    def dashboard(self) -> dict:
+        """Real numbers for the Home page; nothing invented. Recent activity comes from the audit log, projects from goals."""
+        a = self.app
+        out = {"agents": [], "projects": [], "recent": [], "tools": 0}
+        try:
+            out["tools"] = len(a.registry.names())
+            out["projects"] = [{"id": g.get("id"), "title": str(g.get("title", ""))[:80], "status": g.get("status", "")} for g in a.goals.list("active")[:6]]
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            for e in reversed(a.audit.tail(60)):
+                d = e.get("data") or {}
+                what = d.get("tool") or d.get("name") or d.get("summary") or d.get("text") or ""
+                out["recent"].append({"ts": e.get("ts"), "kind": str(e.get("kind", ""))[:30], "text": redact(str(what))[:100]})
+                if len(out["recent"]) >= 8:
+                    break
+        except Exception:  # noqa: BLE001
+            pass
+        return out
 
     def mic_level(self) -> dict:
         try:
@@ -252,7 +383,8 @@ class GuiApi:
             tr = list(self.transcript[-80:])
         env = self._environment()
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
-                "approvals": approvals, "transcript": tr, "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
+                "approvals": approvals, "transcript": tr, "conv": self.active, "ai": self.ai_status(), "dash": self.dashboard(),
+                "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": st["alerts"], "system": st["system"], "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
 
@@ -542,11 +674,13 @@ class GuiApi:
                 res = self.app.ask(text, approver=self.ctl.approver, source="user", images=b.get("_images") or None)
                 if gen != self._gen:
                     return                                  # you pressed Stop: whatever came back late is dropped
+                self._last_reply = (time.time(), bool(res.answer) and getattr(res, "ok", True) is not False, "" if res.answer else "empty answer")
                 self.add("pacman", res.answer or "I didn't come up with an answer that time. Ask again, or check that the AI engine is running (Settings, Brain).")
                 if self.app.voice and self.app.cfg.get("voice.speak_replies", True) and b.get("speak", True):
                     self.app.voice.speak(res.answer or "", follow=False)
             except Exception as e:  # noqa: BLE001
                 from ..core.friendly import explain
+                self._last_reply = (time.time(), False, f"{type(e).__name__}: {e}"[:160])
                 if gen == self._gen:
                     self.add("system", "That didn't go through, and your message is still above. " + explain(e).text())
             finally:
@@ -572,6 +706,15 @@ class GuiApi:
             self.transcript.clear()
             self._save_chat()
         return {"ok": True}
+
+    def state_convs(self) -> list:
+        return [{"id": c["id"], "title": c["title"], "n": len(c["messages"])} for c in self.convs.values()]
+
+    def task_action(self, b: dict) -> dict:
+        if str(b.get("action")) != "cancel":
+            raise ValueError("unknown task action")
+        ok = self.app.board.cancel(int(b.get("id") or 0))
+        return {"ok": ok, "error": "" if ok else "that task is not running"}
 
     def stop(self, b: dict) -> dict:
         """The Stop button: abandon every request in flight (the model call is cut off) and say so."""

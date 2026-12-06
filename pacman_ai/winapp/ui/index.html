@@ -7,14 +7,17 @@
   <nav>
     <div class="brand"><span class="orb" id="orb"></span><svg class="logo small-logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#9af0bd"/><stop offset="1" stop-color="#3ddc84"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg></div>
     <button class="tab on" data-tab="home">Home</button>
+    <button class="tab" data-tab="assistant">Assistant</button>
+    <button class="tab" data-tab="tasks">Tasks <span id="taskbadge" class="badge" hidden></span></button>
+    <button class="tab" data-tab="projects">Projects</button>
+    <button class="tab" data-tab="memory">Memory</button>
     <button class="tab" data-tab="voice">Voice &amp; audio</button>
     <button class="tab" data-tab="ai">AI model</button>
-    <button class="tab" data-tab="security">Permissions &amp; security</button>
-    <button class="tab" data-tab="memory">Memory</button>
-    <button class="tab" data-tab="companion">Companion</button>
+    <button class="tab" data-tab="health">System <span id="healthbadge" class="badge" hidden></span></button>
+    <button class="tab" data-tab="security">Security</button>
     <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="activity">Activity</button>
-    <button class="tab" data-tab="health">Health <span id="healthbadge" class="badge" hidden></span></button>
+    <button class="tab" data-tab="companion">Companion</button>
     <button class="tab" data-tab="settings">Settings</button>
     <div class="grow"></div>
     <button id="estop" class="danger">EMERGENCY STOP</button>
@@ -28,7 +31,22 @@
       <div id="setup" class="card" hidden><h3>Welcome - let's get you set up</h3><div id="setup-list"></div>
         <div class="row"><button id="setup-mic" class="primary">1. Find my microphone (talk for 3 seconds)</button><button id="setup-spk" class="primary">2. Test speakers</button><span id="setup-out" class="small"></span></div>
         <div class="row"><button id="setup-voice" class="primary">3. Test voice end to end</button><button id="setup-done">Done</button></div></div>
-      <div class="home">
+      <h2>Home</h2>
+      <div class="dash">
+        <div class="card"><h3>Pakman</h3><div id="d-online" class="big"></div><div id="d-model" class="dim small"></div><div id="d-ai" class="small"></div></div>
+        <div class="card"><h3>This PC</h3><div id="sys" class="mono small"></div><div id="d-gpu" class="small"></div></div>
+          <div class="card"><h3>Listening</h3><div id="voicestate" class="big"></div><div class="meter"><div id="meterbar"></div></div><div id="micname" class="dim small"></div>
+            <div class="row"><button id="voicetoggle" class="primary"></button><button id="voicerestart" class="ghost">Restart voice</button></div><div id="voiceproblems" class="warn small"></div></div>
+          <div class="card"><h3>Running now</h3><div id="tasks"></div></div>
+          <div class="card"><h3>Alerts</h3><div id="alerts" class="small"></div></div>
+        <div class="card"><h3>Recent activity</h3><div id="d-recent" class="small"></div></div>
+        <div class="card"><h3>Projects</h3><div id="d-projects" class="small"></div></div>
+        <div class="card"><h3>Quick actions</h3><div class="qa"><button class="qbtn" data-say="what is using my cpu">What is slowing my PC?</button><button class="qbtn" data-say="take a screenshot">Screenshot</button><button class="qbtn" data-say="what do i have planned today">Today</button><button class="qbtn" data-say="check my security">Security check</button><button class="qbtn" data-say="clean up my pc">Preview cleanup</button><button class="qbtn" data-say="run the exam">Self-test</button></div></div>
+      </div>
+    </section>
+    <section id="tab-assistant" class="tabpane">
+      <div class="home assist">
+        <aside class="convs card"><div class="row"><h3>Conversations</h3><button id="newconv" class="primary mini" type="button">New</button></div><div id="convlist"></div></aside>
         <div class="chat">
           <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#9af0bd"/><stop offset="1" stop-color="#3ddc84"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg><div id="coreline" class="coreline">initialising…</div><div id="caption" class="caption"></div><button id="interrupt" class="interrupt" title="Stop talking now (or just talk over me)">Stop talking</button></div></div>
           <div id="statusline" class="statusline"></div>
@@ -36,17 +54,12 @@
           <div id="log" class="log"></div>
           <div id="approvals"></div>
           <div id="chips" class="chips"></div>
-          <form id="askform"><button id="attach" class="ghost" type="button" title="Attach an image, PDF, Word or text file (or drag and drop, or paste a picture)">+</button><input id="filepick" type="file" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.json,.py,.js,.html,.log"><textarea id="ask" rows="1" maxlength="2000" placeholder="Message Pakman  ·  Enter to send, Shift+Enter for a new line  ·  drop a file or say “Hey Pakman”"></textarea><button id="stopgen" class="danger" type="button" title="Stop what Pakman is doing" hidden>Stop</button><button id="sendbtn" class="primary">Send</button></form>
+          <form id="askform"><button id="attach" class="ghost" type="button" title="Attach an image, PDF, Word or text file (or drag and drop, or paste a picture)">+</button><input id="filepick" type="file" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.json,.py,.js,.html,.log"><textarea id="ask" rows="1" maxlength="2000" placeholder="Message Pakman (Enter to send, Shift+Enter for a new line)"></textarea><button id="stopgen" class="danger" type="button" title="Stop what Pakman is doing" hidden>Stop</button><button id="sendbtn" class="primary">Send</button></form>
         </div>
-        <aside class="side">
-          <div class="card"><h3>Listening</h3><div id="voicestate" class="big"></div><div class="meter"><div id="meterbar"></div></div><div id="micname" class="dim small"></div>
-            <div class="row"><button id="voicetoggle" class="primary"></button><button id="voicerestart" class="ghost">Restart voice</button></div><div id="voiceproblems" class="warn small"></div></div>
-          <div class="card"><h3>Now</h3><div id="sys" class="mono small"></div><div id="tasks"></div></div>
-          <div class="card"><h3>Alerts</h3><div id="alerts" class="small"></div></div>
-        </aside>
       </div>
     </section>
-
+    <section id="tab-tasks" class="tabpane"><h2>Tasks</h2><div class="dim small">Everything Pakman is working on or has worked on this session. Running ones can be cancelled.</div><div id="tasklist"></div></section>
+    <section id="tab-projects" class="tabpane"><h2>Projects and goals</h2><div class="row"><input id="newproject" placeholder="New project or goal, e.g. finish the website" autocomplete="off"><button id="addproject" class="primary">Add</button></div><div id="projectlist"></div><div class="dim small">Pakman can break a goal into steps (say "plan goal 3") and track its progress.</div></section>
     <section id="tab-voice" class="tabpane">
       <h2>Voice &amp; audio</h2>
       <div class="grid">

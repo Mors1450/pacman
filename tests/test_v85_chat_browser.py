@@ -50,6 +50,9 @@ class ChatInRealBrowser(PMCase):
                 errs = []
                 p.on("pageerror", lambda e: errs.append(str(e)))
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.wait_for_selector("[data-tab=assistant]")
+                self.assertTrue(p.is_visible(".dash"))                                                 # Home is the dashboard now
+                p.click("[data-tab=assistant]")
                 p.wait_for_selector("#ask")
                 p.fill("#ask", "what is 15 percent of 240")
                 p.press("#ask", "Enter")
@@ -62,6 +65,8 @@ class ChatInRealBrowser(PMCase):
                 n = p.locator(".msg.you").count()
                 self.assertEqual(n, 2)                                                               # no duplicate submissions
                 p.reload()
+                p.wait_for_selector("[data-tab=assistant]")
+                p.click("[data-tab=assistant]")
                 p.wait_for_selector(".msg.you:has-text('15 percent of 240')", timeout=8000)          # survives a page reload
                 p.fill("#ask", "line one")
                 p.press("#ask", "Shift+Enter")
@@ -74,12 +79,28 @@ class ChatInRealBrowser(PMCase):
                 p.fill("#ask", "do not lose me")
                 p.press("#ask", "Enter")
                 self.until(lambda: p.input_value("#ask") == "do not lose me")
+                p.unroute("**/api/app/send")
+                p.fill("#ask", "")
+                # conversations: New -> separate history -> switch back -> delete needs a second click
+                p.click("#newconv")
+                self.until(lambda: p.locator(".msg.you").count() == 0)
+                self.assertEqual(p.locator(".conv").count(), 2)
+                p.fill("#ask", "what is 2 percent of 50")
+                p.press("#ask", "Enter")
+                p.wait_for_selector(".msg.pacman", timeout=15000)
+                self.assertEqual(p.locator(".msg.you").count(), 1)
+                p.locator(".conv .convt").nth(1).click()                                              # the older conversation
+                self.until(lambda: p.locator(".msg.you:has-text('15 percent of 240')").count() == 1)
+                p.locator(".conv .convx").nth(0).click()                                              # first click only arms the delete
+                self.assertEqual(p.locator(".conv").count(), 2)
+                p.locator(".conv .convx").nth(0).click()
+                self.until(lambda: p.locator(".conv").count() == 1)
                 self.assertEqual(errs, [])
                 b.close()
             hud.stop()
             hud, g = self.serve(app)                                                                 # "restart the application"
-            self.assertGreaterEqual(len([m for m in g.transcript if m["who"] == "you"]), 2)
-            self.assertTrue(any("36" in m["text"] for m in g.transcript if m["who"] == "pacman"))
+            self.assertEqual(len(g.convs), 1)                                                        # conversations survive the restart too
+            self.assertGreaterEqual(len([m for m in g.transcript if m["who"] == "you"]), 1)
         finally:
             hud.stop()
 

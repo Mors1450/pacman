@@ -61,3 +61,10 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
 - Evidence: 7 unit tests + 1 real-browser acceptance test pass; screenshot reviewed.
 - Still missing from the UI directive: streaming tokens, per-page redesign of the other tabs, expandable alert details with hash/signature, alert history page, 17-page navigation, syntax highlighting/markdown rendering, resource-usage benchmarks.
 - Engineering workflow added: `CLAUDE.md`, `.claude/{agents,skills,settings.json}`, `.mcp.json`, `scripts/dev/check.py` (gate), `scripts/dev/backup.py`, `docs/ARCHITECTURES.md`, `docs/ACCEPTANCE.md`.
+
+## Update: dashboard + conversations (still 4.1.0, unreleased)
+- Home is now a dashboard: online state, model, six separate Ollama facts (installed / running / reachable / model installed / loaded + % on GPU / responding), CPU+RAM, voice, running tasks, recent activity (from the audit log), projects, quick actions.
+- Assistant page: conversation list with New / switch / delete (two-click confirm), per-conversation history in `conversations.json` (old `chat.json` is adopted). Switching cancels in-flight work and resets the model's short-term context; a late reply never lands in another conversation.
+- Tasks page (cancel running tasks) and Projects page (goals; "Plan it" asks the assistant).
+- Tests: 5 new unit tests + extended real-browser test (new, switch, delete, restart). Suite: 1,270 passed on Linux.
+- Not built yet: Agents, Browser and Files pages, streaming, markdown rendering.

@@ -121,7 +121,7 @@ function msgNode(m){
   return d }
 function renderLog(){
   const q=($('chatfind').value||'').toLowerCase();
-  const sig = (S.busy?'b':'i')+JSON.stringify(S.transcript.map(m=>m.id||m.ts))+q; if(sig===lastLog) return; lastLog=sig;
+  const sig = (S.conv||'')+(S.busy?'b':'i')+JSON.stringify(S.transcript.map(m=>m.id||m.ts))+q; if(sig===lastLog) return; lastLog=sig;
   const log=$('log'); const wasEnd = log.scrollTop+log.clientHeight >= log.scrollHeight-60; const oldTop=log.scrollTop; clear(log);
   const rows=S.transcript.filter(m=>!q||m.text.toLowerCase().includes(q));
   if(!rows.length) log.append(el('div','msg system',q?'Nothing in this chat matches.':'Say “Hey Pakman” or type below.'));
@@ -167,9 +167,46 @@ function renderAI(){
   const sel=$('s-brain.ollama_model'); if(document.activeElement!==sel) fillSelect(sel, o.models, S.settings['brain.ollama_model']);
   const p=S.pull; $('pullbar').style.width=(p.pct||0)+'%'; $('pullstatus').textContent=p.error?('Failed: '+p.error):(p.model?(p.model+': '+p.status+(p.done&&!p.error?' ✓':'')):''); $('pullbtn').disabled=!p.done;
 }
+
+// ---- conversations, dashboard, tasks, projects
+let delArm='';
+function renderConvs(){
+  const box=$('convlist'); if(!box||!S.convs) return; clear(box);
+  for(const c of S.convs){
+    const row=el('div','conv'+(c.id===S.conv?' on':'')); const t=el('button','convt',c.title); t.title=c.title; t.onclick=async()=>{ if(c.id!==S.conv){ await post('/api/app/conv',{action:'switch',id:c.id}); lastLog=''; poll() } };
+    const d=el('button','convx',delArm===c.id?'Delete?':'×'); d.title='Delete this conversation';
+    d.onclick=async()=>{ if(delArm!==c.id){ delArm=c.id; renderConvs(); setTimeout(()=>{ if(delArm===c.id){ delArm=''; renderConvs() } },3500); return } delArm=''; await post('/api/app/conv',{action:'delete',id:c.id}); lastLog=''; poll() };
+    row.append(t,d); box.append(row) }
+}
+$('newconv').onclick=async()=>{ try{ await post('/api/app/conv',{action:'new'}); lastLog=''; $('ask').focus(); poll() }catch(e){toast(e.message)} };
+function pill(ok,label,detail){ const d=el('div','chk '+(ok===true?'ok':ok===false?'bad':'dim')); d.append(el('span','dot',ok===true?'●':ok===false?'●':'○'),document.createTextNode(' '+label+(detail?' — '+detail:''))); return d }
+function renderDash(){
+  const a=S.ai||{}; const o=$('d-online'); if(!o) return;
+  o.textContent=S.estop?'Emergency stop':'Online'; o.className='big '+(S.estop?'bad':'ok');
+  $('d-model').textContent='Model: '+(a.model||'not chosen')+'  ·  '+S.brain;
+  const box=$('d-ai'); clear(box);
+  box.append(pill(a.installed,'Ollama installed'), pill(a.running,'Ollama running'), pill(a.reachable,'Ollama reachable'), pill(a.model_installed,'Model installed',a.model),
+    pill(a.loaded,'Model loaded in memory', a.loaded&&a.on_gpu_pct!=null?(a.on_gpu_pct+'% on GPU'):(a.loaded?'':'loads on first request')),
+    pill(a.responding,'Model responding', a.responding===null?'not asked yet this session':(a.responding?('last reply '+a.last_reply_ago+'s ago'):(a.last_error||'last request failed'))));
+  $('d-gpu').textContent=a.gpu?('Graphics card: '+a.gpu):'No NVIDIA graphics card detected';
+  const rc=$('d-recent'); clear(rc); const rec=(S.dash&&S.dash.recent)||[]; if(!rec.length) rc.append(el('div','dim','Nothing yet.')); for(const r of rec) rc.append(el('div',null,fmtTime(r.ts)+'  '+r.kind+(r.text?'  '+r.text:'')));
+  const pr=$('d-projects'); clear(pr); const ps=(S.dash&&S.dash.projects)||[]; if(!ps.length) pr.append(el('div','dim','No projects yet. Add one under Projects.')); for(const p of ps) pr.append(el('div',null,'#'+p.id+'  '+p.title));
+}
+function renderTasks(){
+  const n=S.tasks.filter(t=>t.status==='running'||t.status==='waiting').length; const bd=$('taskbadge'); bd.hidden=!n; bd.textContent=n;
+  const box=$('tasklist'); if(!box) return; clear(box); if(!S.tasks.length) box.append(el('div','dim','No tasks yet this session. Ask Pakman for something and it appears here.'));
+  for(const t of S.tasks){ const row=el('div','card trow'); row.append(el('span','tid','#'+t.id), el('span','ttitle',t.title), el('span','tstat '+(t.status==='failed'?'bad':t.status==='done'?'ok':'warn'),t.status));
+    if(t.status==='running'||t.status==='waiting'){ const b=el('button','mini','Cancel'); b.onclick=async()=>{ try{ const r=await post('/api/app/task',{action:'cancel',id:t.id}); if(!r.ok) toast(r.error) }catch(e){toast(e.message)} poll() }; row.append(b) }
+    box.append(row) } }
+function renderProjects(){ const box=$('projectlist'); if(!box) return; clear(box); const ps=(S.dash&&S.dash.projects)||[]; if(!ps.length) box.append(el('div','dim','No active projects.'));
+  for(const p of ps){ const row=el('div','card trow'); row.append(el('span','tid','#'+p.id), el('span','ttitle',p.title)); const b=el('button','mini','Plan it'); b.onclick=()=>goChat('plan goal '+p.id); row.append(b); box.append(row) } }
+function showAssistant(){ document.querySelector('[data-tab=assistant]').click() }
+async function goChat(t){ showAssistant(); await sendText(t) }
+$('addproject').onclick=()=>{ const v=$('newproject').value.trim(); if(!v) return; $('newproject').value=''; goChat('add a goal: '+v) };
+document.querySelectorAll('.qbtn').forEach(b=>b.onclick=()=>goChat(b.dataset.say));
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
-  $('stopgen').hidden=!S.busy; renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
+  $('stopgen').hidden=!S.busy; renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
@@ -353,8 +390,8 @@ poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').
     const gr=x.createLinearGradient(0,0,c.width,0); gr.addColorStop(0,'#3ddc84'); gr.addColorStop(.5,'#9af0bd'); gr.addColorStop(1,'#3ddc84'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath();
     rows.forEach((r,i)=>{const px=i/(rows.length-1)*(c.width-16)+8, py=c.height-8-(r.score-1)/9*(c.height-16); i?x.lineTo(px,py):x.moveTo(px,py)}); x.stroke(); }
   async function load(){ try{ const d=await fetch('/api/app/companion').then(r=>r.json()); $('cp-state').textContent=d.active?'Talk mode is on':'Not in a talk'; $('cp-report').textContent=d.report; chart(d.mood);
-      const ex=$('cp-ex'); if(!ex.children.length) d.exercises.forEach(n=>{const b=document.createElement('button'); b.className='ghost'; b.textContent=n; b.onclick=async()=>{await post({action:'exercise',name:n}); document.querySelector('[data-tab=home]').click()}; ex.append(b)}); }catch(e){} }
-  $('cp-start').onclick=async()=>{ await post({action:'start'}); document.querySelector('[data-tab=home]').click(); };
+      const ex=$('cp-ex'); if(!ex.children.length) d.exercises.forEach(n=>{const b=document.createElement('button'); b.className='ghost'; b.textContent=n; b.onclick=async()=>{await post({action:'exercise',name:n}); document.querySelector('[data-tab=assistant]').click()}; ex.append(b)}); }catch(e){} }
+  $('cp-start').onclick=async()=>{ await post({action:'start'}); document.querySelector('[data-tab=assistant]').click(); };
   $('cp-end').onclick=async()=>{ await post({action:'end'}); load(); };
   $('cp-log').onclick=async()=>{ if(!picked){ $('cp-report').textContent='Pick a number from 1 to 10 first.'; return } const r=await post({action:'mood',score:picked,note:$('cp-note').value}); $('cp-note').value=''; await load(); $('cp-report').textContent=r.message+'  '+$('cp-report').textContent; };
   document.querySelector('[data-tab=companion]').addEventListener('click',load);

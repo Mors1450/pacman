@@ -39,8 +39,8 @@ and wants things that WORK. Short honest updates beat long promises.
 
 ## Current state (see `docs/ASSESSMENT.md`, `docs/ACCEPTANCE.md`, `docs/ARCHITECTURES.md`)
 - Routing exam: 68/68 example commands reach a real tool without AI; brain-pick mode needs Ollama.
-- Chat: history persisted (`chat.json`), Stop, regenerate/edit/delete, Enter/Shift+Enter, failed sends keep your text. Real-browser acceptance test passes.
-- UI: charcoal + green command-center theme; only the Home chat page was re-laid-out and visually verified. Other pages still need the redesign.
+- Chat: conversations persisted (`conversations.json`: new/switch/delete), real Ollama status (6 separate facts) on Home, Stop, regenerate/edit/delete, Enter/Shift+Enter, failed sends keep your text. Real-browser acceptance test passes.
+- UI: charcoal + green command-center theme; Home is a dashboard; Assistant (chat + conversation list), Tasks (cancel) and Projects pages are new and screenshot-verified. Agents, Browser and Files pages do not exist yet. Other tabs only got the new colours.
 - NOT yet done: streaming tokens to the UI, hold-to-talk, UI-Automation-first desktop control, plugin sandbox, multi-file coding with rollback in the UI,
   a pages-per-feature navigation rebuild.
 - Unproven on the user's PC: real microphone/speaker/echo/barge-in, RTX 5060 GPU use by Ollama, global hotkey, Windows OCR, screen recording.

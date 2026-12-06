@@ -101,6 +101,67 @@ class ChatTests(PMCase):
         g2 = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
         self.assertEqual(len(g2.transcript), 1)                                # deletions persist too
 
+    def test_conversations_new_switch_delete_and_restart(self):
+        app, g = self.make()
+        first = g.active
+        g.add("you", "talk about cats")
+        g.add("pacman", "cats are great")
+        self.assertEqual(g.conversation({"action": "new"})["ok"], True)
+        second = g.active
+        self.assertNotEqual(first, second)
+        self.assertEqual(g.transcript, [])                                     # separate history
+        self.assertEqual(g.conversation({"action": "new"})["id"], second)      # an empty one is reused, not piled up
+        g.add("you", "talk about dogs")
+        g2 = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)       # restart
+        self.assertEqual(g2.active, second)
+        self.assertEqual({c["title"] for c in g2.state_convs()}, {"talk about cats", "talk about dogs"})
+        g2.conversation({"action": "switch", "id": first})
+        self.assertEqual([m["text"] for m in g2.transcript], ["talk about cats", "cats are great"])
+        g2.conversation({"action": "delete", "id": first})
+        self.assertEqual(list(g2.convs), [second])
+        self.assertEqual(g2.active, second)
+        g2.conversation({"action": "delete", "id": second})                    # deleting the last one leaves a fresh empty one
+        self.assertEqual(len(g2.convs), 1)
+        self.assertEqual(g2.transcript, [])
+        with self.assertRaises(ValueError):
+            g2.conversation({"action": "switch", "id": "nope"})
+
+    def test_late_reply_does_not_land_in_another_conversation(self):
+        app, g = self.make()
+        gate = threading.Event()
+        app.ask = lambda prompt, **kw: (gate.wait(5), types.SimpleNamespace(answer="late", ok=True))[1]
+        g.send({"text": "slow question", "speak": False})
+        g.conversation({"action": "new"})
+        gate.set()
+        time.sleep(0.3)
+        self.assertEqual(g.transcript, [])
+        self.assertNotIn("late", [m["text"] for c in g.convs.values() for m in c["messages"]])
+
+    def test_old_single_chat_file_is_adopted(self):
+        import json
+        from pacman_ai import paths
+        app, g = self.make()
+        g._chat_file().unlink(missing_ok=True)
+        (paths.home() / "chat.json").write_text(json.dumps([{"who": "you", "text": "from before", "ts": 1.0}, {"who": "pacman", "text": "yes", "ts": 2.0}]), encoding="utf-8")
+        g2 = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        self.assertEqual([m["text"] for m in g2.transcript], ["from before", "yes"])
+
+    def test_ai_status_separates_the_facts(self):
+        app, g = self.make()
+        g._ai = (time.time(), {"installed": True, "running": False, "reachable": False, "model": "m", "model_installed": True, "loaded": False, "on_gpu_pct": None, "gpu": ""})
+        st = g.ai_status()
+        self.assertTrue(st["installed"])
+        self.assertFalse(st["running"])
+        self.assertFalse(st["reachable"])
+        self.assertIsNone(st["responding"])                                    # never asked: unknown, not "connected"
+        g._last_reply = (time.time(), False, "ConnectionError: refused")
+        self.assertFalse(g.ai_status()["responding"])
+        self.assertIn("refused", g.ai_status()["last_error"])
+
+    def test_cancel_task(self):
+        app, g = self.make()
+        self.assertFalse(g.task_action({"action": "cancel", "id": 9999})["ok"])
+
     def test_clear_persists(self):
         app, g = self.make()
         g.add("you", "x")
