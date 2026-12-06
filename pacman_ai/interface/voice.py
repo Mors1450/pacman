@@ -968,6 +968,20 @@ class Voice:
         def run():
             nonlocal text, words
             self._tls.who = who
+            ears = self.ears() if audio else None
+            if ears is not None:
+                try:                                    # Whisper re-hears the finished request (here, so the mic loop never waits): far fewer "An air drops."
+                    better = ears.hear(audio, self.whisper_hint())
+                    if better:
+                        from .stt import pick
+                        picked = self.strip_wake(pick(text, better)).strip()
+                        if picked and picked != text:
+                            self.stats["whisper_fixed"] = self.stats.get("whisper_fixed", 0) + 1
+                            text, words = picked, None   # Vosk's per-word confidences no longer apply
+                            if self.bus:                 # the caption on screen shows what was REALLY said
+                                self.bus.publish("voice_heard", text=text, speaker=who, fixed=True)
+                except Exception as e:  # noqa: BLE001 - better ears are a bonus; Vosk's text still works
+                    self.last_error = f"Whisper: {e}"[:200]
             if who == "owner" and self.cfg.get("voice.disfluency", True):
                 try:                                              # "um, open open chrome, no wait, firefox" -> "open firefox"
                     from .disfluency import clean
@@ -1125,18 +1139,6 @@ class Voice:
                         res = json.loads(cmd_rec.Result() if done else cmd_rec.FinalResult())
                         text = res.get("text", "").strip()
                         words = res.get("result") or []
-                        ears = self.ears()
-                        if ears is not None and cmd_buf:
-                            try:                                    # Whisper re-hears the finished request: far fewer "An air drops."
-                                better = ears.hear(bytes(cmd_buf), self.whisper_hint())
-                                if better:
-                                    from .stt import pick
-                                    picked = pick(text, better)
-                                    if picked != text:
-                                        self.stats["whisper_fixed"] = self.stats.get("whisper_fixed", 0) + 1
-                                        text, words = picked, []     # Vosk's per-word confidences no longer apply
-                            except Exception as e:  # noqa: BLE001 - better ears are a bonus; Vosk's text still works
-                                self.last_error = f"Whisper: {e}"[:200]
                         text = self.strip_wake(text)
                         if carry:                                   # you trailed off earlier and kept going: join the two halves
                             text, words = (carry + " " + text).strip(), []
