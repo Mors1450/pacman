@@ -239,11 +239,9 @@ function renderTasks(){
   for(const t of S.tasks){ const row=el('div','card trow'); row.append(el('span','tid','#'+t.id), el('span','ttitle',t.title), el('span','tstat '+(t.status==='failed'?'bad':t.status==='done'?'ok':'warn'),t.status));
     if(t.status==='running'||t.status==='waiting'){ const b=el('button','mini','Cancel'); b.onclick=async()=>{ try{ const r=await post('/api/app/task',{action:'cancel',id:t.id}); if(!r.ok) toast(r.error) }catch(e){toast(e.message)} poll() }; row.append(b) }
     box.append(row) } }
-function renderProjects(){ const box=$('projectlist'); if(!box) return; clear(box); const ps=(S.dash&&S.dash.projects)||[]; if(!ps.length) box.append(el('div','dim','No active projects.'));
-  for(const p of ps){ const row=el('div','card trow'); row.append(el('span','tid','#'+p.id), el('span','ttitle',p.title)); const b=el('button','mini','Plan it'); b.onclick=()=>goChat('plan goal '+p.id); row.append(b); box.append(row) } }
+function renderProjects(){}
 function showAssistant(){ document.querySelector('[data-tab=assistant]').click() }
 async function goChat(t){ showAssistant(); await sendText(t) }
-$('addproject').onclick=()=>{ const v=$('newproject').value.trim(); if(!v) return; $('newproject').value=''; goChat('add a goal: '+v) };
 document.querySelectorAll('.qbtn').forEach(b=>b.onclick=()=>goChat(b.dataset.say));
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
@@ -654,5 +652,32 @@ document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
   cv.addEventListener('pointerup',()=>{ drag=null });
   $('mem-mapbtn').onclick=()=>{ const m=$('mem-map'); m.hidden=!m.hidden; $('mem-mapbtn').textContent=m.hidden?'Show the memory map':'Hide the memory map'; if(!m.hidden) load() };
 })();
+
+// ---- Projects workspace
+let pjOpen={};
+async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } const box=$('projectlist'); clear(box);
+  if(!d.projects.length) box.append(el('div','dim','No projects yet. Create one above.'));
+  for(const p of d.projects){ const c=el('div','card pjcard'+(p.status!=='active'?' muted':'')); const done=p.tasks.filter(t=>t.done).length, tot=p.tasks.length;
+    const head=el('div','pjhead'); head.append(el('h3',null,p.title), el('span','dim small',p.status+(tot?(' · '+done+'/'+tot+' tasks'):'')));
+    const bar=el('div','meter'); const fill=el('div'); fill.style.width=(tot?Math.round(100*done/tot):0)+'%'; bar.append(fill);
+    c.append(head,bar);
+    if(p.blockers.length){ const bl=el('div','pjblock'); for(const x of p.blockers) bl.append(el('div',null,x)); c.append(bl) }
+    const tl=el('div','pjtasks'); for(const t of p.tasks){ const r=el('label','check'); const cb=el('input'); cb.type='checkbox'; cb.checked=t.done; cb.onchange=async()=>{ await post('/api/app/projact',{action:'toggle',id:p.id,task:t.id}).catch(e=>toast(e.message)); loadProjects() }; r.append(cb,el('span',t.done?'dim':null,t.title)); tl.append(r) } c.append(tl);
+    const add=el('div','row'); const ti=el('input'); ti.placeholder='Add a task'; const tb=el('button','mini','Add'); const addTask=async()=>{ if(!ti.value.trim()) return; await post('/api/app/projact',{action:'task',id:p.id,title:ti.value}).catch(e=>toast(e.message)); loadProjects() }; tb.onclick=addTask; ti.addEventListener('keydown',e=>{ if(e.key==='Enter') addTask() }); add.append(ti,tb); c.append(add);
+    const nr=el('div','row'); const ni=el('input'); ni.placeholder='Note or blocker'; const nb=el('button','mini','Note'); const bb=el('button','mini ghost','Blocker');
+    nb.onclick=async()=>{ if(ni.value.trim()){ await post('/api/app/projact',{action:'note',id:p.id,text:ni.value}).catch(e=>toast(e.message)); loadProjects() } };
+    bb.onclick=async()=>{ if(ni.value.trim()){ await post('/api/app/projact',{action:'note',id:p.id,text:ni.value,blocker:true}).catch(e=>toast(e.message)); loadProjects() } }; nr.append(ni,nb,bb); c.append(nr);
+    if(p.notes.length){ const det=el('details'); det.append(el('summary',null,'Notes ('+p.notes.length+')')); for(const n of p.notes) det.append(el('div','small',n)); c.append(det) }
+    const fr=el('div','row'); if(p.folder){ fr.append(el('span','mono small',p.folder)); const out=el('pre','toolout');
+      const sc=el('button','mini','Scan'); sc.onclick=()=>runTool('dev.scan_project',{path:p.folder},out); const tt=el('button','mini','Run tests'); tt.onclick=()=>runTool('dev.test',{path:p.folder},out);
+      const ask=el('button','mini ghost','Ask Pakman about it'); ask.onclick=()=>goChat('In my project at '+p.folder+' ('+p.title+'): ');
+      fr.append(sc,tt,ask); c.append(fr);
+      if(p.recent.length){ const rd=el('details'); rd.append(el('summary',null,'Recently changed files')); for(const r of p.recent) rd.append(el('div','small mono',new Date(r.ts*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+'  '+r.path)); c.append(rd) }
+      c.append(out) }
+    else { const fi=el('input'); fi.placeholder='Link a folder, e.g. C:\\Users\\you\\code\\site'; const fb=el('button','mini','Link'); fb.onclick=async()=>{ try{ await post('/api/app/projact',{action:'folder',id:p.id,folder:fi.value}) }catch(e){ toast(e.message) } loadProjects() }; fr.append(fi,fb); c.append(fr) }
+    const st=el('div','row'); for(const [a,l] of (p.status==='active'?[['done','Mark done'],['pause','Pause']]:[['resume','Re-open']]).concat([['drop','Remove']])){ const b=el('button','mini ghost',l); b.onclick=async()=>{ await post('/api/app/projact',{action:a,id:p.id}).catch(e=>toast(e.message)); loadProjects() }; st.append(b) } c.append(st);
+    box.append(c) } }
+$('pj-add').onclick=async()=>{ const title=$('pj-title').value.trim(); if(!title) return; try{ await post('/api/app/projact',{action:'add',title,folder:$('pj-folder').value.trim(),description:$('pj-desc').value.trim()}); $('pj-title').value=''; $('pj-folder').value=''; $('pj-desc').value=''; $('pj-msg').textContent='' }catch(e){ $('pj-msg').textContent=e.message } loadProjects() };
+document.querySelector('[data-tab=projects]').addEventListener('click',loadProjects);
 
 showTab('jarvis'); $('jv-ask').focus();

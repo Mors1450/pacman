@@ -233,3 +233,6 @@ input,select,textarea{background:#0f1213}
 .jvsuggest[hidden]{display:none}
 .jvsuggest button{background:transparent;border:1px solid rgba(34,230,255,.35);color:#bff6ff;border-radius:18px;padding:7px 14px;font-size:13px;cursor:pointer}
 .jvsuggest button:hover{border-color:#ff3fd0;color:#ffd6f5;box-shadow:0 0 12px rgba(255,63,208,.35)}
+.pjcard{margin:10px 0}.pjcard.muted{opacity:.6}.pjhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.pjtasks label{display:flex;gap:8px;align-items:center;margin:4px 0}.pjblock{border-left:3px solid #e5534b;padding:4px 10px;margin:6px 0;color:#f3b2ae;font-size:13px}
+.pjcard .toolout:empty{display:none}

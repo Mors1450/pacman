@@ -456,3 +456,31 @@ class MemoryMap(PMCase):
         pairs = [{label[a], label[b]} for a, b in d["edges"]]
         self.assertIn({"I live in Toronto", "Toronto weather is cold in December"}, pairs)
         self.assertFalse(any("I like short answers" in p for p in pairs))
+
+
+class ProjectsWorkspace(PMCase):
+    def test_create_tasks_progress_blockers_folder_and_recent_files(self):
+        import os
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        folder = os.path.join(self.home, "site")
+        os.makedirs(os.path.join(folder, "node_modules"))
+        open(os.path.join(folder, "index.html"), "w").write("<h1>hi</h1>")
+        open(os.path.join(folder, "node_modules", "junk.js"), "w").write("x")
+        with self.assertRaises(ValueError):
+            g.project_action({"action": "add", "title": "x", "folder": os.path.join(self.home, "nope")})
+        pid = g.project_action({"action": "add", "title": "Website", "folder": folder, "description": "my site"})["id"]
+        t1 = g.project_action({"action": "task", "id": pid, "title": "write the home page"})["id"]
+        g.project_action({"action": "task", "id": pid, "title": "deploy"})
+        g.project_action({"action": "toggle", "id": pid, "task": t1})
+        g.project_action({"action": "note", "id": pid, "text": "waiting for the domain", "blocker": True})
+        p = g.projects_view()["projects"][0]
+        self.assertEqual(p["title"], "Website")
+        self.assertEqual([t["done"] for t in p["tasks"]], [True, False])
+        self.assertTrue(any("BLOCKED" in b for b in p["blockers"]))
+        self.assertEqual([r["path"] for r in p["recent"]], ["index.html"])      # node_modules skipped
+        g.project_action({"action": "done", "id": pid})
+        self.assertEqual(g.projects_view()["projects"][0]["status"], "done")
+        g.project_action({"action": "drop", "id": pid})
+        self.assertEqual(g.projects_view()["projects"], [])

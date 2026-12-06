@@ -284,7 +284,7 @@ class GuiApi:
         if path in PAGES:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
-        routes = {"/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
+        routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
                   "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:
@@ -295,7 +295,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -776,6 +776,100 @@ class GuiApi:
         rows = abilities.selftest(self.app.registry, per_tool_secs=6.0)
         return {"rows": rows, "summary": abilities.summary(rows)}
 
+    # ------------------------------------------------------------------ projects workspace
+    def _proj_table(self) -> None:
+        self.app.db.script("CREATE TABLE IF NOT EXISTS project_folders(goal_id INTEGER PRIMARY KEY, path TEXT)")
+
+    @staticmethod
+    def _recent_files(folder: str, n: int = 8) -> list[dict]:
+        """The most recently changed files in a project folder (skips .git, node_modules, caches; stops after 4000 files)."""
+        out, seen = [], 0
+        skip = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", ".idea", ".vscode"}
+        for root, dirs, files in os.walk(folder):
+            dirs[:] = [d for d in dirs if d not in skip and not d.startswith(".")]
+            for f in files:
+                seen += 1
+                if seen > 4000:
+                    break
+                fp = os.path.join(root, f)
+                try:
+                    out.append((os.path.getmtime(fp), fp))
+                except OSError:
+                    pass
+            if seen > 4000:
+                break
+        out.sort(reverse=True)
+        return [{"path": os.path.relpath(fp, folder), "ts": ts} for ts, fp in out[:n]]
+
+    def projects_view(self) -> dict:
+        a = self.app
+        self._proj_table()
+        folders = {r["goal_id"]: r["path"] for r in a.db.query("SELECT goal_id, path FROM project_folders")}
+        out = []
+        for g in a.goals.list(None, None, all_levels=False):
+            if g["status"] in ("dropped",):
+                continue
+            kids = a.goals.list(None, g["id"], all_levels=False)
+            notes = [ln for ln in str(g.get("notes") or "").splitlines() if ln.strip()]
+            folder = folders.get(g["id"], "")
+            proj = {"id": g["id"], "title": g["title"], "status": g["status"], "updated": g.get("updated"),
+                    "tasks": [{"id": k["id"], "title": k["title"], "done": k["status"] == "done"} for k in kids],
+                    "notes": notes[-8:], "blockers": [n for n in notes if re.search(r"\bblock(?:ed|er)?\b", n, re.I)][-3:], "folder": folder, "recent": []}
+            if folder and os.path.isdir(folder):
+                proj["recent"] = self._recent_files(folder)
+            out.append(proj)
+        return {"projects": out}
+
+    def project_action(self, b: dict) -> dict:
+        a, act = self.app, str(b.get("action") or "")
+        self._proj_table()
+        gid = int(b["id"]) if str(b.get("id") or "").isdigit() else None
+        if act == "add":
+            title = str(b.get("title") or "").strip()
+            if not title:
+                raise ValueError("give the project a name")
+            fold = os.path.expanduser(str(b.get("folder") or "").strip().strip('"'))
+            if fold and not os.path.isdir(fold):
+                raise ValueError("that folder doesn't exist on this PC")              # checked BEFORE creating anything
+            gid = a.goals.add(title[:200], notes=str(b.get("description") or "").strip()[:2000])
+            if b.get("folder"):
+                b = dict(b, id=gid)
+                return self.project_action(dict(b, action="folder"))
+            return {"ok": True, "id": gid}
+        if gid is None or not a.goals.get(gid):
+            raise ValueError("no such project")
+        if act == "task":
+            t = str(b.get("title") or "").strip()
+            if not t:
+                raise ValueError("empty task")
+            return {"ok": True, "id": a.goals.add(t[:200], parent_id=gid)}
+        if act == "toggle":
+            tid = int(b.get("task"))
+            k = a.goals.get(tid)
+            if not k or k["parent_id"] != gid:
+                raise ValueError("no such task")
+            if k["status"] == "done":
+                a.goals.update(tid, status="active")
+            else:
+                a.goals.done(tid)
+            return {"ok": True}
+        if act == "note":
+            t = str(b.get("text") or "").strip()
+            if not t:
+                raise ValueError("empty note")
+            a.goals.note(gid, ("BLOCKED: " if b.get("blocker") else "") + t[:500])
+            return {"ok": True}
+        if act == "folder":
+            path = os.path.expanduser(str(b.get("folder") or "").strip().strip('"'))
+            if path and not os.path.isdir(path):
+                raise ValueError("that folder doesn't exist on this PC")
+            a.db.run("INSERT OR REPLACE INTO project_folders(goal_id, path) VALUES (?,?)", (gid, path))
+            return {"ok": True, "id": gid}
+        if act in ("done", "pause", "resume", "drop"):
+            a.goals.update(gid, status={"done": "done", "pause": "paused", "resume": "active", "drop": "dropped"}[act])
+            return {"ok": True}
+        raise ValueError("unknown project action")
+
     def _home_alerts(self) -> list[str]:
         """Home shows only alerts worth acting on (medium and up). Low/info notices stay in the Security page."""
         try:
@@ -983,7 +1077,7 @@ class GuiApi:
         return {"ok": True}
 
     PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
-                  "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
+                  "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "dev.scan_project", "dev.test", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:
         """The Files and Browser pages call real tools through the same registry and Guardian as the assistant (only a short safe list)."""
