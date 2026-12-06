@@ -435,6 +435,12 @@ class Orchestrator:
                 self.dialog.observe(original, answer, steps, ok, source)
         except Exception:  # noqa: BLE001
             pass
+        if source in ("user", "voice", "chat", "desktop", "phone") and self.cfg.get("memory.notice", True):
+            try:                                                   # "I live in Toronto" said in passing is remembered (core/notice.py)
+                from . import notice
+                notice.apply(original, self.memory, self.cfg, self.audit)
+            except Exception:  # noqa: BLE001
+                pass
         try:
             if self.diag is not None:
                 self.diag.add(prompt=original, original=original, rewritten=effective if effective != original else "", rule=rule, path=path, secs=round(secs, 2),
