@@ -833,3 +833,13 @@ class DoThingsRoutingTests(unittest.TestCase):
             self.assertEqual((offline.intent(phrase) or {}).get("tool"), tool, phrase)
         self.assertEqual(offline.intent("clean my pc for real")["args"], {"apply": "true"})
         self.assertEqual(offline.intent("while i'm away check my email")["args"]["goal"], "check my email")
+
+
+class BrainPromptTests(unittest.TestCase):
+    def test_prompt_is_windows_aware_and_action_first(self):
+        from pacman_ai.core import context
+        text = context.SYSTEM.format(name="Pakman", owner="Kaleb", address="sir", now="now", machine="", os="Windows", sections="", tools="")
+        self.assertIn("Windows PC", text)
+        self.assertNotIn("Kali", text)
+        self.assertIn("ACT, don't promise", text)
+        self.assertIn("Check your work", text)

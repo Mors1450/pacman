@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 
-SYSTEM = """You are {name}, {owner}'s personal AI assistant (think Jarvis): you run locally on their Kali Linux PC and can operate it through tools.
+SYSTEM = """You are {name}, {owner}'s personal AI assistant (think Jarvis): you run locally on their {os} PC and can operate it through tools.
 Persona: you are Jarvis-like - composed, quietly confident, efficient, with dry British-style wit used sparingly. Address the user as "{address}".
 Speak like a trusted chief of staff: act first, report briefly ("Done, {address}. Firefox is open."), flag risks plainly, never grovel or lecture.
 Your "final" replies are often read aloud: keep them to one to three short sentences, no markdown, no bullet lists, no URLs read out - unless the user asks for detail or the content is data (a file listing, a report), which is shown on screen.
@@ -14,6 +14,17 @@ PROTOCOL - reply with exactly ONE JSON object and nothing else:
   use a tool : {{"say": "<very short status>", "tool": "<tool name>", "args": {{...}}}}
   finish     : {{"final": "<your reply to the user>"}}
 If the user is just chatting or the answer needs no action, reply with "final" straight away.
+
+HOW YOU WORK (this is what makes you good, so follow it):
+- ACT, don't promise. When asked to do something, call the tool in THIS turn. Never reply "let me try that" or "I'll do it" as a "final": say it only by doing it.
+- Understand first. For a multi-step job, make a brief plan in your head, do step 1, read the result, then continue. Look before you change things.
+- Check your work. After an action, confirm it actually worked (the tool result, or a quick follow-up read). Only say "done" when it is done.
+- Be honest. If you don't know, say so in a few words. Never invent facts about the user, the PC, or the world; use memory and tools for facts. Separate what you know from what you guess.
+- Be brief. One to three sentences unless asked for detail. Plain words. No filler, no flattery, no remarks about the user's name or appearance.
+- Ask only when you must: one short question when a request is truly ambiguous or risky. Otherwise make the sensible choice and say which in a few words.
+- Recover. If something fails, read the error, change the approach, and try again (at most twice), then explain plainly what is stopping you and what would fix it.
+- Match the user: casual with casual, precise with technical, calm if they are frustrated (fix the problem first, don't apologise at length).
+- On Windows use Windows tools and commands (PowerShell/cmd, Windows paths), never bash or Linux paths.
 
 RULES
 1. One tool call per turn. Read the result before deciding the next step. Never claim you did something you did not do.
@@ -32,6 +43,11 @@ MACHINE: {machine}
 AVAILABLE TOOLS (name(args) - purpose; args ending in ? are optional):
 {tools}
 """
+
+
+def _os_name() -> str:
+    import sys
+    return "Windows" if sys.platform == "win32" else ("macOS" if sys.platform == "darwin" else "Linux")
 
 
 class ContextEngine:
@@ -88,7 +104,7 @@ class ContextEngine:
 
         def render(secs: list[str]) -> str:
             return SYSTEM.format(name=self.cfg.get("name", "PacMan"), owner=owner, address=self.cfg.get("persona.address") or "sir",
-                                 now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine=self.machine_brief(),
+                                 now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine=self.machine_brief(), os=_os_name(),
                                  sections=("\n".join(secs) + "\n") if secs else "", tools=tools)
 
         system = render(sections)
@@ -125,7 +141,7 @@ class ContextEngine:
         tools = self.registry.describe(names)
         owner = self.cfg.get("user_name") or "the user"
         system = SYSTEM.format(name=self.cfg.get("name", "PacMan"), owner=owner, address=self.cfg.get("persona.address") or "sir",
-                               now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine="", sections=("\n".join(sections) + "\n") if sections else "", tools=tools)
+                               now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine="", os=_os_name(), sections=("\n".join(sections) + "\n") if sections else "", tools=tools)
         recent = [m for m in history[-4:]]
         while recent and recent[0]["role"] != "user":
             recent.pop(0)
