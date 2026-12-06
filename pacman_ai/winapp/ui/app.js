@@ -216,6 +216,10 @@ async function loadHealth(){
   const bd=$('healthbadge'); bd.hidden=!bad; bd.textContent=bad;
 }
 $('health-run').onclick = loadHealth;
+$('tool-run').onclick = async()=>{ const box=$('toolgrid'); clear(box); box.append(el('div','dim','Testing every ability, this takes a minute...'));
+  try{ const r=await api('/api/app/toolcheck'); clear(box); box.append(el('div',null,r.summary));
+    for(const x of r.rows){ if(x.state==='needs input'||x.state==='asks first') continue; const row=el('div','check-row'); row.append(el('div','dot '+(x.state==='works'?'ok':'bad'))); row.append(el('div',null,x.name+'  '+x.state+(x.state==='works'?'':' - '+x.note))); box.append(row) }
+  }catch(e){ clear(box); box.append(el('div',null,String(e.message||e))) } };
 
 // ---- settings tab: updates + import
 $('upd-check').onclick = async()=>{ const o=$('upd-result'); o.textContent='checking…'; try{ const r=await post('/api/app/update',{action:'check'});

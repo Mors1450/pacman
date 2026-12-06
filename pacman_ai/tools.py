@@ -917,6 +917,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("site.build", "Make a website for the user: writes index.html/style.css into a folder under PakmanSites and opens it in the browser. Asks you first.",
       {"spec": "what the site is for and how it should look", "name?": "folder name"},
       _site_build, lambda a: (3, "build a website into your PakmanSites folder: " + short(str(a.get("spec", "")), 100)))
+    T("abilities.list", "List everything Pakman can do, grouped by area ('what can you do')", {},
+      lambda: __import__("pacman_ai.core.abilities", fromlist=["x"]).catalog(app.registry), 0)
+    def _selftest(only=""):
+        from .core import abilities
+        rows = abilities.selftest(app.registry, only=str(only))
+        return abilities.summary(rows)
+    T("tools.selftest", "Run every harmless ability once and report which really work and which are broken", {"only?": "only tools whose name contains this"}, _selftest, 1)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
     T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),

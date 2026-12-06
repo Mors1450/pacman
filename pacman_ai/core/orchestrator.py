@@ -304,6 +304,17 @@ class Orchestrator:
 
         if self.guardian.estopped and not answer:
             answer, ok = "Emergency stop is active.", False
+        if not str(answer).strip():                                  # never go silent: say what happened and what I can do instead
+            from . import abilities
+            if steps and steps[-1]["ok"]:
+                answer, ok = "Done: " + steps[-1]["summary"], True
+            else:
+                answer, ok = abilities.fallback(self.registry, prompt, "My AI brain didn't answer that." if not steps else "That didn't work: " + steps[-1]["summary"]), False
+        if steps:
+            try:
+                self.audit.log("did", note=f"I used {', '.join(dict.fromkeys(s_['tool'] for s_ in steps))} because you said: {short(original, 100)}")
+            except Exception:  # noqa: BLE001
+                pass
         status = "done" if ok else ("cancelled" if self.board.cancelled(task.id) else "failed")
         self.board.finish(task.id, status, answer)
         self.audit.log("task_end", task=task.id, ok=ok, steps=len(steps), backend=backend, repaired=repaired,

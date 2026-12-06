@@ -136,7 +136,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
-                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories}
+                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -356,6 +356,12 @@ class GuiApi:
         for e in a.audit.tail(120):
             rows.append({"ts": e.get("ts"), "kind": e.get("kind"), "text": redact(json.dumps({k: v for k, v in e.items() if k not in ("ts", "kind", "hash", "prev")}, default=str))[:240]})
         return {"audit": list(reversed(rows)), "alerts": [redact(str(x.get("message") if isinstance(x, dict) else x))[:200] for x in a.security.alerts(True, 20)]}
+
+    def toolcheck(self) -> dict:
+        """Run every harmless ability once and show which work (the pass/fail grid in the Health tab)."""
+        from ..core import abilities
+        rows = abilities.selftest(self.app.registry, per_tool_secs=6.0)
+        return {"rows": rows, "summary": abilities.summary(rows)}
 
     def memories(self) -> dict:
         """Everything Pakman remembers about you, newest first, grouped by kind. Nothing here leaves the PC."""
