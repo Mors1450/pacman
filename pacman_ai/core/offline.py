@@ -125,6 +125,8 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:what(?:'s| is) |how(?:'s| is) |how much is |check |give me |tell me )?(?:the )?(?:price of |current price of )?(?:a |one )?(bitcoin|btc|ethereum|eth|ether|solana|dogecoin|doge|xrp|ripple|cardano|litecoin|bnb|shiba|polkadot|avalanche|chainlink|(?:[a-z&]+(?: [a-z]+)?) stock|[a-z&]+ shares)(?: price)?(?: (?:at|doing|trading at|worth|going for))?(?: (?:right now|today))?(?: in (usd|cad|eur|gbp|aud|jpy|inr))?\??$",
+         lambda m: _tool("price.get", {"what": re.sub(r" (?:stock|shares)$", "", m.group(1)), **({"currency": m.group(2)} if m.group(2) else {})})),
         (r"^(?:show (?:me )?(?:the )?desktop|go to (?:the )?desktop|minimi[sz]e (?:everything|all(?: (?:the )?windows)?|all apps)|hide (?:all|everything)(?: windows)?|clear (?:my|the) screen)$",
          lambda m: _tool("window.show_desktop", {})),
         (r"^(?:put|move|snap|place|send) (.{2,40}?) (?:on|to) the (left|right)(?: side| half)?(?: of the screen)? and (.{2,40}?) (?:on|to) the (left|right)(?: side| half)?(?: of the screen)?$",

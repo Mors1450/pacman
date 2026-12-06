@@ -792,6 +792,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         from .winapp import control_win
         return control_win.side_by_side(left, right)
     T("window.side_by_side", "Put two windows side by side ('chrome on the left and discord on the right')", {"left": "window for the left", "right": "window for the right"}, _side_by_side, 1)
+    def _price(what, currency=""):
+        from .intel.prices import price
+        return price(what, currency)
+    T("price.get", "Live price of a cryptocurrency or stock, no account needed ('what's bitcoin at', 'tesla stock')", {"what": "coin or company/ticker", "currency?": "usd, cad, eur..."},
+      _price, 1, untrusted=True)
     T("window.workspace", "Switch to virtual desktop number N", {"n": "1-20"}, lambda n: desk.workspace(_num(n, 1, int)), 1)
     T("window.show_desktop", "Minimize everything and show the desktop", {}, lambda: desk.show_desktop(), 1)
     T("system.brightness", "Screen brightness", {"action": "up|down|set", "level?": "1-100 for set"}, lambda action, level=50: desk.brightness(action, _num(level, 50, int)), 1)
