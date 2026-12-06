@@ -546,6 +546,7 @@ function jvRender(){
       $('jv-hear-yes').hidden=$('jv-hear-no').hidden=!h.active }
     if(!S.hear_confirmed && !hearAsked && !S.hearcheck){ hearAsked=true; setTimeout(()=>{ if(S && !S.hear_confirmed && !S.hearcheck) post('/api/app/hearcheck',{answer:'start'}).then(poll).catch(()=>{}) },2500) } }
   renderAudioCheck();
+  { const e=(S.voice&&S.voice.ears)||''; if($('v-ears').textContent!==e) $('v-ears').textContent=e }
   { const u=S.update, ub=$('jv-update'); ub.hidden=!u||!!S.hearcheck; if(u){ const m='A new version of Pakman is ready ('+u.version+'). It keeps all your settings and memory.'; if($('jv-update-msg').textContent!==m) $('jv-update-msg').textContent=m } }
   text=plain(text); $('jv-suggest').hidden=!!(text||S.busy||S.call||S.hearcheck); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }

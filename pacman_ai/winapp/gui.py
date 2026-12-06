@@ -589,7 +589,24 @@ class GuiApi:
                 "wake_words": a.cfg.get("voice.wake_words"), "mic": lvl,
                 "speaking": bool(v.is_busy()) if v else bool(getattr(a, "_tts", None) and a._tts.is_busy()),
                 "saying": str(getattr(v, "now_saying", "") or "") if v else "",
-                "heard": (getattr(v, "last_heard", ("", 0.0))[0] if v and time.time() - getattr(v, "last_heard", ("", 0.0))[1] < 12 else "")}
+                "heard": (getattr(v, "last_heard", ("", 0.0))[0] if v and time.time() - getattr(v, "last_heard", ("", 0.0))[1] < 12 else ""),
+                "ears": self._ears_line(v)}
+
+    @staticmethod
+    def _ears_line(v) -> str:
+        """Which recogniser hears your requests, in plain words (Voice page)."""
+        if v is None:
+            return ""
+        try:
+            e = v.ears()
+            if e is not None:
+                where = {"gpu": "on your graphics card", "cpu": "on the processor"}.get(e.device, "loading")
+                fixed = v.stats.get("whisper_fixed", 0)
+                return f"Hearing: Whisper (accurate) {where}" + (f" - it has corrected {fixed} mishearing{'s' if fixed != 1 else ''} so far" if fixed else "")
+            why = getattr(getattr(v, "_ears", None), "error", "") or "switched off"
+            return f"Hearing: Vosk only ({why})"
+        except Exception:  # noqa: BLE001
+            return ""
 
     def state(self) -> dict:
         a = self.app

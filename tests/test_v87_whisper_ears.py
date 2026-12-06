@@ -76,3 +76,16 @@ class LoopUsesWhisper(PMCase):
         self.assertEqual(heard[:1], ["open spotify"])                            # not "an air drops"
         self.assertEqual(v.stats.get("whisper_fixed"), 1)
         self.assertTrue(model.calls)
+
+
+class EarsLine(PMCase):
+    def test_voice_page_says_which_ears(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        v = Voice(app.cfg, lambda *_: None)
+        v._ears = WhisperEars(app.cfg, factory=lambda: FakeModel("x"))
+        v._ears.device = "gpu"
+        v.stats["whisper_fixed"] = 3
+        self.assertEqual(GuiApi._ears_line(v), "Hearing: Whisper (accurate) on your graphics card - it has corrected 3 mishearings so far")
+        app.cfg.set("voice.stt_engine", "vosk")
+        self.assertEqual(GuiApi._ears_line(v), "Hearing: Vosk only (switched off)")
