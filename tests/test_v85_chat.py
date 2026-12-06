@@ -162,6 +162,40 @@ class ChatTests(PMCase):
         app, g = self.make()
         self.assertFalse(g.task_action({"action": "cancel", "id": 9999})["ok"])
 
+    def test_answer_streams_sentence_by_sentence(self):
+        import json as _j
+        from pacman_ai.core.brain import Backend
+        gate = threading.Event()
+
+        class Streamer(Backend):
+            kind, name, streams = "local", "ollama", True
+
+            def available(self):
+                return True
+
+            def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, tools=None, stream=None):
+                full = _j.dumps({"final": "The first sentence is ready. The second one comes later."})
+                if stream is not None:
+                    stream.begin_call("json")
+                    cut = full.index("later") - 8
+                    for i in range(0, cut, 6):
+                        stream.token(full[i:min(cut, i + 6)])
+                    gate.wait(5)                                         # the model is still "writing" here
+                    for i in range(cut, len(full), 6):
+                        stream.token(full[i:i + 6])
+                return full
+
+        app, g = self.make()
+        app.router.backends = {"ollama": Streamer(), "offline": app.router.backends["offline"]}
+        g.send({"text": "tell me something", "speak": False})
+        self.assertTrue(self.wait(lambda: "first sentence" in g.state_live()))
+        self.assertEqual(g.state_live(), "The first sentence is ready.")           # visible while still generating
+        self.assertEqual(g._busy, 1)
+        gate.set()
+        self.assertTrue(self.wait(lambda: g._busy == 0 and len(g.transcript) >= 2))
+        self.assertEqual(g.transcript[-1]["text"], "The first sentence is ready. The second one comes later.")
+        self.assertEqual(g.state_live(), "")                                      # the preview is gone once the real answer is saved
+
     def test_clear_persists(self):
         app, g = self.make()
         g.add("you", "x")

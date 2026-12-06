@@ -146,3 +146,4 @@ input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);box-shad
 .trow{display:flex;align-items:center;gap:12px;margin-top:8px;padding:10px 14px}.trow .tid{color:var(--dim);font-family:Consolas,monospace}.trow .ttitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.trow .tstat{font-size:12px}
 .mini{font-size:12px;padding:3px 10px}
 @media(max-width:1000px){.home.assist{grid-template-columns:1fr}.convs{max-height:130px}}
+.msg.live{border-color:var(--accent);border-style:dashed}

@@ -100,6 +100,7 @@ class GuiApi:
         self._env: tuple[float, dict] = (0.0, {})
         self._busy = 0
         self._last_send: tuple[str, float] = ("", 0.0)
+        self._live: list = []                               # sentences of answers still being written (shown as they arrive)
         app.bus.subscribe(self._on_event)
         hud.ext = self
 
@@ -205,6 +206,7 @@ class GuiApi:
             else:
                 raise ValueError("unknown conversation action")
             self._gen += 1                                      # whatever was still running for the old conversation must not answer into the new one
+            self._live.clear()
             self._busy = 0
             self._last_send = ("", 0.0)
             self._save_chat()
@@ -383,7 +385,7 @@ class GuiApi:
             tr = list(self.transcript[-80:])
         env = self._environment()
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
-                "approvals": approvals, "transcript": tr, "conv": self.active, "ai": self.ai_status(), "dash": self.dashboard(),
+                "approvals": approvals, "transcript": tr, "conv": self.active, "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": st["alerts"], "system": st["system"], "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
@@ -669,9 +671,15 @@ class GuiApi:
             gen = self._gen
         self.add("you", b.get("_shown") or text)
 
+        from ..core.streaming import Stream
+        live: list = []
+        with self.lock:
+            self._live.append(live)
+        stream = Stream(lambda sentence: live.append(sentence), cancelled=lambda: gen != self._gen, max_chars=100000, min_chars=8)
+
         def work():
             try:
-                res = self.app.ask(text, approver=self.ctl.approver, source="user", images=b.get("_images") or None)
+                res = self.app.ask(text, approver=self.ctl.approver, source="user", images=b.get("_images") or None, stream=stream)
                 if gen != self._gen:
                     return                                  # you pressed Stop: whatever came back late is dropped
                 self._last_reply = (time.time(), bool(res.answer) and getattr(res, "ok", True) is not False, "" if res.answer else "empty answer")
@@ -686,6 +694,8 @@ class GuiApi:
             finally:
                 with self.lock:
                     self._busy = max(0, self._busy - 1)
+                    if live in self._live:
+                        self._live.remove(live)
         threading.Thread(target=work, daemon=True, name="pacman-gui-ask").start()
         return {"ok": True}
 
@@ -707,6 +717,10 @@ class GuiApi:
             self._save_chat()
         return {"ok": True}
 
+    def state_live(self) -> str:
+        with self.lock:
+            return " ".join(self._live[-1])[:4000] if self._live else ""
+
     def state_convs(self) -> list:
         return [{"id": c["id"], "title": c["title"], "n": len(c["messages"])} for c in self.convs.values()]
 
@@ -722,6 +736,7 @@ class GuiApi:
             self._gen += 1
             n = self._busy
             self._busy = 0
+            self._live.clear()
         try:
             self.app.orchestrator.cancel_all()
         except Exception:  # noqa: BLE001

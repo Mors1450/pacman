@@ -121,12 +121,12 @@ function msgNode(m){
   return d }
 function renderLog(){
   const q=($('chatfind').value||'').toLowerCase();
-  const sig = (S.conv||'')+(S.busy?'b':'i')+JSON.stringify(S.transcript.map(m=>m.id||m.ts))+q; if(sig===lastLog) return; lastLog=sig;
+  const sig = (S.conv||'')+(S.busy?'b':'i')+(S.live||'').length+JSON.stringify(S.transcript.map(m=>m.id||m.ts))+q; if(sig===lastLog) return; lastLog=sig;
   const log=$('log'); const wasEnd = log.scrollTop+log.clientHeight >= log.scrollHeight-60; const oldTop=log.scrollTop; clear(log);
   const rows=S.transcript.filter(m=>!q||m.text.toLowerCase().includes(q));
   if(!rows.length) log.append(el('div','msg system',q?'Nothing in this chat matches.':'Say “Hey Pakman” or type below.'));
   for(const m of rows) log.append(msgNode(m));
-  if(S.busy){ const t=el('div','msg pacman thinking'); t.append(el('span','dots','Pakman is working')); log.append(t) }
+  if(S.busy){ if(S.live){ const t=el('div','msg pacman live'); t.append(el('div','body',S.live)); log.append(t) } else { const t=el('div','msg pacman thinking'); t.append(el('span','dots','Pakman is working')); log.append(t) } }
   log.scrollTop = q?0:(wasEnd?log.scrollHeight:oldTop);          // don't yank you to the bottom while you read older messages
 }
 $('chatsearch').onclick=()=>{ const f=$('chatfind'); f.hidden=!f.hidden; if(!f.hidden) f.focus(); else { f.value=''; lastLog=''; renderLog() } };
@@ -329,7 +329,7 @@ async function loadImports(){ const c=await api('/api/app/imports'); const box=$
 $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importing…'; try{ const r=await post('/api/app/import',{path:$('imp-path').value});
   o.textContent='Done. Backup of your current data: '+r.backup+'. Copied: '+r.copied.join('; ')+(r.notes.length?'. Note: '+r.notes.join('; '):'')+'. Restart Pakman to use it.'; o.className='small ok' }catch(e){o.textContent=e.message;o.className='small bad'} };
 
-poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').then(h=>{const n=h.filter(c=>!c.ok).length;const b=$('healthbadge');b.hidden=!n;b.textContent=n}).catch(()=>{}) }, 60000);
+(function loop(){ poll().finally(()=>setTimeout(loop, S&&S.busy?400:1500)) })(); setInterval(()=>{ if(S) api('/api/app/health').then(h=>{const n=h.filter(c=>!c.ok).length;const b=$('healthbadge');b.hidden=!n;b.textContent=n}).catch(()=>{}) }, 60000);
 
 /* ===== Pakman living visuals: aurora background + reactive core ===== */
 (function(){
