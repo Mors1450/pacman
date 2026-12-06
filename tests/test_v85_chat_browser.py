@@ -314,7 +314,8 @@ class FilesPageInRealBrowser(ChatInRealBrowser):
                 row = ".fbrow:has-text('notes.txt')"
                 p.click(row + " button:has-text('Copy')")
                 self.until(lambda: os.path.exists(os.path.join(work, "notes (copy).txt")))
-                p.click(row + " >> nth=0 >> button:has-text('Rename')")
+                p.wait_for_selector(".fbrow:has-text('notes (copy).txt')")                 # the list has refreshed
+                p.click(".fbrow:has(.fbname:text-is('notes.txt')) button:has-text('Rename')")
                 p.fill(".fbrow input", "renamed.txt")
                 p.press(".fbrow input", "Enter")
                 p.wait_for_selector("#approvals .appr", timeout=10000)                   # moving/renaming asks first
