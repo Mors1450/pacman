@@ -122,6 +122,9 @@ class GuiApi:
         from .audiocheck import AudioCheck
         self.acheck = AudioCheck(app)                       # the 9-step audio check (Voice page)
         app.audiocheck = self.acheck
+        self.update_info: dict | None = None               # a newer installer was published (shown as a card; installs only on your click)
+        if getattr(sys, "frozen", False) and os.name == "nt":
+            threading.Thread(target=self._update_loop, daemon=True, name="pakman-updates").start()
         app.bus.subscribe(self._on_event)
         hud.ext = self
 
@@ -599,7 +602,7 @@ class GuiApi:
             tr = list(self.transcript[-80:])
         env = self._environment()
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
-                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
+                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "update": self.update_info, "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": self._system_line(st["system"]), "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
@@ -1490,8 +1493,37 @@ class GuiApi:
     def do_import(self, b: dict) -> dict:
         return migrate.import_any(str(b.get("path", "")), paths.home(), b.get("password") or None) | {"restart": True}
 
+    def _update_loop(self, first_wait: float = 90, every: float = 6 * 3600) -> None:
+        time.sleep(first_wait)                               # let Pakman start up first
+        while True:
+            self.check_for_update()
+            time.sleep(every)
+
+    def check_for_update(self, check=None) -> dict | None:
+        cfg = self.app.cfg
+        if not cfg.get("app.check_updates", True):
+            return None
+        try:
+            info = (check or updater.check)(str(cfg.get("app.update_url") or ""))
+        except Exception:  # noqa: BLE001
+            return None
+        if info.get("available") and info.get("version") != cfg.get("app.update_skip", ""):
+            new = self.update_info is None or self.update_info.get("version") != info["version"]
+            self.update_info = {"version": info["version"], "notes": info.get("notes", "")}
+            if new:
+                try:
+                    self.app.bus.publish("update_available", version=info["version"])
+                except Exception:  # noqa: BLE001
+                    pass
+        return self.update_info
+
     def update_action(self, b: dict) -> dict:
         cfg = self.app.cfg
+        if b.get("action") == "later":
+            if self.update_info:
+                cfg.set("app.update_skip", self.update_info["version"])
+            self.update_info = None
+            return {"ok": True}
         if b.get("action") == "check":
             return updater.check(str(cfg.get("app.update_url") or ""))
         if b.get("action") == "install":

@@ -52,6 +52,8 @@ Pop-Location
 if ($testExit -ne 0) { throw "Tests failed - not building. Fix the failures above (or send them to PacMan's author)." }
 
 Step "Icon + program"
+# CI stamps its run number into the version (4.2.0.<run>) so the in-app updater sees every new build as newer
+if ($env:PM_BUILD) { Set-Content -Path "$Root\pacman_ai\_build.py" -Value "BUILD = $env:PM_BUILD" -NoNewline } else { Remove-Item "$Root\pacman_ai\_build.py" -ErrorAction SilentlyContinue }
 & $vpy "$Root\windows\make_icon.py"
 $Version = (& $vpy -c "import sys; sys.path.insert(0,'$Root'); import pacman_ai; print(pacman_ai.__version__)").Trim()
 Write-Host "  version $Version"

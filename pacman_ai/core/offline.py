@@ -102,6 +102,17 @@ def _tidy(t: str) -> str:
     return t
 
 
+def _theme_mode(m) -> str:
+    t = m.group(0).lower()
+    if t.startswith(("is ", "which ")):
+        return "status"
+    if t.startswith(("toggle", "switch the", "switch dark", "switch light")) and " to " not in t:
+        return "toggle"
+    if t.startswith(("turn off", "disable")):
+        return "light" if "dark" in t else "dark"
+    return "dark" if "dark" in t else "light"
+
+
 def intent(text: str) -> dict | None:
     t = _tidy(_WAKE.sub("", text.strip()).strip())
     low = t.lower().rstrip("?!. ")
@@ -114,6 +125,10 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:make|turn|put) (?:it|the (?:volume|sound|music)|that|this) (louder|quieter|softer|up|down|lower|higher)(?: (?:a bit|a little|please))?$|^(?:a (?:bit|little) )?(louder|quieter|softer)(?: please)?$",
+         lambda m: _tool("system.volume", {"action": "up" if (m.group(1) or m.group(2) or "") in ("louder", "up", "higher") else "down"})),
+        (r"^(?:turn on|switch to|enable|go to|use|put (?:it|windows|my (?:pc|computer)) (?:in|on)|make it) (dark|light) (?:mode|theme)(?: on)?$|^(dark|light) mode(?: on| please)?$|^(?:turn off|disable) (dark|light) mode$|^(?:toggle|switch) (?:the )?(?:dark|light) mode$|^(?:is (?:it|windows) (?:in )?(?:dark|light) mode|which (?:mode|theme) am i (?:in|using))\??$",
+         lambda m: _tool("system.theme", {"mode": _theme_mode(m)})),
         (r"^(?:run (?:a |an |the )?|do (?:a |an |the )?|start (?:a |an |the )?)?(?:full )?(?:audio|sound|mic(?:rophone)? and speakers?) (?:check|test|diagnostics?)(?: please)?$|^(?:check|test) (?:my |the )?(?:audio|sound system|mic(?:rophone)? and speakers?)$",
          lambda m: _tool("audio.check", {})),
         (r"^(?:give (?:yourself|pakman|you) (?:some )?eyes|get (?:yourself )?(?:some )?eyes|(?:download|install|get) (?:a |the )?(?:vision|eyes?) model|(?:i want you to|can you) (?:really )?see (?:my screen|pictures|images))$",

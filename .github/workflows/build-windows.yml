@@ -35,6 +35,8 @@ jobs:
       - name: Build (gate tests, app, voice parts, installer)
         shell: pwsh
         timeout-minutes: 40
+        env:
+          PM_BUILD: ${{ github.run_number }}
         run: ./windows/build.ps1
       - name: Install Ollama and a small model (to test the real AI connection on CPU)
         shell: pwsh
@@ -55,7 +57,7 @@ jobs:
         shell: pwsh
         run: |
           $v = (python -c "import pacman_ai; print(pacman_ai.__version__)").Trim()
-          python windows/make_manifest.py $v "https://github.com/${{ github.repository }}/releases/latest/download/Pakman-Setup.exe"
+          python windows/make_manifest.py $v "https://github.com/${{ github.repository }}/releases/download/v4-latest/Pakman-Setup.exe"
       - name: Test report
         if: always()
         shell: pwsh

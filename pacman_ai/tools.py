@@ -789,6 +789,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("system.brightness", "Screen brightness", {"action": "up|down|set", "level?": "1-100 for set"}, lambda action, level=50: desk.brightness(action, _num(level, 50, int)), 1)
     T("system.wifi", "Turn Wi-Fi on or off", {"state": "on|off"}, lambda state: desk.wifi(state), lambda a: (3, "turning Wi-Fi off cuts PacMan's internet") if str(a.get("state", "")).lower() in ("off", "false", "0", "no", "disable") else (2, "turn Wi-Fi on"))
     T("system.bluetooth", "Turn Bluetooth on or off", {"state": "on|off"}, lambda state: desk.bluetooth(state), 2)
+    def _theme(mode):
+        if os.name != "nt":
+            return "Switching light/dark mode is done on Windows only."
+        from .winapp import control_win
+        return control_win.theme(mode)
+    T("system.theme", "Windows dark mode or light mode ('turn on dark mode')", {"mode": "dark|light|toggle|status"}, _theme, 1)
     T("system.lock", "Lock the screen", {}, lambda: desk.lock(), 1)
     T("system.cancel_shutdown", "Cancel a shutdown or restart that was just requested (Windows)", {}, lambda: _cancel_shutdown(), 1)
     T("system.screen_off", "Turn the monitor off", {}, lambda: desk.screen_off(), 1)

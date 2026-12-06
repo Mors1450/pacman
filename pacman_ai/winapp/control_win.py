@@ -264,3 +264,34 @@ def wifi(on: bool) -> str:
 
 def bluetooth(on: bool) -> str:
     return _radio("Bluetooth", on, "Bluetooth")
+
+
+THEME_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+
+
+def theme(mode: str, reg=None) -> str:
+    """Dark or light mode for Windows and apps (two per-user settings; nothing needs admin and it's undone the same way).
+    mode: dark | light | toggle | status. `reg` is winreg (tests pass a fake)."""
+    if reg is None:
+        import winreg as reg
+    mode = str(mode or "").lower().strip()
+    with reg.OpenKey(reg.HKEY_CURRENT_USER, THEME_KEY, 0, reg.KEY_READ | reg.KEY_SET_VALUE) as k:
+        try:
+            light = int(reg.QueryValueEx(k, "AppsUseLightTheme")[0]) == 1
+        except OSError:
+            light = True
+        if mode in ("status", "which", ""):
+            return "Windows is in " + ("light" if light else "dark") + " mode."
+        want_light = {"light": True, "dark": False, "toggle": not light}.get(mode)
+        if want_light is None:
+            raise ValueError("say dark, light or toggle")
+        if want_light == light:
+            return "Windows is already in " + ("light" if light else "dark") + " mode."
+        for name in ("AppsUseLightTheme", "SystemUsesLightTheme"):
+            reg.SetValueEx(k, name, 0, reg.REG_DWORD, 1 if want_light else 0)
+    try:                                                                  # tell open windows the theme changed (WM_SETTINGCHANGE "ImmersiveColorSet")
+        HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG = 0xFFFF, 0x001A, 0x0002
+        ctypes.windll.user32.SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, "ImmersiveColorSet", SMTO_ABORTIFHUNG, 2000, None)
+    except Exception:  # noqa: BLE001
+        pass
+    return "Switched Windows to " + ("light" if want_light else "dark") + " mode."

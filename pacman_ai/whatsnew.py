@@ -4,6 +4,8 @@ from __future__ import annotations
 from . import __version__
 
 CHANGES = [
+    "I notice new versions of myself by myself and show \"Install now / Later\" (your settings and memory are kept; the download is checked before it runs).",
+    "\"Turn on dark mode\" / \"light mode\" switches Windows; \"make it louder\" works.",
     "Much better hearing: every request is re-heard by Whisper (built in, offline, free), so far fewer \"An air drops.\" mishearings.",
     "A full 9-step audio check (Voice page, or say \"check my audio\"): every step is tested for real - mic, sound captured, level, speech heard, speakers, sound played, voice made, interruption speed.",
     "Say several things at once: \"play Drake and pull up the weather\" does both.",

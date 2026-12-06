@@ -6,3 +6,5 @@ dist/
 build/
 pacman-v2.zip
 .backups/
+
+pacman_ai/_build.py

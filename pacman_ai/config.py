@@ -133,7 +133,7 @@ DEFAULTS: dict = {
         "approve_by_voice": True,            # answer "yes"/"no" out loud when PacMan asks (high-risk actions need the word "approve")
     },
     "audio": {"input_device": "auto", "output_device": "auto", "mic_gain": "auto"},       # "auto" = whatever Windows has selected in Sound settings
-    "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "check_updates": True, "update_url": "", "setup_done": False, "hotkey": "ctrl+alt+space", "hotkey_opens": "mini"},
+    "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "check_updates": True, "update_url": "https://github.com/Mors1450/pacman/releases/download/v4-latest/latest.json", "update_skip": "", "setup_done": False, "hotkey": "ctrl+alt+space", "hotkey_opens": "mini"},
     "routines": {"enabled": True},
     "lectures": {"local_only": True, "keep_audio": False, "reminder_minutes": 20, "max_hours": 3},
     "transcribe": {"engine": "auto", "model": "small", "whisper_model": ""},
