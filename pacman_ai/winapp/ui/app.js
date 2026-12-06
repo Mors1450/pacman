@@ -224,10 +224,13 @@ function renderConvs(){
     d.onclick=async()=>{ if(delArm!==c.id){ delArm=c.id; renderConvs(); setTimeout(()=>{ if(delArm===c.id){ delArm=''; renderConvs() } },3500); return } delArm=''; await post('/api/app/conv',{action:'delete',id:c.id}); lastLog=''; poll() };
     row.append(t,d); box.append(row) }
 }
+$('d-upbtn').onclick=async()=>{ try{ await post('/api/app/ollama',{action:'pull',model:(S.ollama||{}).recommended}) }catch(e){ toast(e.message) } };
 $('newconv').onclick=async()=>{ try{ await post('/api/app/conv',{action:'new'}); lastLog=''; $('ask').focus(); poll() }catch(e){toast(e.message)} };
 function pill(ok,label,detail){ const d=el('div','chk '+(ok===true?'ok':ok===false?'bad':'dim')); d.append(el('span','dot',ok===true?'●':ok===false?'●':'○'),document.createTextNode(' '+label+(detail?' — '+detail:''))); return d }
 function renderDash(){
   const a=S.ai||{}; const o=$('d-online'); if(!o) return;
+  { const ol=S.ollama||{}, pu=S.pull||{}; const want=ol.recommended&&!ol.has_recommended&&ol.ollama_running; const box=$('d-upgrade'); box.hidden=!(want||(pu.model&&!pu.done));
+    if(!box.hidden){ $('d-upmodel').textContent=ol.recommended||pu.model; $('d-upbtn').disabled=pu.model&&!pu.done; $('d-upstat').textContent=pu.model?(pu.error?('Failed: '+pu.error):(pu.status+' '+(pu.pct||0)+'%')):'' } }
   const aiOk=a.reachable&&a.model_installed&&a.responding!==false; o.textContent=S.estop?'Emergency stop':(aiOk?'Ready':'Running - AI not connected'); o.className='big '+(S.estop?'bad':(aiOk?'ok':'warn'));
   $('d-model').textContent='Model: '+(a.model||'not chosen')+'  ·  '+S.brain;
   const box=$('d-ai'); clear(box);

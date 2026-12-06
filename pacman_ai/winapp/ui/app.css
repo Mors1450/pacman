@@ -259,3 +259,5 @@ input,select,textarea{background:#0f1213}
 .memmap:fullscreen{background:#000;padding:10px;border:0;border-radius:0}.memmap:fullscreen canvas{height:calc(100vh - 60px)}
 .memmaphead{justify-content:space-between}.memlegend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#9fb3bf}.lgdot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle}
 .lgdot[data-k=preference]{background:#ff3fd0}.lgdot[data-k=fact]{background:#22e6ff}.lgdot[data-k=instruction]{background:#ffd166}.lgdot[data-k=project],.lgdot[data-k=goal]{background:#3ddc84}.lgdot[data-k=lesson]{background:#b48cff}.lgdot[data-k=chat]{background:#ff9f43}
+.upgrade{margin-top:10px;padding:8px 10px;border:1px solid rgba(34,230,255,.35);border-radius:10px;background:rgba(34,230,255,.06)}
+.upgrade[hidden]{display:none}
