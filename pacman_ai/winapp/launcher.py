@@ -275,6 +275,11 @@ def _ensure_std() -> None:
                 setattr(sys, name, open(fd, mode, encoding="utf-8", closefd=False))
             except OSError:
                 pass
+    if sys.stdin is None:                                  # the speaker helper reads the voice audio from stdin
+        try:
+            sys.stdin = open(0, "r", encoding="utf-8", closefd=False)
+        except OSError:
+            pass
 
 
 def main(argv: list[str] | None = None) -> int:

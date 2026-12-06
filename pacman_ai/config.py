@@ -101,6 +101,7 @@ DEFAULTS: dict = {
         "min_command_conf": 0.6, "second_opinion": True, "confirm_unsure": True,   # smarter ears (interface/repair.py)
         "sapi_voice": "",                    # Windows built-in voice name (blank = the Windows default)
         "force_windows_voice": False,        # Settings > Voice: use the built-in Windows voice instead of Piper
+        "hear_confirmed": False,             # you pressed Yes on "Can you hear me?" (until then the Pakman screen asks once per launch)
         "piper_voice": "",                   # name of an installed voice in ~/.pacman/voices (see: pacman-ai voice-setup --list)
         "speed": 1.15,                       # speaking speed (0.5 - 2.0); 1.15 is a natural conversational pace
         "volume": 1.0, "pause": 0.06,        # voice loudness (0.05-1) and the gap between sentences (seconds)

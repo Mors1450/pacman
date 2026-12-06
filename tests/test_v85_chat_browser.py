@@ -367,3 +367,50 @@ class PlainPakmanScreen(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class HearCheckCard(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_yes_no_card_walks_through_speakers(self):
+        import os
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)             # the desktop launcher turns this on too
+        hud, g = self.serve(app)
+        said = []
+        g.hear.say = said.append                                  # no sound hardware here (labelled fake)
+        g.hear.outputs_fn = lambda: [{"name": "Speakers (Pebble V3)", "virtual": False}]
+        g.hear.piper_fn = lambda: True
+        g.hear.answer("start")
+        try:
+            with sync_playwright() as pw:
+                b = pw.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1273, "height": 819})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.wait_for_selector("#jv-hear:not([hidden])", timeout=15000)
+                self.assertIn("1 of 3", p.inner_text("#jv-hear-msg"))
+                shot = os.environ.get("PM_SHOT")
+                if shot:
+                    p.screenshot(path=shot)
+                p.click("#jv-hear-no")
+                self.until(lambda: "2 of 3" in p.inner_text("#jv-hear-msg"))
+                p.click("#jv-hear-no")
+                self.until(lambda: "Pebble V3" in p.inner_text("#jv-hear-msg"))
+                p.click("#jv-hear-yes")
+                self.until(lambda: "keep using" in p.inner_text("#jv-hear-msg"))
+                self.assertTrue(app.cfg.get("voice.hear_confirmed"))
+                self.assertEqual(app.cfg.get("audio.output_device"), "Speakers (Pebble V3)")
+                p.click("#jv-hear-x")
+                self.until(lambda: p.is_hidden("#jv-hear"))
+                self.assertEqual(len(said), 4)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()

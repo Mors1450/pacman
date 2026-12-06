@@ -30,6 +30,16 @@ def judge(engine: str, muted: bool | None, volume: int | None, outputs: list, ch
     return problems, fixes
 
 
+def last_play() -> dict | None:
+    """What the speaker helper reported last time it played something (device, seconds, loudness)."""
+    try:
+        import json
+        from .. import paths
+        return json.loads(paths.file("last_play.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def diagnose_and_fix(app, speak: bool = True) -> str:
     cfg, v = app.cfg, app.voice
     facts = {"engine": "unknown", "muted": None, "volume": None, "outputs": [], "chosen": str(cfg.get("audio.output_device", "auto") or "auto"), "mic_peak": None, "piper_ok": False}
@@ -90,6 +100,13 @@ def diagnose_and_fix(app, speak: bool = True) -> str:
              f"Speakers I can use: {names}; sending to: {facts['chosen']}"]
     if facts["volume"] is not None:
         lines.append(f"Windows volume: {facts['volume']}%")
+    lp = last_play()
+    if lp:
+        if lp.get("bytes", 0) == 0:
+            lines.append("Last time I tried to talk, my voice engine produced no sound at all - I now switch to the Windows voice when that happens.")
+        else:
+            lines.append(f"Last time I talked I sent {lp.get('seconds', 0)} seconds of sound to {lp.get('device') or 'your default speaker'}"
+                         + (" (it was nearly silent)." if lp.get("peak", 0) < 300 else "."))
     lines += (["What I found:"] + [f"- {p}" for p in problems]) if problems else ["I found nothing wrong with the speakers or settings."]
     if done:
         lines.append("What I fixed: " + "; ".join(done) + ".")

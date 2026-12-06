@@ -111,6 +111,8 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?!.*\b(?:music|song|video|movie|youtube|spotify|game)\b).{0,80}\b(?:cannot|can not|can'?t|cant|couldn'?t|could not)\s+hear\s+(?:you|anything|a thing|your voice|it talk)\b.{0,160}$",
+         lambda m: _tool("voice.doctor", {})),
         (r"^(?:(?:can you |could you )?(?:pull up|bring up|open|show(?: me)?|go to|take me to) )(?:my |the )?(downloads|documents|desktop|pictures|photos|music|videos|home)(?: folder)?$",
          lambda m: _tool("app.open_path", {"path": {"photos": "pictures"}.get(m.group(1), m.group(1))})),
         (r"^(?:(?:can you |could you )?(?:pull up|bring up|open|show(?: me)?|find|where(?:'s| is)) )?(?:my |the )?(?:last|latest|newest|most recent) (?:download|downloaded file|thing i downloaded|file i downloaded)\??$",

@@ -156,6 +156,7 @@ class PacMan:
         self.orchestrator.verifier.reminders = lambda: self.reminders.list()
         self.orchestrator.phrases = self.phrases
         self.bus.subscribe(lambda ev: self.stop_talking() if ev.get("kind") == "voice_stop" else None)
+        self.bus.subscribe(self._log_voice_trouble)
         # v3.15: follow-ups, tone, personality, nudges, presence, autopilot, explanations
         from .core.dialog import Dialog
         from .core.diagnose import Diagnostics
@@ -544,6 +545,14 @@ class PacMan:
             from .interface.voice import Voice
             self._tts = Voice(self.cfg, lambda *_: None, self.bus, self.notifier)   # never .start()ed: no mic, speaking only
         return self._tts
+
+    def _log_voice_trouble(self, ev: dict) -> None:
+        """Mic restarts and voice fallbacks go in the activity log in plain words, so 'the mic keeps resetting' has a reason."""
+        k = ev.get("kind")
+        if k == "voice_error":
+            self.audit.log("mic_restarted", reason=str(ev.get("reason", ""))[:160], times=ev.get("restarts", 0))
+        elif k == "voice_fallback":
+            self.audit.log("voice_fallback", reason=str(ev.get("reason", ""))[:160])
 
     def start_voice(self) -> str:
         from .interface.voice import Voice

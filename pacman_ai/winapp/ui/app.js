@@ -77,6 +77,7 @@ function testBtn(id, kind, out){ $(id).onclick = async () => { const o=$(out); o
     else { o.textContent = r.ok ? (kind==='speaker'?'Did you hear a beep?':'Playing…') : (r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }
   }catch(e){o.textContent=e.message;o.className='small bad'} } }
 $('t-findmic').onclick = async()=>{ const o=$('r-mic'); o.textContent='Say "testing one two three" now...'; o.className='small'; try{ const r=await post('/api/app/test',{kind:'findmic'}); o.textContent=r.message+(r.heard?'  (heard: '+r.heard+')':''); o.className='small '+(r.ok?'ok':'bad'); if(r.ok) loadDevices() }catch(e){ o.textContent=e.message; o.className='small bad' } };
+$('t-hear').onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer:'start'}) }catch(e){} showTab('jarvis'); poll() };
 $('t-allspk').onclick=async()=>{ const box=$('r-allspk'); clear(box); const sel=$('s-audio.output_device'); const devs=[...sel.options].map(o=>o.value).filter(v=>v&&v!=='auto');
   if(!devs.length){ box.textContent='No speakers listed yet - open this page again in a few seconds.'; return }
   for(const d of devs){ const line=el('div',null,'🔊 Playing a beep on: '+d+' …'); box.append(line); try{ const r=await post('/api/app/test',{kind:'speaker',device:d}); line.textContent=(r.ok?'Beeped on: ':'Failed on: ')+d }catch(e){ line.textContent='Failed on: '+d } await new Promise(r=>setTimeout(r,700)) }
@@ -499,7 +500,9 @@ $('jv-ask').addEventListener('paste',async e=>{ for(const it of (e.clipboardData
 $('jv-stop').onclick=()=>$('stopgen').onclick();
 $('jv-menu').onclick=()=>showTab('home');
 $('jv-new').onclick=()=>$('newconv').onclick();
-let jvText='';
+let jvText='', hearAsked=false;
+for(const [id,ans] of [['jv-hear-yes','yes'],['jv-hear-no','no'],['jv-hear-x','dismiss']])
+  $(id).onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer: ans==='dismiss' && S.hearcheck && S.hearcheck.active ? 'cancel' : ans}) }catch(e){} poll() };
 $('jv-copy').onclick=()=>{ if(jvText) copyText(jvText) };
 // The Pakman screen shows only what Pakman says, in plain words: no tool names, file paths, raw links, JSON or tracebacks
 // (the Assistant page still has the full detail).
@@ -531,7 +534,10 @@ function jvRender(){
   { const lu=[...S.transcript].reverse().find(m=>m.who==='you'); const v0=S.voice||{}; const h=v0.heard?('🎤 '+v0.heard):(lu?lu.text:''); const hb=$('jv-heard'); if(hb.textContent!==h) hb.textContent=h }
   { const cb=$('jv-call'); const c=S.call; cb.hidden=!c; if(c){ const sig=JSON.stringify(c); if(cb.dataset.sig!==sig){ cb.dataset.sig=sig; clear(cb);
       cb.append(el('div','jvcallhead','📞 On a call with '+c.who+' · '+Math.floor(c.secs/60)+':'+String(c.secs%60).padStart(2,'0'))); for(const l of c.lines) cb.append(el('div','jvcallline',l)) } } }
-  text=plain(text); $('jv-suggest').hidden=!!(text||S.busy||S.call); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
+  { const h=S.hearcheck, hb=$('jv-hear'); hb.hidden=!h; if(h){ if($('jv-hear-msg').textContent!==h.message) $('jv-hear-msg').textContent=h.message;
+      $('jv-hear-yes').hidden=$('jv-hear-no').hidden=!h.active }
+    if(!S.hear_confirmed && !hearAsked && !S.hearcheck){ hearAsked=true; setTimeout(()=>{ if(S && !S.hear_confirmed && !S.hearcheck) post('/api/app/hearcheck',{answer:'start'}).then(poll).catch(()=>{}) },2500) } }
+  text=plain(text); $('jv-suggest').hidden=!!(text||S.busy||S.call||S.hearcheck); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
   const v=S.voice||{}; if(Date.now()>jvHold) $('jv-mic').classList.remove('on'); if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
   $('jv-stop').hidden=!S.busy; $('jv-send').hidden=!!S.busy && !$('jv-ask').value.trim();

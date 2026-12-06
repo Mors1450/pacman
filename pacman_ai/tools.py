@@ -1246,6 +1246,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("diag.last", "Explain the last request: what was heard, which route it took, which tools ran, and why it was slow or wrong", {}, lambda: app.diag.explain("last"), 0)
     T("diag.slow", "Explain the slowest recent request and what would make it faster", {}, lambda: app.diag.explain("slow"), 0)
     def _voice_doctor():
+        hc = getattr(app, "hearcheck", None)
+        if hc is not None:                                 # in the Windows app: ask "can you hear me?" with Yes/No and try every way
+            hc.answer("start")
+            return ("Let's find a way you can hear me. I'm saying a test line now - press Yes if you hear it, No if you don't, "
+                    "and I'll try the next speaker or voice.")
         from .winapp.voicedoctor import diagnose_and_fix
         return diagnose_and_fix(app)
     T("voice.doctor", "Fix 'I can't hear you' / 'you're too quiet': check the voice engine, speakers, mute and volume, fix what is safe, and say a test sentence", {}, _voice_doctor, 1)

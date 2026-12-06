@@ -4,6 +4,9 @@ from __future__ import annotations
 from . import __version__
 
 CHANGES = [
+    "If you can't hear me, I ask \"Can you hear me?\" with Yes/No buttons and try the Windows voice and each of your speakers until you can.",
+    "If my nicer voice ever makes no sound, I switch to the Windows voice by myself instead of going silent.",
+    "The microphone no longer switches itself off for good after \"find my mic\" or a settings change.",
     "\"Pull up ___\" opens the one best page and tells you in one line, instead of three tabs and a list of links.",
     "Spotify starts faster: I press play after 2 seconds instead of 8, and songs you asked for before play with no search.",
     "The Pakman screen and my voice give you just the answer: no tool names, file paths, links or code.",

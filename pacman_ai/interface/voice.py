@@ -312,9 +312,26 @@ class Voice:
         except (OSError, KeyError, ValueError):
             return 22050
 
+    piper_failures = 0                                  # Piper runs in a row that produced no sound (Windows)
+
+    def _piper_log(self):
+        """Piper's own error messages go to a file (they used to vanish), so 'why is it silent' has an answer."""
+        if not IS_WIN:
+            return subprocess.DEVNULL
+        try:
+            f = open(paths.file("piper_error.log"), "ab")
+            if f.tell() > 200_000:
+                f.close()
+                f = open(paths.file("piper_error.log"), "wb")
+            return f
+        except OSError:
+            return subprocess.DEVNULL
+
     def engine(self) -> str:
         if IS_WIN and self.cfg.get("voice.force_windows_voice", False):
             return "sapi"                                # you chose the built-in Windows voice (e.g. Piper can't be heard on your speakers)
+        if IS_WIN and self.piper_failures >= 2:
+            return "sapi"                                # Piper made no sound twice: the Windows voice always can
         if self.piper_model() and self._piper_bin() and self._player(22050):
             return "piper"
         if IS_WIN:
@@ -355,7 +372,7 @@ class Voice:
             return
         try:
             if player:
-                tts = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                tts = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._piper_log())
                 tee = self.aec is not None and self.engine() == "piper"
                 play = subprocess.Popen(player, stdin=subprocess.PIPE if tee else tts.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 pump = None
@@ -371,9 +388,21 @@ class Voice:
                 except (BrokenPipeError, OSError):
                     pass
                 play.wait(timeout=90)
-                if IS_WIN and play.returncode not in (0, None) and not self._stopped_by_user():
-                    self.last_error = f"speaker helper failed (exit {play.returncode}); used the Windows voice instead"
+                try:
+                    tts.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+                if IS_WIN and not self._stopped_by_user() and (play.returncode not in (0, None) or tts.returncode not in (0, None)):
+                    silent = play.returncode == 4 or tts.returncode not in (0, None)
+                    self.last_error = ("the Piper voice made no sound (exit %s); switched to the Windows voice" % tts.returncode if silent
+                                       else f"speaker helper failed (exit {play.returncode}); used the Windows voice instead")
+                    if silent:
+                        self.piper_failures += 1                 # twice in a row: stop using Piper for this run (engine() -> sapi)
+                    if self.bus:
+                        self.bus.publish("voice_fallback", reason=self.last_error)
                     self._say_sapi(text)
+                elif IS_WIN and play.returncode == 0:
+                    self.piper_failures = 0
             else:
                 p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self._procs = [p]
@@ -787,7 +816,11 @@ class Voice:
         if not ok:
             return f"voice input unavailable: {why}" + ("" if self.engine() != "none" else "; (no text-to-speech engine either: sudo apt install espeak-ng)")
         if self._thread and self._thread.is_alive():
-            return "voice already listening"
+            if not self._stop.is_set():
+                return "voice already listening"
+            self._thread.join(5)                                # an old listener is still shutting down: let it finish first
+            if self._thread.is_alive():
+                self.last_error = "the old microphone stream didn't close in time; starting a new one anyway"
         self._stop.clear()
         self._thread = threading.Thread(target=self._supervise, name="voice", daemon=True)
         self._thread.start()
@@ -816,16 +849,17 @@ class Voice:
     def _supervise(self) -> None:
         """Keep the ears alive: if the microphone stream ends or anything crashes, say so, wait, and start again (with a growing pause)."""
         delay = 2.0
-        while not self._stop.is_set():
+        me = threading.current_thread()
+        while not self._stop.is_set() and self._thread is me:     # a newer start() owns the mic now: this old one bows out
             t0 = time.time()
             try:
                 self._loop()
                 reason = "the microphone stream ended"
             except Exception as e:  # noqa: BLE001
                 reason = f"{type(e).__name__}: {e}"
-            self.listening = False
-            if self._stop.is_set():
+            if self._stop.is_set() or self._thread is not me:
                 return
+            self.listening = False
             self.last_error = f"voice stopped ({reason}); restarting"
             self.restarts += 1
             if self.bus:
@@ -833,9 +867,21 @@ class Voice:
             delay = 2.0 if time.time() - t0 > 60 else min(60.0, delay * 2)         # it ran fine for a while: reset the pause
             self._stop.wait(delay)
 
-    def stop(self) -> None:
+    def stop(self, wait: float = 4.0) -> None:
+        """Stop listening AND wait until the old listener has really finished, so an immediate start() works
+        (a restart used to find the old thread still closing, say "already listening", and leave the mic off for good)."""
         self._stop.set()
         self.shut_up()
+        rec = getattr(self, "_rec", None)
+        if rec is not None:
+            try:
+                if rec.poll() is None:
+                    rec.kill()                                  # unblocks the read in _loop right away
+            except OSError:
+                pass
+        t = self._thread
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(wait)
         self.listening = False
 
     # ---- whose voice is it? (see security/voiceprint.py: a convenience filter, not security)
@@ -942,6 +988,7 @@ class Voice:
             pass
         # (created ONCE and Reset() per command: building one per utterance was a visible delay
         rec = subprocess.Popen(self._recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self._rec = rec
         self.listening = True
         mode, deadline = "wake", 0.0
         carry, holds = "", 0
@@ -957,8 +1004,9 @@ class Voice:
         min_conf = float(self.cfg.get("voice.wake_confidence", 0.5))
         use_barge = bool(self.cfg.get("voice.barge_in", True))
         stopw = StopWatch(KaldiRecognizer(model, 16000, json.dumps(STOP_WORDS + ["[unk]"]))) if self.cfg.get("voice.stop_word", True) else None
+        me = threading.current_thread()
         try:
-            while not self._stop.is_set():
+            while not self._stop.is_set() and (self._thread is me or self._thread is None):
                 data = rec.stdout.read(chunk)
                 if not data:
                     break
@@ -1081,7 +1129,8 @@ class Voice:
                             self._followup_until = 0.0     # silence for the whole window: back to wake word
         finally:
             rec.kill()
-            self.listening = False
+            if self._thread is me or self._thread is None:
+                self.listening = False
 
     _followup_from_window = False
     _wf_utt = False

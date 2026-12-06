@@ -38,6 +38,7 @@
         <div id="jv-dot" class="jvdot" title="Everything is fine"></div>
         <div class="jvstage"><canvas id="jv-tri" width="640" height="560"></canvas><div class="jvname">PAKMAN</div><div id="jv-state" class="jvstate"></div></div>
         <div id="jv-call" class="jvcall" hidden></div>
+        <div id="jv-hear" class="jvhear" hidden><div id="jv-hear-msg" class="jvhearmsg"></div><div class="jvhearbtns"><button id="jv-hear-yes" class="jvhearyes">Yes, I hear you</button><button id="jv-hear-no">No</button><button id="jv-hear-x" class="jvhearx" title="Stop the sound check">✕</button></div></div>
         <div id="jv-heard" class="jvheard"></div>
         <div id="jv-reply" class="jvreply" aria-live="polite"></div>
         <div id="jv-suggest" class="jvsuggest"><button data-say="give me my morning briefing">Morning briefing</button><button data-say="play some music on spotify">Play music</button><button data-say="what am I looking at">What's on my screen?</button><button data-fill="draw me a picture of ">Draw something</button><button data-fill="research ">Research something</button><button data-say="what can you do">What can you do?</button></div>
@@ -113,7 +114,7 @@
           <label>Voice volume (0.05 – 1)<input id="s-voice.volume" type="number" step="0.05" min="0.05" max="1"></label>
           <label class="check"><input id="s-voice.speak_replies" type="checkbox"> Speak replies out loud</label>
           <div class="row"><button id="t-speaker" class="ghost">Test speaker</button><button id="t-voice" class="primary">Hear the voice</button><span id="r-speaker" class="small"></span></div>
-          <div class="row"><button id="t-allspk" class="ghost">Can't hear Pakman? Find my speakers</button></div><div id="r-allspk" class="small"></div>
+          <div class="row"><button id="t-hear" class="primary">Can't hear Pakman? Start the "Can you hear me?" check</button> <button id="t-allspk" class="ghost">Beep on each speaker</button></div><div id="r-allspk" class="small"></div>
           <label class="check"><input id="s-voice.force_windows_voice" type="checkbox"> Use the built-in Windows voice (try this if you hear nothing)</label></div>
         <div class="card"><h3>Wake words &amp; listening</h3>
           <label class="check"><input id="s-voice.enabled" type="checkbox"> Always listening</label>

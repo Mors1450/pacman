@@ -259,12 +259,16 @@ def play_main(argv: list[str], sd=None, inp=None) -> int:
         _log("no working speaker found")
         return 2
     rs = Resampler(rate, sr) if sr != rate else None
+    got, peak, t0 = 0, 0, time.time()
     try:
         while True:
             chunk = inp.read(4096)
             if not chunk:
                 break
             chunk = chunk[: len(chunk) // 2 * 2]
+            got += len(chunk)
+            if peak < 32000:
+                peak = max(peak, peak_rms(chunk[:2048])[0])
             if rs:
                 chunk = rs.feed(chunk)
             stream.write(apply_gain(chunk, vol))
@@ -277,6 +281,22 @@ def play_main(argv: list[str], sd=None, inp=None) -> int:
             stream.close()
         except Exception:  # noqa: BLE001
             pass
+    name = next((d["name"] for d in devs["outputs"] if d["index"] == dev), None) if dev is not None else None
+    if name is None and dev is None:
+        name = next((d["name"] for d in devs["outputs"] if d["default"]), "Windows default speaker")
+    report = {"ts": time.time(), "device": name, "rate": sr, "bytes": got, "seconds": round(got / 2 / max(1, rate), 2), "peak": int(peak * vol),
+              "took": round(time.time() - t0, 2)}
+    if opt.get("report-file"):
+        _write_json(opt["report-file"], report)
+    else:
+        try:
+            from .. import paths
+            _write_json(str(paths.file("last_play.json")), report)
+        except Exception:  # noqa: BLE001
+            pass
+    if got == 0:
+        _log("no audio arrived to play (the voice engine produced nothing)")
+        return 4                                                 # Pakman falls back to the Windows voice
     return 0
 
 
