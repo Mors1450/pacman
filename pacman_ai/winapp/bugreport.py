@@ -45,6 +45,19 @@ def build(app, gui=None) -> str:
         except Exception as e:  # noqa: BLE001
             out += ["", f"HEALTH (could not read: {e})"]
     out += ["", "AUDIO HELPER LOG (last lines)"] + ["  " + l for l in _tail(paths.file("audio_error.log"), 25)]
+    out += ["", "VOICE ENGINE (PIPER) LOG (last lines)"] + ["  " + l for l in _tail(paths.file("piper_error.log"), 15)]
+    out += ["", "LAST SOUND PLAYED"] + ["  " + l for l in _tail(paths.file("last_play.json"), 3)]
+    out += ["", "CRASHES (last lines)"] + ["  " + redact(l) for l in _tail(paths.file("crash.log"), 40)]
+    try:
+        v = getattr(app, "voice", None)
+        if v is not None:
+            e = v.ears() if hasattr(v, "ears") else None
+            why = "" if e else (getattr(getattr(v, "_ears", None), "error", "") or "")
+            out += ["", "EARS", "  whisper: " + (f"on ({e.device or 'loading'})" if e else "off" + (f" - {why}" if why else "")),
+                    f"  mic restarts: {getattr(v, 'restarts', 0)}  whisper fixes: {v.stats.get('whisper_fixed', 0)}  piper failures: {getattr(v, 'piper_failures', 0)}",
+                    f"  last voice error: {getattr(v, 'last_error', '')}"]
+    except Exception:  # noqa: BLE001
+        pass
     try:
         out += ["", "RECENT ACTIVITY"] + ["  " + redact(json.dumps({k: v for k, v in e.items() if k not in ("hash", "prev")}, default=str))[:220] for e in app.audit.tail(30)]
     except Exception:  # noqa: BLE001

@@ -127,3 +127,22 @@ class RealWindowsAudioCheck(PMCase):
         if not ac.hooks.devices().get("outputs"):
             self.assertNotEqual(steps[6]["status"], "pass")
         self.assertEqual(steps[8]["status"], "pass", steps[8])                 # the Windows voice really renders speech audio
+
+
+class Diagnostics(PMCase):
+    def test_one_click_report_has_crashes_and_ears(self):
+        from pacman_ai import paths
+        from pacman_ai.winapp import bugreport
+        paths.file("crash.log").write_text("=== x ===\nRuntimeError: boom\n", encoding="utf-8")
+        app = self.make_app()
+        from pacman_ai.interface.voice import Voice
+        app.voice = Voice(app.cfg, lambda *_: None)
+        text = bugreport.build(app)
+        self.assertIn("RuntimeError: boom", text)
+        self.assertIn("EARS", text)
+        self.assertIn("mic restarts: 0", text)
+
+    def test_windows_app_records_crashes(self):
+        import inspect
+        from pacman_ai.winapp import launcher
+        self.assertIn("install_crash_handlers", inspect.getsource(launcher.main))

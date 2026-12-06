@@ -309,6 +309,11 @@ def main(argv: list[str] | None = None) -> int:
         if "--out" in argv:                                # also write it to a file: the most reliable way for scripts to read it
             Path(argv[argv.index("--out") + 1]).write_text(__version__, encoding="utf-8")
         return 0
+    try:                                                   # unexpected crashes (any thread) are written to crash.log in the data folder
+        from .. import selftest as _st
+        _st.install_crash_handlers()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         rt = Runtime(background="--background" in argv)
         if rt.start():
