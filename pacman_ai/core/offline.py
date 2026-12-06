@@ -86,6 +86,10 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:preview|check|look at|show me|read) (?:the )?skill (?:at |from )?(\S+)$", lambda m: _tool("skillpack.preview", {"source": m.group(1)})),
+        (r"^(?:install|import|add|get) (?:the |a )?skill (?:from |at )?(\S+)$", lambda m: _tool("skillpack.install", {"source": m.group(1)})),
+        (r"^(?:list|show) (?:my |the )?(?:installed |imported )?skills$|^what skills (?:do you have|are installed)\??$", lambda m: _tool("skillpack.list", {})),
+        (r"^(?:remove|uninstall|delete) (?:the )?skill (?:number |#)?(\d+)$", lambda m: _tool("skillpack.remove", {"id": m.group(1)})),
         (r"^(?:find|show|list|what(?:'s| are| is)) (?:me )?(?:the )?(?:largest|biggest|heaviest) (?:files?|folders?)(?: (?:on|in) (?:my )?(?:computer|pc|disk|drive))?\??$", lambda m: _tool("disk.usage", {})),
         (r"^(?:explain|describe) (?:what(?:'s| is) )?(?:on|happening on|going on (?:on|in)) (?:my )?(?:screen|display)\??$|^what am i looking at\??$", lambda m: _tool("eyes.explain", {})),
         (r"^(?:create|write|make|prepare|give me)(?: me)? (?:a |an )?(?:detailed |full )?(?:report|write-?up|summary) (?:about|on|of) (.+)$", lambda m: _tool("research.run", {"topic": m.group(1).strip(), "depth": "normal"})),

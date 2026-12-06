@@ -956,6 +956,9 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(missed, [], missed)
         self.assertGreaterEqual(r["total"], 40)
         self.assertIn("Instant understanding", r["summary"])
+        self.assertIn("Speed: instant routing median", r["summary"])         # latency is measured, not only accuracy
+        self.assertIsNone(r["speed"]["brain_median_ms"])
+        self.assertTrue(all(isinstance(x["route_ms"], float) for x in r["rows"]))
 
     def test_brain_stage_with_a_fake_model(self):
         from pacman_ai.core import exam

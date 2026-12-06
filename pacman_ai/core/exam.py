@@ -85,12 +85,16 @@ def brain_pick(app, phrase: str) -> str:
 def run(app, brain: bool = False, cases=None, progress=None, brain_secs: float = 90.0) -> dict:
     rows, t0 = [], time.time()
     for i, (phrase, ok_tools) in enumerate(cases or CASES):
+        _t = time.perf_counter()
         tool, args, kind = route(app, phrase)
-        row = {"phrase": phrase, "expected": sorted(ok_tools), "route_tool": tool, "route_kind": kind, "route_ok": tool in ok_tools,
+        route_ms = round((time.perf_counter() - _t) * 1000, 2)
+        row = {"route_ms": route_ms, "brain_ms": None, "phrase": phrase, "expected": sorted(ok_tools), "route_tool": tool, "route_kind": kind, "route_ok": tool in ok_tools,
                "decision": _decision(app, tool, args) if tool else "", "brain_tool": None, "brain_ok": None, "brain_error": ""}
         if brain and time.time() - t0 < brain_secs * len(cases or CASES):
             try:
+                _b = time.perf_counter()
                 picked = brain_pick(app, phrase)
+                row["brain_ms"] = round((time.perf_counter() - _b) * 1000)
                 row["brain_tool"], row["brain_ok"] = picked, picked in ok_tools
             except Exception as e:  # noqa: BLE001
                 row["brain_error"] = f"{type(e).__name__}: {str(e)[:100]}"
@@ -103,8 +107,19 @@ def run(app, brain: bool = False, cases=None, progress=None, brain_secs: float =
     b_rows = [r for r in rows if r["brain_ok"] is not None]
     b_ok = sum(1 for r in b_rows if r["brain_ok"])
     asks = sum(1 for r in rows if r["decision"] == "ask")
-    return {"rows": rows, "total": n, "route_ok": r_ok, "brain_tested": len(b_rows), "brain_ok": b_ok, "would_ask": asks, "learned": learned,
-            "summary": summarize(rows, r_ok, b_ok, len(b_rows), asks) + (f"\nLearned from my mistakes: {len(learned)} new lesson(s) added to my prompt." if learned else "")}
+    rm = sorted(r["route_ms"] for r in rows) or [0]
+    bm_ = sorted(r["brain_ms"] for r in rows if r.get("brain_ms") is not None)
+    speed = {"route_median_ms": rm[len(rm) // 2], "route_worst_ms": rm[-1],
+             "brain_median_ms": bm_[len(bm_) // 2] if bm_ else None, "brain_worst_ms": bm_[-1] if bm_ else None}
+    return {"speed": speed, "rows": rows, "total": n, "route_ok": r_ok, "brain_tested": len(b_rows), "brain_ok": b_ok, "would_ask": asks, "learned": learned,
+            "summary": summarize(rows, r_ok, b_ok, len(b_rows), asks) + _speed_line(speed) + (f"\nLearned from my mistakes: {len(learned)} new lesson(s) added to my prompt." if learned else "")}
+
+
+def _speed_line(sp: dict) -> str:
+    out = f"\nSpeed: instant routing median {sp['route_median_ms']} ms (worst {sp['route_worst_ms']} ms)."
+    if sp.get("brain_median_ms") is not None:
+        out += f" The AI model took a median {sp['brain_median_ms'] / 1000:.1f} s to choose a tool (slowest {sp['brain_worst_ms'] / 1000:.1f} s)."
+    return out
 
 
 def learn_from(app, rows: list[dict]) -> list[str]:

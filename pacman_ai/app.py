@@ -185,7 +185,10 @@ class PacMan:
         self.code_agent = CodeAgent(self.router, self.sandbox, self.backups, self.audit, self.bus)
         self.study = Study(self.router, self.school)
         self.skills = Skills(self.db, self.cfg)
+        from .intel.skillpack import SkillPack
+        self.skillpack = SkillPack(self.db, self.cfg)
         self.context.skills = self.skills
+        self.context.skillpack = self.skillpack
         self.orchestrator.skills = self.skills
         self.traces = Traces(self.db, self.cfg)
         self.orchestrator.traces = self.traces

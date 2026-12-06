@@ -1186,6 +1186,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("learning.feedback", "Record feedback on PacMan's last answer", {"rating": "1 good, -1 bad", "note?": "what to change"},
       lambda rating, note="": app.learning.feedback(_num(rating, 0, int), note), 1)
     T("skill.list", "List recipes PacMan has learned from tasks that worked", {}, lambda: app.skills.describe(), 0)
+    T("skillpack.preview", "Show what an installable skill (a SKILL.md on GitHub, or a local file) says and any warnings, WITHOUT installing it", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.preview(source), 1, untrusted=True)
+    T("skillpack.install", "Install a skill (SKILL.md) as advice for the assistant. It is text only: it never runs code or grants permissions. Asks you first", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.install(source), 3, untrusted=True)
+    T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list(), 0)
+    T("skillpack.remove", "Remove an installed skill", {"id": "skill id"}, lambda id: app.skillpack.remove(int(id)), 1)
     T("skill.forget", "Delete a learned recipe", {"id": "skill id"}, lambda id: "forgotten" if app.skills.forget(int(id)) else "no such skill", 1)
     T("mistakes.report", "Analyse recurring mistakes and how to avoid them", {}, lambda: app.mistakes.report(), 0)
     T("strategy.report", "What's working: model/tool success rates and suggestions", {}, lambda: app.strategy.report(), 0)
