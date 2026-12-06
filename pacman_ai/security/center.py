@@ -25,6 +25,10 @@ class SecurityCenter:
         self.last_net: dict = {}
         self.last_file_scan = self.last_integrity = 0.0
         self._last_alert: dict[str, float] = {}
+        try:
+            self.collapse_duplicates()                       # clean up the duplicate flood older versions left behind
+        except Exception:  # noqa: BLE001
+            pass
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._tick_n = 0
@@ -42,6 +46,18 @@ class SecurityCenter:
         if now - self._last_alert.get(key, 0) < cooldown:
             return None
         self._last_alert[key] = now
+        # The same finding again (a scan re-runs every few minutes) is ONE alert, not a new row each time: that is how a PC
+        # ended up with 2104 "open" medium alerts. Still open -> refresh it quietly. You dismissed it this week -> stay quiet.
+        prev = self.db.one("SELECT id, acked, ts, sev FROM alerts WHERE key=? ORDER BY id DESC LIMIT 1", (key,))
+        if prev:
+            if not prev["acked"]:
+                if SEV_RANK.get(sev, 0) > SEV_RANK.get(prev["sev"], 0):
+                    self.db.run("UPDATE alerts SET ts=?, sev=?, message=? WHERE id=?", (now, sev, message, prev["id"]))
+                else:
+                    self.db.run("UPDATE alerts SET ts=? WHERE id=?", (now, prev["id"]))
+                return None
+            if now - float(prev["ts"] or 0) < 7 * 86400 and SEV_RANK.get(sev, 0) <= SEV_RANK.get(prev["sev"], 0):
+                return None
         aid = self.db.run("INSERT INTO alerts(ts,sev,source,message,key) VALUES (?,?,?,?,?)", (now, sev, source, message, key))
         self.audit.log("alert", sev=sev, source=source, message=message[:300])
         self.bus.publish("alert", id=aid, sev=sev, source=source, message=message)
@@ -52,6 +68,11 @@ class SecurityCenter:
             except Exception:
                 pass
         return aid
+
+    def collapse_duplicates(self) -> int:
+        """Old versions stored the same finding again every scan. Keep the newest open one per key; mark the rest as dismissed."""
+        return self.db.run("UPDATE alerts SET acked=1 WHERE acked=0 AND key IS NOT NULL AND id NOT IN "
+                           "(SELECT MAX(id) FROM alerts WHERE acked=0 AND key IS NOT NULL GROUP BY key)")
 
     def alerts(self, unacked_only: bool = True, n: int = 50) -> list[dict]:
         sql = "SELECT * FROM alerts " + ("WHERE acked=0 " if unacked_only else "") + "ORDER BY ts DESC LIMIT ?"

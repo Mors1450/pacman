@@ -162,7 +162,10 @@ class FileScanner:
                     if in_temp and is_elf:
                         add("high", path, "ELF binary in a temporary directory")
                     elif in_temp and is_exec:
-                        add("medium", path, "executable file in a temporary directory")
+                        # Windows temp folders are full of installers and updaters (RobloxPlayerInstaller.exe, setup.exe): low.
+                        # Anything else that runs from temp stays medium.
+                        inst = re.search(r"(?:setup|install|installer|update|updater|unins|bootstrap|launcher|vc_redist|dotnet|msi)", name, re.I)
+                        add("low" if inst else "medium", path, "executable file in a temporary directory")
                     elif is_elf and path.startswith((home + "/Downloads", home + "/Desktop")) and is_exec:
                         add("low", path, "executable binary in Downloads/Desktop")
                     if is_elf and (in_temp or os.path.normcase(path).startswith(home_n)) and len(head) > 20000 and entropy(head) > 7.4:

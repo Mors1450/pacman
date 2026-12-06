@@ -229,3 +229,23 @@ class CantHearIt(PMCase):
         for bad in ("Guardian", "Self-study", "open alert", "audit trail", "linux"):
             self.assertNotIn(bad, shown)
             self.assertNotIn(bad, spoken)
+
+
+class AlertFlood(PMCase):
+    """The user's PC showed {'high': 95, 'low': 240, 'medium': 2104} open alerts: the same findings re-added every scan."""
+    def test_same_finding_is_one_alert_and_dismissed_stays_quiet(self):
+        app = self.make_app()
+        app.cfg.set("security.alert_cooldown", 0)
+        for _ in range(50):
+            app.security.raise_alert("medium", "files", "C:\\Temp\\x.exe: executable file in a temporary directory", "f:x")
+        self.assertEqual(len(app.security.alerts(True, 100)), 1)
+        app.security.ack()
+        self.assertIsNone(app.security.raise_alert("medium", "files", "same again", "f:x"))     # you dismissed it: quiet for a week
+        self.assertIsNotNone(app.security.raise_alert("high", "files", "worse now", "f:x"))     # unless it got worse
+
+    def test_old_duplicates_are_collapsed_on_start(self):
+        app = self.make_app()
+        for i in range(20):
+            app.db.run("INSERT INTO alerts(ts,sev,source,message,key) VALUES (?,?,?,?,?)", (i, "medium", "files", "dup", "k1"))
+        app.security.collapse_duplicates()
+        self.assertEqual(len(app.security.alerts(True, 100)), 1)
