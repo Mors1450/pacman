@@ -17,7 +17,7 @@ class Talk(unittest.TestCase):
 
     def test_greetings_and_manners_are_answered(self):
         for t in ("hello", "Hey PacMan", "hi there", "yo", "hello pacman", "thanks", "thank you so much", "cheers", "how are you", "how's it going",
-                  "what's up", "who are you", "what's your name", "are you there", "can you hear me", "tell me a joke", "good night", "goodbye",
+                  "what's up", "who are you", "what's your name", "are you there", "can you hear me", "tell me a joke", "goodbye",
                   "see you later", "good job", "sorry", "good afternoon", "what can you do"):
             r = self.s.reply(t)
             self.assertTrue(r, t)
@@ -26,7 +26,7 @@ class Talk(unittest.TestCase):
 
     def test_only_whole_utterances_count(self):
         for t in ("hello can you open firefox", "thanks for opening it", "ok", "yes", "no", "open firefox", "how are you going to fix this bug", "tell me a joke about my boss and also email him",
-                  "good morning", "", "hello " * 20):
+                  "good morning", "good night", "", "hello " * 20):
             self.assertIsNone(self.s.reply(t), t)
 
     def test_varied_never_twice_in_a_row_and_jokes_dont_repeat_until_exhausted(self):

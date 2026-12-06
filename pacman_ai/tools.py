@@ -1254,6 +1254,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("skillpack.install", "Install a skill (SKILL.md) as advice for the assistant. It is text only: it never runs code or grants permissions. Asks you first", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.install(source), 3, untrusted=True)
     T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list(), 0)
     T("skillpack.remove", "Remove an installed skill", {"id": "skill id"}, lambda id: app.skillpack.remove(int(id)), 1)
+    T("briefing.night", "Good night: tomorrow's weather, first events, reminders and open tasks", {},
+      lambda: __import__("pacman_ai.core.briefing", fromlist=["night"]).night(app), 0)
     T("weather.get", "Weather now / today / tomorrow, with a tip (umbrella, jacket). Uses your weather city from Settings unless you name a place",
       {"when?": "now | today | tomorrow", "place?": "a city, if not the usual one"},
       lambda when="today", place="": __import__("pacman_ai.intel.weather", fromlist=["x"]).forecast(cfg, when, place), 1, untrusted=True)

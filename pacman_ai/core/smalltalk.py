@@ -100,7 +100,7 @@ class SmallTalk:
         if m:
             part = m.group(1).lower()
             if part == "night":
-                return self._pick("night", [f"Good night, {a}. I'll keep watch.", f"Sleep well, {a}.", f"Good night, {a}."])
+                return None                                      # "good night" gives tomorrow's rundown (briefing.night on the instant path)
             if part == "morning":
                 return None                                      # "good morning" means "give me my briefing" (handled by the instant command path)
             return f"Good {part}, {a}." if brief else f"Good {part}, {a}. What can I do for you?"
@@ -127,7 +127,7 @@ class SmallTalk:
             return self._pick("sorry", [f"No need to apologise, {a}.", "Not a problem at all.", f"Quite all right, {a}."])
         if BYE.match(t):
             return self._pick("bye", [f"Goodbye, {a}. I'll be here.", f"Until later, {a}.", "See you soon."])
-        if NIGHT.match(t):
+        if NIGHT.match(t) and not re.search(r"going to|gonna|off to|good ?night", t, re.I):
             return self._pick("night2", [f"Good night, {a}.", f"Sleep well, {a}. I'll keep an eye on things."])
         if WHO.match(t):
             name = self.cfg.get("name", "Pakman")

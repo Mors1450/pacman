@@ -198,3 +198,44 @@ def build(app) -> tuple[str, str]:
 
     said.append("What shall we do?")
     return " ".join(said), "\n".join(shown)
+
+
+def night(app) -> str:
+    """'Good night': tomorrow in a few lines - weather, first events, reminders, what's left on your projects."""
+    import datetime as _dt
+    who = app.cfg.get("persona.address") or app.cfg.get("user_name") or "sir"
+    lines = [f"Good night, {who}."]
+    if (app.cfg.get("briefing.weather_location") or "").strip():
+        try:
+            from ..intel.weather import forecast
+            w = forecast(app.cfg, "tomorrow")
+            if not w.startswith("I couldn't"):
+                lines.append(w)
+        except Exception:  # noqa: BLE001
+            pass
+    start = (_dt.datetime.now() + _dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    try:
+        if app.calendar.configured():
+            evs = app.calendar.events(start, start + 86400)[:3]
+            if evs:
+                lines.append("Tomorrow: " + "; ".join(app.calendar.fmt(e) for e in evs) + ".")
+            else:
+                lines.append("Nothing on your calendar tomorrow.")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        rem = [j for j in app.scheduler.list() if j["kind"] == "reminder" and start <= j["next_run"] < start + 86400]
+        if rem:
+            lines.append("Reminders tomorrow: " + "; ".join(f"{time.strftime('%I:%M %p', time.localtime(j['next_run'])).lstrip('0')} {j['payload'].get('text', j['name'])}" for j in rem[:4]) + ".")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        open_tasks = 0
+        for g in app.goals.list("active", None, all_levels=False):
+            open_tasks += sum(1 for k in app.goals.list("active", g["id"], all_levels=False))
+        if open_tasks:
+            lines.append(f"{open_tasks} task{'s' if open_tasks != 1 else ''} still open on your projects.")
+    except Exception:  # noqa: BLE001
+        pass
+    lines.append("Sleep well.")
+    return " ".join(lines)

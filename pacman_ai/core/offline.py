@@ -111,6 +111,7 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:good ?night|night night|nighty night|i'm (?:going to|gonna|off to) (?:bed|sleep)|going to (?:bed|sleep)|time (?:for|to go to) bed)(?: (?:jarvis|pakman|pac man))?$", lambda m: _tool("briefing.night", {})),
         (r"^(?:(?:can you |could you )?(?:tell|show|give) me |what(?:'s| is| will be) |how(?:'s| is) )?(?:the )?(?:weather|forecast|temperature)(?: (?:like|going to be like))?(?: (?:outside|out|today|right now|now|tomorrow|for tomorrow))?(?: (?:in|for|at) ([a-z .'-]{2,40}?))?(?: (today|tomorrow))?\??$",
          lambda m: _tool("weather.get", {"when": "tomorrow" if "tomorrow" in m.group(0).lower() else "today", **({"place": m.group(1).strip()} if m.group(1) and m.group(1).strip().lower() not in ("today", "tomorrow", "outside") else {})})),
         (r"^(?:is it|will it|is it going to|it's going to) (?:rain|snow|be (?:cold|hot|warm|sunny))(?: (today|tomorrow|tonight|later))?\??$|^do i need (?:a |an )?(?:jacket|coat|umbrella)(?: (today|tomorrow))?\??$|^how (?:cold|hot|warm) is it(?: outside)?\??$|^how(?:'s| is| does) it (?:look )?(?:look )?(?:outside|out there)\??$",

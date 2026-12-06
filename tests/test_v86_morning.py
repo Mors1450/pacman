@@ -70,3 +70,16 @@ class Settings(PMCase):
         Morning(g, idle_fn=lambda: 0, on_show=lambda: shown.append(1)).brief("morning")
         self.assertEqual(shown, [1])
         self.assertGreater(g.morning_until, time.time())
+
+
+class GoodNight(PMCase):
+    def test_good_night_gives_tomorrows_rundown(self):
+        app = self.make_app()
+        app.cfg.set("brain.fast_path", True)
+        app.cfg.set("brain.smalltalk", True)
+        app.reminders.add("tomorrow at 9am", "dentist")
+        gid = app.goals.add("Pakman")
+        app.goals.add("ship it", parent_id=gid)
+        r = app.ask("good night").answer
+        self.assertIn("dentist", r)
+        self.assertIn("1 task still open", r)
