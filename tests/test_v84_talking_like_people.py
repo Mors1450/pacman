@@ -995,3 +995,21 @@ class ExamLearnsTests(unittest.TestCase):
         hits = app.memory.search("what time is it", 5)
         self.assertTrue(any("system.time" in m["text"] for m in hits), hits)
         self.assertIn("Learned from my mistakes", r["summary"])
+
+
+class BugReportTests(unittest.TestCase):
+    def test_report_has_sections_and_no_secrets(self):
+        from base import PMCase
+        from pacman_ai.winapp.gui import GuiApi
+        from pacman_ai.winapp import bugreport
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        app.audit.log("note", secret="sk-abcdefghijklmnopqrstuvwxyz123456")
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        text = bugreport.build(app, g)
+        for head in ("SETTINGS", "VOICE", "AUDIO DEVICES", "HEALTH", "RECENT ACTIVITY"):
+            self.assertIn(head, text)
+        self.assertNotIn("sk-abcdefghijklmnopqrstuvwxyz123456", text)
+        self.assertTrue(g.bugreport()["text"])

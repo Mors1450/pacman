@@ -86,6 +86,7 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:copy|collect|gather|make|give me|send) (?:the |my |a )?(?:diagnostics?|bug report|debug info|logs?)$|^diagnostics?$|^bug report$", lambda m: _tool("diag.bundle", {})),
         (r"^(?:run|start|do|take) (?:the |a |your )?(?:jarvis )?(?:exam|self[- ]?exam|jarvis test)$|^(?:test|grade|exam) yourself$", lambda m: _tool("exam.run", {})),
         (r"^(?:run|start|do) (?:the )?full (?:jarvis )?(?:exam|test)$", lambda m: _tool("exam.run", {"brain": "true"})),
         (r"^(?:turn |make )?(?:the )?(?:screen |display )?(?:brightness|screen|display)(?: up| brighter)$|^(?:turn|make) (?:the )?(?:brightness|screen|display) up$|^(?:brighter|increase (?:the )?brightness|brightness up)$", lambda m: _tool("system.brightness", {"action": "up"})),

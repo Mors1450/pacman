@@ -136,7 +136,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
-                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state}
+                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -396,6 +396,10 @@ class GuiApi:
                 self.exam["running"] = False
         threading.Thread(target=work, daemon=True, name="pacman-exam").start()
         return {"ok": True}
+
+    def bugreport(self) -> dict:
+        from . import bugreport
+        return {"text": bugreport.build(self.app, self), "path": str(paths.home() / "diagnostics.txt")}
 
     def toolcheck(self) -> dict:
         """Run every harmless ability once and show which work (the pass/fail grid in the Health tab)."""

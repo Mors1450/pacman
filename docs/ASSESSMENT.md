@@ -1,0 +1,51 @@
+# Pakman: architecture assessment, roadmap, changelog and limitations
+
+Evidence levels used below (nothing is called "working" without one):
+- **CI-Windows**: exercised by the build on a real Windows machine (install, launch, self-test, upgrade, uninstall, full unit suite).
+- **Unit**: covered by automated tests, but with test doubles for hardware or the network.
+- **Unproven on your PC**: needs your microphone, speakers, GPU, or a real model to verify. Use Health > "Jarvis exam" and "Copy diagnostics".
+
+## Architecture (what exists)
+| Layer | Where | Status |
+|---|---|---|
+| Central brain: orchestrator, context builder, router, planner, missions, background tasks | `core/`, `intel/` | Unit. Weak point: a small local model picks tools unreliably. Mitigations added: parser hints, retry-and-verify, never-silent fallback, daily self-exam with lessons |
+| Tools (about 390): files, apps, web, research, code, school, notes, mail, system, security | `tools.py`, `computer/`, `dev/` | Unit; "Test every ability" runs the safe ones on your PC |
+| Memory: long-term, preferences, lessons, view/edit/forget tab | `core/memory.py` | Unit; data survives upgrades (CI-Windows) |
+| Voice: Vosk recognition, Piper speech, barge-in, echo cancellation, mic auto-gain, find-my-mic | `interface/voice.py`, `winapp/audio.py` | Speech-to-text and text-to-speech round trip: CI-Windows. Real mic/speaker behaviour and echo tuning: **unproven on your PC** |
+| Windows control: apps, windows, mouse, UI Automation, OCR, hotkey, tray | `winapp/` | Unit and partly CI-Windows; real desktop use unproven |
+| Security: guardian risk levels, approvals, vault, audit log, process/file monitor | `security/`, `ext/vault.py` | Unit |
+| Installer and updates | `windows/` | CI-Windows (install, upgrade, uninstall) |
+
+## Weak or fake implementations found (and what was done)
+1. The brain prompt said "Kali Linux" on a Windows PC: fixed.
+2. Requests the parser understood but the instant path refused went to the model with no hint: fixed (tool hint).
+3. "(no answer)" and "let me try again" dead ends: fixed (fallback and unkept-promise catch).
+4. One request at a time and "hello" counted as a task: fixed.
+5. Alert spam and false positives (installer temp files, games, own source): fixed; real masquerade detection kept.
+6. My chat layout bug (search box looked like the chat box, file picker visible): fixed, checked in a rendered browser.
+7. Duplicate systems: no new duplicates were added; new tools wrap existing ones (service.go for video, cleanup.run, evolve.run, autopilot.start).
+
+## Prioritised roadmap
+1. **Prove the basics on real hardware** (voice in/out, interruption, GPU use): Health > Copy diagnostics, then fix what it shows.
+2. **Brain reliability**: run the full exam; every wrong tool choice becomes a lesson and, if frequent, a parser rule.
+3. **Computer agent depth**: UI Automation-first control of apps and browsers, verified step by step.
+4. **Coding and research agents**: multi-file projects with backups, tests and rollback; cited research reports.
+5. **Proactive assistance**: configurable, quiet by default.
+6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
+
+## Changelog (this development stretch)
+- Echo cancellation, mic auto-gain, voice doctor, find-my-mic, quiet mode, dictation.
+- Quieter security alerts, Windows masquerade detection, grouped scan results.
+- Memory tab (view/edit/forget), abilities list, tool test grid, Jarvis exam, daily self-exam.
+- Attachments (images, PDF, Word, text), Windows built-in OCR, copy buttons, chat search/save.
+- Many requests at once; chit-chat is not a task; no more silent or promise-only replies.
+- Crash recovery, startup repair, GPU-use health check, one-click "Fix everything".
+- Installer stops running Pakman processes before upgrading.
+- New tools: Do Not Disturb, bulk rename, screen recording (needs ffmpeg), package tracking, project setup, birthdays, web login (vault, always asks), website builder, screen-error fixer.
+
+## Remaining limitations (honest)
+- The model is the ceiling: an 8B local model reasons far less well than a large cloud model. The exam measures this.
+- No audio hardware or GPU on the build machine: voice quality, echo cancellation and GPU use must be checked on your PC.
+- Retraining the model's weights is not possible on this hardware; "learning" means lessons, shortcuts, memory and self-written (tested, approved) code fixes.
+- Money, deleting, sending messages and similar actions always ask first, by design.
+- Not done yet: hold-to-talk key, voice pitch control, YouTube summarising, file-format conversion, faster start-up screen, most of the "540 feature" breadth beyond what is listed above.

@@ -253,6 +253,7 @@ async function examRun(brain){ try{ const r=await post('/api/app/exam',{brain:br
       row.append(el('div',null,'“'+x.phrase+'”  →  '+(x.route_tool||'(not understood)')+(x.brain_tool!==null?('   AI: '+(x.brain_tool||'just talked')):'')+(x.decision==='ask'?'   (asks you first)':''))); box.append(row) }
     break } }
 $('exam-quick').onclick=()=>examRun(false); $('exam-full').onclick=()=>examRun(true);
+$('diag-copy').onclick = async()=>{ try{ const r=await api('/api/app/bugreport'); await copyText(r.text); toast('Diagnostics copied. Paste them to me. Also saved to '+r.path) }catch(e){ toast(e.message) } };
 $('tool-run').onclick = async()=>{ const box=$('toolgrid'); clear(box); box.append(el('div','dim','Testing every ability, this takes a minute...'));
   try{ const r=await api('/api/app/toolcheck'); clear(box); box.append(el('div',null,r.summary));
     for(const x of r.rows){ if(x.state==='needs input'||x.state==='asks first') continue; const row=el('div','check-row'); row.append(el('div','dot '+(x.state==='works'?'ok':'bad'))); row.append(el('div',null,x.name+'  '+x.state+(x.state==='works'?'':' - '+x.note))); box.append(row) }
