@@ -595,7 +595,7 @@ class GuiApi:
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
                 "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
-                "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": st["system"], "memories": st["memories"],
+                "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": self._system_line(st["system"]), "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
 
     def devices(self) -> dict:
@@ -918,6 +918,19 @@ class GuiApi:
         return {"path": path, "parent": parent if parent != path else "", "items": items, "sep": os.sep,
                 "places": [p_ for p_ in (os.path.expanduser("~"), os.path.join(os.path.expanduser("~"), "Desktop"), os.path.join(os.path.expanduser("~"), "Documents"),
                                          os.path.join(os.path.expanduser("~"), "Downloads"), os.path.join(os.path.expanduser("~"), "Pictures")) if os.path.isdir(p_)]}
+
+    def _system_line(self, given: str) -> str:
+        """Home's 'This PC' card: the security monitor's numbers, or a quick reading of our own before its first sample."""
+        if given and not given.startswith("(waiting"):
+            return given
+        from ..computer import sysinfo
+        if not getattr(self, "_sampler", None):
+            self._sampler = sysinfo.SystemSampler()
+            self._sampler.sample()
+        smp = self._cached("sample", 2, self._sampler.sample) or {}
+        if not smp:
+            return "(reading...)"
+        return f"CPU {smp.get('cpu', 0):.0f}%   RAM {smp.get('mem_pct', 0):.0f}%   disk {smp.get('disk_pct', 0):.0f}%"
 
     def _home_alerts(self) -> list[str]:
         """Home shows only alerts worth acting on (medium and up). Low/info notices stay in the Security page."""

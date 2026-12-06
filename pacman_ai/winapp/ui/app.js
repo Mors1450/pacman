@@ -223,7 +223,7 @@ $('newconv').onclick=async()=>{ try{ await post('/api/app/conv',{action:'new'});
 function pill(ok,label,detail){ const d=el('div','chk '+(ok===true?'ok':ok===false?'bad':'dim')); d.append(el('span','dot',ok===true?'●':ok===false?'●':'○'),document.createTextNode(' '+label+(detail?' — '+detail:''))); return d }
 function renderDash(){
   const a=S.ai||{}; const o=$('d-online'); if(!o) return;
-  o.textContent=S.estop?'Emergency stop':'Online'; o.className='big '+(S.estop?'bad':'ok');
+  const aiOk=a.reachable&&a.model_installed&&a.responding!==false; o.textContent=S.estop?'Emergency stop':(aiOk?'Ready':'Running - AI not connected'); o.className='big '+(S.estop?'bad':(aiOk?'ok':'warn'));
   $('d-model').textContent='Model: '+(a.model||'not chosen')+'  ·  '+S.brain;
   const box=$('d-ai'); clear(box);
   box.append(pill(a.installed,'Ollama installed'), pill(a.running,'Ollama running'), pill(a.reachable,'Ollama reachable'), pill(a.model_installed,'Model installed',a.model),

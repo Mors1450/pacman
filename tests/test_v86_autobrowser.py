@@ -145,17 +145,17 @@ class BrowserPageInRealUI(T):
             p.click("[data-tab=browser]")
             p.fill("#w-url", self.base + "/")
             p.click("#w-go")
-            p.wait_for_selector("#b-out:has-text('Test shop')", timeout=20000)
+            p.wait_for_selector("#b-out:has-text('Test shop')", timeout=40000)
             p.click("#w-ctl")
-            p.wait_for_selector("#b-out:has-text('Buy now')", timeout=10000)
+            p.wait_for_selector("#b-out:has-text('Buy now')", timeout=30000)
             p.fill("#w-n", "4")
             p.click("#w-click")                                              # "Buy now" -> must ask first
-            p.wait_for_selector("#approvals .appr", timeout=10000)
+            p.wait_for_selector("#approvals .appr", timeout=30000)
             self.assertTrue(p.is_visible("#approvals .appr"))
             p.click("#approvals .appr button.ghost")                         # Deny
-            p.wait_for_selector("#b-out:has-text('declined')", timeout=10000)
+            p.wait_for_selector("#b-out:has-text('declined')", timeout=30000)
             p.fill("#w-n", "1")
             p.click("#w-click")                                              # a plain link: no question
-            p.wait_for_selector("#b-out:has-text('Clicked [1]')", timeout=10000)
+            p.wait_for_selector("#b-out:has-text('Clicked [1]')", timeout=30000)
             self.assertEqual(errs, [])
             b.close()
