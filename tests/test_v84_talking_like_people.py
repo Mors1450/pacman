@@ -843,3 +843,10 @@ class BrainPromptTests(unittest.TestCase):
         self.assertNotIn("Kali", text)
         self.assertIn("ACT, don't promise", text)
         self.assertIn("Check your work", text)
+
+
+class ReadLastTests(unittest.TestCase):
+    def test_say_the_rest(self):
+        from pacman_ai.core import offline
+        for p in ("say the rest", "read that to me", "read it all"):
+            self.assertEqual((offline.intent(p) or {}).get("tool"), "voice.read_last", p)

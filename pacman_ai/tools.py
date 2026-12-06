@@ -994,6 +994,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         app.voice_sink = None
         return "Dictation off."
     T("dictate.mode", "Dictation: type what the user says into the focused window (on) / back to normal (off)", {"on?": "true or false"}, _dictate, 2)
+    def _say_rest():
+        last = next((m["content"] for m in reversed(app.orchestrator.history) if m.get("role") == "assistant"), "")
+        if not last:
+            return "I haven't said anything yet."
+        if app.voice is None:
+            return "Voice is off, so I can't read it out. Here it is again:\n" + last[:1500]
+        clean = re.sub(r"[*_`#>]+", "", last)
+        app.voice.speak(clean[:4000], follow=False)
+        return "Reading my last answer in full."
+    T("voice.read_last", "Read Pakman's last answer out loud in full ('say the rest', 'read that to me')", {}, _say_rest, 1)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
     T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),

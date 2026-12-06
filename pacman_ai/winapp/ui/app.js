@@ -99,11 +99,11 @@ function msgNode(m){
 function renderLog(){
   const q=($('chatfind').value||'').toLowerCase();
   const sig = JSON.stringify(S.transcript.map(m=>m.ts))+q; if(sig===lastLog) return; lastLog=sig;
-  const log=$('log'); clear(log);
+  const log=$('log'); const wasEnd = log.scrollTop+log.clientHeight >= log.scrollHeight-60; const oldTop=log.scrollTop; clear(log);
   const rows=S.transcript.filter(m=>!q||m.text.toLowerCase().includes(q));
   if(!rows.length) log.append(el('div','msg system',q?'Nothing in this chat matches.':'Say “Hey Pakman” or type below.'));
   for(const m of rows) log.append(msgNode(m));
-  log.scrollTop = q?0:log.scrollHeight;
+  log.scrollTop = q?0:(wasEnd?log.scrollHeight:oldTop);          // don't yank you to the bottom while you read older messages
 }
 $('chatfind').oninput=()=>{ lastLog=''; renderLog() };
 $('chatexport').onclick=()=>{ const t=S.transcript.map(m=>new Date(m.ts*1000).toLocaleTimeString()+'  '+m.who+': '+m.text).join('\n\n'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'})); a.download='pakman-chat-'+new Date().toISOString().slice(0,10)+'.txt'; document.body.append(a); a.click(); a.remove() };
