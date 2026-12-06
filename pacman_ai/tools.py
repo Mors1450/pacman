@@ -259,6 +259,34 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             installed = []
         return hardware.report(hardware.detect(), installed, str(app.cfg.get("brain.ollama_model") or ""), int(app.cfg.get("brain.num_ctx", 8192)))
 
+    def _files_search(query, pack=""):
+        """Indexed search first; if that finds nothing, look for the name in your usual folders (Desktop, Documents, Downloads...)."""
+        hits = app.fileindex.search(query, 6, pack)
+        if hits or pack:
+            return _FI.render(hits)
+        home = os.path.expanduser("~")
+        roots = [os.path.join(home, d) for d in ("Desktop", "Documents", "Downloads", "Pictures", "OneDrive", "Videos", "Music")]
+        words = [w for w in re.findall(r"[\w-]{3,}", str(query)) if w.lower() not in ("file", "files", "the", "my", "document", "doc")]
+        found = []
+        for term in ([" ".join(words)] if len(words) > 1 else []) + sorted(words, key=len, reverse=True)[:2]:
+            for r in roots:
+                if not os.path.isdir(r):
+                    continue
+                try:
+                    out = fs.search(r, term, "")
+                except Exception:  # noqa: BLE001
+                    continue
+                for line in str(out).splitlines():
+                    if line.strip() and not line.lower().startswith(("no ", "nothing")) and line not in found:
+                        found.append(line)
+                if len(found) >= 12:
+                    break
+            if found:
+                break
+        if found:
+            return "Not in the indexed files, but these names match in your folders:\n" + "\n".join(found[:12])
+        return f"Couldn't find anything called '{query}' in your indexed files or in Desktop, Documents, Downloads, Pictures."
+
     def _open_and_note(name, args=""):
         resolved = app.aliases.resolve(name)
         try:
@@ -380,7 +408,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("history.clear", "Delete ALL clipboard/screen history", {}, lambda: f"deleted {app.history.clear()} history entries", 2)
 
     T("files.search", "Search inside your indexed files and offline knowledge packs", {"query": "words to find", "pack?": "limit to one knowledge pack"},
-      lambda query, pack="": _FI.render(app.fileindex.search(query, 6, pack)), 0, untrusted=True)
+      lambda query, pack="": _files_search(query, pack), 0, untrusted=True)
     T("files.status", "What is indexed (folders and knowledge packs)", {}, lambda: app.fileindex.status(), 0)
     T("files.add_folder", "Start indexing a folder so you can search inside its files (text, code, PDF, Word). Never indexes keys or secrets",
       {"folder": "folder path"}, lambda folder: _idx(lambda: app.fileindex.add_folder(folder)),

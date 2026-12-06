@@ -172,3 +172,18 @@ class TypedFastNoApostrophes(PMCase):
         tom = forecast(app.cfg, "tomorrow", fetch=fake)
         self.assertTrue(tom.startswith("Tomorrow: rain"))
         self.assertIn("umbrella", tom)
+
+
+class FindMyFile(PMCase):
+    def test_find_my_resume_looks_in_usual_folders_when_nothing_is_indexed(self):
+        import os
+        from unittest import mock
+        docs = os.path.join(self.home, "Documents", "jobs")
+        os.makedirs(docs)
+        open(os.path.join(docs, "Caleb_Resume_2026.pdf"), "w").write("x")
+        app = self.make_app()
+        app.cfg.set("brain.fast_path", True)
+        app.cfg.set("security.fs_roots", [self.home])
+        with mock.patch.dict(os.environ, {"HOME": self.home, "USERPROFILE": self.home}):
+            r = app.ask("find my resume")
+        self.assertIn("Caleb_Resume_2026.pdf", r.answer)
