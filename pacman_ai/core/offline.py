@@ -114,6 +114,8 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:run (?:a |an |the )?|do (?:a |an |the )?|start (?:a |an |the )?)?(?:full )?(?:audio|sound|mic(?:rophone)? and speakers?) (?:check|test|diagnostics?)(?: please)?$|^(?:check|test) (?:my |the )?(?:audio|sound system|mic(?:rophone)? and speakers?)$",
+         lambda m: _tool("audio.check", {})),
         (r"^(?:give (?:yourself|pakman|you) (?:some )?eyes|get (?:yourself )?(?:some )?eyes|(?:download|install|get) (?:a |the )?(?:vision|eyes?) model|(?:i want you to|can you) (?:really )?see (?:my screen|pictures|images))$",
          lambda m: _tool("eyes.get", {})),
         (r"^(?:(?:well |ok(?:ay)? |so )?(?:read|look at|check) (?:it|that|this|the screen|my screen)(?: (?:and|then) (?:tell me|explain)(?: (?:it|what it says|about it))?)?|what does (?:it|this|that|the (?:screen|page|search|website|site|error)) say|(?:tell me |explain )?what(?:'s| is) on (?:my|the) screen|what (?:do you see|can you see)(?: on my screen)?)\??$",

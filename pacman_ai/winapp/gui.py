@@ -119,6 +119,9 @@ class GuiApi:
         from .hearcheck import HearCheck
         self.hear = HearCheck(app)                          # "Can you hear me?" yes/no guided speaker fix
         app.hearcheck = self.hear
+        from .audiocheck import AudioCheck
+        self.acheck = AudioCheck(app)                       # the 9-step audio check (Voice page)
+        app.audiocheck = self.acheck
         app.bus.subscribe(self._on_event)
         hud.ext = self
 
@@ -304,7 +307,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer"))}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start()}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -596,7 +599,7 @@ class GuiApi:
             tr = list(self.transcript[-80:])
         env = self._environment()
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
-                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
+                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": self._system_line(st["system"]), "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}

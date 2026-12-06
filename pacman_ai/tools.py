@@ -1259,6 +1259,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                     "and I'll try the next speaker or voice.")
         from .winapp.voicedoctor import diagnose_and_fix
         return diagnose_and_fix(app)
+    def _audio_check():
+        ac = getattr(app, "audiocheck", None)
+        if ac is not None:
+            ac.start()
+            return "Running the full audio check now - it's on the Voice page. When it asks, say \"testing one two three\"."
+        from .winapp.audiocheck import AudioCheck
+        ac = AudioCheck(app)
+        ac.run()
+        return ac.text()
+    T("audio.check", "Full audio check: microphones, real capture and level, speech recognition, speakers, real playback, voice engine, interruption", {}, _audio_check, 1)
     T("voice.doctor", "Fix 'I can't hear you' / 'you're too quiet': check the voice engine, speakers, mute and volume, fix what is safe, and say a test sentence", {}, _voice_doctor, 1)
     T("voice.accuracy", "How well PacMan is hearing you: mishearings it fixed, times it asked 'did you say', corrections you made, and what it learned",
       {"days?": "look back this many days (default 7)"}, lambda days=7: _voice_accuracy(app, _num(days, 7, int)), 0)

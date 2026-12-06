@@ -29,7 +29,7 @@ FAST_TOOLS = frozenset({
     "image.generate", "image.show", "pakman.whats_new", "weather.get", "briefing.night", "reminder.cancel", "system.cancel_shutdown", "clipboard.set", "app.list", "window.show_desktop",
     # v4.2.x: "pull up ___" and friends were waiting for the model (slow) although the parser already knew exactly what to do
     "browser.pullup", "browser.search", "browser.google", "browser.open", "image.pullup", "maps.open", "media.now", "files.latest_download",
-    "app.open_path", "app.open_many", "news.headlines", "translate", "eyes.explain", "eyes.get",
+    "app.open_path", "app.open_many", "news.headlines", "translate", "eyes.explain", "eyes.get", "audio.check",
 })
 DIRECT = FAST_TOOLS | {"news.headlines", "mission.status", "plan.status", "health.report", "mood.report", "security.status"}
 

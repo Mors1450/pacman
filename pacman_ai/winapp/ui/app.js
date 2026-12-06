@@ -77,6 +77,12 @@ function testBtn(id, kind, out){ $(id).onclick = async () => { const o=$(out); o
     else { o.textContent = r.ok ? (kind==='speaker'?'Did you hear a beep?':'Playing…') : (r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }
   }catch(e){o.textContent=e.message;o.className='small bad'} } }
 $('t-findmic').onclick = async()=>{ const o=$('r-mic'); o.textContent='Say "testing one two three" now...'; o.className='small'; try{ const r=await post('/api/app/test',{kind:'findmic'}); o.textContent=r.message+(r.heard?'  (heard: '+r.heard+')':''); o.className='small '+(r.ok?'ok':'bad'); if(r.ok) loadDevices() }catch(e){ o.textContent=e.message; o.className='small bad' } };
+$('t-acheck').onclick=async()=>{ try{ await post('/api/app/audiocheck',{}) }catch(e){} poll() };
+function renderAudioCheck(){ const a=S&&S.audiocheck, ol=$('ac-steps'), pr=$('ac-prompt'); ol.hidden=!a; pr.hidden=!(a&&a.prompt); if(!a) return;
+  if(pr.textContent!==a.prompt) pr.textContent=a.prompt||''; const sig=JSON.stringify(a.steps)+a.running; if(ol.dataset.sig===sig) return; ol.dataset.sig=sig; clear(ol);
+  const icon={pass:'✔',fail:'✖',warn:'!',skip:'–','':a.running?'…':''};
+  for(const st of a.steps){ const li=el('li','acstep '+(st.status||'wait')); li.append(el('span','acicon',icon[st.status]||''), el('b','',st.name), el('span','acdetail',st.detail?(' - '+st.detail):'')); ol.append(li) }
+  $('t-acheck').textContent=a.running?'Checking…':'Run the full audio check' }
 $('t-hear').onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer:'start'}) }catch(e){} showTab('jarvis'); poll() };
 $('t-allspk').onclick=async()=>{ const box=$('r-allspk'); clear(box); const sel=$('s-audio.output_device'); const devs=[...sel.options].map(o=>o.value).filter(v=>v&&v!=='auto');
   if(!devs.length){ box.textContent='No speakers listed yet - open this page again in a few seconds.'; return }
@@ -537,6 +543,7 @@ function jvRender(){
   { const h=S.hearcheck, hb=$('jv-hear'); hb.hidden=!h; if(h){ if($('jv-hear-msg').textContent!==h.message) $('jv-hear-msg').textContent=h.message;
       $('jv-hear-yes').hidden=$('jv-hear-no').hidden=!h.active }
     if(!S.hear_confirmed && !hearAsked && !S.hearcheck){ hearAsked=true; setTimeout(()=>{ if(S && !S.hear_confirmed && !S.hearcheck) post('/api/app/hearcheck',{answer:'start'}).then(poll).catch(()=>{}) },2500) } }
+  renderAudioCheck();
   text=plain(text); $('jv-suggest').hidden=!!(text||S.busy||S.call||S.hearcheck); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
   const v=S.voice||{}; if(Date.now()>jvHold) $('jv-mic').classList.remove('on'); if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');

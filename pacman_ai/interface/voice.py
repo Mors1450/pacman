@@ -43,6 +43,23 @@ def sapi_command(speed: float, volume: int, voice: str = "") -> list[str]:
     return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]
 
 
+_PULSE: list = []
+
+
+def pulse_ok(run=subprocess.run) -> bool:
+    """Is a PulseAudio/PipeWire sound server answering? (checked once; `pactl info` connects to it)"""
+    if _PULSE:
+        return _PULSE[0]
+    ok = False
+    if shutil.which("pactl"):
+        try:
+            ok = run(["pactl", "info"], capture_output=True, timeout=3).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            ok = False
+    _PULSE.append(ok)
+    return ok
+
+
 def clean_for_speech(text: str, limit: int = 400) -> str:
     """Make text pleasant to hear: no markdown, URLs, code, emoji or giant dumps."""
     text = re.split(r"(?im)^\s*\**sources?\**:?\**\s*$", text, maxsplit=1)[0]          # never read the source list out
@@ -297,12 +314,18 @@ class Voice:
             from ..winapp.platform import helper_cmd
             return helper_cmd("play", "--rate", str(rate), "--volume", f"{max(0.05, min(1.0, volume)):.2f}",
                               "--device", str(self.cfg.get("audio.output_device", "auto") or "auto"))
-        if volume < 0.99 and shutil.which("paplay"):                  # only paplay can lower the volume of a raw stream (aplay can't)
-            return ["paplay", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1", f"--volume={max(8000, int(65536 * volume))}"]
+        # PulseAudio/PipeWire first when its server answers (desktop Linux, WSLg): there `aplay` often has "no soundcards" and plays nothing.
+        # Plain ALSA (aplay) only when there is no sound server.
+        if shutil.which("paplay") and (pulse_ok() or not shutil.which("aplay")):
+            out = str(self.cfg.get("audio.output_device", "auto") or "auto")
+            cmd = ["paplay", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1"]
+            if out not in ("auto", "default", ""):
+                cmd.append(f"--device={out}")
+            if volume < 0.99:
+                cmd.append(f"--volume={max(8000, int(65536 * volume))}")
+            return cmd
         if shutil.which("aplay"):
             return ["aplay", "-q", "-r", str(rate), "-f", "S16_LE", "-t", "raw", "-c", "1", "-"]
-        if shutil.which("paplay"):
-            return ["paplay", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1"]
         return None
 
     def _model_rate(self, model: str) -> int:
@@ -643,9 +666,13 @@ class Voice:
             from ..winapp.platform import helper_cmd
             return helper_cmd("record", "--rate", "16000", "--device", str(self.cfg.get("audio.input_device", "auto") or "auto"),
                               "--gain", str(self.cfg.get("audio.mic_gain", "auto")), "--level-file", str(paths.file("mic_level.json")))
-        if shutil.which("arecord"):
-            return ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]
-        return ["parecord", "--format=s16le", "--rate=16000", "--channels=1", "--raw"]
+        if shutil.which("parecord") and (pulse_ok() or not shutil.which("arecord")):
+            cmd = ["parecord", "--format=s16le", "--rate=16000", "--channels=1", "--raw"]
+            src = str(self.cfg.get("audio.input_device", "auto") or "auto")
+            if src not in ("auto", "default", ""):
+                cmd.insert(1, f"--device={src}")          # your choice; otherwise the sound server's default source (e.g. RDPSource on WSLg)
+            return cmd
+        return ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]
 
     def hear_test(self, secs: float = 6) -> tuple[str, int]:
         """Record a few seconds and return (what was understood, loudest sample). For tuning your mic/model: `pacman-ai voice-test`."""

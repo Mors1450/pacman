@@ -414,3 +414,40 @@ class HearCheckCard(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class AudioCheckPage(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_nine_steps_show_with_their_evidence(self):
+        import os
+        from test_v87_audio_check import FakeHooks
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud, g = self.serve(app)
+        g.acheck.hooks = FakeHooks(speech=("piper", 0, "Failed to load voice"))      # labelled fake hardware
+        try:
+            with sync_playwright() as pw:
+                b = pw.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('voice')")
+                p.click("#t-acheck")
+                self.until(lambda: p.locator("#ac-steps li.acstep.pass").count() == 8, 20)
+                self.assertEqual(p.locator("#ac-steps li.acstep.fail").count(), 1)
+                self.assertIn("Failed to load voice", p.inner_text("#ac-steps"))
+                shot = os.environ.get("PM_SHOT")
+                if shot:
+                    p.locator("#ac-steps").scroll_into_view_if_needed()
+                    p.screenshot(path=shot)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()

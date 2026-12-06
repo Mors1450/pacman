@@ -4,6 +4,7 @@ from __future__ import annotations
 from . import __version__
 
 CHANGES = [
+    "A full 9-step audio check (Voice page, or say \"check my audio\"): every step is tested for real - mic, sound captured, level, speech heard, speakers, sound played, voice made, interruption speed.",
     "Say several things at once: \"play Drake and pull up the weather\" does both.",
     "\"What am I looking at\" really reads your screen and explains it. Say \"give yourself eyes\" for a free picture-understanding model (no API key).",
     "I never tell you to get an API key or type a command. If my AI gets stuck repeating itself I retry it differently.",
