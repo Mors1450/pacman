@@ -86,6 +86,20 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:find|show|list|what(?:'s| are| is)) (?:me )?(?:the )?(?:largest|biggest|heaviest) (?:files?|folders?)(?: (?:on|in) (?:my )?(?:computer|pc|disk|drive))?\??$", lambda m: _tool("disk.usage", {})),
+        (r"^(?:explain|describe) (?:what(?:'s| is) )?(?:on|happening on|going on (?:on|in)) (?:my )?(?:screen|display)\??$|^what am i looking at\??$", lambda m: _tool("eyes.explain", {})),
+        (r"^(?:create|write|make|prepare|give me)(?: me)? (?:a |an )?(?:detailed |full )?(?:report|write-?up|summary) (?:about|on|of) (.+)$", lambda m: _tool("research.run", {"topic": m.group(1).strip(), "depth": "normal"})),
+        (r"^(?:inspect|analy[sz]e) (?:my |this |the )?(?:project|codebase)(?: and (?:find|look for|check for|report) (?:any )?(?:bugs|problems|issues|errors))?$|^find (?:the )?bugs in (?:my |this |the )?(?:project|code|repo)$", lambda m: _tool("dev.scan_project", {"path": "."})),
+        (r"^fix (?:the |all )?(?:errors|bugs|failures|failing tests?) and (?:re-?)?run (?:the )?tests?$|^(?:run|rerun) (?:the |my )?tests?(?: and fix (?:them|the errors|failures))?$", lambda m: _tool("dev.test", {"path": "."})),
+        (r"^(?:create|make|start|build|write)(?: me)? (?:a |an )?(?:new )?(python|node|javascript|web|flask|cli) (?:app|application|project|program|script)(?: (?:for|that|to) (.+))?$", lambda m: _tool("code.build", {"spec": (m.group(2) or "a small starter " + m.group(1) + " application with tests").strip(), "path": "projects/new_" + m.group(1)})),
+        (r"^(?:explain|describe|summari[sz]e|walk me through) (?:this |the |my )?(?:repo|repository|project|codebase)$", lambda m: _tool("dev.scan_project", {"path": "."})),
+        (r"^what(?:'s| do i have| have i got| is) (?:planned|on|scheduled)(?: for)? (?:today|my calendar)\??$|^what do i have (?:planned|on|scheduled)(?: today)?\??$|^what(?:'s| is) (?:on )?my (?:day|schedule)(?: today)?\??$", lambda m: _tool("calendar.today", {})),
+        (r"^(?:summari[sz]e|recap|tell me) (?:what|everything) i (?:worked on|did|was doing)(?: (yesterday|today|this week|this morning|this afternoon))?\??$", lambda m: _tool("activity.summary", {"when": m.group(1) or "yesterday"})),
+        (r"^(?:save|add|keep) (?:this|that|it) as (?:a |my )?(?:project )?note$", lambda m: _tool("note.add", {"text": "(saved from conversation)", "tags": "project"})),
+        (r"^what (?:projects|goals|plans) (?:are|do i have|haven'?t i) (?:unfinished|incomplete|still open|open|not (?:done|finished)|left)\??$|^(?:list|show) (?:my )?(?:unfinished|open|active) (?:projects|goals)$", lambda m: _tool("goal.list", {"status": "active"})),
+        (r"^(?:organi[sz]e|tidy|sort|clean(?: up)?) (?:out )?(?:my )?downloads(?: folder)?$", lambda m: _tool("cleanup.run", {"categories": "downloads"})),
+        (r"^(?:monitor|watch) (?:this|my|the) (?:project|repo|repository)(?: and tell me when (?:the )?(?:build|tests?) (?:fails?|breaks?))?$", lambda m: _tool("repo.watch", {"path": "."})),
+        (r"^(?:create|make|write|draw up|give me)(?: me)? (?:a |an )?(?:complete |full |detailed )?(?:development )?roadmap(?: for (.+))?$", lambda m: _tool("plan.create", {"goal": "Create a complete development roadmap" + (" for " + m.group(1).strip() if m.group(1) else "")})),
         (r"^(?:copy|collect|gather|make|give me|send) (?:the |my |a )?(?:diagnostics?|bug report|debug info|logs?)$|^diagnostics?$|^bug report$", lambda m: _tool("diag.bundle", {})),
         (r"^(?:run|start|do|take) (?:the |a |your )?(?:jarvis )?(?:exam|self[- ]?exam|jarvis test)$|^(?:test|grade|exam) yourself$", lambda m: _tool("exam.run", {})),
         (r"^(?:run|start|do) (?:the )?full (?:jarvis )?(?:exam|test)$", lambda m: _tool("exam.run", {"brain": "true"})),
