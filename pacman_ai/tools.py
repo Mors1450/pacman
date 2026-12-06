@@ -797,6 +797,18 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return price(what, currency)
     T("price.get", "Live price of a cryptocurrency or stock, no account needed ('what's bitcoin at', 'tesla stock')", {"what": "coin or company/ticker", "currency?": "usd, cad, eur..."},
       _price, 1, untrusted=True)
+    def _scores(team=""):
+        from .intel.sports import Scores
+        return Scores(app.cfg).score(team)
+
+    def _my_team(team):
+        team = re.sub(r"(?i)^(?:the)\s+", "", str(team or "")).strip(" .")
+        if len(team) < 2:
+            raise ValueError("say the team's name")
+        app.cfg.set("sports.team", team)
+        return f"Got it - your team is the {team}. Ask \"did we win\" any time."
+    T("sports.score", "Latest score / live score / next game for a team (no account needed); blank team = the user's team", {"team?": "team name"}, _scores, 1, untrusted=True)
+    T("sports.set_team", "Remember the user's favourite team", {"team": "team name"}, _my_team, 1)
     T("window.workspace", "Switch to virtual desktop number N", {"n": "1-20"}, lambda n: desk.workspace(_num(n, 1, int)), 1)
     T("window.show_desktop", "Minimize everything and show the desktop", {}, lambda: desk.show_desktop(), 1)
     T("system.brightness", "Screen brightness", {"action": "up|down|set", "level?": "1-100 for set"}, lambda action, level=50: desk.brightness(action, _num(level, 50, int)), 1)

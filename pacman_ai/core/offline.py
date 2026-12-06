@@ -102,6 +102,13 @@ def _tidy(t: str) -> str:
     return t
 
 
+def _sports(team: str):
+    team = re.sub(r"^(?:when(?:'s| is)|is|what(?:'s| is| was)) (?:the )?", "", team.strip()).strip()
+    if team in ("you", "it", "i", "they", "he", "she", "that", "this") or len(team) < 2:
+        return None
+    return _tool("sports.score", {"team": team})
+
+
 def _theme_mode(m) -> str:
     t = m.group(0).lower()
     if t.startswith(("is ", "which ")):
@@ -125,6 +132,11 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^my (?:favou?rite )?team is (?:the )?(.{2,40})$|^i(?:'m| am) a (.{2,40}) fan$", lambda m: _tool("sports.set_team", {"team": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:who won (?:the|our|my) game(?: last night| yesterday| today)?|did (?:we|my team) (?:win|lose)(?: last night| yesterday| today)?|what(?:'s| was) the score(?: of the game)?|how did (?:we|my team) do(?: last night)?|when(?:'s| is) (?:the|our|my team'?s?) (?:next )?game)\??$",
+         lambda m: _tool("sports.score", {})),
+        (r"^(?:did|do) (?:the )?(.{2,40}?) (?:win|lose|play)(?: (?:last night|yesterday|today|tonight))?\??$|^(?:what(?:'s| was) the |how did the |)(?:score of the )?(.{2,40}?) (?:game|score)(?: (?:last night|yesterday|today|tonight))?\??$|^how did the (.{2,40}?) do(?: last night| yesterday)?\??$|^(?:is|when(?:'s| is)) the (.{2,40}?) game(?: on)?(?: tonight| today)?\??$",
+         lambda m: _sports(next(g for g in m.groups() if g))),
         (r"^(?:what(?:'s| is) |how(?:'s| is) |how much is |check |give me |tell me )?(?:the )?(?:price of |current price of )?(?:a |one )?(bitcoin|btc|ethereum|eth|ether|solana|dogecoin|doge|xrp|ripple|cardano|litecoin|bnb|shiba|polkadot|avalanche|chainlink|(?:[a-z&]+(?: [a-z]+)?) stock|[a-z&]+ shares)(?: price)?(?: (?:at|doing|trading at|worth|going for))?(?: (?:right now|today))?(?: in (usd|cad|eur|gbp|aud|jpy|inr))?\??$",
          lambda m: _tool("price.get", {"what": re.sub(r" (?:stock|shares)$", "", m.group(1)), **({"currency": m.group(2)} if m.group(2) else {})})),
         (r"^(?:show (?:me )?(?:the )?desktop|go to (?:the )?desktop|minimi[sz]e (?:everything|all(?: (?:the )?windows)?|all apps)|hide (?:all|everything)(?: windows)?|clear (?:my|the) screen)$",
