@@ -6,6 +6,8 @@ on:
   push:
     branches: [main, master]
     tags: ["v*"]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -73,10 +75,15 @@ jobs:
             dist/Pakman-Setup.exe
             dist/latest.json
             dist/Pakman-Setup.exe.sha256
-      - name: Attach to the release (tag builds)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish the installer as a GitHub Release (only after every check above passed)
+        if: success() && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v4-latest' }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'Pakman - latest tested installer' }}
+          body: "Pakman-Setup.exe, built and tested (install, launch, self-test, upgrade, uninstall) on a real Windows machine. Commit ${{ github.sha }}. SHA-256 is in Pakman-Setup.exe.sha256."
+          make_latest: true
           files: |
             dist/Pakman-Setup.exe
             dist/latest.json
