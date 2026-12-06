@@ -328,3 +328,81 @@ def theme(mode: str, reg=None) -> str:
     except Exception:  # noqa: BLE001
         pass
     return "Switched Windows to " + ("light" if want_light else "dark") + " mode."
+
+
+# ------------------------------------------------------------------------------------------------- per-app volume (Volume Mixer)
+APPVOL_CS = r'''
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+namespace PakmanAudio {
+  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorCom {}
+  [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMDeviceEnumerator { int NotImpl1(); [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice dev); }
+  [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IMMDevice { [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+  [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioSessionManager2 { int NotImpl1(); int NotImpl2(); [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator e); }
+  [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioSessionEnumerator { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetSession(int i, out IAudioSessionControl2 s); }
+  [Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IAudioSessionControl2 {
+    int NotImpl0(); int NotImpl1(); int NotImpl2(); int NotImpl3(); int NotImpl4(); int NotImpl5(); int NotImpl6(); int NotImpl7(); int NotImpl8();
+    int NotImpl9(); int NotImpl10(); [PreserveSig] int GetProcessId(out uint pid); }
+  [Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ISimpleAudioVolume {
+    [PreserveSig] int SetMasterVolume(float level, ref Guid ctx); [PreserveSig] int GetMasterVolume(out float level);
+    [PreserveSig] int SetMute(bool mute, ref Guid ctx); [PreserveSig] int GetMute(out bool mute); }
+  public static class Mixer {
+    public static List<string> Fix(string[] names, bool apply) {
+      var outp = new List<string>();
+      var en = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+      IMMDevice dev; if (en.GetDefaultAudioEndpoint(0, 1, out dev) != 0) { outp.Add("ERR no default speaker"); return outp; }
+      var iid = typeof(IAudioSessionManager2).GUID; object o;
+      dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+      IAudioSessionEnumerator se; ((IAudioSessionManager2)o).GetSessionEnumerator(out se);
+      int n; se.GetCount(out n);
+      for (int i = 0; i < n; i++) {
+        IAudioSessionControl2 c; se.GetSession(i, out c); uint pid; c.GetProcessId(out pid);
+        string pname = ""; try { pname = Process.GetProcessById((int)pid).ProcessName; } catch {}
+        bool ours = false; foreach (var nm in names) if (pname.ToLower().Contains(nm)) ours = true;
+        if (!ours) continue;
+        var v = (ISimpleAudioVolume)c; float lv; bool mu; v.GetMasterVolume(out lv); v.GetMute(out mu);
+        outp.Add(pname + "\t" + lv.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "\t" + mu);
+        if (apply && (mu || lv < 0.5f)) { var g = Guid.Empty; v.SetMute(false, ref g); v.SetMasterVolume(1.0f, ref g); outp.Add("FIXED\t" + pname); }
+      }
+      return outp;
+    }
+  }
+}
+'''
+
+
+def app_volume(apply: bool = True, names=("pakman", "powershell"), run=subprocess.run) -> dict:
+    """Pakman's own entries in the Windows Volume Mixer: are they muted or turned down? (and fix them when apply=True)
+    {"sessions": [(name, level, muted)], "fixed": [names], "error": ""}. Only Pakman's own entries are ever touched."""
+    ps = ("$ErrorActionPreference='Stop'; Add-Type -TypeDefinition @'\n" + APPVOL_CS + "\n'@; "
+          f"[PakmanAudio.Mixer]::Fix(@({','.join(repr(n) for n in names)}), ${'true' if apply else 'false'}) | ForEach-Object {{ $_ }}")
+    try:
+        r = run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                capture_output=True, text=True, timeout=40, creationflags=CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"sessions": [], "fixed": [], "error": str(e)[:200]}
+    return parse_app_volume(r.stdout, "" if r.returncode == 0 else (r.stderr.strip().splitlines() or ["failed"])[-1][:200])
+
+
+def parse_app_volume(out: str, error: str = "") -> dict:
+    res: dict = {"sessions": [], "fixed": [], "error": error}
+    for line in (out or "").splitlines():
+        p = line.strip().split("\t")
+        if p[0] == "FIXED" and len(p) > 1:
+            res["fixed"].append(p[1])
+        elif p[0].startswith("ERR"):
+            res["error"] = p[0][4:]
+        elif len(p) == 3:
+            try:
+                res["sessions"].append((p[0], float(p[1]), p[2].strip().lower() == "true"))
+            except ValueError:
+                pass
+    return res

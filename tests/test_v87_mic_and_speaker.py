@@ -228,3 +228,19 @@ class CanYouHearMe(PMCase):
         r = app.registry.call("voice.doctor", {}, CallContext(approver=AlwaysYes()))
         self.assertIn("press Yes", r.output)
         self.assertTrue(hc.state()["active"])
+
+
+class VolumeMixer(PMCase):
+    def test_parse(self):
+        from pacman_ai.winapp.control_win import parse_app_volume
+        r = parse_app_volume("Pakman\t0.00\tTrue\nFIXED\tPakman\npowershell\t1.00\tFalse\n")
+        self.assertEqual(r["sessions"], [("Pakman", 0.0, True), ("powershell", 1.0, False)])
+        self.assertEqual(r["fixed"], ["Pakman"])
+        self.assertEqual(parse_app_volume("ERR no default speaker")["error"], "no default speaker")
+
+    @__import__("unittest").skipUnless(__import__("os").name == "nt", "real Windows audio COM")
+    def test_real_mixer_code_compiles_and_runs(self):
+        from pacman_ai.winapp.control_win import app_volume
+        r = app_volume(apply=False)
+        # the CI machine may have no speaker at all: then the code must say so, not crash in PowerShell
+        self.assertTrue(r["error"] in ("", "no default speaker") or "speaker" in r["error"].lower() or "0x80070490" in r["error"], r)

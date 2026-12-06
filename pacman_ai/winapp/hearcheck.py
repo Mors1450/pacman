@@ -87,6 +87,13 @@ class HearCheck:
                 done.append("turned the Windows volume up to 60%")
         except Exception:  # noqa: BLE001
             pass
+        try:                                              # Pakman itself muted / turned down in the Volume Mixer (Windows remembers that forever)
+            from . import control_win
+            r = control_win.app_volume(apply=True)
+            if r.get("fixed"):
+                done.append("found Pakman muted or turned down in the Windows Volume Mixer and turned it back up")
+        except Exception:  # noqa: BLE001
+            pass
         return done
 
     # ---------------------------------------------------------------- the steps
