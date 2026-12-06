@@ -240,3 +240,15 @@ input,select,textarea{background:#0f1213}
 .fbname{background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fbname.dir{color:#9ff6ff}.fblist{max-height:56vh;overflow:auto}.fbar .grow{flex:1;overflow-wrap:anywhere}
 @media (max-width:760px){.fbrow{grid-template-columns:1fr auto auto}.fbrow .dim{display:none}}
+/* narrow windows: the menu becomes one scrollable strip, pages stack without fixed heights */
+@media (max-width:900px){
+  nav{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;white-space:nowrap;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:8px 10px;gap:6px;scrollbar-width:thin}
+  nav>*{flex:0 0 auto}
+  #app{grid-template-rows:auto 1fr;align-content:start}
+  nav{align-self:start;height:auto}
+  .home,.home.assist{height:auto;grid-template-rows:auto}
+  .home.assist .chat{min-height:72vh}
+  .fbrow{display:flex;flex-wrap:wrap;gap:6px}
+  .fbrow .fbname{flex:1 1 100%}
+}
+.toolout:empty{display:none}
