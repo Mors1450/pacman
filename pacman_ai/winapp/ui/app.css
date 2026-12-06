@@ -92,3 +92,41 @@ body{font-weight:700}h2{font-weight:800}h3{font-weight:800}.tab,button,label,inp
 #askform #ask{flex:1;min-width:0;padding:10px 6px;font-size:16px}
 #askform #attach{flex:none;width:38px;height:38px;border-radius:50%;padding:0;font-size:20px;line-height:1}
 #askform .primary{flex:none;padding:9px 22px}
+
+/* ===== v4.1 command-center theme: charcoal and black, one green accent, red only for real trouble ===== */
+:root{--bg:#0b0d0e;--panel:#111416;--card:#15191b;--line:#242a2d;--fg:#e6ebe8;--dim:#8a9690;--accent:#3ddc84;--accent2:#3ddc84;--mag:#3ddc84;--bad:#ff5d5d;--ok:#3ddc84;--warn:#e0b341}
+body{background:#0b0d0e;font-weight:400;font-family:"Segoe UI",system-ui,sans-serif}
+.vignette{box-shadow:none}#bg{opacity:.18}
+nav,.card,.chat{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-radius:8px}
+nav{background:var(--panel)}
+h2{font-weight:600;font-size:18px}h3{font-weight:600}.tab,button,label,input,select,.msg,.small,.dim,.big,.coreline{font-weight:400}
+button{border-radius:6px}button.primary{background:var(--accent);color:#06130c;border:0;box-shadow:none;font-weight:600}button.primary:hover{filter:brightness(1.08)}
+button:hover{border-color:var(--accent);box-shadow:none}button.danger{background:transparent}
+.tab:hover{background:#1a1f21}.tab.on{background:#1a2420;box-shadow:inset 2px 0 var(--accent);color:#fff}
+input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);box-shadow:none}
+.logo{filter:none}.small-logo{max-width:130px}
+.orb.listening{background:var(--accent);box-shadow:0 0 8px var(--accent)}.orb.busy{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.msg{border-radius:8px;padding:9px 12px;max-width:88%}
+.msg.you{background:#1c2a23;border:1px solid #2a3d33}
+.msg.pacman,.msg.pakman{background:#171b1d;border:1px solid var(--line)}
+.msg .body{white-space:pre-wrap;word-break:break-word}
+.msgbar{display:flex;gap:6px;align-items:center;margin-top:4px;opacity:.0;transition:opacity .15s}.msg:hover .msgbar,.msg:focus-within .msgbar{opacity:1}
+.msgbar .ts{color:var(--dim);font-size:11px;margin-right:auto}.msgbar .copy{float:none;margin:0}
+.msg.thinking{color:var(--dim)}.dots::after{content:'';animation:dots 1.2s steps(4,end) infinite}
+@keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
+#askform{border-radius:8px;background:#111416;box-shadow:none;border:1px solid var(--line);align-items:flex-end}
+#askform:focus-within{border-color:var(--accent)}
+#askform #ask{flex:1;min-width:0;resize:none;border:0;background:transparent;color:var(--fg);font:15px/1.4 "Segoe UI",system-ui,sans-serif;padding:9px 6px;max-height:160px;outline:0;margin:0}
+#askform #stopgen{flex:none}#askform #stopgen[hidden]{display:none}
+.coreline{color:var(--dim);text-shadow:none;letter-spacing:.14em}
+.meter>div{background:var(--accent)}
+::-webkit-scrollbar-thumb{background:#2b3236}
+.hero canvas{width:120px;height:120px}
+.hero{gap:14px;padding:2px 6px}.hero .herotext .logo{display:none}
+.hero canvas{width:84px;height:84px}
+.herotext{max-width:none}
+.interrupt{border:1px solid var(--line);background:#1a1f21;color:var(--fg);font-weight:400;letter-spacing:0;box-shadow:none;border-radius:6px;padding:5px 12px;margin-top:6px}
+.interrupt:hover{border-color:var(--accent);background:#1a1f21}
+.home{height:calc(100vh - 36px)}
+#banner{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:50;max-width:70vw;margin:0;padding:8px 14px;border-radius:6px;background:#1c2124;border:1px solid var(--line);color:var(--fg);box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#banner[hidden]{display:none}

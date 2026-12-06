@@ -1,0 +1,112 @@
+"""Chat reliability: the conversation is saved and restored, Stop really stops, no double sends, edit/delete/regenerate."""
+import threading
+import time
+import types
+import unittest
+
+from base import PMCase
+from pacman_ai.winapp.gui import GuiApi
+
+
+class ChatTests(PMCase):
+    def make(self):
+        app = self.make_app()
+        app.voice = None
+        return app, GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+
+    def wait(self, cond, n=100):
+        for _ in range(n):
+            if cond():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_send_follow_up_restart_restores_conversation(self):
+        app, g = self.make()
+        app.ask = lambda prompt, **kw: types.SimpleNamespace(answer="echo: " + prompt, ok=True)
+        g.send({"text": "hello there", "speak": False})
+        self.assertTrue(self.wait(lambda: g._busy == 0 and len(g.transcript) >= 2))
+        g.send({"text": "and a follow-up", "speak": False})
+        self.assertTrue(self.wait(lambda: g._busy == 0 and len(g.transcript) >= 4))
+        g2 = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)                # "restart the application"
+        self.assertEqual([m["text"] for m in g2.transcript], ["hello there", "echo: hello there", "and a follow-up", "echo: and a follow-up"])
+        self.assertEqual(len({m["id"] for m in g2.transcript}), 4)
+        g2.add("you", "after restart")
+        self.assertEqual(g2.transcript[-1]["id"], 5)
+
+    def test_damaged_history_file_is_not_fatal(self):
+        app, g = self.make()
+        g._chat_file().write_text("{ not json", encoding="utf-8")
+        g2 = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        self.assertEqual(g2.transcript, [])
+        g2.add("you", "still works")
+        self.assertEqual(len(g2.transcript), 1)
+
+    def test_stop_drops_the_late_answer_and_cuts_the_model_call(self):
+        app, g = self.make()
+        gate = threading.Event()
+        cancelled = []
+        app.orchestrator.cancel_all = lambda: cancelled.append(1)
+        def slow(prompt, **kw):
+            gate.wait(5)
+            return types.SimpleNamespace(answer="a late answer", ok=True)
+        app.ask = slow
+        g.send({"text": "write me an essay", "speak": False})
+        self.assertEqual(g._busy, 1)
+        self.assertEqual(g.stop({})["stopped"], 1)
+        self.assertEqual(cancelled, [1])
+        self.assertEqual(g._busy, 0)
+        gate.set()
+        time.sleep(0.3)
+        texts = [m["text"] for m in g.transcript]
+        self.assertNotIn("a late answer", texts)
+        self.assertIn("Stopped.", texts)
+        self.assertEqual(g.stop({})["stopped"], 0)
+
+    def test_double_submit_is_ignored_but_a_repeat_later_is_not(self):
+        app, g = self.make()
+        asked = []
+        app.ask = lambda prompt, **kw: asked.append(prompt) or types.SimpleNamespace(answer="ok", ok=True)
+        g.send({"text": "open youtube", "speak": False})
+        self.assertTrue(g.send({"text": "open youtube", "speak": False}).get("duplicate"))
+        self.assertTrue(self.wait(lambda: g._busy == 0))
+        self.assertEqual(asked, ["open youtube"])
+        g._last_send = ("open youtube", time.time() - 5)
+        g.send({"text": "open youtube", "speak": False})
+        self.assertTrue(self.wait(lambda: len(asked) == 2))
+
+    def test_failed_request_keeps_your_message_and_explains(self):
+        app, g = self.make()
+        def boom(prompt, **kw):
+            raise ConnectionError("connection refused")
+        app.ask = boom
+        g.send({"text": "do the thing", "speak": False})
+        self.assertTrue(self.wait(lambda: g._busy == 0 and len(g.transcript) >= 2))
+        self.assertEqual(g.transcript[0]["text"], "do the thing")
+        self.assertEqual(g.transcript[1]["who"], "system")
+        self.assertIn("your message is still above", g.transcript[1]["text"])
+
+    def test_delete_edit_and_regenerate(self):
+        app, g = self.make()
+        for who, t in (("you", "first question"), ("pacman", "first answer"), ("you", "second question [notes.txt]"), ("pacman", "second answer")):
+            g.add(who, t)
+        ids = [m["id"] for m in g.transcript]
+        r = g.message({"id": ids[3], "action": "rewind"})                      # regenerate on an answer rewinds to its question
+        self.assertEqual(r["text"], "second question")                         # the "[file]" suffix is not part of what you typed
+        self.assertEqual([m["text"] for m in g.transcript], ["first question", "first answer"])
+        g.message({"id": ids[1], "action": "delete"})
+        self.assertEqual([m["text"] for m in g.transcript], ["first question"])
+        with self.assertRaises(ValueError):
+            g.message({"id": 999, "action": "delete"})
+        g2 = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        self.assertEqual(len(g2.transcript), 1)                                # deletions persist too
+
+    def test_clear_persists(self):
+        app, g = self.make()
+        g.add("you", "x")
+        g.clear({})
+        self.assertEqual(GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None).transcript, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

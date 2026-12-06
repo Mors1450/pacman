@@ -55,6 +55,8 @@ class CalendarTests(PMCase):
 
     def test_calendar_end_to_end_briefing_alerts_and_vault_link(self):
         app = self.make_app()
+        if time.localtime(time.time() + 7500).tm_yday != time.localtime().tm_yday:
+            self.skipTest("this test needs both events on today's date; it is within 2 hours of midnight")
         soon = time.time() + 600
         later = time.time() + 7200
         path = Path(self.home) / "school.ics"

@@ -91,15 +91,51 @@ class GuiApi:
         self.ctl = DesktopController(app)
         self.lock = threading.RLock()
         self.transcript: list[dict] = []
+        self._next_id = 1
+        self._load_chat()
         self.pull = {"model": "", "status": "", "pct": 0, "done": True, "error": ""}
         self._shown_alerts: set = set()
         self.vdl = {"voice": "", "pct": 0, "done": True, "error": ""}
         self._env: tuple[float, dict] = (0.0, {})
         self._busy = 0
+        self._gen = 0                                       # bumped by Stop: replies from before it are dropped
+        self._last_send: tuple[str, float] = ("", 0.0)
         app.bus.subscribe(self._on_event)
         hud.ext = self
 
     # ------------------------------------------------------------------ transcript
+    def _chat_file(self) -> Path:
+        return paths.home() / "chat.json"
+
+    def _load_chat(self) -> None:
+        """The conversation survives a restart. A damaged file is set aside, never fatal."""
+        f = self._chat_file()
+        try:
+            rows = json.loads(f.read_text(encoding="utf-8"))
+            rows = [r for r in rows if isinstance(r, dict) and r.get("who") in ("you", "pacman", "pakman", "system", "alert") and isinstance(r.get("text"), str)]
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError):
+            try:
+                f.replace(f.with_suffix(".bad"))
+            except OSError:
+                pass
+            return
+        for r in rows[-200:]:
+            r["id"] = self._next_id
+            r["ts"] = float(r.get("ts") or time.time())
+            self._next_id += 1
+            self.transcript.append(r)
+
+    def _save_chat(self) -> None:
+        try:
+            f = self._chat_file()
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.transcript[-200:], ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, f)
+        except OSError:
+            pass                                                # a full disk must not break chatting
+
     def add(self, who: str, text: str) -> None:
         text = redact(str(text))[:4000]
         if not text.strip():
@@ -107,8 +143,10 @@ class GuiApi:
         with self.lock:
             if self.transcript and self.transcript[-1]["who"] == who and self.transcript[-1]["text"] == text and time.time() - self.transcript[-1]["ts"] < 3:
                 return                                          # the same line reported by two paths
-            self.transcript.append({"who": who, "text": text, "ts": time.time()})
+            self.transcript.append({"id": self._next_id, "who": who, "text": text, "ts": time.time()})
+            self._next_id += 1
             del self.transcript[:-200]
+            self._save_chat()
 
     def _on_event(self, ev: dict) -> None:
         k = ev.get("kind")
@@ -146,7 +184,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -491,18 +529,26 @@ class GuiApi:
         if not text:
             raise ValueError("say or type something")
         with self.lock:
+            now = time.time()
+            if self._last_send[0] == text and now - self._last_send[1] < 1.5:
+                return {"ok": True, "duplicate": True}     # a double click or a repeated Enter must not ask twice
+            self._last_send = (text, now)
             self._busy += 1                                 # many requests can run at once: each gets its own worker
+            gen = self._gen
         self.add("you", b.get("_shown") or text)
 
         def work():
             try:
                 res = self.app.ask(text, approver=self.ctl.approver, source="user", images=b.get("_images") or None)
+                if gen != self._gen:
+                    return                                  # you pressed Stop: whatever came back late is dropped
                 self.add("pacman", res.answer or "I didn't come up with an answer that time. Ask again, or check that the AI engine is running (Settings, Brain).")
                 if self.app.voice and self.app.cfg.get("voice.speak_replies", True) and b.get("speak", True):
                     self.app.voice.speak(res.answer or "", follow=False)
             except Exception as e:  # noqa: BLE001
                 from ..core.friendly import explain
-                self.add("system", explain(e).text())
+                if gen == self._gen:
+                    self.add("system", "That didn't go through, and your message is still above. " + explain(e).text())
             finally:
                 with self.lock:
                     self._busy = max(0, self._busy - 1)
@@ -524,7 +570,58 @@ class GuiApi:
     def clear(self, b: dict) -> dict:
         with self.lock:
             self.transcript.clear()
+            self._save_chat()
         return {"ok": True}
+
+    def stop(self, b: dict) -> dict:
+        """The Stop button: abandon every request in flight (the model call is cut off) and say so."""
+        with self.lock:
+            self._gen += 1
+            n = self._busy
+            self._busy = 0
+        try:
+            self.app.orchestrator.cancel_all()
+        except Exception:  # noqa: BLE001
+            pass
+        v = self.app.voice
+        if v is not None:
+            try:
+                v.shut_up()
+            except Exception:  # noqa: BLE001
+                pass
+        self.add("system", "Stopped." if n else "Nothing was running.")
+        return {"ok": True, "stopped": n}
+
+    def message(self, b: dict) -> dict:
+        """delete one message, or rewind (for Edit and Regenerate): remove a message of yours and Pakman's replies after it, and give the text back."""
+        mid = int(b.get("id") or 0)
+        act = str(b.get("action") or "delete")
+        with self.lock:
+            idx = next((i for i, m in enumerate(self.transcript) if m.get("id") == mid), -1)
+            if idx < 0:
+                raise ValueError("that message is gone")
+            if act == "delete":
+                self.transcript.pop(idx)
+                self._save_chat()
+                return {"ok": True}
+            if act == "rewind":
+                m = self.transcript[idx]
+                if m["who"] != "you":                       # regenerate on an answer: rewind to the question above it
+                    j = idx
+                    while j >= 0 and self.transcript[j]["who"] != "you":
+                        j -= 1
+                    if j < 0:
+                        raise ValueError("there is no question above that answer")
+                    idx, m = j, self.transcript[j]
+                end = idx + 1
+                while end < len(self.transcript) and self.transcript[end]["who"] != "you":
+                    end += 1
+                text = re.sub(r"\s+\[[^\]]*\]$", "", m["text"])
+                del self.transcript[idx:end]
+                self._save_chat()
+                self._last_send = ("", 0.0)
+                return {"ok": True, "text": text}
+        raise ValueError("unknown message action")
 
     def window(self, b: dict) -> dict:
         act = b.get("action")

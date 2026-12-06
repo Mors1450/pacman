@@ -88,22 +88,45 @@ $('filepick').onchange=async e=>{ for(const f of e.target.files) await addFile(f
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',async e=>{ e.preventDefault(); for(const f of (e.dataTransfer&&e.dataTransfer.files)||[]) await addFile(f) });
 $('ask').addEventListener('paste',async e=>{ for(const it of (e.clipboardData&&e.clipboardData.items)||[]) if(it.kind==='file'){ const f=it.getAsFile(); if(f){ e.preventDefault(); await addFile(f) } } });
-$('askform').onsubmit = async e => { e.preventDefault(); const t=$('ask').value.trim(); if(!t && !pend.length) return; $('ask').value=''; const files=pend.map(f=>f.path); pend=[]; renderChips();
-  try{ const r = await post('/api/app/send',{text:t,files:files}); if(!r.ok) toast(r.error) }catch(x){toast(x.message)} poll() };
+function growAsk(){ const a=$('ask'); a.style.height='auto'; a.style.height=Math.min(a.scrollHeight,160)+'px' }
+$('ask').addEventListener('input',growAsk);
+$('ask').addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('askform').requestSubmit() } });
+let sending=false;
+async function sendText(t, files){
+  if(sending) return; sending=true; $('sendbtn').disabled=true;
+  try{ const r = await post('/api/app/send',{text:t,files:files||[]}); if(!r.ok){ toast(r.error||'Could not send'); return false } return true }
+  catch(x){ toast('Not sent: '+x.message); return false }
+  finally{ sending=false; $('sendbtn').disabled=false; poll() } }
+$('askform').onsubmit = async e => { e.preventDefault(); const t=$('ask').value.trim(); if(!t && !pend.length) return;
+  const keepPend=pend.slice(); const files=pend.map(f=>f.path); $('ask').value=''; growAsk(); pend=[]; renderChips();
+  const ok = await sendText(t, files);
+  if(!ok){ if(!$('ask').value) $('ask').value=t; pend=keepPend; renderChips(); growAsk() } };     // a failed send never eats what you typed
+$('stopgen').onclick = async()=>{ try{ await post('/api/app/stop',{}) }catch(e){toast(e.message)} poll() };
+async function msgAction(m, action){ try{ return await post('/api/app/msg',{id:m.id, action}) }catch(e){ toast(e.message) } finally{ lastLog=''; poll() } }
 async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Copied') }catch(e){ const a=document.createElement('textarea'); a.value=t; document.body.append(a); a.select(); try{ document.execCommand('copy'); toast('Copied') }catch(x){ toast('Select the text and press Ctrl+C') } a.remove() } }
+function fmtTime(ts){ const d=new Date(ts*1000); return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) }
 function msgNode(m){
   const d=el('div','msg '+m.who);
+  const body=el('div','body');
   const parts=m.text.split('```');
-  parts.forEach((p,i)=>{ if(i%2===1){ const code=p.replace(/^[a-zA-Z0-9+-]*\n/,''); const pre=el('pre','codeblk',code.trim()); const b=el('button','copy','Copy code'); b.onclick=()=>copyText(code.trim()); d.append(pre,b) } else if(p) d.append(document.createTextNode(p)) });
-  if(m.who==='pacman'||m.who==='pakman'){ const b=el('button','copy','Copy'); b.onclick=()=>copyText(m.text); d.append(b) }
+  parts.forEach((p,i)=>{ if(i%2===1){ const code=p.replace(/^[a-zA-Z0-9+-]*\n/,''); const pre=el('pre','codeblk',code.trim()); const b=el('button','copy','Copy code'); b.onclick=()=>copyText(code.trim()); body.append(pre,b) } else if(p) body.append(document.createTextNode(p)) });
+  d.append(body);
+  if(m.who!=='system'){
+    const bar=el('div','msgbar'); bar.append(el('span','ts',fmtTime(m.ts)));
+    const add=(label,fn)=>{ const b=el('button','copy',label); b.onclick=fn; bar.append(b) };
+    if(m.who==='pacman'||m.who==='pakman'){ add('Copy',()=>copyText(m.text)); add('Regenerate',async()=>{ const r=await msgAction(m,'rewind'); if(r&&r.ok) await sendText(r.text) }) }
+    if(m.who==='you'){ add('Edit',async()=>{ const r=await msgAction(m,'rewind'); if(r&&r.ok){ $('ask').value=r.text; growAsk(); $('ask').focus() } }) }
+    add('Delete',()=>msgAction(m,'delete'));
+    d.append(bar) }
   return d }
 function renderLog(){
   const q=($('chatfind').value||'').toLowerCase();
-  const sig = JSON.stringify(S.transcript.map(m=>m.ts))+q; if(sig===lastLog) return; lastLog=sig;
+  const sig = (S.busy?'b':'i')+JSON.stringify(S.transcript.map(m=>m.id||m.ts))+q; if(sig===lastLog) return; lastLog=sig;
   const log=$('log'); const wasEnd = log.scrollTop+log.clientHeight >= log.scrollHeight-60; const oldTop=log.scrollTop; clear(log);
   const rows=S.transcript.filter(m=>!q||m.text.toLowerCase().includes(q));
   if(!rows.length) log.append(el('div','msg system',q?'Nothing in this chat matches.':'Say “Hey Pakman” or type below.'));
   for(const m of rows) log.append(msgNode(m));
+  if(S.busy){ const t=el('div','msg pacman thinking'); t.append(el('span','dots','Pakman is working')); log.append(t) }
   log.scrollTop = q?0:(wasEnd?log.scrollHeight:oldTop);          // don't yank you to the bottom while you read older messages
 }
 $('chatsearch').onclick=()=>{ const f=$('chatfind'); f.hidden=!f.hidden; if(!f.hidden) f.focus(); else { f.value=''; lastLog=''; renderLog() } };
@@ -146,7 +169,7 @@ function renderAI(){
 }
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
-  renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
+  $('stopgen').hidden=!S.busy; renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
@@ -280,7 +303,7 @@ poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').
   function size(){ const d=Math.min(window.devicePixelRatio||1,2); W=bg.width=innerWidth*d; H=bg.height=innerHeight*d; bx.setTransform(1,0,0,1,0,0);
     parts=Array.from({length:Math.round(innerWidth*innerHeight/16000)},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.3*d,vy:(Math.random()-.5)*.3*d,r:(Math.random()*1.6+.4)*d,c:Math.random()})); }
   addEventListener('resize',size); size();
-  const COL=['34,230,255','181,108,255','255,63,208'];
+  const COL=['61,220,132','120,235,170','61,220,132'];
   function aurora(){
     bx.clearRect(0,0,W,H);
     for(let i=0;i<3;i++){
@@ -291,14 +314,14 @@ poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').
     for(const p of parts){ p.x+=p.vx; p.y+=p.vy; if(p.x<0)p.x=W; if(p.x>W)p.x=0; if(p.y<0)p.y=H; if(p.y>H)p.y=0;
       bx.fillStyle='rgba('+COL[(p.c*3)|0]+','+(.35+.35*Math.sin(t*.002+p.x))+')'; bx.beginPath(); bx.arc(p.x,p.y,p.r,0,6.283); bx.fill(); }
     for(let i=0;i<parts.length;i++) for(let j=i+1;j<parts.length;j+=7){ const a=parts[i],b=parts[j],dx=a.x-b.x,dy=a.y-b.y,d=dx*dx+dy*dy;
-      if(d<14000){ bx.strokeStyle='rgba(181,108,255,'+(.12*(1-d/14000))+')'; bx.beginPath(); bx.moveTo(a.x,a.y); bx.lineTo(b.x,b.y); bx.stroke(); } }
+      if(d<14000){ bx.strokeStyle='rgba(61,220,132,'+(.12*(1-d/14000))+')'; bx.beginPath(); bx.moveTo(a.x,a.y); bx.lineTo(b.x,b.y); bx.stroke(); } }
   }
   const cx2 = core ? core.getContext('2d') : null; let amp=0;
   function drawCore(){
     if(!cx2) return; const w=core.width,h=core.height,c=w/2; cx2.clearRect(0,0,w,h);
     const st=PK.state, target = st==='speaking'?0.55+0.35*Math.abs(Math.sin(t*.011))*Math.abs(Math.sin(t*.0043+1)) : st==='listening'?0.35+PK.level*0.9 : st==='busy'?0.7 : st==='stopped'?0.05 : 0.18+0.06*Math.sin(t*.002);
     amp+= (target-amp)*.12;
-    const hue = (st==='busy'||st==='speaking')?['255,63,208','181,108,255','34,230,255']: st==='stopped'?['255,93,108','255,93,108','255,93,108']:['34,230,255','181,108,255','255,63,208'];
+    const hue = (st==='busy'||st==='speaking')?['61,220,132','61,220,132','200,255,225']: st==='stopped'?['255,93,108','255,93,108','255,93,108']:['61,220,132','120,235,170','61,220,132'];
     const glow=cx2.createRadialGradient(c,c,10,c,c,c); glow.addColorStop(0,'rgba('+hue[1]+','+(.35+amp*.4)+')'); glow.addColorStop(.55,'rgba('+hue[0]+','+(.1+amp*.15)+')'); glow.addColorStop(1,'rgba(0,0,0,0)');
     cx2.fillStyle=glow; cx2.fillRect(0,0,w,h);
     for(let k=0;k<3;k++){ // rotating segmented rings
@@ -327,7 +350,7 @@ poll(); setInterval(poll, 1500); setInterval(()=>{ if(S) api('/api/app/health').
   async function post(body){ return fetch('/api/app/companion',{method:'POST',headers:{'X-PacMan':'1','Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); }
   function chart(rows){ const c=$('cp-chart'),x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height); if(rows.length<2){ x.fillStyle='#9d8fcf'; x.font='14px Segoe UI'; x.fillText('Log a few days to see your trend',10,60); return }
     x.strokeStyle='rgba(150,110,255,.25)'; for(let g=1;g<=10;g+=3){const y=c.height-(g/10)*c.height+0; x.beginPath(); x.moveTo(0,y); x.lineTo(c.width,y); x.stroke()}
-    const gr=x.createLinearGradient(0,0,c.width,0); gr.addColorStop(0,'#22e6ff'); gr.addColorStop(.5,'#b56cff'); gr.addColorStop(1,'#ff3fd0'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath();
+    const gr=x.createLinearGradient(0,0,c.width,0); gr.addColorStop(0,'#3ddc84'); gr.addColorStop(.5,'#9af0bd'); gr.addColorStop(1,'#3ddc84'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath();
     rows.forEach((r,i)=>{const px=i/(rows.length-1)*(c.width-16)+8, py=c.height-8-(r.score-1)/9*(c.height-16); i?x.lineTo(px,py):x.moveTo(px,py)}); x.stroke(); }
   async function load(){ try{ const d=await fetch('/api/app/companion').then(r=>r.json()); $('cp-state').textContent=d.active?'Talk mode is on':'Not in a talk'; $('cp-report').textContent=d.report; chart(d.mood);
       const ex=$('cp-ex'); if(!ex.children.length) d.exercises.forEach(n=>{const b=document.createElement('button'); b.className='ghost'; b.textContent=n; b.onclick=async()=>{await post({action:'exercise',name:n}); document.querySelector('[data-tab=home]').click()}; ex.append(b)}); }catch(e){} }
