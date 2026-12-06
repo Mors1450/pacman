@@ -421,6 +421,8 @@ class Wiring(PMCase):
         if shutil.which("arecord") or shutil.which("parecord"):
             self.skipTest("this machine has a recorder")
         app = self.make_app()
+        if __import__("os").name == "nt":
+            self.skipTest("Windows records with Pakman's own helper (test_v87_audio_check.LectureWav)")
         r = app.ask("record this lecture", approver=AlwaysYes())
         self.assertIn("alsa-utils", r.answer)
 

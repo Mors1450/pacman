@@ -27,7 +27,11 @@ class Everyday(PMCase):
         self.assertTrue(r.ok, r.output)
         self.assertIn("new-setup.exe", r.output)                       # newest finished file, not the half download
         self.assertIn("just now", r.output)
-        self.assertEqual(opened, ["downloads"])                         # the folder is opened; the exe is NOT run
+        if os.name == "nt":                                              # Explorer opens Downloads with the file highlighted
+            self.assertEqual(opened[0][:2], ["explorer", "/select,"])
+            self.assertTrue(opened[0][2].endswith("new-setup.exe"))
+        else:
+            self.assertEqual(opened, ["downloads"])                     # the folder is opened; the exe is NOT run
 
     def test_maps_and_directions_open_google_maps(self):
         app = self.make_app()

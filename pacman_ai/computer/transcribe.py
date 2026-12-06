@@ -204,13 +204,28 @@ class FasterWhisperEngine:
             return False, "pip install --user --break-system-packages faster-whisper"
         return True, ""
 
+    def _local(self) -> str | None:
+        """The Whisper model bundled with the Windows app (no download) when no specific other model was asked for."""
+        if os.path.isdir(str(self.size)):
+            return str(self.size)
+        try:
+            from ..interface.stt import model_dir
+
+            class _C:
+                @staticmethod
+                def get(key, default=None):
+                    return default
+            return model_dir(_C())
+        except Exception:  # noqa: BLE001
+            return None
+
     def transcribe(self, path, progress=None) -> list[Segment]:
         if self._model is None:
             if self.factory:
                 self._model = self.factory()
             else:
                 from faster_whisper import WhisperModel
-                self._model = WhisperModel(self.size, device="cpu", compute_type="int8")
+                self._model = WhisperModel(self._local() or self.size, device="cpu", compute_type="int8")
         total = duration_of(path) or 0.0
         out = []
         it, _info = self._model.transcribe(str(path), vad_filter=True, beam_size=1)

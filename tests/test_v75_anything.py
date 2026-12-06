@@ -113,6 +113,7 @@ class Go(unittest.TestCase):
         s.go("play", "x", "youtube")
         self.assertIn("results?search_query=x", opened[0])
 
+    @unittest.skipIf(__import__('os').name == 'nt', 'the Linux route (playerctl/xdg-open); Windows is tested in test_v86_spotify_win')
     def test_spotify_with_keys_plays_via_mpris(self):
         calls = []
 
@@ -147,18 +148,21 @@ class Go(unittest.TestCase):
         self.assertIn(["playerctl", "-p", "spotify", "open", "spotify:track:abc"], runs)
         self.assertEqual(opened, [])
 
+    @unittest.skipIf(__import__('os').name == 'nt', 'the Linux route (playerctl/xdg-open); Windows is tested in test_v86_spotify_win')
     def test_spotify_without_keys_opens_search_honestly(self):
         s, opened, launched, runs = mk(which=lambda x: "/bin/" + x if x == "spotify" else None)
         out = s.go("play", "jazz", "spotify")
         self.assertTrue(any(r[0] == "xdg-open" and r[1].startswith("spotify:search:jazz") for r in runs))
         self.assertIn("press play", out)
 
+    @unittest.skipIf(__import__('os').name == 'nt', 'the Linux route (playerctl/xdg-open); Windows is tested in test_v86_spotify_win')
     def test_spotify_web_fallback(self):
         s, opened, *_ = mk()
         out = s.go("play", "jazz", "spotify")
         self.assertIn("open.spotify.com/search/jazz", opened[0])
         self.assertIn("API keys", out)
 
+    @unittest.skipIf(__import__('os').name == 'nt', 'the Linux route (playerctl/xdg-open); Windows is tested in test_v86_spotify_win')
     def test_locked_vault_is_not_fatal(self):
         class Locked:
             def get(self, k):

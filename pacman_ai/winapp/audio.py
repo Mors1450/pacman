@@ -232,6 +232,50 @@ def record_main(argv: list[str], sd=None, out=None, max_seconds: float | None = 
             time.sleep(1.0)
 
 
+class WavFile:
+    """A WAV file that stays valid while it grows: the header's sizes are rewritten about once a second, so stopping the
+    recorder at ANY moment (Windows has no Ctrl+C for a background process) still leaves a playable file."""
+
+    def __init__(self, path: str, rate: int = 16000):
+        import struct
+        self.struct, self.rate = struct, rate
+        self.f = open(path, "wb")
+        self.n = 0
+        self._last = 0.0
+        self._header()
+
+    def _header(self) -> None:
+        st = self.struct
+        self.f.seek(0)
+        self.f.write(b"RIFF" + st.pack("<I", 36 + self.n) + b"WAVEfmt " + st.pack("<IHHIIHH", 16, 1, 1, self.rate, self.rate * 2, 2, 16)
+                     + b"data" + st.pack("<I", self.n))
+        self.f.seek(0, 2)
+
+    def write(self, block: bytes) -> None:
+        self.f.write(block)
+        self.n += len(block)
+
+    def flush(self) -> None:
+        if time.time() - self._last >= 1.0:
+            self._last = time.time()
+            self._header()
+            self.f.flush()
+
+    def close(self) -> None:
+        self._header()
+        self.f.close()
+
+
+def record_wav_main(argv: list[str], sd=None) -> int:
+    """Record the microphone into a WAV file (lectures, voice memos) for up to --max-secs, or until stopped."""
+    opt = _opts(argv)
+    out = WavFile(opt["out"], 16000)
+    try:
+        return record_main([a for a in argv], sd=sd, out=out, max_seconds=float(opt.get("max-secs", 3 * 3600)))
+    finally:
+        out.close()
+
+
 def play_main(argv: list[str], sd=None, inp=None) -> int:
     opt = _opts(argv)
     sd = sd or _sd()
@@ -420,6 +464,8 @@ def main(argv: list[str]) -> int:
         return record_main(rest)
     if mode == "play":
         return play_main(rest)
+    if mode == "record-wav":
+        return record_wav_main(rest)
     if mode == "devices":
         print(json.dumps(list_devices()))
         return 0

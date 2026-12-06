@@ -273,6 +273,9 @@ def render_notes(title: str, d: Digest, when: float, seconds: float, engine: str
 
 # ---------------------------------------------------------------------------- recorder process helpers
 def default_recorder(path: str, max_secs: int) -> list[str]:
+    if os.name == "nt":                                   # Pakman's own recorder (the same microphone code as voice control)
+        from ..winapp.platform import helper_cmd
+        return helper_cmd("record-wav", "--out", path, "--max-secs", str(max_secs), "--rate", "16000")
     if shutil.which("arecord"):
         return ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "wav", "-d", str(max_secs), path]
     if shutil.which("parecord"):

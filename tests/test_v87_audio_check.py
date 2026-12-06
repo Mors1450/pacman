@@ -146,3 +146,29 @@ class Diagnostics(PMCase):
         import inspect
         from pacman_ai.winapp import launcher
         self.assertIn("install_crash_handlers", inspect.getsource(launcher.main))
+
+
+class LectureWav(PMCase):
+    """'record this lecture' on Windows: the helper writes a WAV that is valid even if it is stopped abruptly."""
+    def test_wav_stays_valid_while_growing(self):
+        import tempfile
+        import wave
+        from pacman_ai.winapp.audio import WavFile
+        path = tempfile.mktemp(suffix=".wav")
+        w = WavFile(path, 16000)
+        w.write(b"\x01\x00" * 16000)
+        w._last = 0
+        w.flush()                                     # what a recording looks like when it's killed right here
+        with wave.open(path, "rb") as r:
+            self.assertEqual((r.getframerate(), r.getnchannels(), r.getnframes()), (16000, 1, 16000))
+        w.write(b"\x01\x00" * 8000)
+        w.close()
+        with wave.open(path, "rb") as r:
+            self.assertEqual(r.getnframes(), 24000)
+
+    def test_windows_uses_pakmans_own_recorder(self):
+        from pacman_ai.intel import lectures
+        with mock.patch.object(lectures.os, "name", "nt"):
+            argv = lectures.default_recorder("C:/x/1.wav", 60)
+        self.assertIn("record-wav", argv)
+        self.assertIn("C:/x/1.wav", argv)
