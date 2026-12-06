@@ -313,7 +313,7 @@ $('mem-add').onclick=async()=>{ const i=$('mem-new'); if(!i.value.trim()) return
 $('mem-new').addEventListener('keydown',e=>{ if(e.key==='Enter') $('mem-add').click() });
 async function loadActivity(){
   const a = await api('/api/app/activity'); const box=$('audit'); clear(box);
-  for(const r of a.audit){ const t=r.ts?new Date(r.ts*1000).toLocaleTimeString():''; box.append(el('div',null,t+'  '+r.kind+'  '+r.text)) }
+  for(const r of a.audit){ const t=r.ts?new Date(r.ts*1000).toLocaleTimeString():''; box.append(el('div',null,t+'  '+String(r.kind).replace(/_/g,' ')+'  '+r.text)) }
 }
 
 // ---- vault

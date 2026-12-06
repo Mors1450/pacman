@@ -252,3 +252,4 @@ input,select,textarea{background:#0f1213}
   .fbrow .fbname{flex:1 1 100%}
 }
 .toolout:empty{display:none}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 16px;margin:8px 0}.checks label.check{margin:4px 0}.checks button{justify-self:start}

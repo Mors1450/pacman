@@ -233,13 +233,13 @@
     <section id="tab-evolve" class="tabpane">
       <h2>Self-improvement</h2>
       <div class="dim small">Pakman's standing job: find what it does badly (mishearing you, failing tools), tune itself, study what it keeps getting wrong, and write tested fixes for its own code. Fixes wait for your OK unless you turn auto-apply on. Its security core can never be changed.</div>
-      <div class="row"><label><input type="checkbox" id="s-evolve.enabled"> Always working on itself</label>
-        <label><input type="checkbox" id="s-evolve.study"> Teach itself (study topics)</label>
-        <label><input type="checkbox" id="s-evolve.tune"> Auto-tune settings</label>
-        <label><input type="checkbox" id="s-evolve.code"> Write fixes for its own code</label>
-        <label><input type="checkbox" id="s-evolve.auto_apply"> Install passing fixes without asking</label></div>
-      <div class="row"><label><input type="checkbox" id="s-voice.second_opinion"> Second opinion on doubtful words</label>
-        <label><input type="checkbox" id="s-voice.confirm_unsure"> Ask "did you say…?" when unsure</label>
+      <div class="checks"><label class="check"><input type="checkbox" id="s-evolve.enabled"> Always working on itself</label>
+        <label class="check"><input type="checkbox" id="s-evolve.study"> Teach itself (study topics)</label>
+        <label class="check"><input type="checkbox" id="s-evolve.tune"> Auto-tune settings</label>
+        <label class="check"><input type="checkbox" id="s-evolve.code"> Write fixes for its own code</label>
+        <label class="check"><input type="checkbox" id="s-evolve.auto_apply"> Install passing fixes without asking</label></div>
+      <div class="checks"><label class="check"><input type="checkbox" id="s-voice.second_opinion"> Second opinion on doubtful words</label>
+        <label class="check"><input type="checkbox" id="s-voice.confirm_unsure"> Ask "did you say…?" when unsure</label>
         <button id="ev-run" class="primary">Work on itself now</button><button id="ev-undo" class="ghost">Undo last change</button></div>
       <div id="ev-status" class="small"></div>
       <h3>Waiting for your OK</h3><div id="ev-queue"></div>

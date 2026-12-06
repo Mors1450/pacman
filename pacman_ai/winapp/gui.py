@@ -733,7 +733,15 @@ class GuiApi:
         a = self.app
         rows = []
         for e in a.audit.tail(120):
-            rows.append({"ts": e.get("ts"), "kind": e.get("kind"), "text": redact(json.dumps({k: v for k, v in e.items() if k not in ("ts", "kind", "hash", "prev")}, default=str))[:240]})
+            d = e.get("data") if isinstance(e.get("data"), dict) else {k: v for k, v in e.items() if k not in ("ts", "kind", "hash", "prev", "seq")}
+            parts = []
+            for k, v in d.items():                       # "tool: browser.search · ok: true" instead of raw JSON
+                if k in ("seq", "task", "args") or v in (None, "", [], {}):
+                    continue
+                parts.append(f"{k.replace('_', ' ')}: {json.dumps(v, default=str) if isinstance(v, (dict, list)) else v}")
+                if len(parts) >= 5:
+                    break
+            rows.append({"ts": e.get("ts"), "kind": str(e.get("kind", "")), "text": redact(" · ".join(parts))[:240]})
         return {"audit": list(reversed(rows)), "alerts": [redact(str(x.get("message") if isinstance(x, dict) else x))[:200] for x in a.security.alerts(True, 20)]}
 
     def fix_all(self, b=None) -> dict:
