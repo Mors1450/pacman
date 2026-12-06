@@ -103,6 +103,7 @@ DEFAULTS: dict = {
         "speed": 1.15,                       # speaking speed (0.5 - 2.0); 1.15 is a natural conversational pace
         "volume": 1.0, "pause": 0.06,        # voice loudness (0.05-1) and the gap between sentences (seconds)
         "vad_sensitivity": 6, "interrupt_sensitivity": 6,   # 1-10: how readily it notices you speaking / talking over it
+        "warm_up": True,                     # load the voice model silently at start so the first answer is not slow
         "barge_in": True,                    # talk over PacMan and it stops at once (best with headphones; sensitivity: interrupt_sensitivity)
         "disfluency": True,                  # understand "um", stutters and "no wait, I mean..." (pacman_ai/interface/disfluency.py)
         "wait_for_finish": True,             # a sentence that trails off ("open the...") gets a few more seconds instead of being acted on
@@ -125,7 +126,7 @@ DEFAULTS: dict = {
         "approve_by_voice": True,            # answer "yes"/"no" out loud when PacMan asks (high-risk actions need the word "approve")
     },
     "audio": {"input_device": "auto", "output_device": "auto", "mic_gain": "auto"},       # "auto" = whatever Windows has selected in Sound settings
-    "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "check_updates": True, "update_url": "", "setup_done": False},
+    "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "check_updates": True, "update_url": "", "setup_done": False, "hotkey": "ctrl+alt+space"},
     "routines": {"enabled": True},
     "lectures": {"local_only": True, "keep_audio": False, "reminder_minutes": 20, "max_hours": 3},
     "transcribe": {"engine": "auto", "model": "small", "whisper_model": ""},

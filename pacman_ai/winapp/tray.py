@@ -3,13 +3,15 @@ from __future__ import annotations
 
 
 def make_icon_image(size: int = 64):
+    """Pakman's mark: a purple disc with a cyan triangle (the A of the logo) and a magenta spark."""
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse((4, 4, size - 4, size - 4), fill=(255, 212, 0, 255))
-    d.pieslice((4, 4, size - 4, size - 4), -35, 35, fill=(0, 0, 0, 0))                 # the mouth
-    d.polygon([(size // 2, size // 2), (size - 4, size // 2 - 14), (size - 4, size // 2 + 14)], fill=(0, 0, 0, 0))
-    d.ellipse((size * 0.46, size * 0.2, size * 0.58, size * 0.32), fill=(20, 20, 20, 255))
+    d.ellipse((2, 2, size - 2, size - 2), fill=(30, 12, 64, 255), outline=(150, 70, 255, 255), width=max(2, size // 16))
+    m = size // 2
+    d.polygon([(m, size * 0.20), (size * 0.80, size * 0.78), (size * 0.20, size * 0.78)], fill=(40, 225, 255, 255))
+    d.polygon([(m, size * 0.46), (size * 0.62, size * 0.78), (size * 0.38, size * 0.78)], fill=(30, 12, 64, 255))
+    d.ellipse((size * 0.70, size * 0.16, size * 0.84, size * 0.30), fill=(255, 60, 200, 255))
     return img
 
 

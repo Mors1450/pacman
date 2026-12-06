@@ -33,7 +33,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
     "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
     "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None),
-    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.close_to_tray": ("bool", None),
+    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "voice.warm_up": ("bool", None), "app.close_to_tray": ("bool", None),
     "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
 }
 RESTART_VOICE = {"voice.vosk_model", "voice.vad_sensitivity", "voice.interrupt_sensitivity", "voice.barge_in", "voice.enabled", "audio.input_device", "audio.output_device", "audio.mic_gain", "voice.wake_words", "voice.speaker_mode", "voice.wake_free"}

@@ -133,5 +133,43 @@ class WindowsScreenControl(unittest.TestCase):
         self.assertEqual(uia.parse("not json"), [])
 
 
+class HotkeyAndWarmup(unittest.TestCase):
+    def test_hotkey_parsing(self):
+        from pacman_ai.winapp.hotkey import parse
+        self.assertEqual(parse("ctrl+alt+space"), (0x2 | 0x1, 0x20))
+        self.assertEqual(parse("Win + Shift + P"), (0x8 | 0x4, ord("P")))
+        self.assertEqual(parse("ctrl+f9"), (0x2, 0x6F + 9))
+        for bad in ("space", "ctrl", "ctrl+nope", "", "ctrl+a+b"):
+            with self.assertRaises(ValueError):
+                parse(bad)
+
+    def test_hotkey_declines_politely_off_windows(self):
+        import os
+        if os.name == "nt":
+            self.skipTest("this checks the non-Windows answer")
+        from pacman_ai.winapp.hotkey import Hotkey
+        h = Hotkey("ctrl+alt+space", lambda: None)
+        self.assertFalse(h.start())
+        self.assertIn("Windows", h.error)
+
+    def test_voice_warm_up_is_silent_and_safe(self):
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        from pacman_ai.interface.voice import Voice
+        v = Voice(t.make_app().cfg, lambda *_: None)
+        v.engine = lambda: "none"
+        self.assertFalse(v.warm_up())                          # no piper: nothing to warm, no error
+
+    def test_tray_icon_draws(self):
+        try:
+            from pacman_ai.winapp.tray import make_icon_image
+            img = make_icon_image(64)
+        except ImportError:
+            self.skipTest("Pillow not installed here")
+        self.assertEqual(img.size, (64, 64))
+
+
 if __name__ == "__main__":
     unittest.main()

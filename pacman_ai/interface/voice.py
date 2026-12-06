@@ -723,7 +723,27 @@ class Voice:
         self._stop.clear()
         self._thread = threading.Thread(target=self._supervise, name="voice", daemon=True)
         self._thread.start()
+        if self.cfg.get("voice.warm_up", True):
+            threading.Thread(target=self.warm_up, name="voice-warm", daemon=True).start()
         return f"🎤 voice on ({self.engine()} voice) - say \"PacMan\" then your request"
+
+    def warm_up(self) -> bool:
+        """Say a silent line once so the voice model is already in memory when the first real answer comes (otherwise that one is slow).
+        Output is thrown away: nothing is played. Returns whether it ran."""
+        try:
+            if self.engine() != "piper":
+                return False
+            cmd, _player = self._tts_cmds("ready")
+            if not cmd:
+                return False
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                p.communicate(b"Ready.\n", timeout=25)
+            except subprocess.TimeoutExpired:
+                p.kill()
+            return True
+        except Exception:  # noqa: BLE001 - warming up is a nicety, never a failure
+            return False
 
     def _supervise(self) -> None:
         """Keep the ears alive: if the microphone stream ends or anything crashes, say so, wait, and start again (with a growing pause)."""

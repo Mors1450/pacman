@@ -56,6 +56,7 @@ class Runtime:
         self.background = background
         self.app = self.hud = self.gui = self.tray = None
         self.window = None
+        self.hotkey = None
         self.stop = threading.Event()
         self._lock = None
 
@@ -86,6 +87,7 @@ class Runtime:
         self.tray = Tray(self.show, self.quit, lambda: self.app.guardian.emergency_stop("tray"), self._toggle_listen,
                          lambda: bool(self.app.cfg.get("voice.enabled")))
         has_tray = self.tray.start()
+        self._start_hotkey()
         hidden = has_tray and (self.background or bool(self.app.cfg.get("app.start_minimized", False)))
         if not hidden:                                     # no tray means no way to get a hidden window back, so it is always shown then
             self.show()
@@ -147,6 +149,26 @@ class Runtime:
         open_gui(f"http://127.0.0.1:{port}/app?token={hud.load_token(create=False)}", str(paths.sub("webview-profile")))
 
     # ------------------------------------------------------------------ misc
+    def _start_hotkey(self) -> None:
+        combo = str(self.app.cfg.get("app.hotkey", "ctrl+alt+space") or "")
+        if not combo:
+            return
+        from .hotkey import Hotkey
+        self.hotkey = Hotkey(combo, self._summon)
+        ok = self.hotkey.start()
+        self.app.audit.log("hotkey", combo=combo, ok=ok, note=self.hotkey.error)
+
+    def _summon(self) -> None:
+        """The hotkey: bring the window up and take the next thing you say without the wake word."""
+        self.show()
+        v = self.app.voice
+        if v is not None:
+            try:
+                v.listen_now(15.0)
+                self.app.bus.publish("voice_wake")
+            except Exception:  # noqa: BLE001
+                pass
+
     def _toggle_listen(self) -> None:
         on = not bool(self.app.cfg.get("voice.enabled"))
         self.gui.voice_action({"action": "start" if on else "stop"})
@@ -164,6 +186,8 @@ class Runtime:
                 self.app.stop_services()
             if self.hud:
                 self.hud.stop()
+            if self.hotkey:
+                self.hotkey.stop()
             if self.tray:
                 self.tray.stop()
             if self.window is not None and self.window.poll() is None:
