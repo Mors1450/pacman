@@ -497,6 +497,7 @@ function jvRender(){
   if(S.busy){ text=S.live||''; cls+=' live' }
   else { const rows=S.transcript.filter(m=>m.who==='pacman'||m.who==='pakman'||m.who==='system'); const last=rows[rows.length-1]; const lastYou=[...S.transcript].reverse().find(m=>m.who==='you');
     if(last && (!lastYou || last.ts>=lastYou.ts-1)){ text=last.text; if(last.who==='system') cls+=' dim' } else if(!last){ text='' } else { text=last.text } }
+  { const lu=[...S.transcript].reverse().find(m=>m.who==='you'); const v0=S.voice||{}; const h=v0.heard?('🎤 '+v0.heard):(lu?lu.text:''); const hb=$('jv-heard'); if(hb.textContent!==h) hb.textContent=h }
   $('jv-suggest').hidden=!!(text||S.busy); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
   const v=S.voice||{}; if(Date.now()>jvHold) $('jv-mic').classList.remove('on'); if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');

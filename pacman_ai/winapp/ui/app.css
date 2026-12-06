@@ -253,3 +253,4 @@ input,select,textarea{background:#0f1213}
 }
 .toolout:empty{display:none}
 .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 16px;margin:8px 0}.checks label.check{margin:4px 0}.checks button{justify-self:start}
+.jvheard{color:#6f8796;font-size:13px;max-width:min(760px,92vw);margin:10px auto 0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.2em}
