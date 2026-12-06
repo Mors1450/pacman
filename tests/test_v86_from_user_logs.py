@@ -121,3 +121,21 @@ class VisionModelIsNotTheChatModel(PMCase):
         b = OllamaBackend(app.cfg)
         self.assertIsNone(b._fast_model(["llama3.1:8b", "qwen2.5vl:3b"], "llama3.1:8b"))
         self.assertEqual(b._fast_model(["llama3.1:8b", "qwen2.5vl:3b", "llama3.2:3b"], "llama3.1:8b"), "llama3.2:3b")
+
+
+class AuditTailIsFast(PMCase):
+    def test_tail_matches_full_read_and_does_not_read_everything(self):
+        import json
+        import time as _t
+        app = self.make_app()
+        with app.audit.path.open("a", encoding="utf-8") as f:
+            for i in range(20000):
+                f.write(json.dumps({"seq": 100000 + i, "kind": "bulk", "data": {"note": "x" * 80}}) + "\n")
+        app.audit.log("last_one", n=1)
+        t0 = _t.time()
+        rows = app.audit.tail(5)
+        dt = _t.time() - t0
+        self.assertEqual(rows[-1]["kind"], "last_one")
+        self.assertEqual([r["seq"] for r in rows[:4]], [100000 + 19996, 100000 + 19997, 100000 + 19998, 100000 + 19999])
+        self.assertLess(dt, 0.05)                                   # was a full parse of every line
+        self.assertEqual(len(app.audit.tail(300)), 300)

@@ -55,15 +55,29 @@ class AuditLog:
             return entry
 
     def tail(self, n: int = 50) -> list[dict]:
-        if not self.path.exists():
+        """The last n entries. Reads backwards from the end of the file, so it stays instant however big the log grows
+        (the app's pages ask for this every second or two)."""
+        if n <= 0 or not self.path.exists():
             return []
+        with open(self.path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            pos, buf, lines = f.tell(), b"", []
+            while pos > 0 and len(lines) <= n:
+                step = min(65536, pos)
+                pos -= step
+                f.seek(pos)
+                buf = f.read(step) + buf
+                lines = buf.split(b"\n")
+            if pos > 0:
+                lines = lines[1:]                                 # the first piece may be a partial line
         out: list[dict] = []
-        with open(self.path, encoding="utf-8") as f:
-            for line in f:
-                try:
-                    out.append(json.loads(line))
-                except ValueError:
-                    continue
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                out.append(json.loads(line.decode("utf-8")))
+            except (ValueError, UnicodeDecodeError):
+                continue
         return out[-n:]
 
     def verify(self) -> tuple[bool, int, str]:
