@@ -24,7 +24,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; updates: close the running PacMan, replace the program files, start it again. User data lives in %APPDATA%\PacMan and is never touched.
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=yes
 UsePreviousAppDir=yes
 
@@ -46,6 +46,26 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\Pakman.exe"; Description: "Open Pakman now"; Flags: nowait postinstall skipifsilent
 
 [Code]
+procedure StopPakman;
+var rc: Integer;
+begin
+  { the app, its tray icon and its audio helper processes are all Pakman.exe: stop them all so files can be replaced (no "unable to close applications" box) }
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM Pakman.exe', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  Sleep(1200);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopPakman;
+  Result := '';
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  StopPakman;
+  Result := True;
+end;
+
 function OllamaInstalled: Boolean;
 begin
   Result := FileExists(ExpandConstant('{localappdata}\Programs\Ollama\ollama.exe')) or FileExists(ExpandConstant('{autopf}\Ollama\ollama.exe'));
