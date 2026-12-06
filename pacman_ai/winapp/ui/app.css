@@ -193,3 +193,25 @@ input,select,textarea{background:#0f1213}
 .apprfloat .appr{background:#1b1410;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 .chatbar label{display:flex;align-items:center;gap:6px}
 #w-n{width:56px;flex:0 0 56px}
+
+.meter{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin:6px 0}
+.meter>div{height:100%;width:0;background:var(--accent,#3ddc84);transition:width .4s}
+.meter>div.warm{background:#e0b341}.meter>div.hot{background:#e5534b}
+.fact{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-size:13px}
+.fact .ok{color:#3ddc84}.fact .bad{color:#e5534b}
+.proctab{width:100%;border-collapse:collapse;font-size:13px}
+.proctab th{text-align:left;font-weight:500;opacity:.6;padding:4px 6px}
+.proctab td{padding:3px 6px;border-top:1px solid rgba(255,255,255,.06);overflow-wrap:anywhere}
+
+.seclevel{display:inline-block;padding:6px 12px;border-radius:8px;margin:6px 0 10px;font-weight:600;background:rgba(61,220,132,.12);color:#3ddc84}
+.seclevel.yellow{background:rgba(224,179,65,.14);color:#e0b341}.seclevel.red,.seclevel.estop{background:rgba(229,83,75,.15);color:#e5534b}
+.secgrid .card h3{display:flex;align-items:center;gap:8px}
+.sec-critical h3::before,.sec-setup h3::before,.sec-optional h3::before,.sec-info h3::before{content:"";width:8px;height:8px;border-radius:50%}
+.sec-critical h3::before{background:#e5534b}.sec-setup h3::before{background:#e0b341}.sec-optional h3::before{background:#6b7785}.sec-info h3::before{background:#4a9eff}
+.secrow{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(255,255,255,.06);font-size:13px;overflow-wrap:anywhere}
+.secrow:first-child{border-top:0}
+.sechist{max-height:320px;overflow:auto}
+.histrow{display:grid;grid-template-columns:70px 56px minmax(90px,160px) 1fr;gap:8px;font-size:12px;padding:3px 0;border-top:1px solid rgba(255,255,255,.05)}
+.histrow .hk{font-weight:600}.histrow.denied .hk,.histrow.declined .hk{color:#e5534b}
+#sec-quick label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0}
+.secrow button{flex:0 0 auto;white-space:nowrap}

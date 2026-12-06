@@ -225,3 +225,89 @@ class ChatTests(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SystemPage(PMCase):
+    def test_system_view_has_real_numbers_and_no_fake_gpu(self):
+        import shutil
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        d = g.system_view()
+        self.assertGreater(d["mem_pct"], 0)
+        self.assertGreater(d["disk_pct"], 0)
+        self.assertTrue(d["procs"])
+        self.assertIn("running", d["ai"])
+        if not shutil.which("nvidia-smi"):
+            self.assertIsNone(d["gpus"])                      # no NVIDIA driver -> no GPU numbers, never invented
+        self.assertIn("app.kill", GuiApi.PAGE_TOOLS)
+        self.assertEqual(app.registry.get("app.kill").risk, 3)  # ending a program always asks
+
+
+class SecurityCenter(PMCase):
+    def test_sorted_groups_quick_permissions_safe_mode_and_history(self):
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        from pacman_ai.winapp import selfcheck
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g._sys_cache["checks"] = (time.time(), [
+            {"name": "Graphics card", "ok": False, "detail": "no NVIDIA GPU", "fix": "", "cat": selfcheck.category("Graphics card")},
+            {"name": "Microphone", "ok": False, "detail": "0 found", "fix": "open_mic_privacy", "cat": selfcheck.category("Microphone")}])
+        app.security.raise_alert("high", "process", "a miner is using 584% CPU", "t:1")
+        app.security.raise_alert("low", "system", "disk 91% full", "t:2")
+        d = g.security_view()
+        texts = {k: " ".join(r["text"] for r in v) for k, v in d["groups"].items()}
+        self.assertIn("Graphics card", texts["optional"])        # a missing extra is NOT a threat
+        self.assertNotIn("Graphics card", texts["critical"] + texts["setup"])
+        self.assertIn("Microphone", texts["setup"])
+        self.assertIn("miner", texts["critical"])
+        self.assertIn("disk", texts["info"])
+        g.security_action({"action": "ack", "id": d["groups"]["critical"][0]["id"]})
+        self.assertNotIn("miner", " ".join(r["text"] for r in g.security_view()["groups"]["critical"]))
+        g.security_action({"action": "quick", "area": "browser", "policy": "deny"})
+        self.assertEqual(app.permissions.policy("browser.go"), "deny")
+        g.security_action({"action": "quick", "area": "browser", "policy": ""})
+        self.assertIsNone(app.permissions.policy("browser.go"))
+        g.security_action({"action": "quick", "area": "files", "policy": "ask"})
+        self.assertEqual((app.permissions.policy("fs.read"), app.permissions.policy("files.search")), ("ask", "ask"))
+        g.security_action({"action": "safe_mode", "on": True})
+        self.assertTrue(g.security_view()["safe_mode"])
+        from pacman_ai.ext.registry import CallContext
+        from pacman_ai.security.approvals import DenyApprover
+        r = app.registry.call("clipboard.set", {"text": "x"}, CallContext(DenyApprover(), "user"))
+        self.assertFalse(r.ok)                                    # safe mode really blocks changes
+        g.security_action({"action": "safe_mode", "on": False})
+        self.assertTrue(any(h["tool"] == "clipboard.set" for h in g.security_view()["history"]))
+        with self.assertRaises(ValueError):
+            g.security_action({"action": "quick", "area": "everything", "policy": "allow"})
+
+
+class SettingsPage(PMCase):
+    def test_new_settings_validate_persist_and_change_behaviour(self):
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g.setting({"key": "brain.ollama_url", "value": "http://192.168.1.20:11434/"})
+        g.setting({"key": "brain.temperature", "value": 0.7})
+        g.setting({"key": "notify.enabled", "value": False})
+        for bad in ("ftp://x", "not a url", "javascript:alert(1)"):
+            with self.assertRaises(ValueError):
+                g.setting({"key": "brain.ollama_url", "value": bad})
+        with self.assertRaises(ValueError):
+            g.setting({"key": "brain.temperature", "value": 9})
+        seen = []
+        app.bus.subscribe(lambda ev: seen.append(ev) if ev.get("kind") == "notify" else None)
+        app.notifier.send("t", "normal one")
+        app.notifier._last = 0
+        app.notifier.send("t", "critical one", "critical")
+        self.assertEqual([e.get("message") for e in seen], ["critical one"])   # off means off (except critical)
+        app.stop_services()
+        from pacman_ai.app import PacMan
+        app2 = PacMan()                                                      # "restart": a fresh process reading the same data folder
+        self._apps.append(app2)
+        self.assertEqual(app2.cfg.get("brain.ollama_url"), "http://192.168.1.20:11434")
+        self.assertEqual(app2.cfg.get("brain.temperature"), 0.7)
+        self.assertFalse(app2.cfg.get("notify.enabled"))

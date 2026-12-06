@@ -44,6 +44,7 @@ async function saveSetting(e){
   catch(err){ e.classList.add('bad'); toast(err.message); }
 }
 for(const e of settingEls()) e.onchange = () => saveSetting(e);
+document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>{ const t=document.querySelector('.tab[data-tab='+b.dataset.goto+']'); if(t) t.click(); else showTab(b.dataset.goto) }));
 function toast(msg){ if(document.body.classList.contains('jvbody')){ const d=$('jv-dot'); if(d){ d.classList.add('bad'); d.title=String(msg).slice(0,200) } return }
   const b=$('banner');b.textContent=msg;b.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{b.hidden=true},6000)}
 
@@ -511,5 +512,53 @@ function jvRender(){
   $('ph-brief').addEventListener('click',async()=>{ if(await run({action:'briefing'})) say('Briefing sent.') });
   document.querySelector('[data-tab=phone]').addEventListener('click',()=>run({action:'status'}));
 })();
+
+// ---- System page: live numbers from /api/app/system (polled only while the page is open)
+let sysTimer=null;
+function pct(v){ return (v==null||isNaN(v))?'–':Math.round(v)+'%' }
+function bar(id,v){ const b=$(id); if(b){ b.style.width=Math.max(0,Math.min(100,v||0))+'%'; b.className=(v>90?'hot':v>70?'warm':'') } }
+function factRows(box, rows){ clear(box); for(const [k,v,ok] of rows){ const r=el('div','fact'); r.append(el('span','dim',k), el('span',ok===false?'bad':ok===true?'ok':null,v)); box.append(r) } }
+async function loadSystem(){
+  let d; try{ d=await api('/api/app/system') }catch(e){ return }
+  $('sy-cpu').textContent=pct(d.cpu); bar('sy-cpu-bar',d.cpu); $('sy-cpu-note').textContent=(d.cores?d.cores+' cores':'')+(d.temp?' · '+Math.round(d.temp)+'°C':'')+(d.uptime?' · up '+d.uptime:'');
+  $('sy-mem').textContent=pct(d.mem_pct); bar('sy-mem-bar',d.mem_pct); $('sy-mem-note').textContent=d.mem||'';
+  $('sy-disk').textContent=pct(d.disk_pct); bar('sy-disk-bar',d.disk_pct); $('sy-disk-note').textContent=d.disk_free?(d.disk_free+' free'):'';
+  const g=$('sy-gpu'); clear(g);
+  if(!d.gpus||!d.gpus.length) g.append(el('div','dim small','No NVIDIA graphics card reported (nvidia-smi not found). The AI runs on the processor.'));
+  else for(const x of d.gpus){ g.append(el('div',null,x.name)); factRows(g.appendChild(el('div')),[['Busy',pct(x.util)],['Video memory',x.mem_total_mb?(Math.round(x.mem_used_mb)+' / '+Math.round(x.mem_total_mb)+' MB'):'–'],['Temperature',x.temp!=null?Math.round(x.temp)+'°C':'–']]) }
+  const a=d.ai||{}; factRows($('sy-ai'),[['Installed',a.installed?'yes':'no',!!a.installed],['Running',a.running?'yes':'no',!!a.running],['Reachable',a.reachable?'yes':'no',!!a.reachable],['Model',a.model||'none chosen',!!a.model_installed],['Loaded in memory',a.loaded?'yes':'no'],['Last answer',a.responding===true?'ok':a.responding===false?'failed':'not yet',a.responding]]);
+  factRows($('sy-app'),[['Version','v'+d.app.version],['Abilities',String(d.app.tools)],['Internet',d.online==null?'checking…':d.online?'connected':'offline',d.online],['Voice',d.voice.running?'listening':'off'],['Emergency stop',d.app.estop?'ON':'off',!d.app.estop]]);
+  const pr=$('sy-procs'); clear(pr); const t=el('table','proctab'); const hd=el('tr'); for(const h of ['Program','PID','CPU','Memory','']) hd.append(el('th',null,h)); t.append(hd);
+  for(const p of d.procs){ const r=el('tr'); r.append(el('td',null,p.name),el('td','dim',String(p.pid)),el('td',null,p.cpu+'%'),el('td',null,p.mem)); const c=el('td'); const b=el('button','mini ghost','End'); b.onclick=()=>runTool('app.kill',{name:p.name},$('sy-procs-out')); c.append(b); r.append(c); t.append(r) }
+  pr.append(t);
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{ clearInterval(sysTimer); sysTimer=null; if(b.dataset.tab==='health'){ loadSystem(); sysTimer=setInterval(loadSystem,3000) } }));
+
+// ---- Security center
+const QUICK_LABEL={files:'Files (read, write, move)',browser:'Pakman\'s browser and web',commands:'Running commands',apps:'Opening and closing programs'};
+async function loadSecurity(){
+  let d; try{ d=await api('/api/app/security') }catch(e){ return }
+  const lv=$('sec-level'); lv.className='seclevel '+String(d.level||'').toLowerCase(); lv.textContent=({GREEN:'All clear',YELLOW:'Something to look at',RED:'Needs attention',ESTOP:'Emergency stop is on'})[d.level]||d.level;
+  const fill=(id,rows,empty)=>{ const b=$(id); clear(b); if(!rows.length){ b.append(el('div','dim small',empty)); return }
+    for(const r of rows){ const x=el('div','secrow'); x.append(el('div',null,r.text));
+      if(r.id){ const k=el('button','mini ghost','Dismiss'); k.onclick=async()=>{ await post('/api/app/secact',{action:'ack',id:r.id}); loadSecurity() }; x.append(k) }
+      if(r.fix){ const f=el('button','mini','Fix'); f.onclick=async()=>{ try{ const res=await post('/api/app/fix',{fix:r.fix}); toast(res.message||'Done') }catch(e){ toast(e.message) } loadSecurity() }; x.append(f) }
+      if(r.action==='resume'){ const f=el('button','mini primary','Resume'); f.onclick=()=>$('resume').click(); x.append(f) }
+      b.append(x) } };
+  fill('sec-critical',d.groups.critical,'Nothing. No threats, the audit log is intact.');
+  fill('sec-setup',d.groups.setup,'Nothing to fix.');
+  fill('sec-optional',d.groups.optional,'Everything optional is set up.');
+  fill('sec-info',d.groups.info,'No notices.');
+  const q=$('sec-quick'); if(!q.contains(document.activeElement)){ clear(q);
+    for(const k of Object.keys(QUICK_LABEL)){ const lab=el('label',null,QUICK_LABEL[k]); const s=el('select'); for(const [v,t] of [['','Default'],['ask','Always ask'],['allow','Allow (still asks for dangerous)'],['deny','Never']]){ const o=el('option',null,t); o.value=v; s.append(o) }
+      s.value=d.quick[k]||''; s.onchange=async()=>{ try{ await post('/api/app/secact',{action:'quick',area:k,policy:s.value}); toast('Saved') }catch(e){ toast(e.message) } }; lab.append(s); q.append(lab) } }
+  $('sec-safe').checked=!!d.safe_mode;
+  $('sec-vault').textContent='Secrets: '+(d.vault==='n/a'?'no Vault yet (Settings > Vault)':'Vault is '+d.vault)+' · audit log '+(d.audit_ok?'intact':'FAILED its check');
+  const hb=$('sec-history'); clear(hb); if(!d.history.length) hb.append(el('div','dim small','No actions yet.'));
+  for(const r of d.history){ const x=el('div','histrow '+r.kind); x.append(el('span','ts',fmtTime(r.ts)), el('span','hk',r.kind==='call'?'ran':r.kind==='result'?(r.ok?'ok':'failed'):r.kind), el('span','mono',r.tool), el('span','dim',r.detail)); hb.append(x) }
+}
+$('sec-safe').onchange=async e=>{ try{ await post('/api/app/secact',{action:'safe_mode',on:e.target.checked}); toast(e.target.checked?'Safe mode on':'Safe mode off') }catch(x){ toast(x.message) } loadSecurity() };
+$('sec-ackall').onclick=async()=>{ await post('/api/app/secact',{action:'ack',id:'all'}); loadSecurity() };
+document.querySelector('[data-tab=security]').addEventListener('click',loadSecurity);
 
 showTab('jarvis'); $('jv-ask').focus();

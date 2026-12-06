@@ -59,6 +59,7 @@ DEFAULTS: dict = {
         "notify_min_severity": "high",
     },
     "permissions": {},
+    "notify": {"enabled": True},
     "automation": {"tick": 1.0, "trigger_poll": 5.0},
     "calendar": {"sources": [], "alert_minutes": 15, "allow_private": False},
     "mail": {"imap_host": "", "imap_port": 993, "user": "", "local_only": True, "smtp_host": "", "smtp_port": 465},

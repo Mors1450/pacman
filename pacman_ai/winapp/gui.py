@@ -23,7 +23,8 @@ PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"
 
 # setting key -> (kind, extra).  Only these can be changed from the page; everything is validated.
 SETTINGS: dict[str, tuple[str, object]] = {
-    "brain.ollama_model": ("str", 80), "brain.mode": ("enum", ("auto", "local", "cloud")), "brain.num_ctx": ("int", (2048, 65536)),
+    "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.temperature": ("float", (0.0, 1.5)),
+    "notify.enabled": ("bool", None), "security.notify_min_severity": ("enum", ("low", "medium", "high")), "brain.mode": ("enum", ("auto", "local", "cloud")), "brain.num_ctx": ("int", (2048, 65536)),
     "voice.enabled": ("bool", None), "voice.wake_words": ("list", 8), "voice.speak_replies": ("bool", None), "voice.speed": ("float", (0.5, 2.0)),
     "voice.piper_voice": ("str", 80), "voice.sapi_voice": ("str", 80), "voice.barge_in": ("bool", None), "voice.wake_confidence": ("float", (0.0, 1.0)),
     "voice.stop_word": ("bool", None), "voice.wake_free": ("bool", None), "voice.quiet_hours": ("str", 20), "voice.speech_peak": ("int", (200, 20000)),
@@ -71,6 +72,13 @@ def coerce(key: str, value):
         if not items or len(items) > extra:
             raise ValueError("give at least one, at most %d, separated by commas" % extra)
         return [i[:40] for i in items]
+    if kind == "url":
+        import urllib.parse as _up
+        u = str(value).strip().rstrip("/")
+        pu = _up.urlparse(u)
+        if pu.scheme not in ("http", "https") or not pu.hostname or len(u) > extra:
+            raise ValueError("give an address like http://127.0.0.1:11434")
+        return u
     if kind == "gain":
         if str(value).strip().lower() == "auto":
             return "auto"
@@ -254,7 +262,7 @@ class GuiApi:
         if path in PAGES:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
-        routes = {"/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
+        routes = {"/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
                   "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:
@@ -265,7 +273,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -339,6 +347,141 @@ class GuiApi:
         except Exception:  # noqa: BLE001
             pass
         return out
+
+    _sys_cache: dict = {}
+
+    def _cached(self, key: str, ttl: float, fn):
+        hit = self._sys_cache.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        try:
+            val = fn()
+        except Exception:  # noqa: BLE001
+            val = None
+        self._sys_cache[key] = (time.time(), val)
+        return val
+
+    @staticmethod
+    def _gpu_now():
+        """Real GPU numbers from nvidia-smi (NVIDIA only). None when there is no NVIDIA driver: never invented."""
+        import shutil as _sh
+        exe = _sh.which("nvidia-smi")
+        if not exe:
+            return None
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        out = subprocess.run([exe, "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=4, creationflags=flags).stdout
+        gpus = []
+        for line in out.splitlines():
+            f = [x.strip() for x in line.split(",")]
+            if len(f) == 5:
+                num = lambda x: float(x) if x.replace(".", "", 1).isdigit() else None  # noqa: E731
+                gpus.append({"name": f[0], "util": num(f[1]), "mem_used_mb": num(f[2]), "mem_total_mb": num(f[3]), "temp": num(f[4])})
+        return gpus
+
+    @staticmethod
+    def _online() -> bool:
+        import socket as _so
+        for host in (("1.1.1.1", 443), ("8.8.8.8", 53)):
+            try:
+                _so.create_connection(host, timeout=1.5).close()
+                return True
+            except OSError:
+                continue
+        return False
+
+    def system_view(self) -> dict:
+        """The System page: real numbers from this PC. Cheap enough to poll every few seconds (the slow parts are cached)."""
+        from ..computer import sysinfo
+        from ..util import human_bytes
+        a = self.app
+        smp = getattr(a.security, "last_sample", None)
+        if not smp:
+            if not getattr(self, "_sampler", None):
+                self._sampler = sysinfo.SystemSampler()
+                self._sampler.sample()                         # CPU % needs two readings
+                time.sleep(0.25)
+            smp = self._cached("sample", 2, self._sampler.sample) or {}
+        procs = getattr(a.security, "last_procs", None)
+        if not procs:
+            from ..security.monitor import ProcessMonitor
+            if not getattr(self, "_pmon", None):
+                self._pmon = ProcessMonitor()
+                self._pmon.scan()
+                time.sleep(0.25)
+            procs = self._cached("procs", 5, lambda: self._pmon.scan()[0]) or []
+        top = sorted(procs, key=lambda p: -(p.get("cpu") or 0))[:12]
+        out = {
+            "cpu": smp.get("cpu"), "cores": smp.get("cores"), "mem_pct": smp.get("mem_pct"),
+            "mem": f"{human_bytes(smp.get('mem_used', 0))} of {human_bytes(smp.get('mem_total', 0))}" if smp.get("mem_total") else "",
+            "disk_pct": smp.get("disk_pct"), "disk_free": human_bytes(smp.get("disk_free", 0)) if smp.get("disk_total") else "",
+            "uptime": sysinfo.fmt_uptime(smp.get("uptime", 0)) if smp.get("uptime") else "", "temp": smp.get("temp"), "battery": smp.get("battery"),
+            "gpus": self._cached("gpu", 5, self._gpu_now), "online": self._cached("net", 30, self._online),
+            "procs": [{"pid": p.get("pid"), "name": str(p.get("name") or "?")[:40],
+                       "cpu": round(float(p.get("cpu") or 0), 1), "mem": human_bytes(p.get("rss") or 0)} for p in top],
+            "ai": self.ai_status(), "voice": {"running": bool(a.voice and getattr(a.voice, "_thread", None))},
+            "app": {"version": __import__("pacman_ai").__version__, "tools": len(a.registry.names()), "estop": bool(a.guardian.estopped) if hasattr(a, "guardian") else False},
+        }
+        return out
+
+    QUICK_PERMS = {"files": ("fs.*", "files.*"), "browser": ("browser.*", "web.*"), "commands": ("terminal.*",), "apps": ("app.*",)}
+
+    def security_view(self) -> dict:
+        """The Security center, sorted: real problems / settings to fix / optional extras / info. Optional extras are never 'threats'."""
+        a = self.app
+        st = a.security.status()
+        groups = {"critical": [], "setup": [], "optional": [], "info": []}
+        if st.get("estop"):
+            groups["critical"].append({"text": "Emergency stop is ON: Pakman can't act until you resume.", "action": "resume"})
+        if not st.get("audit_ok", True):
+            groups["critical"].append({"text": "The audit log failed its tamper check: entries may have been changed outside Pakman."})
+        for al in a.security.alerts(True, 40):
+            sev = str(al.get("sev", "low"))
+            row = {"id": al.get("id"), "ts": al.get("ts"), "text": redact(str(al.get("message", "")))[:220], "source": al.get("source", ""), "sev": sev}
+            groups["critical" if sev in ("high", "critical") else "info"].append(row)
+        checks = self._cached("checks", 60, lambda: selfcheck.run(a)) or []
+        for c in checks:
+            if not c.get("ok"):
+                groups["setup" if c.get("cat") == "problem" or c.get("cat") == "setup" else "optional"].append(
+                    {"text": f"{c['name']}: {c['detail']}", "fix": c.get("fix", ""), "problem": c.get("cat") == "problem"})
+        history = []
+        for e in reversed(a.audit.tail(300)):
+            k = e.get("kind")
+            if k in ("tool_call", "tool_denied", "tool_declined", "tool_result"):
+                d = e.get("data") or e
+                history.append({"ts": e.get("ts"), "kind": k.replace("tool_", ""), "tool": str(d.get("tool", ""))[:40],
+                                "detail": redact(str(d.get("reason") or d.get("preview") or d.get("args") or ""))[:160],
+                                "ok": d.get("ok"), "source": d.get("source", "")})
+                if len(history) >= 60:
+                    break
+        perms = a.permissions.all()
+        return {"level": st.get("level"), "groups": groups, "history": history,
+                "autonomy": a.cfg.get("security.autonomy", "balanced"), "safe_mode": a.cfg.get("mode.current") == "safe",
+                "vault": st.get("vault"), "audit_ok": st.get("audit_ok"),
+                "quick": {k: perms.get(v[0], "") for k, v in self.QUICK_PERMS.items()}, "rules": perms}
+
+    def security_action(self, b: dict) -> dict:
+        a, act = self.app, str(b.get("action") or "")
+        if act == "ack":
+            a.security.ack(int(b["id"]) if b.get("id") not in (None, "", "all") else None)
+        elif act == "quick":
+            area, pol = str(b.get("area")), str(b.get("policy") or "")
+            if area not in self.QUICK_PERMS:
+                raise ValueError("unknown area")
+            for pat in self.QUICK_PERMS[area]:
+                if pol in ("", "default"):
+                    a.permissions.unset(pat)
+                else:
+                    a.permissions.set(pat, pol)
+            a.audit.log("permission_changed", pattern=",".join(self.QUICK_PERMS[area]), policy=pol or "default", source="security page")
+        elif act == "safe_mode":
+            from ..core import modes
+            modes.set_mode(a.cfg, "safe" if b.get("on") else "normal")
+            a.audit.log("mode_changed", mode="safe" if b.get("on") else "normal", source="security page")
+        else:
+            raise ValueError("unknown security action")
+        self._sys_cache.pop("checks", None)
+        return {"ok": True}
 
     def mic_level(self) -> dict:
         try:
@@ -718,7 +861,7 @@ class GuiApi:
         return {"ok": True}
 
     PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
-                  "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
+                  "app.kill", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:
         """The Files and Browser pages call real tools through the same registry and Guardian as the assistant (only a short safe list)."""

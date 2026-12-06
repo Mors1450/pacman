@@ -85,7 +85,7 @@ class PacMan:
         self.vault = Vault(audit=self.audit)
         if vault_password and self.vault.exists():
             self.vault.unlock(vault_password)
-        self.notifier = Notifier(self.bus)
+        self.notifier = Notifier(self.bus, cfg=self.cfg)
         self.permissions = Permissions(self.cfg)
         self.tracker = ProcessTracker()
         self.guardian = Guardian(self.cfg, self.audit, self.bus, self.permissions, self.tracker)

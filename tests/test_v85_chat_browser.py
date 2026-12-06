@@ -170,3 +170,57 @@ class RepliesRenderInRealBrowser(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class SystemAndSecurityPages(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_system_and_security_pages_show_real_data(self):
+        import os
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        app.security.raise_alert("high", "process", "WindowsUpdater.exe is using 584% CPU", "t:1")
+        hud, g = self.serve(app)
+        shots = os.environ.get("PAKMAN_SHOTS", self.home)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 819})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.wait_for_selector("#jv-menu")
+                p.click("#jv-menu")
+                p.click("[data-tab=health]")
+                p.wait_for_selector("#sy-procs table tr:nth-child(2)", timeout=15000)
+                self.assertRegex(p.inner_text("#sy-mem"), r"\d+%")
+                self.assertRegex(p.inner_text("#sy-disk"), r"\d+%")
+                self.assertIn("Running", p.inner_text("#sy-ai"))
+                p.screenshot(path=os.path.join(shots, "system.png"))
+                p.click("[data-tab=security]")
+                p.wait_for_selector("#sec-critical .secrow:has-text('584%')", timeout=10000)
+                self.assertTrue(p.is_visible("#sec-quick select"))
+                p.screenshot(path=os.path.join(shots, "security.png"))
+                p.click("#sec-critical .secrow:has-text('584%') button")              # Dismiss
+                p.wait_for_selector("#sec-critical:has-text('Nothing')", timeout=10000)
+                p.select_option("#sec-quick label:first-child select", "deny")
+                self.until(lambda: app.permissions.policy("fs.read") == "deny")
+                p.click("[data-tab=settings]")
+                p.fill("#s-brain\\.temperature", "0.6")
+                p.press("#s-brain\\.temperature", "Tab")
+                self.until(lambda: app.cfg.get("brain.temperature") == 0.6)
+                p.screenshot(path=os.path.join(shots, "settings.png"))
+                p.click("[data-goto=voice]")
+                self.assertTrue(p.is_visible("#tab-voice"))
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()

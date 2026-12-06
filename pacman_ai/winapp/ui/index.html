@@ -133,7 +133,23 @@
     </section>
 
     <section id="tab-security" class="tabpane">
-      <h2>Permissions &amp; security</h2>
+      <h2>Security</h2>
+      <div id="sec-level" class="seclevel"></div>
+      <div class="grid secgrid">
+        <div class="card sec-critical"><h3>Needs attention now</h3><div id="sec-critical"></div></div>
+        <div class="card sec-setup"><h3>Settings to fix</h3><div id="sec-setup"></div></div>
+        <div class="card sec-optional"><h3>Optional extras (not a risk)</h3><div id="sec-optional"></div></div>
+        <div class="card sec-info"><h3>For your information</h3><div id="sec-info"></div><div class="row"><button id="sec-ackall" class="ghost mini">Dismiss all</button></div></div>
+      </div>
+      <div class="grid">
+        <div class="card"><h3>What Pakman may do</h3>
+          <div class="dim small">Default = follow the risk rules (anything risky asks you). Deleting, buying, sending and similar always ask, whatever you set here.</div>
+          <div id="sec-quick"></div>
+          <label class="check"><input id="sec-safe" type="checkbox"> Safe mode: read-only, Pakman can't change anything</label>
+          <div class="dim small" id="sec-vault"></div></div>
+        <div class="card"><h3>Recent actions</h3><div class="dim small">Every tool Pakman ran, asked about or was stopped from running (from the tamper-checked audit log).</div><div id="sec-history" class="sechist"></div></div>
+      </div>
+      <h3>Advanced</h3>
       <div class="grid">
         <div class="card"><h3>How careful Pakman is</h3>
           <label>Autonomy<select id="s-security.autonomy"><option value="cautious">Cautious – asks for most things</option><option value="balanced">Balanced – asks for risky things</option><option value="autonomous">Autonomous – asks only for dangerous things</option></select></label>
@@ -210,7 +226,18 @@
 
     <section id="tab-activity" class="tabpane"><h2>Activity log</h2><div class="dim small">Everything Pakman does is written to a tamper-evident log.</div><div id="audit" class="mono small"></div></section>
 
-    <section id="tab-health" class="tabpane"><h2>Health check</h2><div class="row"><button id="health-run" class="primary">Check again</button><button id="fix-all" class="primary">Fix everything</button><button id="diag-copy">Copy diagnostics</button><button id="tool-run">Test every ability</button></div>
+    <section id="tab-health" class="tabpane"><h2>System</h2>
+      <div class="dim small">Live numbers from this PC, refreshed every few seconds while this page is open. Nothing here is estimated: if a value isn't available (for example no NVIDIA card), it says so.</div>
+      <div class="grid sysgrid">
+        <div class="card"><h3>Processor</h3><div id="sy-cpu" class="big"></div><div class="meter"><div id="sy-cpu-bar"></div></div><div id="sy-cpu-note" class="dim small"></div></div>
+        <div class="card"><h3>Memory</h3><div id="sy-mem" class="big"></div><div class="meter"><div id="sy-mem-bar"></div></div><div id="sy-mem-note" class="dim small"></div></div>
+        <div class="card"><h3>Disk</h3><div id="sy-disk" class="big"></div><div class="meter"><div id="sy-disk-bar"></div></div><div id="sy-disk-note" class="dim small"></div></div>
+        <div class="card"><h3>Graphics card</h3><div id="sy-gpu"></div></div>
+        <div class="card"><h3>AI engine (Ollama)</h3><div id="sy-ai"></div></div>
+        <div class="card"><h3>Pakman</h3><div id="sy-app"></div></div>
+      </div>
+      <div class="card"><h3>Busiest programs</h3><div class="dim small">End asks you first. Windows system processes can't be ended from here.</div><div id="sy-procs"></div><pre id="sy-procs-out" class="toolout"></pre></div>
+      <h3>Health check</h3><div class="row"><button id="health-run" class="primary">Check again</button><button id="fix-all" class="primary">Fix everything</button><button id="diag-copy">Copy diagnostics</button><button id="tool-run">Test every ability</button></div>
       <div class="row"><button id="exam-quick" class="primary">Jarvis exam (quick)</button><button id="exam-full">Full exam (AI picks every tool)</button><span id="exam-prog" class="small dim"></span></div><div id="examgrid"></div><div id="checks"></div><div id="toolgrid"></div></section>
 
     <section id="tab-settings" class="tabpane">
@@ -221,6 +248,16 @@
           <div class="row"><button id="vault-go" class="primary">Unlock</button><button id="vault-lock" class="ghost">Lock</button></div>
           <label>Secret name (e.g. smtp_password)<input id="vault-name"></label><label>Secret value<input id="vault-val" type="password" autocomplete="off"></label>
           <div class="row"><button id="vault-save" class="primary">Save secret</button></div><div id="vault-names" class="small mono"></div></div>
+        <div class="card"><h3>AI engine</h3>
+          <label>Ollama address<input id="s-brain.ollama_url" placeholder="http://127.0.0.1:11434"></label>
+          <label>Creativity (0 = precise, 1.5 = loose)<input id="s-brain.temperature" type="number" min="0" max="1.5" step="0.1"></label>
+          <div class="row"><button class="ghost" data-goto="ai">Model, download and GPU…</button></div></div>
+        <div class="card"><h3>Notifications</h3>
+          <label class="check"><input id="s-notify.enabled" type="checkbox"> Show notifications (critical ones always show)</label>
+          <label>Security pop-ups from<select id="s-security.notify_min_severity"><option value="low">Low and up</option><option value="medium">Medium and up</option><option value="high">High only</option></select></label>
+          <div class="row"><button class="ghost" data-goto="phone">Send them to my phone…</button></div></div>
+        <div class="card"><h3>More settings</h3>
+          <div class="row wrap"><button class="ghost" data-goto="voice">Voice, mic, speakers, wake word, speed</button><button class="ghost" data-goto="security">Permissions and safe mode</button><button class="ghost" data-goto="memory">Memory</button><button class="ghost" data-goto="evolve">Self-improvement</button></div></div>
         <div class="card"><h3>You</h3><label>Your name<input id="s-user_name"></label><label>What Pakman calls you<input id="s-persona.address"></label>
           <label class="check"><input id="s-briefing.on_start" type="checkbox"> Give me a briefing when Pakman starts</label></div>
         <div class="card"><h3>Windows</h3>

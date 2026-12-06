@@ -11,8 +11,17 @@ from .. import __version__, paths
 from . import platform as P
 
 
+# What kind of problem a failed check is, so optional extras are never shown as threats.
+OPTIONAL = {"Voice (Piper)", "Graphics card", "AI on graphics card"}
+PROBLEM = {"Data folder", "Installed version", "One copy only"}
+
+
+def category(name: str) -> str:
+    return "optional" if name in OPTIONAL else "problem" if name in PROBLEM else "setup"
+
+
 def _c(name: str, ok: bool, detail: str, fix: str = "") -> dict:
-    return {"name": name, "ok": bool(ok), "detail": detail, "fix": "" if ok else fix}
+    return {"name": name, "ok": bool(ok), "detail": detail, "fix": "" if ok else fix, "cat": category(name)}
 
 
 def run(app, devices_fn=None) -> list[dict]:

@@ -11,8 +11,8 @@ from ..computer.apps import _gui_env
 
 
 class Notifier:
-    def __init__(self, bus=None, min_interval: float = 0.5):
-        self.bus, self.min_interval = bus, min_interval
+    def __init__(self, bus=None, min_interval: float = 0.5, cfg=None):
+        self.bus, self.min_interval, self.cfg = bus, min_interval, cfg
         self._last = 0.0
         self._lock = threading.Lock()
 
@@ -20,6 +20,8 @@ class Notifier:
         self.send(title, message, urgency)
 
     def send(self, title: str, message: str, urgency: str = "normal") -> None:
+        if self.cfg is not None and not self.cfg.get("notify.enabled", True) and urgency != "critical":
+            return                                          # you turned notifications off (critical ones still come through)
         with self._lock:
             if time.time() - self._last < self.min_interval:
                 return
