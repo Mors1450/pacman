@@ -108,6 +108,72 @@ def _windows() -> list[tuple[int, str]]:
     return found
 
 
+def _proc_name(hwnd) -> str:
+    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    pid = ctypes.c_ulong()
+    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = k.OpenProcess(0x1000, False, pid.value)                 # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(520)
+        size = ctypes.c_ulong(520)
+        if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return os.path.basename(buf.value).lower()
+        return ""
+    finally:
+        k.CloseHandle(h)
+
+
+def spotify_title() -> str | None:
+    """The Spotify app's window title (None = Spotify isn't running). Spotify shows 'Artist - Song' while playing and
+    'Spotify' / 'Spotify Premium' / 'Spotify Free' while paused - the only reliable play state Windows gives us without an API."""
+    _need_windows()
+    u = ctypes.windll.user32
+    titles: list[str] = []
+    proto = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+    def cb(hwnd, _l):
+        n = u.GetWindowTextLengthW(hwnd)
+        if n:
+            buf = ctypes.create_unicode_buffer(n + 1)
+            u.GetWindowTextW(hwnd, buf, n + 1)
+            if buf.value and _proc_name(hwnd) == "spotify.exe":
+                titles.append(buf.value)
+        return True
+    u.EnumWindows(proto(cb), 0)
+    real = [t for t in titles if t not in ("GDI+ Window", "MSCTFIME UI", "Default IME") and not t.startswith(("GDI+", "Chrome Legacy"))]
+    return real[0] if real else None
+
+
+def spotify_state(title: str | None) -> str:
+    if title is None:
+        return "off"
+    return "paused" if title.strip().lower() in ("spotify", "spotify premium", "spotify free") else "playing"
+
+
+def media_smart(action: str, title_fn=None, tap=None) -> str:
+    """Play/pause that knows what Spotify is doing, so 'stop the music' never STARTS music (the media key is a toggle)."""
+    title_fn = title_fn or spotify_title
+    tap = tap or (lambda code: _tap([code]))
+    t = title_fn()
+    st = spotify_state(t)
+    if action in ("pause", "stop"):
+        if st == "playing":
+            tap(MEDIA["play-pause"])
+            return "Paused Spotify."
+        if st == "paused":
+            return "Spotify is already paused."
+        tap(MEDIA["stop"])                                       # another player: the Stop key never starts anything
+        return "Sent the stop key to whatever is playing."
+    if action == "play":
+        if st == "playing":
+            return f"Already playing: {t}"
+        tap(MEDIA["play-pause"])
+        return "Playing." if st == "paused" else "Sent play."
+    return media(action)
+
+
 def list_windows() -> str:
     return "\n".join(t for _h, t in _windows()) or "no windows"
 

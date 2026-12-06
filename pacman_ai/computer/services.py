@@ -11,6 +11,7 @@ your accounts is always your job - PacMan never types passwords."""
 from __future__ import annotations
 
 import base64
+import os
 import json
 import re
 import shutil
@@ -119,6 +120,9 @@ class Services:
         self.cfg, self.vault, self.opener, self.launcher = cfg, vault, opener, launcher
         self.run, self.urlopen, self.which, self.sleep = run, urlopen, which, sleep
         self._tok: tuple[float, str] | None = None
+        self.win = None                     # tests swap in a fake Windows layer (Spotify window title, media keys)
+        self.startfile = None
+        self.force_windows = False
 
     # ------------------------------------------------------------------ public
     # state for follow-ups ("another one", "the latest from this creator", "play it")
@@ -279,7 +283,63 @@ class Services:
         who = ", ".join(a["name"] for a in it.get("artists", [])[:2]) if it.get("artists") else ""
         return it["uri"], (f"{it['name']} - {who}" if who else it["name"])
 
+    TOP_HITS = ("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M", "Today's Top Hits")
+
+    def _spotify_uri_from_web(self, query: str) -> tuple[str, str] | None:
+        """No Spotify API keys: find the song's open.spotify.com page with a normal web search and turn it into an app link."""
+        from . import web
+        try:
+            hits = web.search(f"{query} site:open.spotify.com", self.cfg, self.vault, 6)
+        except Exception:  # noqa: BLE001
+            return None
+        for h in hits:
+            m = re.search(r"open\.spotify\.com/(?:intl-[a-z]+/)?(track|playlist|album|artist)/([A-Za-z0-9]{10,})", h.get("url", ""))
+            if m:
+                label = re.split(r"\s+[|\-]\s+(?:song|Spotify|playlist|album)", h.get("title", ""), maxsplit=1)[0].strip() or query
+                return f"spotify:{m.group(1)}:{m.group(2)}", label
+        return None
+
+    def _spotify_win(self, query: str) -> str:
+        """Windows: open the song/playlist in the Spotify app and make sure it really plays (checked from Spotify's window title)."""
+        win = self.win
+        if win is None:
+            from ..winapp import desktop_win as win
+        startfile = self.startfile or os.startfile
+        uri = label = None
+        if re.fullmatch(r"(?i)\s*today'?s top hits\s*", query):
+            uri, label = self.TOP_HITS
+        if not uri:
+            hit = self.spotify_find(re.sub(r"\b(?:the\s+)?playlist\b", "", query, flags=re.I).strip() or query,
+                                    "playlist" if re.search(r"\bplaylist\b", query, re.I) else "track")
+            uri, label = hit if hit else (None, None)
+        if not uri:
+            hit = self._spotify_uri_from_web(query)
+            uri, label = hit if hit else (None, None)
+        if not uri:
+            startfile("spotify:search:" + urllib.parse.quote(query))
+            return f"Opened Spotify's search for \"{query}\" - press play on the top result."
+        before = win.spotify_title()
+        startfile(uri)
+        title = None
+        for _ in range(16):                                  # Spotify often starts it by itself
+            self.sleep(0.5)
+            title = win.spotify_title()
+            if title and win.spotify_state(title) == "playing" and title != before:
+                return f"Playing {title} on Spotify."
+        if win.spotify_state(title) != "playing":
+            win.media_smart("play")
+            self.sleep(2.5)
+            title = win.spotify_title()
+            if win.spotify_state(title) == "playing":
+                words = {w for w in re.findall(r"[a-z0-9]{3,}", (label or "").lower())}
+                if ":playlist:" in uri or ":album:" in uri or words & set(re.findall(r"[a-z0-9]{3,}", title.lower())):
+                    return f"Playing {title} on Spotify."
+                win.media_smart("pause")                     # it resumed the OLD song instead: don't pretend
+        return f"Opened {label} in Spotify, but it didn't start by itself - press play on it."
+
     def _spotify(self, query: str, action: str) -> str:
+        if os.name == "nt" or self.force_windows:
+            return self._spotify_win(query)
         spotify_running = False
         if self.which("playerctl"):
             r = self.run(["playerctl", "-l"], capture_output=True, text=True, timeout=5)

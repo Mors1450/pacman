@@ -235,7 +235,9 @@ def media(action: str) -> str:
         raise ValueError("play, pause, toggle, next, previous or stop")
     if IS_WIN:
         from ..winapp import desktop_win
-        return desktop_win.media("play-pause" if a in ("play", "pause", "play-pause") else a)
+        if a in ("play", "pause", "stop"):
+            return desktop_win.media_smart(a)
+        return desktop_win.media(a)
     r = _run([_need_tool("playerctl"), a])
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[:120] or "no media player is running")
