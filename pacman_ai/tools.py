@@ -888,6 +888,35 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path="", args="", error="": debugger.explain(error) if error else debugger.run_and_debug(app.sandbox, path, args), 2)
     T("dev.fix_screen", "Read the error currently on the screen (terminal, editor, browser, installer) and diagnose it",
       {}, lambda: __import__("pacman_ai.dev.screenfix", fromlist=["diagnose"]).diagnose(__import__("pacman_ai.intel.vision", fromlist=["ocr"]).ocr(screenshot.capture()) or ""), 1, untrusted=True)
+    def _web_login(url, username, secret, submit=True):
+        import time as _t
+        pw = app.vault.get(secret)
+        if not pw:
+            return f"no secret named '{secret}' in the vault (or the vault is locked). Add it in the Vault tab first."
+        browser.open_url(url)
+        _t.sleep(5)
+        apps.type_text(username)
+        apps.press_key("Tab")
+        apps.type_text(pw)
+        if str(submit).lower() not in ("false", "0", "no"):
+            apps.press_key("Return")
+        return f"typed the login for {username} on {short(url, 60)}" + (" and pressed Enter" if str(submit).lower() not in ("false", "0", "no") else "") + ". The password was not shown anywhere."
+    T("web.login", "Log in to a website for you: opens the page, types the username, then the password from the vault (never shown), and presses Enter. Click the username box first if the page doesn't focus it. Asks you first.",
+      {"url": "login page", "username": "your username or email", "secret": "vault name holding the password", "submit?": "press Enter after (default true)"},
+      _web_login, lambda a: (3, "log in at " + short(str(a.get("url", "")), 60) + " as " + short(str(a.get("username", "")), 40)))
+    def _site_build(spec, name="my-site"):
+        import re as _re
+        slug = _re.sub(r"[^a-z0-9-]+", "-", str(name).lower()).strip("-") or "my-site"
+        folder = os.path.join(os.path.expanduser("~"), "PakmanSites", slug)
+        os.makedirs(folder, exist_ok=True)
+        out = app.code_agent.run("Build a complete, good-looking, mobile-friendly static website (index.html, style.css, optional script.js; no build step, no external dependencies). " + str(spec), folder, None, 3, "html")
+        idx = os.path.join(folder, "index.html")
+        if os.path.exists(idx):
+            browser.open_url("file:///" + idx.replace("\\", "/").lstrip("/"))
+        return f"site folder: {folder}\n{out}"
+    T("site.build", "Make a website for the user: writes index.html/style.css into a folder under PakmanSites and opens it in the browser. Asks you first.",
+      {"spec": "what the site is for and how it should look", "name?": "folder name"},
+      _site_build, lambda a: (3, "build a website into your PakmanSites folder: " + short(str(a.get("spec", "")), 100)))
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
     T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),

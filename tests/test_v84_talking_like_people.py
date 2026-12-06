@@ -586,3 +586,21 @@ class SelfRepairTests(unittest.TestCase):
         selfrepair.end()
         app = t.make_app()
         self.assertIsInstance(selfrepair.startup_check(app, None), list)
+
+
+class WebToolsTests(unittest.TestCase):
+    def test_login_and_site_tools(self):
+        from pacman_ai.core import offline
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        for name in ("web.login", "site.build", "dev.fix_screen", "memory.about_me"):
+            self.assertIsNotNone(app.registry.get(name), name)
+        tool = app.registry.get("web.login")
+        risk = tool.risk({"url": "https://example.com", "username": "me", "secret": "x"})
+        self.assertGreaterEqual(risk[0] if isinstance(risk, tuple) else risk, 3)          # always asks
+        out = tool.fn(url="https://example.com", username="me", secret="nope")
+        self.assertIn("no secret", out)
+        self.assertEqual(offline.intent("make me a website for my bakery")["tool"], "site.build")
