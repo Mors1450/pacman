@@ -73,6 +73,20 @@ def run(app, devices_fn=None) -> list[dict]:
         out.append(_c("AI model", have, f"{cur} is installed" if have else f"{cur} isn't installed (installed: {', '.join(env['models']) or 'none'})", "pull_model"))
     g = env["gpus"]
     out.append(_c("Graphics card", bool(g), (f"{g[0]['name']} ({g[0]['vram_gb']:.0f} GB)" if g else "no NVIDIA GPU detected - AI will run on the CPU (slower)"), ""))
+    if env["ollama_running"] and g:
+        try:                                                # is the loaded model really on the graphics card? (CPU inference = slow replies + a busy llama-server)
+            import json as _j
+            import urllib.request as _u
+            with _u.urlopen("http://127.0.0.1:11434/api/ps", timeout=2) as r:
+                loaded = _j.loads(r.read().decode("utf-8")).get("models") or []
+            if loaded:
+                size = sum(m.get("size", 0) for m in loaded) or 1
+                vram = sum(m.get("size_vram", 0) for m in loaded)
+                pct = int(100 * vram / size)
+                out.append(_c("AI on graphics card", pct >= 80, f"{pct}% of the model is on the GPU" if pct >= 80 else
+                              f"only {pct}% on the GPU - replies will be slow. Update NVIDIA drivers and Ollama (new cards need the newest), or pick a smaller model", ""))
+        except Exception:  # noqa: BLE001
+            pass
     # --- data folder writable
     try:
         t = paths.file(".write_test")
