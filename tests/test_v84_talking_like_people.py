@@ -604,3 +604,20 @@ class WebToolsTests(unittest.TestCase):
         out = tool.fn(url="https://example.com", username="me", secret="nope")
         self.assertIn("no secret", out)
         self.assertEqual(offline.intent("make me a website for my bakery")["tool"], "site.build")
+
+
+class QuietCpuTests(unittest.TestCase):
+    def test_engine_never_alerts_and_unknown_is_low(self):
+        import os
+        from unittest import mock
+        from pacman_ai.security import monitor as M
+        pm = M.ProcessMonitor()
+        base = {"pid": 5, "exe": "", "cmd": "", "cpu": 300.0}
+        with mock.patch.object(M.os, "name", "nt"):
+            for _ in range(6):
+                self.assertEqual(pm.assess(dict(base, name="llama-server.exe")), [])
+            pm._hot.clear()
+            sev = set()
+            for _ in range(6):
+                sev |= {s for s, _r in pm.assess(dict(base, pid=6, name="game.exe"))}
+            self.assertEqual(sev, {"low"})

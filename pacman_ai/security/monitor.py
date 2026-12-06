@@ -41,6 +41,9 @@ WIN_FAKE_UPDATERS = frozenset({"windowsupdater.exe", "windowsupdate.exe", "winup
                                "windowsupdateservice.exe", "microsoftupdate.exe", "winupdate.exe", "windowsupdates.exe"})
 
 
+WIN_OWN_ENGINE = frozenset({"llama-server.exe", "ollama.exe", "ollama app.exe", "ollama_llama_server.exe", "pakman.exe", "pacman.exe"})
+
+
 def win_trusted_location(exe: str) -> bool:
     """Is this program inside the Windows folder or Program Files (where installed software lives)?"""
     e = os.path.normcase(str(exe)).replace("/", "\\")
@@ -136,12 +139,16 @@ class ProcessMonitor:
         if REVERSE_SHELL.search(cmd):
             out.append(("high", "command line looks like a reverse shell"))
         out += win_masquerade(name, exe)
+        if os.name == "nt" and name in WIN_OWN_ENGINE:
+            return out                                        # the AI engine itself is meant to use the CPU/GPU while thinking
         if p["cpu"] > 90:
             self._hot[p["pid"]] = self._hot.get(p["pid"], 0) + 1
             if self._hot[p["pid"]] >= 4:
                 if os.name == "nt" and exe and not win_trusted_location(exe):
                     out.append(("high", f"using nearly all your CPU ({p['cpu']:.0f}%) and it is not a standard Windows or installed program ({exe}). "
                                         "Open Task Manager, right-click it, 'Open file location', and scan it with Microsoft Defender"))
+                elif os.name == "nt":
+                    out.append(("low", f"sustained very high CPU ({p['cpu']:.0f}%)"))        # unknown path on Windows: a busy game/browser/updater is normal, not an alert
                 else:
                     out.append(("medium", f"sustained very high CPU ({p['cpu']:.0f}%)"))
         else:
