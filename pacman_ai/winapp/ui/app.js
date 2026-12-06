@@ -501,6 +501,28 @@ $('jv-menu').onclick=()=>showTab('home');
 $('jv-new').onclick=()=>$('newconv').onclick();
 let jvText='';
 $('jv-copy').onclick=()=>{ if(jvText) copyText(jvText) };
+// The Pakman screen shows only what Pakman says, in plain words: no tool names, file paths, raw links, JSON or tracebacks
+// (the Assistant page still has the full detail).
+const TOOLNAME=/`?\b(?:browser|image|fs|terminal|app|calls|web|spotify|media|memory|system|services|desk|screen|vision|dev|git|bg|learn|research|notes|phone|net|security|guardian|clipboard|window|kb|math|weather|schedule|task|tasks|agent|agents)\.[a-z_]{2,}\b`?/g;
+function plain(text){
+  const out=[];
+  for(let line of String(text||'').split('\n')){
+    const t=line.trim();
+    if(/^\[\[image:[^\]]+\]\]$/.test(t)){ out.push(t); continue }
+    if(/^(Traceback|File ".*", line|\[tool|tool_result|```)/.test(t)) continue;
+    if(/^[\[{].*["']\s*:/.test(t)) continue;                                   // a JSON blob
+    if(/^\**sources?\**:?\**$/i.test(t)) break;                                    // the source list stays on the Assistant page
+    line=line.replace(new RegExp('\\b(?:I\\s+)?(?:used|using|via|ran|called)\\s+(?:the\\s+)?'+TOOLNAME.source+'(?:\\s+tool)?\\s*(?:and\\s+|to\\s+)?','g'),'');
+    line=line.replace(/\bSaved (?:as|to) \S+/g,'').replace(/(?:[A-Za-z]:\\|\\\\)[^\s'"<>|]+/g,'').replace(/(?:^|\s)\/(?:home|tmp|usr|var|root|Users)\/\S+/g,' ')
+      .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g,'$1').replace(/https?:\/\/(?:www\.)?([^\/\s)]+)\S*/g,'$1').replace(TOOLNAME,'')
+      .replace(/\(\s*\)|\s+([.,;:!?])/g,'$1').replace(/[ \t]{2,}/g,' ');
+    if(/^\s*(?:[-*•]|\d+\.)?\s*(?:[a-z0-9-]+\.)+[a-z]{2,}\s*$/i.test(line)) continue;   // a line that was only a link
+    line=line.replace(/\s+$/,''); out.push(line.replace(/^(\s*)([a-z])/,(m,a,b)=>a+b.toUpperCase()));
+  }
+  const r=out.join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  return r || (String(text||'').trim()?'Done.':'');
+}
+window.PKplain=plain;
 function jvRender(){
   if(!S) return; const box=$('jv-reply'); let text='', cls='jvreply';
   if(S.busy){ text=S.live||''; cls+=' live' }
@@ -509,7 +531,7 @@ function jvRender(){
   { const lu=[...S.transcript].reverse().find(m=>m.who==='you'); const v0=S.voice||{}; const h=v0.heard?('🎤 '+v0.heard):(lu?lu.text:''); const hb=$('jv-heard'); if(hb.textContent!==h) hb.textContent=h }
   { const cb=$('jv-call'); const c=S.call; cb.hidden=!c; if(c){ const sig=JSON.stringify(c); if(cb.dataset.sig!==sig){ cb.dataset.sig=sig; clear(cb);
       cb.append(el('div','jvcallhead','📞 On a call with '+c.who+' · '+Math.floor(c.secs/60)+':'+String(c.secs%60).padStart(2,'0'))); for(const l of c.lines) cb.append(el('div','jvcallline',l)) } } }
-  $('jv-suggest').hidden=!!(text||S.busy||S.call); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
+  text=plain(text); $('jv-suggest').hidden=!!(text||S.busy||S.call); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
   const v=S.voice||{}; if(Date.now()>jvHold) $('jv-mic').classList.remove('on'); if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
   $('jv-stop').hidden=!S.busy; $('jv-send').hidden=!!S.busy && !$('jv-ask').value.trim();

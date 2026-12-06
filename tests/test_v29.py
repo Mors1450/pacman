@@ -56,6 +56,17 @@ class Browse(PMCase):
         self.call("browser.pullup", {"query": "x", "count": "99"})
         self.assertEqual(len(self.opened), 3)               # only 3 safe results existed, never local/file URLs
 
+    def test_pullup_opens_the_one_best_page_with_a_short_reply(self):
+        import pacman_ai.computer.web as w
+        w.search = lambda *a, **k: [
+            {"title": "Best Buy Canada", "url": "https://www.bestbuy.ca/en-ca", "snippet": ""},
+            {"title": "Electric Bikes | Best Buy", "url": "https://www.bestbuy.ca/en-ca/category/electric-bikes/1234", "snippet": ""},
+            {"title": "Other", "url": "https://c.example.org/z", "snippet": ""}]
+        r = self.call("browser.pullup", {"query": "electric bikes at best buy"})
+        self.assertEqual(self.opened, ["https://www.bestbuy.ca/en-ca/category/electric-bikes/1234"])   # not the home page, not 3 tabs
+        self.assertEqual(r.output.strip(), "Opened Electric Bikes | Best Buy (bestbuy.ca).")
+        self.assertNotIn("https://", r.output)
+
     def test_pullup_falls_back_to_google(self):
         import pacman_ai.computer.web as w
         w.search = lambda *a, **k: []

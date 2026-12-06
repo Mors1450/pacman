@@ -323,6 +323,10 @@ class Services:
         uri = label = None
         if re.fullmatch(r"(?i)\s*today'?s top hits\s*", query):
             uri, label = self.TOP_HITS
+        key = re.sub(r"\s+", " ", query.lower()).strip()
+        cache = dict(self.cfg.get("spotify.uri_cache", {}) or {})
+        if not uri and isinstance(cache.get(key), list) and len(cache[key]) == 2:
+            uri, label = cache[key]                          # asked for before: no search at all (instant)
         if not uri:
             hit = self.spotify_find(re.sub(r"\b(?:the\s+)?playlist\b", "", query, flags=re.I).strip() or query,
                                     "playlist" if re.search(r"\bplaylist\b", query, re.I) else "track")
@@ -333,23 +337,38 @@ class Services:
         if not uri:
             startfile("spotify:search:" + urllib.parse.quote(query))
             return f"Opened Spotify's search for \"{query}\" - press play on the top result."
+        if key and cache.get(key) != [uri, label]:
+            cache[key] = [uri, label]
+            if len(cache) > 60:
+                cache = dict(list(cache.items())[-60:])
+            try:
+                self.cfg.set("spotify.uri_cache", cache)
+            except Exception:  # noqa: BLE001 - a cache, never a reason to fail
+                pass
         before = win.spotify_title()
         startfile(uri)
-        title = None
-        for _ in range(16):                                  # Spotify often starts it by itself
-            self.sleep(0.5)
+        words = {w for w in re.findall(r"[a-z0-9]{3,}", (label or "").lower())}
+        ours = lambda t: (":playlist:" in uri or ":album:" in uri or ":artist:" in uri   # noqa: E731
+                          or bool(words & set(re.findall(r"[a-z0-9]{3,}", (t or "").lower()))))
+        title, pressed = None, False
+        for i in range(24):                                  # check 4x a second for up to 6 s
+            self.sleep(0.25)
             title = win.spotify_title()
-            if title and win.spotify_state(title) == "playing" and title != before:
+            if title and win.spotify_state(title) == "playing" and title != before and (not pressed or ours(title)):
                 return f"Playing {title} on Spotify."
-        if win.spotify_state(title) != "playing":
+            if i == 7 and win.spotify_state(title) != "playing":   # 2 s in and still paused: press play now, don't wait
+                win.media_smart("play")
+                pressed = True
+        if pressed and win.spotify_state(title) == "playing":
+            if ours(title):
+                return f"Playing {title} on Spotify."
+            win.media_smart("pause")                         # it resumed the OLD song instead: don't pretend
+        elif not pressed and win.spotify_state(title) != "playing":
             win.media_smart("play")
-            self.sleep(2.5)
+            self.sleep(1.5)
             title = win.spotify_title()
-            if win.spotify_state(title) == "playing":
-                words = {w for w in re.findall(r"[a-z0-9]{3,}", (label or "").lower())}
-                if ":playlist:" in uri or ":album:" in uri or words & set(re.findall(r"[a-z0-9]{3,}", title.lower())):
-                    return f"Playing {title} on Spotify."
-                win.media_smart("pause")                     # it resumed the OLD song instead: don't pretend
+            if win.spotify_state(title) == "playing" and title != before:
+                return f"Playing {title} on Spotify."
         return f"Opened {label} in Spotify, but it didn't start by itself - press play on it."
 
     def _spotify(self, query: str, action: str) -> str:

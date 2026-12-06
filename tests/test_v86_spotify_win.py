@@ -90,3 +90,20 @@ class PlayWithoutNamingSpotify(SpotifyWindows):
             out = s._play_anywhere("some drake")
         self.assertEqual(opened, ["spotify:artist:3TVXtAsR1Inumwj472S9r4"])
         self.assertIn("Playing Drake - Headlines", out)
+
+
+class FasterSpotify(SpotifyWindows):
+    def test_second_time_needs_no_search_and_play_is_pressed_early(self):
+        hits = [{"title": "Not Like Us - song and lyrics by Kendrick Lamar | Spotify", "url": "https://open.spotify.com/track/6AI3ezQ4o3HUoP6Dhudph3", "snippet": ""}]
+        win = FakeWin(["Spotify Premium"], after_play="Kendrick Lamar - Not Like Us")
+        s, opened = self._svc(win)
+        waited = []
+        s.sleep = waited.append
+        with mock.patch("pacman_ai.computer.web.search", return_value=hits):
+            self.assertIn("Playing Kendrick Lamar", s._spotify_win("Not like us"))
+        self.assertLessEqual(sum(waited), 2.5)                                  # play pressed ~2 s in, not after 8 s
+        win2 = FakeWin(["Spotify Premium"], after_play="Kendrick Lamar - Not Like Us")
+        s.win = win2
+        with mock.patch("pacman_ai.computer.web.search", side_effect=AssertionError("searched again")):
+            self.assertIn("Playing Kendrick Lamar", s._spotify_win("not like  us"))
+        self.assertEqual(opened[-1], "spotify:track:6AI3ezQ4o3HUoP6Dhudph3")

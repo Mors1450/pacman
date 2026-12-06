@@ -39,6 +39,8 @@ class SpeechHelpers(PMCase):
         long = clean_for_speech("Sentence number one is here. " * 40, 100)
         self.assertLess(len(long), 160)
         self.assertTrue(long.endswith("on screen."))
+        said = clean_for_speech("[[image:img-1.png]]\nI used browser.pullup and opened it [1]. Saved as C:\\Users\\me\\x.png\n\nSources:\n- https://a.org/x")
+        self.assertEqual(said, "opened it.")                     # no tool names, paths, citations or source lists read out
 
     def test_split_sentences_merges_fragments(self):
         parts = split_sentences("Ok. Fine. This one is a longer sentence. Short.")
@@ -142,7 +144,7 @@ class Briefing(PMCase):
 
     def test_briefing_via_ask_and_slash_command(self):
         app = self.make_app()
-        self.assertIn("Good morning", app.ask("good morning", approver=AlwaysYes()).answer)
+        self.assertRegex(app.ask("good morning", approver=AlwaysYes()).answer, r"Good (morning|afternoon|evening)")   # not clock-dependent
         from pacman_ai.interface import commands
         self.assertIn("Good", commands.handle(app, "/briefing"))
 

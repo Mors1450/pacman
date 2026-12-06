@@ -332,3 +332,38 @@ class FilesPageInRealBrowser(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class PlainPakmanScreen(ChatInRealBrowser):
+    """The user: 'i dont wanna see its code and what its doing on the screen i just want it to do it'."""
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_screen_hides_paths_tool_names_links_and_json(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("voice.speak_replies", False)
+        hud, g = self.serve(app)
+        raw = ("I used browser.pullup and opened it: https://www.bestbuy.ca/en-ca/category/e-bikes/123\n"
+               "{\"tool\": \"fs.list\", \"args\": {}}\nSaved as C:\\Users\\me\\AppData\\Pakman\\notes.txt\n\nSources:\n- https://en.wikipedia.org/wiki/X")
+        g.add("you", "pull up e-bikes")
+        g.add("pacman", raw)
+        try:
+            with sync_playwright() as pw:
+                b = pw.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1273, "height": 819})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                self.until(lambda: "bestbuy.ca" in p.inner_text("#jv-reply"))
+                shown = p.inner_text("#jv-reply")
+                self.assertEqual(shown.strip(), "Opened it: bestbuy.ca")
+                for bad in ("browser.pullup", "https://", "C:\\", "\"tool\"", "Sources", "wikipedia"):
+                    self.assertNotIn(bad, shown)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()

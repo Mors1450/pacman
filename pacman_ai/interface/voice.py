@@ -45,12 +45,21 @@ def sapi_command(speed: float, volume: int, voice: str = "") -> list[str]:
 
 def clean_for_speech(text: str, limit: int = 400) -> str:
     """Make text pleasant to hear: no markdown, URLs, code, emoji or giant dumps."""
+    text = re.split(r"(?im)^\s*\**sources?\**:?\**\s*$", text, maxsplit=1)[0]          # never read the source list out
+    text = re.sub(r"\[\[image:[^\]]+\]\]|\bSaved (?:as|to) \S+", " ", text)
+    text = re.sub(r"(?m)^\s*[\[{].*[\"']\s*:.*$", " ", text)                           # a JSON line
     text = re.sub(r"```.*?```", " (code on screen) ", text, flags=re.S)
+    text = re.sub(r"\[([^\]]+)\]\(https?:[^)]+\)", r"\1", text)
     text = re.sub(r"https?://\S+", " link ", text)
+    text = re.sub(r"(?:[A-Za-z]:\\|\\\\)[^\s'\"<>|]+", " ", text)                           # C:\\Users\\... paths
+    text = re.sub(r"\[\d+\]", "", text)                                                      # [1] citation marks
+    text = re.sub(r"\b(?:I\s+)?(?:used|using|via|ran|called)\s+(?:the\s+)?`?(?:browser|image|fs|terminal|app|web|spotify|media|memory|system)\.[a-z_]{2,}`?(?:\s+tool)?[.,]?\s*(?:and\s+)?", "", text)
+    text = re.sub(r"`?\b(?:browser|image|fs|terminal|app|calls|web|spotify|media|memory|system|desk|vision|dev|git|bg|learn|research|notes|phone|net|security|clipboard|window|kb|math|weather|schedule|task|agents?)\.[a-z_]{2,}\b`?", " ", text)
     text = _EMOJI.sub(" ", text)
     text = re.sub(r"[#*_`>|~\[\]{}]+", " ", text)
     text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
     text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text)
     if len(text) <= limit:
         return text
     cut = text[:limit]

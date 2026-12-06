@@ -4,6 +4,9 @@ from __future__ import annotations
 from . import __version__
 
 CHANGES = [
+    "\"Pull up ___\" opens the one best page and tells you in one line, instead of three tabs and a list of links.",
+    "Spotify starts faster: I press play after 2 seconds instead of 8, and songs you asked for before play with no search.",
+    "The Pakman screen and my voice give you just the answer: no tool names, file paths, links or code.",
     "Pull up real photos: say \"pull up a photo of ...\" and it shows one on the screen.",
     "I ignore background noise and half-heard scraps instead of acting on them, and I never run computer commands, write, delete or "
     "move things unless you actually asked for that.",

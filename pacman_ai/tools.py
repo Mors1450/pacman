@@ -794,24 +794,38 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         from urllib.parse import quote_plus
         return browser.open_url("https://www.google.com/search?q=" + quote_plus(query))
 
-    def _pullup(query, n=3):
+    def _pullup(query, n=1):
+        """'Pull up e-bikes under 2000': open the BEST matching page (not three tabs) and say so in one line."""
+        from urllib.parse import urlparse as _up
         from .computer import web as _w
-        n = max(1, min(_num(n, 3, int), 5))
+        n = max(1, min(_num(n, 1, int), 5))
         hits = browser_web_search_raw(query)
-        opened, lines = 0, []
-        for h in hits:
-            if opened >= n:
+        words = {w for w in re.findall(r"[a-z0-9]{3,}", str(query).lower()) if w not in ("the", "and", "for", "best", "some", "find", "me")}
+
+        def score(h):
+            u = _up(h.get("url", ""))
+            text = (h.get("title", "") + " " + u.path.replace("-", " ").replace("/", " ")).lower()
+            hit = sum(w in text for w in words)
+            root = u.path in ("", "/") or re.fullmatch(r"/[a-z]{2}(?:-[a-z]{2})?/?", u.path or "") is not None
+            return hit - (2 if root else 0)                   # a shop's home page is not "the e-bike page"
+        ranked = sorted(hits, key=score, reverse=True)
+        opened = []
+        for h in ranked:
+            if len(opened) >= n:
                 break
             try:
                 _w.check_url(h["url"])                          # public http(s) pages only
                 browser.open_url(h["url"])
-                opened += 1
-                lines.append(f"{opened}. {h['title']}\n   {h['url']}\n   {h['snippet'][:140]}")
+                opened.append(h)
             except Exception:
                 continue
         if not opened:
-            return _google(query) + " (no direct results, so I opened a Google search instead)"
-        return f"Opened {opened} page(s) in your browser for '{query}':\n" + "\n".join(lines)
+            _google(query)
+            return f"Opened a Google search for {query}."
+        site = lambda h: (_up(h["url"]).hostname or "").removeprefix("www.")   # noqa: E731
+        if len(opened) == 1:
+            return f"Opened {opened[0]['title'][:80]} ({site(opened[0])})."
+        return f"Opened {len(opened)} pages: " + "; ".join(f"{h['title'][:60]} ({site(h)})" for h in opened) + "."
 
     def _research_notes(topic, depth="normal", open_sources=False):
         sources = app.research.gather(topic, depth)
@@ -832,8 +846,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return f"{body[:1500]}\n\n{r}{opened}"
 
     T("browser.google", "Open a Google search for a query in your real browser", {"query": "what to search"}, lambda query: _google(query), 1)
-    T("browser.pullup", "Search the web and open the top few results in your browser tabs (max 5) and list them", {"query": "what to pull up", "count?": "default 3"},
-      lambda query, count=3: _pullup(query, count), 1, untrusted=True)
+    T("browser.pullup", "Pull up the best web page for something in your browser ('pull up e-bikes under 2000'); count opens more tabs (max 5)", {"query": "what to pull up", "count?": "default 1"},
+      lambda query, count=1: _pullup(query, count), 1, untrusted=True)
     T("research.notes", "Research a topic on the web and save cited notes you can reopen later (optionally open the sources)",
       {"topic": "what to research", "depth?": "quick|normal|deep", "open_sources?": "true to open top sources in browser"},
       lambda topic, depth="normal", open_sources=False: _research_notes(topic, depth, open_sources), 1, untrusted=True)
