@@ -76,15 +76,37 @@ function testBtn(id, kind, out){ $(id).onclick = async () => { const o=$(out); o
 testBtn('t-mic','mic','r-mic'); testBtn('t-speaker','speaker','r-speaker'); testBtn('t-voice','voice','r-speaker');
 
 // ---- chat
-$('askform').onsubmit = async e => { e.preventDefault(); const t=$('ask').value.trim(); if(!t) return; $('ask').value='';
-  try{ const r = await post('/api/app/send',{text:t}); if(!r.ok) toast(r.error) }catch(x){toast(x.message)} poll() };
+let pend=[];
+function renderChips(){ const c=$('chips'); clear(c); pend.forEach((f,i)=>{ const b=el('span','chip',f.name+' ✕'); b.onclick=()=>{ pend.splice(i,1); renderChips() }; c.append(b) }) }
+async function addFile(f){
+  if(f.size>20*1024*1024){ toast('That file is over 20 MB'); return }
+  const buf=new Uint8Array(await f.arrayBuffer()); let bin=''; for(let i=0;i<buf.length;i+=0x8000) bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
+  try{ const r=await post('/api/app/upload',{name:f.name||'pasted.png',data:btoa(bin)}); pend.push({name:r.name,path:r.path}); renderChips() }catch(e){ toast(e.message) } }
+$('attach').onclick=()=>$('filepick').click();
+$('filepick').onchange=async e=>{ for(const f of e.target.files) await addFile(f); e.target.value='' };
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',async e=>{ e.preventDefault(); for(const f of (e.dataTransfer&&e.dataTransfer.files)||[]) await addFile(f) });
+$('ask').addEventListener('paste',async e=>{ for(const it of (e.clipboardData&&e.clipboardData.items)||[]) if(it.kind==='file'){ const f=it.getAsFile(); if(f){ e.preventDefault(); await addFile(f) } } });
+$('askform').onsubmit = async e => { e.preventDefault(); const t=$('ask').value.trim(); if(!t && !pend.length) return; $('ask').value=''; const files=pend.map(f=>f.path); pend=[]; renderChips();
+  try{ const r = await post('/api/app/send',{text:t,files:files}); if(!r.ok) toast(r.error) }catch(x){toast(x.message)} poll() };
+async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Copied') }catch(e){ const a=document.createElement('textarea'); a.value=t; document.body.append(a); a.select(); try{ document.execCommand('copy'); toast('Copied') }catch(x){ toast('Select the text and press Ctrl+C') } a.remove() } }
+function msgNode(m){
+  const d=el('div','msg '+m.who);
+  const parts=m.text.split('```');
+  parts.forEach((p,i)=>{ if(i%2===1){ const code=p.replace(/^[a-zA-Z0-9+-]*\n/,''); const pre=el('pre','codeblk',code.trim()); const b=el('button','copy','Copy code'); b.onclick=()=>copyText(code.trim()); d.append(pre,b) } else if(p) d.append(document.createTextNode(p)) });
+  if(m.who==='pacman'||m.who==='pakman'){ const b=el('button','copy','Copy'); b.onclick=()=>copyText(m.text); d.append(b) }
+  return d }
 function renderLog(){
-  const sig = JSON.stringify(S.transcript.map(m=>m.ts)); if(sig===lastLog) return; lastLog=sig;
-  const log=$('log'); const atEnd = log.scrollTop+log.clientHeight >= log.scrollHeight-40; clear(log);
-  if(!S.transcript.length) log.append(el('div','msg system','Say “Hey Pakman” or type below.'));
-  for(const m of S.transcript) log.append(el('div','msg '+m.who, m.text));
-  if(atEnd||true) log.scrollTop = log.scrollHeight;
+  const q=($('chatfind').value||'').toLowerCase();
+  const sig = JSON.stringify(S.transcript.map(m=>m.ts))+q; if(sig===lastLog) return; lastLog=sig;
+  const log=$('log'); clear(log);
+  const rows=S.transcript.filter(m=>!q||m.text.toLowerCase().includes(q));
+  if(!rows.length) log.append(el('div','msg system',q?'Nothing in this chat matches.':'Say “Hey Pakman” or type below.'));
+  for(const m of rows) log.append(msgNode(m));
+  log.scrollTop = q?0:log.scrollHeight;
 }
+$('chatfind').oninput=()=>{ lastLog=''; renderLog() };
+$('chatexport').onclick=()=>{ const t=S.transcript.map(m=>new Date(m.ts*1000).toLocaleTimeString()+'  '+m.who+': '+m.text).join('\n\n'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'})); a.download='pakman-chat-'+new Date().toISOString().slice(0,10)+'.txt'; document.body.append(a); a.click(); a.remove() };
 function renderApprovals(){
   const box=$('approvals'); clear(box);
   for(const a of S.approvals){

@@ -359,6 +359,7 @@ def intent(text: str) -> dict | None:
         (r"^(?:make|build|create|code)\s+(?:me\s+)?(?:a|an)\s+(?:\w+\s+)?(?:website|web ?site|web page|landing page|site)\s*(?:for|about|that|to)?\s*(.*)$", lambda m: _tool("site.build", {"spec": m.group(1) or "a simple personal website", "name": (m.group(1) or "my-site")[:30]})),
         (r"^(?:what (?:can|all can) you do|what are your (?:abilities|powers|skills|features)|what do you do|list (?:your )?(?:abilities|skills|tools|commands)|help me|help)\??$", lambda m: _tool("abilities.list", {})),
         (r"^(?:test|check|diagnose) (?:all )?(?:your |the )?(?:tools|abilities|skills)$", lambda m: _tool("tools.selftest", {})),
+        (r"^copy (?:your |the )?(?:last |previous )?(?:answer|reply|response|message)(?: to (?:the )?clipboard)?$|^copy (?:that|it)$", lambda m: _tool("clipboard.copy_last", {})),
         (r"^(?:what do you (?:remember|know) about me|what have you learned about me|show (?:me )?(?:my )?memor(?:y|ies))\??$", lambda m: _tool("memory.about_me", {})),
         (r"^(?:what do you (?:remember|know) about|recall|search memory for)\s+(.+)$", lambda m: _tool("memory.search", {"query": m.group(1)})),
         (r"^(?:research|investigate|look up)\s+(.+)$", lambda m: _tool("research.run", {"topic": m.group(1)}, "Researching - this takes a minute")),

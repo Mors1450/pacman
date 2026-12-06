@@ -33,7 +33,9 @@
           <div id="statusline" class="statusline"></div>
           <div id="log" class="log"></div>
           <div id="approvals"></div>
-          <form id="askform"><input id="ask" autocomplete="off" maxlength="2000" placeholder="Talk to Pakman — type here or just say “Hey Pakman…”"><button class="primary">Send</button></form>
+          <div id="chips" class="chips"></div>
+          <div class="row"><input id="chatfind" placeholder="Search this chat" autocomplete="off"><button id="chatexport" class="ghost" type="button">Save chat</button></div>
+          <form id="askform"><button id="attach" class="ghost" type="button" title="Attach an image, PDF, Word or text file (or drag and drop, or paste a picture)">+</button><input id="filepick" type="file" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.json,.py,.js,.html,.log"><input id="ask" autocomplete="off" maxlength="2000" placeholder="Talk to Pakman — type here, drop a file, or say “Hey Pakman…”"><button class="primary">Send</button></form>
         </div>
         <aside class="side">
           <div class="card"><h3>Listening</h3><div id="voicestate" class="big"></div><div class="meter"><div id="meterbar"></div></div><div id="micname" class="dim small"></div>
