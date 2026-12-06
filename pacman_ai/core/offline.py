@@ -104,8 +104,11 @@ def _tidy(t: str) -> str:
 
 def _sports(team: str):
     team = re.sub(r"^(?:when(?:'s| is)|is|what(?:'s| is| was)) (?:the )?", "", team.strip()).strip()
-    if team in ("you", "it", "i", "they", "he", "she", "that", "this") or len(team) < 2:
+    if team in ("you", "it", "i", "they", "he", "she", "that", "this", "a", "the") or len(team) < 2 or len(team.split()) > 4:
         return None
+    if re.match(r"(?i)^(?:text|play|send|open|start|show|find|pull|close|launch|record|save|watch|get|make|give|tell|message|email|"
+                r"call|put|load|run|stop|pause|resume|quit|exit|join|host|download|install|me|my|our|your|a|an)\b", team):
+        return None                                   # "text me the score", "play the game": not a team
     return _tool("sports.score", {"team": team})
 
 
@@ -570,7 +573,9 @@ def intent(text: str) -> dict | None:
         if m:
             # re-match against the original-case text so paths/queries keep their capitalisation
             m2 = re.search(pat, t.rstrip("?!. "), re.I)
-            return build(m2 or m)
+            r = build(m2 or m)
+            if r is not None:                    # a rule may decline ("text me the score" is not a team): later rules get their turn
+                return r
     if re.match(r"^(hi|hello|hey|yo|sup)\b", low):
         return {"final": f"At your service, {ADDRESS}. I'm running without a language model, so I take direct commands - say 'help' for the list."}
     if re.match(r"^(thanks|thank you|cheers|nice|good job|well done)", low):

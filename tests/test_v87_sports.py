@@ -64,3 +64,12 @@ class Sports(PMCase):
         self.assertEqual(I("when is the leafs game")["args"], {"team": "leafs"})
         self.assertEqual(I("my team is the leafs")["args"], {"team": "leafs"})
         self.assertIsNone(I("did you play"))
+
+
+class NotATeam(PMCase):
+    def test_declined_phrases_reach_their_real_rules(self):
+        from pacman_ai.core import offline
+        I = offline.intent
+        self.assertEqual(I("play the game")["tool"], "service.go")
+        self.assertEqual(I("text me the score")["tool"], "telephony.text_me")
+        self.assertEqual(I("start a new game")["tool"], "app.open")
