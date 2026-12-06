@@ -34,7 +34,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "evolve.code": ("bool", None), "voice.second_opinion": ("bool", None), "voice.confirm_unsure": ("bool", None),
     "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
     "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
-    "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None), "ui.core_style": ("enum", ("both", "triangle", "sphere")),
+    "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None), "briefing.weather_location": ("str", 60), "briefing.news": ("bool", None), "ui.core_style": ("enum", ("both", "triangle", "sphere")),
     "briefing.morning": ("enum", ("off", "time", "wake")), "briefing.morning_time": ("hhmm", 5),
     "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "app.hotkey_opens": ("enum", ("mini", "main")), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None),
     "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
@@ -107,6 +107,7 @@ class GuiApi:
         self.transcript: list[dict] = []
         self._next_id = 1
         self._gen = 0                                       # bumped by Stop / switching conversations: replies from before it are dropped
+        self.morning_until = 0.0                            # set by the morning briefing: the Pakman screen goes full sphere meanwhile
         self._load_chat()
         self.pull = {"model": "", "status": "", "pct": 0, "done": True, "error": ""}
         self._shown_alerts: set = set()
@@ -592,7 +593,7 @@ class GuiApi:
             tr = list(self.transcript[-80:])
         env = self._environment()
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
-                "approvals": approvals, "transcript": tr, "conv": self.active, "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
+                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": st["system"], "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
@@ -1256,11 +1257,15 @@ class GuiApi:
             self.on_hide()
         return {"ok": True}
 
+    DEFAULT_FEEDS = ["https://www.cbc.ca/webfeed/rss/rss-topstories", "https://feeds.bbci.co.uk/news/world/rss.xml"]
+
     def setting(self, b: dict) -> dict:
         key = str(b.get("key"))
         val = coerce(key, b.get("value"))
         cfg = self.app.cfg
         cfg.set(key, val)
+        if key == "briefing.news" and val and not (cfg.get("news.feeds") or []):
+            cfg.set("news.feeds", list(self.DEFAULT_FEEDS))     # turning headlines on with no feeds: start with two public ones
         note = ""
         if key == "app.start_with_windows":
             if not P.set_autostart(bool(val)):

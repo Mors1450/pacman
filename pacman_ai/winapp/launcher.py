@@ -88,7 +88,7 @@ class Runtime:
         self.hud.start()
         self.gui = GuiApi(self.app, self.hud, on_quit=self.quit, on_hide=self.hide)
         from .morning import Morning
-        self.morning = Morning(self.gui)
+        self.morning = Morning(self.gui, on_show=self.bring_up)
         self.morning.start()
         self.app.bus.subscribe(self._notify)
         threading.Thread(target=self._bring_up_ai_and_voice, daemon=True, name="pacman-startup").start()
@@ -155,6 +155,17 @@ class Runtime:
         if self.tray and self.tray.icon and self.app.cfg.get("app.close_to_tray", True):
             return                                          # keep listening in the tray
         self.quit()
+
+    def bring_up(self) -> None:
+        """Open the window if it's closed, and bring it to the front if it's behind other windows."""
+        self.show()
+        if os.name == "nt":
+            try:
+                from . import desktop_win
+                time.sleep(1.5)
+                desktop_win.focus("Pakman")
+            except Exception:  # noqa: BLE001 - not finding the window is fine
+                pass
 
     def hide(self) -> None:
         if self.window is not None and self.window.poll() is None:

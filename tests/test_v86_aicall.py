@@ -92,3 +92,17 @@ class T(PMCase):
             app.aicall.place("4165550100", "ask what time they open")
         with self.assertRaises(ValueError):
             app.aicall.place("4165550100", "ask what time they open")
+
+    def test_live_call_shows_on_the_pakman_screen(self):
+        import types as _ty
+        from pacman_ai.winapp.gui import GuiApi
+        app, fake = self._app()
+        app.aicall.setup("sk-test-0123456789abcdef")
+        app.aicall.poll_secs = 3600                       # we poll by hand below
+        app.aicall.place("4165550100", "(calling Luigi's) book a table for three at 7")
+        hud = _ty.SimpleNamespace(state=lambda: {"approvals": [], "brain": {}, "estop": False, "tasks": [], "alerts": [], "system": {}, "memories": 0})
+        g = GuiApi(app, hud, on_quit=lambda: None)
+        self.assertEqual(g.state()["call"]["who"], "Luigi's")
+        app.aicall.check(1)                               # first poll: still on the call, transcript so far
+        live = app.aicall.live_state()
+        self.assertIn("Them: 7 is booked, 8 works.", live["lines"])

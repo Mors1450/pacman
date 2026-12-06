@@ -50,8 +50,9 @@ class AICaller:
         self.app, self.cfg, self.db = app, app.cfg, app.db
         self.api_base = api_base.rstrip("/")
         self.opener = opener or urllib.request.urlopen
-        self.poll_secs = 10.0
+        self.poll_secs = 5.0
         self._times: list[float] = []
+        self.live: dict | None = None             # the call happening right now, for the Pakman screen
         self.db.script("""CREATE TABLE IF NOT EXISTS ai_calls(id INTEGER PRIMARY KEY, ts REAL, number TEXT, goal TEXT, call_id TEXT,
                           status TEXT, summary TEXT, transcript TEXT, minutes REAL, price REAL)""")
 
@@ -133,6 +134,8 @@ class AICaller:
         rid = self.db.run("INSERT INTO ai_calls(ts,number,goal,call_id,status,summary,transcript,minutes,price) VALUES (?,?,?,?,?,?,?,?,?)",
                           (now, number, goal[:500], r["call_id"], "calling", "", "", 0, 0))
         self.app.audit.log("ai_call_started", id=rid, number=number, goal=goal[:200])
+        who = re.match(r"^\(calling ([^)]+)\)", goal)
+        self.live = {"id": rid, "who": who.group(1) if who else number, "started": now, "lines": []}
         threading.Thread(target=self._watch, args=(rid, r["call_id"]), daemon=True, name="pacman-aicall").start()
         return f"Calling {number} now (call #{rid}). I'll tell you what they say when the call ends."
 
@@ -143,6 +146,10 @@ class AICaller:
         if row["status"] in ("done", "failed"):
             return row
         d = self._req("GET", f"/calls/{row['call_id']}")
+        lines_now = [f"{'Pakman' if t.get('user') == 'assistant' else 'Them'}: {t.get('text', '')}" for t in d.get("transcripts") or []
+                     if t.get("user") in ("user", "assistant")]
+        if self.live and self.live.get("id") == rid:
+            self.live["lines"] = [redact(x)[:200] for x in lines_now[-4:]]          # what's been said so far, if the service shares it mid-call
         if not d.get("completed"):
             return row
         lines = [f"{'Pakman' if t.get('user') == 'assistant' else 'Them'}: {t.get('text', '')}" for t in d.get("transcripts") or []
@@ -168,10 +175,18 @@ class AICaller:
             if row["status"] in ("done", "failed"):
                 break
         row = row or self.db.one("SELECT * FROM ai_calls WHERE id=?", (rid,))
+        if self.live and self.live.get("id") == rid:
+            self.live = None
         ok = row["status"] == "done"
         self.app.bus.publish("background_done", id=f"call{rid}", status="done" if ok else "failed",
                              prompt=f"AI call to {row['number']}: {short(row['goal'], 60)}",
                              result=(row["summary"] or "No result came back.") + (f"\n\nTranscript:\n{row['transcript'][:1200]}" if row["transcript"] else ""))
+
+    def live_state(self) -> dict | None:
+        lv = self.live
+        if not lv:
+            return None
+        return {"who": lv["who"], "secs": int(time.time() - lv["started"]), "lines": list(lv["lines"])}
 
     def recent(self, n: int = 10) -> list[dict]:
         return self.db.query("SELECT id,ts,number,goal,status,summary,transcript,minutes,price FROM ai_calls ORDER BY id DESC LIMIT ?", (n,))

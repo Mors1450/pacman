@@ -254,3 +254,5 @@ input,select,textarea{background:#0f1213}
 .toolout:empty{display:none}
 .checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px 16px;margin:8px 0}.checks label.check{margin:4px 0}.checks button{justify-self:start}
 .jvheard{color:#6f8796;font-size:13px;max-width:min(760px,92vw);margin:10px auto 0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.2em}
+.jvcall{max-width:min(680px,92vw);margin:12px auto 0;padding:10px 14px;border:1px solid rgba(255,63,208,.5);border-radius:12px;background:rgba(255,63,208,.06);text-align:left}
+.jvcall[hidden]{display:none}.jvcallhead{color:#ff8fe6;font-weight:600;margin-bottom:4px}.jvcallline{color:#cfe9f2;font-size:14px;margin:2px 0}

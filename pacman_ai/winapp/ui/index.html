@@ -37,6 +37,7 @@
         <button id="jv-menu" class="jvmenu" type="button" title="Menu">&#9776;</button>
         <div id="jv-dot" class="jvdot" title="Everything is fine"></div>
         <div class="jvstage"><canvas id="jv-tri" width="640" height="560"></canvas><div class="jvname">PAKMAN</div><div id="jv-state" class="jvstate"></div></div>
+        <div id="jv-call" class="jvcall" hidden></div>
         <div id="jv-heard" class="jvheard"></div>
         <div id="jv-reply" class="jvreply" aria-live="polite"></div>
         <div id="jv-suggest" class="jvsuggest"><button data-say="give me my morning briefing">Morning briefing</button><button data-say="play some music on spotify">Play music</button><button data-say="what am I looking at">What's on my screen?</button><button data-fill="draw me a picture of ">Draw something</button><button data-fill="research ">Research something</button><button data-say="what can you do">What can you do?</button></div>
@@ -286,7 +287,9 @@
         <div class="card"><h3>You</h3><label>Your name<input id="s-user_name"></label><label>What Pakman calls you<input id="s-persona.address"></label>
           <label class="check"><input id="s-briefing.on_start" type="checkbox"> Give me a briefing when Pakman starts</label>
           <label>Good-morning briefing (spoken, at most once a day)<select id="s-briefing.morning"><option value="wake">When I first sit down in the morning</option><option value="time">At a set time</option><option value="off">Off</option></select></label>
-          <label>Set time<input id="s-briefing.morning_time" placeholder="07:30"></label></div>
+          <label>Set time<input id="s-briefing.morning_time" placeholder="07:30"></label>
+          <label>Weather for (city)<input id="s-briefing.weather_location" placeholder="Toronto"></label>
+          <label class="check"><input id="s-briefing.news" type="checkbox"> Include top headlines</label></div>
         <div class="card"><h3>Windows</h3>
           <label class="check"><input id="s-app.start_with_windows" type="checkbox"> Start Pakman when I sign in to Windows</label>
           <label class="check"><input id="s-app.start_minimized" type="checkbox"> Start hidden in the tray</label>

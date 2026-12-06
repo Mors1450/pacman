@@ -36,8 +36,9 @@ def morning_due(cfg, now: float, idle_secs: float, last_day: str, prev_idle: flo
 
 
 class Morning:
-    def __init__(self, gui, idle_fn=None):
+    def __init__(self, gui, idle_fn=None, on_show=None):
         self.gui, self.app = gui, gui.app
+        self.on_show = on_show                                   # brings the Pakman window to the front (the launcher's show())
         if idle_fn is None:
             from ..computer.clipboard import idle_seconds as idle_fn
         self.idle_fn = idle_fn
@@ -53,6 +54,12 @@ class Morning:
     def brief(self, why: str = "") -> str:
         from ..core import briefing
         said, shown = briefing.build(self.app)
+        self.gui.morning_until = time.time() + 120               # the Pakman screen shows the big sphere while it talks you through the day
+        if self.on_show and why != "start":
+            try:
+                self.on_show()
+            except Exception:  # noqa: BLE001
+                pass
         self.gui.add("pacman", shown)
         if self.app.cfg.get("voice.speak_replies", True):
             try:

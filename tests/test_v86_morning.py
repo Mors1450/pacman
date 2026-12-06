@@ -47,3 +47,26 @@ class T(PMCase):
         m.tick(at(9))
         idle[0] = 3
         self.assertFalse(m.tick(at(9, 1)))                 # once a day
+
+
+class Settings(PMCase):
+    def test_turning_headlines_on_gives_working_feeds_and_weather_city_saves(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g.setting({"key": "briefing.news", "value": True})
+        self.assertTrue(app.news.feeds())
+        g.setting({"key": "briefing.weather_location", "value": "Toronto"})
+        self.assertEqual(app.cfg.get("briefing.weather_location"), "Toronto")
+
+    def test_morning_briefing_brings_the_window_up_and_sets_the_sphere(self):
+        from pacman_ai.winapp.gui import GuiApi
+        from pacman_ai.winapp.morning import Morning
+        app = self.make_app()
+        app.voice = None
+        app._tts = types.SimpleNamespace(speak=lambda t, follow=True: None, is_busy=lambda: False, shut_up=lambda: None)   # labelled mock
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        shown = []
+        Morning(g, idle_fn=lambda: 0, on_show=lambda: shown.append(1)).brief("morning")
+        self.assertEqual(shown, [1])
+        self.assertGreater(g.morning_until, time.time())

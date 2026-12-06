@@ -245,6 +245,7 @@ async function goChat(t){ showAssistant(); await sendText(t) }
 document.querySelectorAll('.qbtn').forEach(b=>b.onclick=()=>goChat(b.dataset.say));
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
+  if(S.morning&&S.morning*1000>Date.now()&&poll.morningShown!==S.morning){ poll.morningShown=S.morning; showTab('jarvis') }
   $('stopgen').hidden=!S.busy; jvRender(); renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
@@ -498,7 +499,9 @@ function jvRender(){
   else { const rows=S.transcript.filter(m=>m.who==='pacman'||m.who==='pakman'||m.who==='system'); const last=rows[rows.length-1]; const lastYou=[...S.transcript].reverse().find(m=>m.who==='you');
     if(last && (!lastYou || last.ts>=lastYou.ts-1)){ text=last.text; if(last.who==='system') cls+=' dim' } else if(!last){ text='' } else { text=last.text } }
   { const lu=[...S.transcript].reverse().find(m=>m.who==='you'); const v0=S.voice||{}; const h=v0.heard?('🎤 '+v0.heard):(lu?lu.text:''); const hb=$('jv-heard'); if(hb.textContent!==h) hb.textContent=h }
-  $('jv-suggest').hidden=!!(text||S.busy); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
+  { const cb=$('jv-call'); const c=S.call; cb.hidden=!c; if(c){ const sig=JSON.stringify(c); if(cb.dataset.sig!==sig){ cb.dataset.sig=sig; clear(cb);
+      cb.append(el('div','jvcallhead','📞 On a call with '+c.who+' · '+Math.floor(c.secs/60)+':'+String(c.secs%60).padStart(2,'0'))); for(const l of c.lines) cb.append(el('div','jvcallline',l)) } } }
+  $('jv-suggest').hidden=!!(text||S.busy||S.call); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
   const v=S.voice||{}; if(Date.now()>jvHold) $('jv-mic').classList.remove('on'); if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
   $('jv-stop').hidden=!S.busy; $('jv-send').hidden=!!S.busy && !$('jv-ask').value.trim();
@@ -531,7 +534,7 @@ function jvRender(){
     let target = st==='speaking' ? .45+.45*Math.abs(Math.sin(t*9.3))*Math.abs(Math.sin(t*3.1+1)) : st==='listening' ? .15+lvl*.9 : st==='busy' ? .5+.25*Math.sin(t*5) : .08+.05*Math.sin(t*1.4);
     if(reduce) target=.1; amp+=(target-amp)*.18; spin+= (st==='busy'?.018:st==='speaking'?.006:.0015);
     const W=c.width,H=c.height,cx=W/2,cy=H*.56,R=H*.36; x.clearRect(0,0,W,H);
-    const style=(S&&S.settings&&S.settings['ui.core_style'])||'both';
+    const style=(S&&S.morning&&S.morning*1000>Date.now())?'sphere':((S&&S.settings&&S.settings['ui.core_style'])||'both');
     if(style!=='triangle') plexus(t, cx, style==='sphere'?H*.5:cy, style==='sphere'?H*.42:R*1.22, amp, st, style==='sphere');
     if(style==='sphere'){ x.globalAlpha=1; return }
     const g=x.createLinearGradient(cx-R,cy-R,cx+R,cy+R); g.addColorStop(0,'#22e6ff'); g.addColorStop(1,'#ff3fd0');
