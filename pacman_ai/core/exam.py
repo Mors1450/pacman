@@ -44,6 +44,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("create a complete development roadmap", {"plan.create", "goal.plan"}),
     ("play some lofi on spotify", {"service.go"}), ("what am i looking at", {"eyes.explain", "screen.read"}),
     ("call me and tell me the build finished", {"telephony.call_me"}), ("text me dinner is ready", {"telephony.text_me"}),
+    ("send my morning briefing to my phone", {"phone.push_briefing"}), ("message my phone saying the build finished", {"phone.push"}),
     ("install skill https://github.com/o/r/blob/main/SKILL.md", {"skillpack.install"}),
 ]
 

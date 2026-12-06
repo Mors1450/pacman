@@ -86,6 +86,8 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:send|push|message|ping) (?:me |my phone )?(?:my |the )?(?:morning |daily )?(?:briefing|brief|update)(?: to my phone| on my phone)?$|^(?:send|push) (?:the )?(?:briefing|update) to my phone$", lambda m: _tool("phone.push_briefing", {})),
+        (r"^(?:send|push|message|ping) (?:my phone|it to my phone|to my phone)(?: saying| and say|:)?\s*(.+)$", lambda m: _tool("phone.push", {"text": m.group(1).strip()})),
         (r"^(?:call|phone|ring) me(?: up)? (?:and )?(?:with|and read|read) (?:me )?(?:my |the )?(?:morning |daily )?(?:briefing|brief|update|news)$", lambda m: _tool("telephony.brief_call", {})),
         (r"^(?:call|phone|ring) me(?: up)?(?: and)?(?: tell me| say| to say| and say)\s+(.+)$", lambda m: _tool("telephony.call_me", {"message": m.group(1).strip()})),
         (r"^(?:text|sms|message) me(?: and say| saying| that| to say|:)?\s+(.+)$", lambda m: _tool("telephony.text_me", {"message": m.group(1).strip()})),

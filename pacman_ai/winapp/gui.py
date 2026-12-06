@@ -265,7 +265,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -728,6 +728,49 @@ class GuiApi:
         from ..ext.registry import CallContext
         r = self.app.registry.call(name, args, CallContext(approver=self.ctl.approver, source="user"))
         return {"ok": bool(r.ok), "output": redact(str(r.output))[:12000]}
+
+    def phone_action(self, b: dict) -> dict:
+        """Your phone, free: a private Telegram bot you create (BotFather). Pakman messages you updates and the morning briefing; you can talk to it from there."""
+        from ..ext import phone as PH
+        a, act = self.app, str(b.get("action") or "status")
+        ph = a.phone
+        if act == "set_token":
+            tok = str(b.get("token") or "").strip()
+            if not PH.TOKEN_RE.match(tok):
+                raise ValueError("that doesn't look like a bot token (it looks like 123456789:ABC...). Get one from @BotFather in Telegram.")
+            try:
+                a.vault.set("telegram_bot_token", tok)
+            except Exception:  # noqa: BLE001
+                raise ValueError("the Vault is locked. Open Settings > Vault, unlock it, then try again.") from None
+            a.cfg.set("phone.enabled", True)
+            ph.token = ""
+            ph.start()
+        elif act == "pair":
+            if not ph.configured():
+                raise ValueError("save the bot token first")
+            ph.start()
+            return {"ok": True, "code": ph.new_pair_code(), "minutes": PH.PAIR_TTL // 60}
+        elif act == "settings":
+            if "push" in b:
+                a.cfg.set("phone.push_notifications", bool(b.get("push")))
+            if "briefing_time" in b:
+                t = str(b.get("briefing_time") or "").strip()
+                if t and not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", t):
+                    raise ValueError("time must look like 08:00")
+                a.cfg.set("phone.briefing_time", t)
+                a.cfg.set("phone.briefing_last", "")
+        elif act == "test":
+            n = ph.push("Pakman here: your phone is connected.")
+            if not n:
+                raise ValueError("no phone is paired yet")
+        elif act == "briefing":
+            from ..core import briefing
+            if not ph.push("Your briefing:\n" + briefing.build(a)[1]):
+                raise ValueError("no phone is paired yet")
+        elif act != "status":
+            raise ValueError("unknown phone action")
+        return {"ok": True, "configured": ph.configured(), "paired": len(ph.chats()), "push": bool(a.cfg.get("phone.push_notifications", False)),
+                "briefing_time": a.cfg.get("phone.briefing_time", "") or "", "running": bool(ph._thread)}
 
     def state_live(self) -> str:
         with self.lock:

@@ -21,6 +21,7 @@
     <button class="tab" data-tab="security">Security</button>
     <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="activity">Activity</button>
+    <button class="tab" data-tab="phone">Phone</button>
     <button class="tab" data-tab="companion">Companion</button>
     <button class="tab" data-tab="settings">Settings</button>
     <div class="grow"></div>
@@ -158,6 +159,20 @@
       <div class="dim small">Everything Pakman has learned about you, stored only on this PC. Edit anything that is wrong or delete what you do not want kept.</div>
       <div class="row"><input id="mem-new" placeholder="Tell Pakman something to remember"><button id="mem-add" class="primary">Remember</button></div>
       <div id="mem-list"></div></section>
+    <section id="tab-phone" class="tabpane"><h2>Your phone</h2>
+      <div class="dim small">Free and private. Nothing can ring or answer using your own phone number, so Pakman uses a Telegram bot that only you can talk to: it sends you updates and a morning briefing, and you can message it to ask things. Make the bot in Telegram: open @BotFather, send /newbot, and copy the token it gives you.</div>
+      <div class="grid">
+        <div class="card"><h3>1. Bot token</h3><div id="ph-state" class="big"></div>
+          <div class="row"><input id="ph-token" type="password" placeholder="123456789:ABC..."><button id="ph-save" class="primary">Save token</button></div>
+          <div class="dim small">Stored in your Vault (unlock it in Settings first).</div></div>
+        <div class="card"><h3>2. Pair your phone</h3>
+          <div class="row"><button id="ph-pair" class="primary">Get pairing code</button><button id="ph-test" class="ghost">Send test message</button></div>
+          <div id="ph-code" class="big"></div><div class="dim small">Open your bot in Telegram and send: /pair CODE</div></div>
+        <div class="card"><h3>3. What it sends</h3>
+          <label class="row"><input type="checkbox" id="ph-push"> Send alerts to my phone</label>
+          <div class="row"><input id="ph-time" placeholder="Morning briefing time, like 08:00"><button id="ph-set" class="primary">Save</button><button id="ph-brief" class="ghost">Send briefing now</button></div>
+          <div id="ph-msg" class="small"></div></div>
+      </div></section>
     <section id="tab-companion" class="tabpane">
       <h2>Companion</h2>
       <div class="dim small">A private place to talk things through. Pakman listens, reflects, and asks one gentle question at a time. It is an AI, not a therapist or a crisis service: for anything heavy or lasting, please also talk to a real person. These talks are not saved to memory or learning, and are answered by the model on your own PC by default.</div>

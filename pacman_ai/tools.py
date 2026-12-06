@@ -1195,6 +1195,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("telephony.call_me", "Phone call to YOUR number that speaks a message (costs money via Twilio; asks first; limited per hour)", {"message": "what to say"}, lambda message: app.telephony.call_me(message), 3)
     T("telephony.text_me", "Text message to YOUR number (costs money via Twilio; asks first; limited per hour)", {"message": "what to send"}, lambda message: app.telephony.text_me(message), 3)
     T("telephony.brief_call", "Call you and read your daily briefing (asks first)", {}, lambda: app.telephony.call_me(__import__("pacman_ai.core.briefing", fromlist=["build"]).build(app)[0]), 3)
+    T("phone.push_briefing", "Send the daily briefing to your paired phone (the free Telegram bot) right now", {}, lambda: f"sent to {app.phone.push('Your briefing:' + chr(10) + __import__('pacman_ai.core.briefing', fromlist=['build']).build(app)[1])} paired chat(s)", 1)
+    T("phone.push", "Send a short message to your paired phone (the free Telegram bot)", {"text": "message"}, lambda text: f"sent to {app.phone.push(str(text)[:1000])} paired chat(s)", 1)
     T("skill.forget", "Delete a learned recipe", {"id": "skill id"}, lambda id: "forgotten" if app.skills.forget(int(id)) else "no such skill", 1)
     T("mistakes.report", "Analyse recurring mistakes and how to avoid them", {}, lambda: app.mistakes.report(), 0)
     T("strategy.report", "What's working: model/tool success rates and suggestions", {}, lambda: app.strategy.report(), 0)

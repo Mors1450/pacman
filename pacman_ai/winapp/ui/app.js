@@ -455,4 +455,16 @@ function jvRender(){
     x.globalAlpha=1; }
   requestAnimationFrame(frame) })();
 
+(function(){
+  const say=t=>{$('ph-msg').textContent=t};
+  const run=async b=>{ try{ const d=await post('/api/app/phone',b); show(d); return d }catch(e){ say(e.message); return null } };
+  function show(d){ $('ph-state').textContent=!d.configured?'No bot yet':(d.paired?('Paired: '+d.paired+' phone(s)'):'Bot saved, not paired yet'); $('ph-push').checked=!!d.push; if(d.briefing_time) $('ph-time').value=d.briefing_time; }
+  $('ph-save').addEventListener('click',async()=>{ const d=await run({action:'set_token',token:$('ph-token').value}); if(d){ $('ph-token').value=''; say('Token saved.') } });
+  $('ph-pair').addEventListener('click',async()=>{ const d=await run({action:'pair'}); if(d&&d.code){ $('ph-code').textContent=d.code; say('Valid for '+d.minutes+' minutes.') } });
+  $('ph-test').addEventListener('click',async()=>{ if(await run({action:'test'})) say('Sent. Check your phone.') });
+  $('ph-set').addEventListener('click',async()=>{ if(await run({action:'settings',push:$('ph-push').checked,briefing_time:$('ph-time').value})) say('Saved.') });
+  $('ph-brief').addEventListener('click',async()=>{ if(await run({action:'briefing'})) say('Briefing sent.') });
+  document.querySelector('[data-tab=phone]').addEventListener('click',()=>run({action:'status'}));
+})();
+
 showTab('jarvis'); $('jv-ask').focus();

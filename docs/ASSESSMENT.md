@@ -68,3 +68,5 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
 - Tasks page (cancel running tasks) and Projects page (goals; "Plan it" asks the assistant).
 - Tests: 5 new unit tests + extended real-browser test (new, switch, delete, restart). Suite: 1,270 passed on Linux.
 - Not built yet: Agents, Browser and Files pages, streaming, markdown rendering.
+
+- v4.1.0 (phone): in-app Phone tab for the free Telegram bot (token to Vault, pairing code, test message, alerts toggle, daily briefing at a chosen time); tools phone.push / phone.push_briefing. Evidence: Unit (fake Telegram API, 3 tests), full suite 1288 passed on Linux. Unproven on the real phone.

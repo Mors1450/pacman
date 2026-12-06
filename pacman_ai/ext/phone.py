@@ -237,10 +237,40 @@ class PhoneBridge:
             n += 1
         return n
 
+    def push(self, text: str) -> int:
+        """Send a message to every paired chat (your phone). Returns how many chats got it."""
+        n = 0
+        self.token = self.token or self._get_token()
+        for cid in self.chats():
+            try:
+                self.send(cid, text)
+                n += 1
+            except RuntimeError as e:
+                self.app.audit.log("phone_push_error", error=str(e))
+        return n
+
+    def maybe_daily_briefing(self, now=None) -> bool:
+        """At the time you chose (phone.briefing_time, like 08:00) send the daily briefing to your phone once a day."""
+        at = str(self.cfg.get("phone.briefing_time", "") or "")
+        if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", at) or not self.chats():
+            return False
+        lt = time.localtime(now if now is not None else time.time())
+        today = time.strftime("%Y-%m-%d", lt)
+        if self.cfg.get("phone.briefing_last", "") == today or (lt.tm_hour, lt.tm_min) < (int(at[:2]), int(at[3:])):
+            return False
+        self.cfg.set("phone.briefing_last", today)                      # mark first: a failure must not repeat every poll
+        from ..core import briefing
+        self.push("Good morning. Your briefing:\n" + briefing.build(self.app)[1])
+        return True
+
     def _loop(self) -> None:
         backoff = 2.0
         while not self._stop.is_set():
             try:
+                try:
+                    self.maybe_daily_briefing()
+                except Exception as e:  # noqa: BLE001
+                    self.app.audit.log("phone_briefing_error", error=short(str(e), 150))
                 self.poll_once()
                 backoff = 2.0
             except RuntimeError as e:
