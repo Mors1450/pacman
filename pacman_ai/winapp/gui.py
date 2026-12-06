@@ -146,7 +146,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload}.get(path)
+              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -356,6 +356,21 @@ class GuiApi:
         for e in a.audit.tail(120):
             rows.append({"ts": e.get("ts"), "kind": e.get("kind"), "text": redact(json.dumps({k: v for k, v in e.items() if k not in ("ts", "kind", "hash", "prev")}, default=str))[:240]})
         return {"audit": list(reversed(rows)), "alerts": [redact(str(x.get("message") if isinstance(x, dict) else x))[:200] for x in a.security.alerts(True, 20)]}
+
+    def fix_all(self, b=None) -> dict:
+        """The one big button: run every one-click repair the health check offers."""
+        done, failed = [], []
+        for c in self.health():
+            if c.get("ok") or not c.get("fix"):
+                continue
+            if c["fix"] in ("open_mic_privacy", "open_sound_settings", "get_ollama"):
+                continue                                   # these only open a Windows page: the user has to flip the switch
+            try:
+                r = self.fix({"fix": c["fix"]})
+                (done if r.get("ok", True) else failed).append(f"{c['name']}: {r.get('message', 'fixed')}")
+            except Exception as e:  # noqa: BLE001
+                failed.append(f"{c['name']}: {str(e)[:100]}")
+        return {"fixed": done, "failed": failed, "message": (f"Fixed {len(done)} thing(s)." if done else "Nothing needed fixing.") + (f" {len(failed)} still need you." if failed else "")}
 
     def toolcheck(self) -> dict:
         """Run every harmless ability once and show which work (the pass/fail grid in the Health tab)."""

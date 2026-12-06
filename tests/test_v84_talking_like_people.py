@@ -796,3 +796,18 @@ class ManyAtOnceTests(unittest.TestCase):
         self.assertEqual(len(g), 1)
         self.assertIn("40 files", g[0]["reason"])
         self.assertEqual(len(group_findings(f[:2])), 2)
+
+
+class FixAllTests(unittest.TestCase):
+    def test_fix_all_runs_without_error(self):
+        from base import PMCase
+        from pacman_ai.winapp.gui import GuiApi
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g.health = lambda: [{"name": "x", "ok": True}, {"name": "mic page", "ok": False, "fix": "open_mic_privacy"}, {"name": "dev", "ok": False, "fix": "forget_other_copy"}]
+        r = g.fix_all({})
+        self.assertEqual(len(r["fixed"]), 1)
+        self.assertIn("Fixed 1", r["message"])
