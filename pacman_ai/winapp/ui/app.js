@@ -507,6 +507,8 @@ $('jv-stop').onclick=()=>$('stopgen').onclick();
 $('jv-menu').onclick=()=>showTab('home');
 $('jv-new').onclick=()=>$('newconv').onclick();
 let jvText='', hearAsked=false;
+$('jv-brain-go').onclick=async()=>{ try{ await post('/api/app/ollama',{action:'pull',model:(S.ollama||{}).recommended}) }catch(e){ toast(e.message) } poll() };
+$('jv-brain-no').onclick=async()=>{ try{ await post('/api/app/ollama',{action:'dismiss_upgrade'}) }catch(e){} poll() };
 $('jv-update-go').onclick=async()=>{ $('jv-update-msg').textContent='Downloading and checking the new version…'; try{ const r=await post('/api/app/update',{action:'install'}); $('jv-update-msg').textContent=r.message||r.error||'' }catch(e){ $('jv-update-msg').textContent=e.message } };
 $('jv-update-later').onclick=async()=>{ try{ await post('/api/app/update',{action:'later'}) }catch(e){} poll() };
 for(const [id,ans] of [['jv-hear-yes','yes'],['jv-hear-no','no'],['jv-hear-x','dismiss']])
@@ -546,6 +548,13 @@ function jvRender(){
       $('jv-hear-yes').hidden=$('jv-hear-no').hidden=!h.active }
     if(!S.hear_confirmed && !hearAsked && !S.hearcheck){ hearAsked=true; setTimeout(()=>{ if(S && !S.hear_confirmed && !S.hearcheck) post('/api/app/hearcheck',{answer:'start'}).then(poll).catch(()=>{}) },2500) } }
   renderAudioCheck();
+  { const ol=S.ollama||{}, pu=S.pull||{}, box=$('jv-brain'); const pulling=pu.model&&!pu.done;
+    const offer=ol.ollama_running&&ol.recommended&&!ol.has_recommended&&S.upgrade_dismissed!==ol.recommended;
+    box.hidden=!(offer||pulling)||!!S.hearcheck; if(!box.hidden){
+      const m=pulling?('Downloading my smarter brain ('+pu.model+')… '+(pu.pct||0)+'%'):pu.error?('That download stopped: '+pu.error):
+        ('I can get a smarter brain for your PC: '+ol.recommended+'. Free, runs on your graphics card, no account. It makes me much better at doing what you ask.');
+      if($('jv-brain-msg').textContent!==m) $('jv-brain-msg').textContent=m; $('jv-brain-bar').style.width=(pulling?(pu.pct||0):0)+'%';
+      $('jv-brain-go').hidden=$('jv-brain-no').hidden=!!pulling } }
   { const e=(S.voice&&S.voice.ears)||''; if($('v-ears').textContent!==e) $('v-ears').textContent=e }
   { const u=S.update, ub=$('jv-update'); ub.hidden=!u||!!S.hearcheck; if(u){ const m='A new version of Pakman is ready ('+u.version+'). It keeps all your settings and memory.'; if($('jv-update-msg').textContent!==m) $('jv-update-msg').textContent=m } }
   text=plain(text); $('jv-suggest').hidden=!!(text||S.busy||S.call||S.hearcheck); jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);

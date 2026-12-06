@@ -619,7 +619,7 @@ class GuiApi:
             tr = list(self.transcript[-80:])
         env = self._environment()
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
-                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "update": self.update_info, "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
+                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "update": self.update_info, "upgrade_dismissed": str(a.cfg.get("brain.upgrade_dismissed", "") or ""), "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": self._system_line(st["system"]), "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
@@ -1418,6 +1418,9 @@ class GuiApi:
             return {"ok": True}
         if act == "use":
             self.setting({"key": "brain.ollama_model", "value": str(b.get("model", ""))})
+            return {"ok": True}
+        if act == "dismiss_upgrade":                         # "Not now" on the smarter-brain card: don't offer this model again
+            self.app.cfg.set("brain.upgrade_dismissed", str(self._environment().get("recommended", "")))
             return {"ok": True}
         raise ValueError("unknown action")
 

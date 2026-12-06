@@ -281,3 +281,6 @@ input,select,textarea{background:#0f1213}
 .acicon{display:inline-block;width:1.4em;text-align:center;margin-right:6px;font-weight:700}
 .acstep.pass .acicon{color:#3ee6a0}.acstep.fail .acicon{color:#ff5c7a}.acstep.warn .acicon{color:#ffc94d}.acstep.skip .acicon{color:#8a93a6}
 .acdetail{color:#b7c2d6}
+
+.jvbar{height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin:0 0 10px;overflow:hidden}
+.jvbar>div{height:100%;width:0;background:linear-gradient(90deg,#22e6ff,#ff3fd0);transition:width .4s}

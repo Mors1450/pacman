@@ -451,3 +451,40 @@ class AudioCheckPage(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class SmarterBrainCard(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_offer_get_and_not_now(self):
+        import time as _t
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud, g = self.serve(app)
+        env = {"ollama_running": True, "ollama_installed": True, "models": ["llama3.2:3b"], "gpus": [], "ram_gb": 32, "recommended": "qwen3.5:9b", "has_recommended": False}
+        g._env = (_t.time() + 3600, env)                        # fake Ollama facts (labelled mock): no network here
+        pulled = []
+        g._pull = lambda model: (pulled.append(model), g.pull.update(done=True, pct=100, status="ready"))
+        try:
+            with sync_playwright() as pw:
+                b = pw.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1273, "height": 819})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.wait_for_selector("#jv-brain:not([hidden])", timeout=15000)
+                self.assertIn("qwen3.5:9b", p.inner_text("#jv-brain-msg"))
+                p.click("#jv-brain-go")
+                self.until(lambda: pulled == ["qwen3.5:9b"])
+                p.click("#jv-brain-no")
+                self.until(lambda: p.is_hidden("#jv-brain"))
+                self.assertEqual(app.cfg.get("brain.upgrade_dismissed"), "qwen3.5:9b")
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
