@@ -717,7 +717,8 @@ class GuiApi:
             self._save_chat()
         return {"ok": True}
 
-    PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list"}
+    PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
+                  "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:
         """The Files and Browser pages call real tools through the same registry and Guardian as the assistant (only a short safe list)."""

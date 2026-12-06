@@ -124,3 +124,49 @@ class ChatInRealBrowser(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class RepliesRenderInRealBrowser(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):      # (inherited test runs once, in the parent class)
+        pass
+
+    def test_markdown_code_and_model_picker(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("voice.speak_replies", False)
+        app.cfg.set("hud.allow_actions", True)
+        self.script(app, [{"final": "## Plan\n**Bold** and `x = 1`\n- one\n- two\n<img src=x onerror=alert(1)>\n```python\nprint('hi')\n```"}])
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 819})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.wait_for_selector("#jv-menu")
+                p.click("#jv-menu")
+                p.click("[data-tab=assistant]")
+                p.fill("#ask", "write me a tiny plan")
+                p.press("#ask", "Enter")
+                p.wait_for_selector(".msg.pacman strong:has-text('Bold')", timeout=15000)
+                last = p.locator(".msg.pacman").last
+                self.assertEqual(last.locator(".mdh").inner_text(), "Plan")
+                self.assertEqual(last.locator("ul.mdlist li").count(), 2)
+                self.assertEqual(last.locator(".icode").inner_text(), "x = 1")
+                self.assertEqual(last.locator("pre.codeblk").inner_text(), "print('hi')")
+                self.assertEqual(last.locator(".codelang").inner_text(), "python")
+                self.assertEqual(last.locator("img").count(), 0)                    # markup in a reply is shown as text, never run
+                self.assertIn("<img src=x", last.inner_text())
+                self.assertTrue(p.is_visible("#chatmodel"))                         # model picker in the chat
+                p.screenshot(path=__import__("os").path.join(self.home, "md.png"))
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()

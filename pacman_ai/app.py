@@ -445,6 +445,11 @@ class PacMan:
         self.history.stop()
         self.activity.stop()
         self.phone.stop()
+        if getattr(self, "webagent", None):
+            try:
+                self.webagent.close()
+            except Exception:  # noqa: BLE001
+                pass
         self.automation.stop()
         self.security.stop()
         self.api.stop()

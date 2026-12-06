@@ -70,3 +70,5 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
 - Not built yet: Agents, Browser and Files pages, streaming, markdown rendering.
 
 - v4.1.0 (phone): in-app Phone tab for the free Telegram bot (token to Vault, pairing code, test message, alerts toggle, daily briefing at a chosen time); tools phone.push / phone.push_briefing. Evidence: Unit (fake Telegram API, 3 tests), full suite 1288 passed on Linux. Unproven on the real phone.
+
+- v4.1.0 (browser + chat): Pakman's own browser via DevTools protocol (open/read/controls/click/type/enter/back/screenshot, approvals for risky clicks, refuses password/card fields); safe markdown in replies (headings, bold, inline code, lists, code blocks with language + copy); model picker in chat; approval requests visible on every screen (were only on Assistant). Evidence: Browser (real Chromium) 7 + 3 tests.

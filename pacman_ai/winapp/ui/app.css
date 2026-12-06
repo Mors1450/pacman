@@ -173,3 +173,23 @@ input,select,textarea{background:#0f1213}
 .jvsend{flex:none;border:0;border-radius:20px;padding:9px 22px;background:linear-gradient(135deg,#22e6ff,#ff3fd0);color:#000;font-weight:700}
 .jvstop{flex:none;border:1px solid #ff3fd0;color:#ff3fd0;background:none;border-radius:20px;padding:8px 16px}.jvstop[hidden]{display:none}
 #jv .chips{width:min(820px,92vw);justify-content:center}
+
+/* markdown in replies (built with textContent only) */
+.mdp{margin:2px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.mdh{font-weight:600;margin:10px 0 4px}
+.mdlist{margin:4px 0 4px 20px;padding:0}
+.mdlist li{margin:2px 0;overflow-wrap:anywhere}
+.mdgap{height:8px}
+.icode{font-family:Consolas,ui-monospace,monospace;background:rgba(255,255,255,.07);padding:1px 5px;border-radius:4px;font-size:.92em}
+.mdlink{text-decoration:underline;text-decoration-style:dotted;overflow-wrap:anywhere}
+.codewrap{position:relative;margin:8px 0}
+.codelang{font-size:11px;opacity:.6;margin-bottom:2px;font-family:Consolas,ui-monospace,monospace}
+.codewrap pre.codeblk{overflow-x:auto;max-width:100%;white-space:pre}
+#chatmodel{max-width:200px;margin-left:4px}
+.jvreply .codewrap pre{background:rgba(0,0,0,.5);border:1px solid rgba(0,229,255,.25);padding:10px;border-radius:6px;text-align:left}
+
+.apprfloat{position:fixed;right:16px;bottom:96px;z-index:50;max-width:min(440px,calc(100vw - 32px))}
+.apprfloat:empty{display:none}
+.apprfloat .appr{background:#1b1410;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.chatbar label{display:flex;align-items:center;gap:6px}
+#w-n{width:56px;flex:0 0 56px}

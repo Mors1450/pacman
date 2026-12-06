@@ -108,11 +108,39 @@ $('stopgen').onclick = async()=>{ try{ await post('/api/app/stop',{}) }catch(e){
 async function msgAction(m, action){ try{ return await post('/api/app/msg',{id:m.id, action}) }catch(e){ toast(e.message) } finally{ lastLog=''; poll() } }
 async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Copied') }catch(e){ const a=document.createElement('textarea'); a.value=t; document.body.append(a); a.select(); try{ document.execCommand('copy'); toast('Copied') }catch(x){ toast('Select the text and press Ctrl+C') } a.remove() } }
 function fmtTime(ts){ const d=new Date(ts*1000); return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) }
+
+// ---- safe markdown: builds DOM nodes with textContent only (never raw HTML), so a reply can never inject markup
+function mdInline(parent, text){
+  const re=/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\((https?:\/\/[^)\s]+)\))/g; let last=0, m;
+  while((m=re.exec(text))){ if(m.index>last) parent.append(document.createTextNode(text.slice(last,m.index)));
+    const t=m[0]; if(t.startsWith('**')) parent.append(el('strong',null,t.slice(2,-2)));
+    else if(t.startsWith('`')) parent.append(el('code','icode',t.slice(1,-1)));
+    else { const label=t.slice(1,t.indexOf('](')); parent.append(el('span','mdlink',label+' ('+m[2]+')')) }
+    last=re.lastIndex }
+  if(last<text.length) parent.append(document.createTextNode(text.slice(last)));
+}
+function mdInto(box, text, codeCopy){
+  const parts=String(text||'').split('```');
+  parts.forEach((p,i)=>{
+    if(i%2===1){ const lang=(p.match(/^[a-zA-Z0-9+#-]*(?=\n)/)||[''])[0]; const code=p.slice(lang.length).replace(/^\n/,'').replace(/\s+$/,'');
+      const wrap=el('div','codewrap'); if(lang) wrap.append(el('div','codelang',lang)); wrap.append(el('pre','codeblk',code));
+      if(codeCopy){ const b=el('button','copy','Copy code'); b.onclick=()=>copyText(code); wrap.append(b) } box.append(wrap); return }
+    let list=null;
+    for(const raw of p.split('\n')){
+      const line=raw.replace(/\s+$/,''); let m;
+      if((m=line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/))){ const ordered=/^\s*\d/.test(line);
+        if(!list||list.tagName!==(ordered?'OL':'UL')){ list=el(ordered?'ol':'ul','mdlist'); box.append(list) }
+        const li=el('li'); mdInline(li,m[1]); list.append(li); continue }
+      list=null;
+      if((m=line.match(/^#{1,4}\s+(.*)$/))){ const h=el('div','mdh'); mdInline(h,m[1]); box.append(h); continue }
+      if(!line.trim()){ if(box.lastChild && box.lastChild.className!=='mdgap') box.append(el('div','mdgap')); continue }
+      const d=el('div','mdp'); mdInline(d,line); box.append(d) }
+  });
+}
 function msgNode(m){
   const d=el('div','msg '+m.who);
   const body=el('div','body');
-  const parts=m.text.split('```');
-  parts.forEach((p,i)=>{ if(i%2===1){ const code=p.replace(/^[a-zA-Z0-9+-]*\n/,''); const pre=el('pre','codeblk',code.trim()); const b=el('button','copy','Copy code'); b.onclick=()=>copyText(code.trim()); body.append(pre,b) } else if(p) body.append(document.createTextNode(p)) });
+  if(m.who==='you') body.textContent=m.text; else mdInto(body, m.text, true);
   d.append(body);
   if(m.who!=='system'){
     const bar=el('div','msgbar'); bar.append(el('span','ts',fmtTime(m.ts)));
@@ -136,7 +164,7 @@ $('chatsearch').onclick=()=>{ const f=$('chatfind'); f.hidden=!f.hidden; if(!f.h
 $('chatfind').oninput=()=>{ lastLog=''; renderLog() };
 $('chatexport').onclick=()=>{ const t=S.transcript.map(m=>new Date(m.ts*1000).toLocaleTimeString()+'  '+m.who+': '+m.text).join('\n\n'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'})); a.download='pakman-chat-'+new Date().toISOString().slice(0,10)+'.txt'; document.body.append(a); a.click(); a.remove() };
 function renderApprovals(){
-  const box=$('approvals'); clear(box);
+  const box=$('approvals'); const sig=JSON.stringify(S.approvals.map(a=>a.id)); if(box.dataset.sig===sig) return; box.dataset.sig=sig; clear(box);
   for(const a of S.approvals){
     const d=el('div','appr', 'Pakman wants to: '+a.summary+'  (risk level '+a.level+')');
     const r=el('div','row'); const y=el('button','primary','Approve'); const n=el('button','ghost','Deny');
@@ -168,8 +196,16 @@ function renderAI(){
   $('recommend').textContent = o.recommended ? ('Recommended for this PC: '+o.recommended+(o.has_recommended?' (installed)':'')) : '';
   if(!$('pullname').value && o.recommended && !o.has_recommended) $('pullname').value=o.recommended;
   const sel=$('s-brain.ollama_model'); if(document.activeElement!==sel) fillSelect(sel, o.models, S.settings['brain.ollama_model']);
+  renderChatModel();
   const p=S.pull; $('pullbar').style.width=(p.pct||0)+'%'; $('pullstatus').textContent=p.error?('Failed: '+p.error):(p.model?(p.model+': '+p.status+(p.done&&!p.error?' ✓':'')):''); $('pullbtn').disabled=!p.done;
 }
+
+function renderChatModel(){
+  const cm=$('chatmodel'); if(!cm||document.activeElement===cm||!S||!S.ollama) return; const ms=S.ollama.models||[]; const cur=S.settings['brain.ollama_model']||'';
+  const sig=ms.join('|')+'#'+cur; if(cm.dataset.sig===sig) return; cm.dataset.sig=sig; clear(cm);
+  if(!ms.length){ const o=el('option',null,'No models installed'); o.value=''; cm.append(o); cm.disabled=true; return }
+  cm.disabled=false; for(const m of ms){ const o=el('option',null,m); o.value=m; cm.append(o) } if(cur && !ms.includes(cur)){ const o=el('option',null,cur+' (not installed)'); o.value=cur; cm.prepend(o) } cm.value=cur||ms[0] }
+$('chatmodel').onchange=async e=>{ try{ await post('/api/app/setting',{key:'brain.ollama_model',value:e.target.value}); toast('Model: '+e.target.value) }catch(x){ toast(x.message) } };
 
 // ---- conversations, dashboard, tasks, projects
 let delArm='';
@@ -408,6 +444,15 @@ $('f-big').onclick=()=>runTool('disk.usage',{},$('f-out'));
 $('f-ask').onclick=()=>{ const p=$('f-path').value.trim(); goChat(p?('summarize the files in '+p):'what are the biggest files on my computer') };
 $('b-search').onclick=()=>{ const q=$('b-query').value.trim(); if(q) runTool('browser.search',{query:q},$('b-out')) };
 $('b-research').onclick=()=>{ const q=$('b-query').value.trim(); if(q) goChat('research '+q) };
+$('w-go').onclick=()=>{ const u=$('w-url').value.trim(); if(u) runTool('browser.go',{url:u},$('b-out')) };
+$('w-read').onclick=()=>runTool('browser.page',{},$('b-out'));
+$('w-ctl').onclick=()=>runTool('browser.controls',{},$('b-out'));
+$('w-back').onclick=()=>runTool('browser.back',{},$('b-out'));
+$('w-snap').onclick=()=>runTool('browser.snap',{},$('b-out'));
+$('w-close').onclick=()=>runTool('browser.close',{},$('b-out'));
+$('w-click').onclick=()=>{ const n=$('w-n').value.trim(); if(n) runTool('browser.click',{n},$('b-out')) };
+$('w-type').onclick=()=>{ const n=$('w-n').value.trim(); if(n) runTool('browser.type',{n,text:$('w-text').value},$('b-out')) };
+$('w-enter').onclick=()=>runTool('browser.enter',{},$('b-out'));
 $('b-read').onclick=()=>{ const u=$('b-url').value.trim(); if(u) runTool('browser.fetch',{url:u},$('b-out')) };
 $('b-open').onclick=()=>{ const u=$('b-url').value.trim(); if(u) runTool('browser.open',{url:u},$('b-out')) };
 
@@ -432,7 +477,7 @@ function jvRender(){
   else { const rows=S.transcript.filter(m=>m.who==='pacman'||m.who==='pakman'||m.who==='system'); const last=rows[rows.length-1]; const lastYou=[...S.transcript].reverse().find(m=>m.who==='you');
     if(last && (!lastYou || last.ts>=lastYou.ts-1)){ text=last.text; if(last.who==='system') cls+=' dim' } else if(!last){ text='' } else { text=last.text } }
   jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
-    const parts=text.split('```'); parts.forEach((p,i)=>{ if(i%2===1) box.append(el('pre',null,p.replace(/^[a-zA-Z0-9+-]*\n/,'').trim())); else if(p) box.append(document.createTextNode(p)) }); if(S.busy||true) box.scrollTop=S.busy?box.scrollHeight:0 }
+    mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
   const v=S.voice||{}; $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
   $('jv-stop').hidden=!S.busy; $('jv-send').hidden=!!S.busy && !$('jv-ask').value.trim();
   const a=S.ai||{}; const bad = a.running===false || a.reachable===false || a.responding===false || S.estop; const dot=$('jv-dot'); dot.classList.toggle('bad',!!bad);

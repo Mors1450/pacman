@@ -865,6 +865,34 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda item: app.shopping.buy(item, app._open_page), 3)
     T("shop.bought", "Log that you bought something (adds to spending, removes from wishlist)", {"item": "wishlist id/name or description", "amount?": "dollars if different"},
       lambda item, amount="": app.shopping.bought(item, amount or None), 1)
+    def _wb():
+        from .computer import autobrowser
+        s = getattr(app, "webagent", None)
+        if s is None:
+            s = app.webagent = autobrowser.Session(headless=not cfg.get("browser.agent_visible", True))
+        return s
+
+    def _wb_click_risk(a):
+        s = _wb()
+        if s.is_consequential(a.get("n")):
+            return (3, f"click [{a.get('n')}] - it looks like it submits, buys, sends or changes something")
+        return (1 if s.is_link(a.get("n")) else 2, f"click [{a.get('n')}] on {short(s.url, 60)}")
+
+    T("browser.go", "Open a website in Pakman's own browser window so Pakman can read it and click/type for you", {"url": "address, like example.com"},
+      lambda url: _wb().go(str(url)), 1, untrusted=True)
+    T("browser.page", "Read the text of the page open in Pakman's browser", {"max_chars?": "limit"},
+      lambda max_chars=6000: _wb().read(_num(max_chars, 6000, int)), 1, untrusted=True)
+    T("browser.controls", "List the numbered links, buttons and boxes on the page in Pakman's browser", {"kind?": "all|links|inputs"},
+      lambda kind="all": _wb().controls(kind), 1, untrusted=True)
+    T("browser.click", "Click a numbered link or button on the page in Pakman's browser (asks first for submit/buy/send/delete)", {"n": "number from browser.controls"},
+      lambda n: _wb().click(n), _wb_click_risk, untrusted=True)
+    T("browser.type", "Type text into a numbered box on the page in Pakman's browser (never passwords or card numbers)", {"n": "number from browser.controls", "text": "what to type"},
+      lambda n, text: _wb().type(n, str(text)), 2)
+    T("browser.enter", "Press Enter on the page in Pakman's browser (asks first if it would submit a real form)", {},
+      lambda: _wb().enter(), lambda a: (_wb().enter_risk(), "press Enter on " + short(_wb().url, 60)), untrusted=True)
+    T("browser.back", "Go back a page in Pakman's browser", {}, lambda: _wb().back(), 1, untrusted=True)
+    T("browser.snap", "Screenshot the page in Pakman's browser (returns the file path)", {}, lambda: "saved " + _wb().screenshot(), 1)
+    T("browser.close", "Close Pakman's browser window", {}, lambda: _wb().close(), 1)
     T("browser.open", "Open a URL in your real web browser", {"url": "http(s) URL"}, lambda url: browser.open_url(url), 1)
     T("browser.fetch", "Read a web page as text", {"url": "http(s) URL", "max_chars?": "limit"},
       lambda url, max_chars=8000: browser.read_page(url, _num(max_chars, 8000, int)), 1, untrusted=True)

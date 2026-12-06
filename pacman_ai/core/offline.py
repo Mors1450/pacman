@@ -86,6 +86,13 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:go to|open|visit) (\S+\.\S+) in (?:pakman'?s|your|the pakman) browser$|^(?:use|in) (?:your|pakman'?s) browser(?: to)? (?:go to|open) (\S+\.\S+)$", lambda m: _tool("browser.go", {"url": m.group(1) or m.group(2)})),
+        (r"^(?:show|list|what are) (?:me )?(?:the )?(?:page )?(?:controls|buttons|links)(?: on (?:the|this) page)?$|^what can i click(?: on this page)?$", lambda m: _tool("browser.controls", {})),
+        (r"^click (?:number |#|on )?\[?(\d{1,3})\]?$", lambda m: _tool("browser.click", {"n": m.group(1)})),
+        (r"^type (.+?) (?:in|into) (?:box |field |number |#)?\[?(\d{1,3})\]?$", lambda m: _tool("browser.type", {"n": m.group(2), "text": m.group(1).strip("'\"")})),
+        (r"^read (?:me )?(?:this|the) (?:web ?)?page(?: in (?:your|pakman'?s) browser)?$", lambda m: _tool("browser.page", {})),
+        (r"^(?:press enter|hit enter)(?: on the page)?$", lambda m: _tool("browser.enter", {})),
+        (r"^close (?:your|pakman'?s|the pakman) browser$", lambda m: _tool("browser.close", {})),
         (r"^(?:send|push|message|ping) (?:me |my phone )?(?:my |the )?(?:morning |daily )?(?:briefing|brief|update)(?: to my phone| on my phone)?$|^(?:send|push) (?:the )?(?:briefing|update) to my phone$", lambda m: _tool("phone.push_briefing", {})),
         (r"^(?:send|push|message|ping) (?:my phone|it to my phone|to my phone)(?: saying| and say|:)?\s*(.+)$", lambda m: _tool("phone.push", {"text": m.group(1).strip()})),
         (r"^(?:call|phone|ring) me(?: up)? (?:and )?(?:with|and read|read) (?:me )?(?:my |the )?(?:morning |daily )?(?:briefing|brief|update|news)$", lambda m: _tool("telephony.brief_call", {})),
