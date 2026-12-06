@@ -8,8 +8,11 @@
     <div class="brand"><span class="orb" id="orb"></span><svg class="logo small-logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#9af0bd"/><stop offset="1" stop-color="#3ddc84"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg></div>
     <button class="tab on" data-tab="home">Home</button>
     <button class="tab" data-tab="assistant">Assistant</button>
+    <button class="tab" data-tab="agents">Agents</button>
     <button class="tab" data-tab="tasks">Tasks <span id="taskbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="projects">Projects</button>
+    <button class="tab" data-tab="files">Files</button>
+    <button class="tab" data-tab="browser">Browser</button>
     <button class="tab" data-tab="memory">Memory</button>
     <button class="tab" data-tab="voice">Voice &amp; audio</button>
     <button class="tab" data-tab="ai">AI model</button>
@@ -58,6 +61,11 @@
         </div>
       </div>
     </section>
+    <section id="tab-agents" class="tabpane"><h2>Agents and background work</h2>
+      <div class="dim small">What Pakman is doing without you, straight from its own status tools. Start things by asking in the Assistant, for example “research local ai agents overnight”, “run a mission to compare these three projects”, or “while I'm away, clean up my downloads”. Everything it does is in the Activity log and can be stopped here.</div>
+      <div class="row"><button id="ag-refresh" class="primary">Refresh</button><button id="ag-stop" class="danger">Stop autopilot</button></div>
+      <div class="dash"><div class="card"><h3>Autopilot</h3><pre id="ag-auto" class="toolout"></pre></div><div class="card"><h3>Background tasks</h3><pre id="ag-bg" class="toolout"></pre></div>
+      <div class="card"><h3>Missions</h3><pre id="ag-mission" class="toolout"></pre></div><div class="card"><h3>Overnight research</h3><pre id="ag-night" class="toolout"></pre></div></div></section>
     <section id="tab-tasks" class="tabpane"><h2>Tasks</h2><div class="dim small">Everything Pakman is working on or has worked on this session. Running ones can be cancelled.</div><div id="tasklist"></div></section>
     <section id="tab-projects" class="tabpane"><h2>Projects and goals</h2><div class="row"><input id="newproject" placeholder="New project or goal, e.g. finish the website" autocomplete="off"><button id="addproject" class="primary">Add</button></div><div id="projectlist"></div><div class="dim small">Pakman can break a goal into steps (say "plan goal 3") and track its progress.</div></section>
     <section id="tab-voice" class="tabpane">
@@ -124,6 +132,16 @@
       </div>
     </section>
 
+    <section id="tab-files" class="tabpane"><h2>Files</h2>
+      <div class="dim small">These run the same file tools the assistant uses. Reading and searching only; to move, rename or delete, ask in the Assistant (deleting always asks you first).</div>
+      <div class="row"><input id="f-path" placeholder="Folder, e.g. C:\Users\you\Downloads" autocomplete="off"><button id="f-list" class="primary">List</button><button id="f-big">Biggest files</button></div>
+      <div class="row"><input id="f-query" placeholder="Find a file by name or text inside it" autocomplete="off"><button id="f-search" class="primary">Search</button><button id="f-ask">Ask Pakman about this</button></div>
+      <pre id="f-out" class="toolout"></pre></section>
+    <section id="tab-browser" class="tabpane"><h2>Browser</h2>
+      <div class="dim small">Search the web and read pages as text. Pakman reads the real page; nothing is made up. To open a result in your own browser, use Open.</div>
+      <div class="row"><input id="b-query" placeholder="Search the web" autocomplete="off"><button id="b-search" class="primary">Search</button><button id="b-research">Research it (report with sources)</button></div>
+      <div class="row"><input id="b-url" placeholder="https://..." autocomplete="off"><button id="b-read">Read page</button><button id="b-open">Open in my browser</button></div>
+      <pre id="b-out" class="toolout"></pre></section>
     <section id="tab-memory" class="tabpane"><h2>What Pakman knows about you</h2>
       <div class="dim small">Everything Pakman has learned about you, stored only on this PC. Edit anything that is wrong or delete what you do not want kept.</div>
       <div class="row"><input id="mem-new" placeholder="Tell Pakman something to remember"><button id="mem-add" class="primary">Remember</button></div>

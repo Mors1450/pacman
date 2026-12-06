@@ -265,7 +265,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -716,6 +716,18 @@ class GuiApi:
             self.transcript.clear()
             self._save_chat()
         return {"ok": True}
+
+    PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list"}
+
+    def tool(self, b: dict) -> dict:
+        """The Files and Browser pages call real tools through the same registry and Guardian as the assistant (only a short safe list)."""
+        name = str(b.get("tool") or "")
+        if name not in self.PAGE_TOOLS:
+            raise ValueError("that tool can't be run from the page")
+        args = {str(k): str(v)[:500] for k, v in (b.get("args") or {}).items() if isinstance(b.get("args"), dict)}
+        from ..ext.registry import CallContext
+        r = self.app.registry.call(name, args, CallContext(approver=self.ctl.approver, source="user"))
+        return {"ok": bool(r.ok), "output": redact(str(r.output))[:12000]}
 
     def state_live(self) -> str:
         with self.lock:

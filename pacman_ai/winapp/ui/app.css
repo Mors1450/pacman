@@ -147,3 +147,8 @@ input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);box-shad
 .mini{font-size:12px;padding:3px 10px}
 @media(max-width:1000px){.home.assist{grid-template-columns:1fr}.convs{max-height:130px}}
 .msg.live{border-color:var(--accent);border-style:dashed}
+
+.toolout{white-space:pre-wrap;word-break:break-word;background:#0f1213;border:1px solid var(--line);border-radius:6px;padding:12px;margin-top:12px;max-height:56vh;overflow:auto;font:12px/1.5 Consolas,monospace;min-height:60px}
+.dash .toolout{margin-top:0;max-height:240px}
+input,select,textarea{background:#0f1213}
+.tab{padding:7px 12px}

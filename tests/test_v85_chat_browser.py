@@ -79,6 +79,15 @@ class ChatInRealBrowser(PMCase):
                 p.fill("#ask", "do not lose me")
                 p.press("#ask", "Enter")
                 self.until(lambda: p.input_value("#ask") == "do not lose me")
+                import os
+                d = os.path.join(self.home, "shown")
+                os.makedirs(d)
+                open(os.path.join(d, "visible-file.txt"), "w").write("x")
+                p.click("[data-tab=files]")                                                           # the Files page runs a real tool
+                p.fill("#f-path", d)
+                p.click("#f-list")
+                self.until(lambda: "visible-file.txt" in p.inner_text("#f-out"))
+                p.click("[data-tab=assistant]")
                 p.unroute("**/api/app/send")
                 p.fill("#ask", "")
                 # conversations: New -> separate history -> switch back -> delete needs a second click

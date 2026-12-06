@@ -196,6 +196,26 @@ class ChatTests(PMCase):
         self.assertEqual(g.transcript[-1]["text"], "The first sentence is ready. The second one comes later.")
         self.assertEqual(g.state_live(), "")                                      # the preview is gone once the real answer is saved
 
+    def test_page_tools_run_real_tools_and_refuse_others(self):
+        import os
+        app, g = self.make()
+        d = os.path.join(self.home, "docs_here")
+        os.makedirs(d)
+        open(os.path.join(d, "report-final.txt"), "w").write("hello")
+        r = g.tool({"tool": "fs.list", "args": {"path": d}})
+        self.assertTrue(r["ok"], r)
+        self.assertIn("report-final.txt", r["output"])
+        with self.assertRaises(ValueError):
+            g.tool({"tool": "terminal.run", "args": {"cmd": "whoami"}})          # not on the page's safe list
+        self.assertFalse(g.tool({"tool": "fs.read", "args": {"path": os.path.join(d, "nope.txt")}})["ok"])
+
+    def test_agents_page_status_tools_work(self):
+        app, g = self.make()
+        for t in ("autopilot.status", "bg.list", "mission.status", "overnight.list"):
+            r = g.tool({"tool": t, "args": {}})
+            self.assertTrue(r["ok"], (t, r))
+            self.assertTrue(r["output"].strip(), t)
+
     def test_clear_persists(self):
         app, g = self.make()
         g.add("you", "x")

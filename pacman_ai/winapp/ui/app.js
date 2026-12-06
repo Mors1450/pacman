@@ -396,3 +396,18 @@ $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importi
   $('cp-log').onclick=async()=>{ if(!picked){ $('cp-report').textContent='Pick a number from 1 to 10 first.'; return } const r=await post({action:'mood',score:picked,note:$('cp-note').value}); $('cp-note').value=''; await load(); $('cp-report').textContent=r.message+'  '+$('cp-report').textContent; };
   document.querySelector('[data-tab=companion]').addEventListener('click',load);
 })();
+
+// ---- Files and Browser pages: real tools through the same registry and Guardian
+async function runTool(tool,args,out){ out.textContent='working…'; try{ const r=await post('/api/app/tool',{tool,args}); out.textContent=(r.ok?'':'Failed: ')+(r.output||'(nothing returned)') }catch(e){ out.textContent='Failed: '+e.message } }
+$('f-list').onclick=()=>runTool('fs.list',{path:$('f-path').value||'.'},$('f-out'));
+$('f-search').onclick=()=>{ const q=$('f-query').value.trim(); if(q) runTool('fs.search',{root:$('f-path').value||'.',query:q},$('f-out')) };
+$('f-big').onclick=()=>runTool('disk.usage',{},$('f-out'));
+$('f-ask').onclick=()=>{ const p=$('f-path').value.trim(); goChat(p?('summarize the files in '+p):'what are the biggest files on my computer') };
+$('b-search').onclick=()=>{ const q=$('b-query').value.trim(); if(q) runTool('browser.search',{query:q},$('b-out')) };
+$('b-research').onclick=()=>{ const q=$('b-query').value.trim(); if(q) goChat('research '+q) };
+$('b-read').onclick=()=>{ const u=$('b-url').value.trim(); if(u) runTool('browser.fetch',{url:u},$('b-out')) };
+$('b-open').onclick=()=>{ const u=$('b-url').value.trim(); if(u) runTool('browser.open',{url:u},$('b-out')) };
+
+function loadAgents(){ runTool('autopilot.status',{},$('ag-auto')); runTool('bg.list',{},$('ag-bg')); runTool('mission.status',{},$('ag-mission')); runTool('overnight.list',{},$('ag-night')) }
+$('ag-refresh').onclick=loadAgents; $('ag-stop').onclick=async()=>{ await runTool('autopilot.cancel',{},$('ag-auto')); setTimeout(loadAgents,800) };
+document.querySelector('[data-tab=agents]').addEventListener('click',loadAgents);
