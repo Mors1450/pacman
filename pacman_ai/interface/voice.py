@@ -154,7 +154,8 @@ class BargeIn:
         return self.need
 
 
-STOP_WORDS = ["stop", "wait", "cancel", "quiet", "enough", "hold on", "never mind", "shut up", "be quiet", "pac man stop", "pac man wait", "pac man cancel"]
+STOP_WORDS = ["stop", "wait", "cancel", "quiet", "enough", "hold on", "never mind", "shut up", "be quiet", "pac man stop", "pac man wait", "pac man cancel",
+              "jarvis", "hey jarvis", "jarvis stop", "hey pac man"]   # calling its name while it talks also cuts it off (Pakman never says these)
 
 
 class StopWatch:

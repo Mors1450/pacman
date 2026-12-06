@@ -477,6 +477,8 @@ document.querySelector('[data-tab=agents]').addEventListener('click',loadAgents)
 // ---- the Pakman screen
 function growJv(){ const a=$('jv-ask'); a.style.height='auto'; a.style.height=Math.min(a.scrollHeight,140)+'px' }
 $('jv-ask').addEventListener('input',growJv);
+let hushSent=0;                                             // starting to type while Pakman talks quiets it (once per reply)
+for(const id of ['jv-ask','ask']) $(id).addEventListener('input',()=>{ if(window.PK&&PK.state==='speaking'&&Date.now()-hushSent>4000){ hushSent=Date.now(); post('/api/app/voice',{action:'interrupt'}).catch(()=>{}) } });
 $('jv-ask').addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('jv-form').requestSubmit() } });
 $('jv-form').onsubmit=e=>{ e.preventDefault(); submitFrom($('jv-ask')) };
 $('jv-attach').onclick=()=>$('filepick').click();

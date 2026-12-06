@@ -363,6 +363,8 @@ class VoiceWiring(PMCase):
         self.assertEqual([sw.feed(b"x") for _ in range(4)], [False, False, False, True])
         sw2 = StopWatch(Rec(["pac man stop", "pac man stop"]))
         self.assertEqual([sw2.feed(b"x") for _ in range(2)], [False, True])
+        sw3 = StopWatch(Rec(["jarvis", "jarvis"]))                       # calling its name while it talks interrupts it too
+        self.assertEqual([sw3.feed(b"x") for _ in range(2)], [False, True])
 
 
 class Business(PMCase):

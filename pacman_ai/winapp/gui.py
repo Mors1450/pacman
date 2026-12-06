@@ -1174,11 +1174,11 @@ class GuiApi:
                     return {"ok": False, "message": "I can't hear you yet: " + why[:200] + ". Open Voice & audio and press 'Find my microphone'."}
             self.app.voice.listen_now(10)
             return {"ok": True, "message": "listening"}
-        if act == "interrupt":                                 # the big button: be quiet NOW and drop whatever was still being said
-            v = self.app.voice
-            if v is not None:
-                v.shut_up()
-                v._speaking.clear()
+        if act == "interrupt":                                 # the big button (or you started typing): be quiet NOW
+            for v in (self.app.voice, getattr(self.app, "_tts", None)):
+                if v is not None:
+                    v.shut_up()
+                    v._speaking.clear()
             return {"ok": True}
         raise ValueError("unknown voice action")
 
