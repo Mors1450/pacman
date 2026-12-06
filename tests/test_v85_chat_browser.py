@@ -220,6 +220,15 @@ class SystemAndSecurityPages(ChatInRealBrowser):
                 p.screenshot(path=os.path.join(shots, "settings.png"))
                 p.click("[data-goto=voice]")
                 self.assertTrue(p.is_visible("#tab-voice"))
+                p.click("[data-tab=agents]")
+                p.wait_for_selector("#sc-list:has-text('Nothing scheduled')", timeout=10000)
+                p.fill("#sc-what", "check my disk space")
+                p.fill("#sc-when", "every day at 9:00")
+                p.click("#sc-add")
+                p.wait_for_selector("#approvals .appr", timeout=10000)                  # scheduling autonomous work asks first
+                p.click("#approvals .appr button.primary")
+                p.wait_for_selector("#sc-list:has-text('check my disk space')", timeout=10000)
+                p.screenshot(path=os.path.join(shots, "agents.png"))
                 self.assertEqual(errs, [])
                 b.close()
         finally:

@@ -256,13 +256,21 @@ class GuiApi:
             self.add("system", ev.get("text", ""))
         elif k == "estop":
             self.add("alert", "EMERGENCY STOP is on. Nothing will run until you press Resume.")
+        elif k == "background_done":
+            ok = ev.get("status") == "done"
+            head = ("Finished: " if ok else "Couldn't finish: ") + str(ev.get("prompt", ""))[:80]
+            self.add("pacman", head + "\n\n" + str(ev.get("result", ""))[:1500])
+            try:                                            # a Windows notification, and your phone if you turned that on
+                self.app.notifier.send("Pakman: " + ("done" if ok else "failed"), head[:150], "normal")
+            except Exception:  # noqa: BLE001
+                pass
 
     # ------------------------------------------------------------------ http hooks
     def get(self, path: str, q: dict):
         if path in PAGES:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
-        routes = {"/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
+        routes = {"/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
                   "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:
@@ -273,7 +281,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -423,6 +431,38 @@ class GuiApi:
             "app": {"version": __import__("pacman_ai").__version__, "tools": len(a.registry.names()), "estop": bool(a.guardian.estopped) if hasattr(a, "guardian") else False},
         }
         return out
+
+    def schedule_view(self) -> dict:
+        rows = []
+        for j in self.app.scheduler.list():
+            if j["kind"] not in ("prompt", "reminder"):
+                continue                                    # Pakman's own housekeeping jobs aren't yours to manage here
+            rows.append({"id": j["id"], "kind": j["kind"], "name": str(j.get("name", ""))[:120], "spec": j["spec"],
+                         "next": j.get("next_run"), "repeats": not str(j["spec"]).startswith("at:"),
+                         "what": (j["payload"].get("prompt") or j["payload"].get("text") or j.get("name", ""))[:200]})
+        return {"jobs": rows, "running": [b for b in self.app.background.list() if b["status"] == "running"]}
+
+    def schedule_action(self, b: dict) -> dict:
+        a, act = self.app, str(b.get("action") or "")
+        if act == "add":
+            when, what = str(b.get("when") or "").strip(), str(b.get("what") or "").strip()
+            if not when or not what:
+                raise ValueError("say when, and what Pakman should do")
+            from ..ext.registry import CallContext
+            r = a.registry.call("schedule.add", {"when": when, "prompt": what[:500]}, CallContext(approver=self.ctl.approver, source="user"))
+            if not r.ok:
+                raise ValueError(str(r.output)[:200])
+            return {"ok": True, "message": str(r.output)}
+        if act == "remove":
+            if not a.scheduler.remove(int(b.get("id"))):
+                raise ValueError("that schedule is already gone")
+            return {"ok": True}
+        if act == "run_now":
+            what = str(b.get("what") or "").strip()
+            if not what:
+                raise ValueError("say what Pakman should do")
+            return {"ok": True, "id": a.background.start(what[:500], source="user")}
+        raise ValueError("unknown schedule action")
 
     QUICK_PERMS = {"files": ("fs.*", "files.*"), "browser": ("browser.*", "web.*"), "commands": ("terminal.*",), "apps": ("app.*",)}
 
@@ -870,7 +910,7 @@ class GuiApi:
         return {"ok": True}
 
     PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
-                  "app.kill", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
+                  "app.kill", "bg.cancel", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:
         """The Files and Browser pages call real tools through the same registry and Guardian as the assistant (only a short safe list)."""

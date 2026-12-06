@@ -215,3 +215,6 @@ input,select,textarea{background:#0f1213}
 .histrow .hk{font-weight:600}.histrow.denied .hk,.histrow.declined .hk{color:#e5534b}
 #sec-quick label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0}
 .secrow button{flex:0 0 auto;white-space:nowrap}
+.jvreply .mdlist{list-style-position:inside;padding:0;margin:4px 0}
+.jvreply .mdlist li{margin:3px 0}
+.jvreply .mdh{margin:8px 0 2px}

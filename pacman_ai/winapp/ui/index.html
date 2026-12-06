@@ -40,7 +40,7 @@
         <div id="jv-reply" class="jvreply" aria-live="polite"></div>
         <div class="jvbar"><button id="jv-copy" class="jvsmall" type="button" title="Copy the answer">Copy</button><button id="jv-new" class="jvsmall" type="button" title="Start a new conversation">New</button></div>
         <div id="jv-chips" class="chips"></div>
-        <form id="jv-form" class="jvform"><button id="jv-attach" class="jvround" type="button" title="Attach a file or photo (you can also drop or paste one)">+</button><textarea id="jv-ask" rows="1" maxlength="2000" placeholder="Talk to Pakman"></textarea><button id="jv-stop" class="jvstop" type="button" hidden>Stop</button><button id="jv-send" class="jvsend">Send</button></form>
+        <form id="jv-form" class="jvform"><button id="jv-attach" class="jvround" type="button" title="Attach a file or photo (you can also drop or paste one)">+</button><button id="jv-look" class="jvround" type="button" title="Look at my screen and tell me what's on it" aria-label="Look at my screen"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button><textarea id="jv-ask" rows="1" maxlength="2000" placeholder="Talk to Pakman"></textarea><button id="jv-stop" class="jvstop" type="button" hidden>Stop</button><button id="jv-send" class="jvsend">Send</button></form>
       </div>
     </section>
     <section id="tab-home" class="tabpane">
@@ -77,6 +77,11 @@
     <section id="tab-agents" class="tabpane"><h2>Agents and background work</h2>
       <div class="dim small">What Pakman is doing without you, straight from its own status tools. Start things by asking in the Assistant, for example “research local ai agents overnight”, “run a mission to compare these three projects”, or “while I'm away, clean up my downloads”. Everything it does is in the Activity log and can be stopped here.</div>
       <div class="row"><button id="ag-refresh" class="primary">Refresh</button><button id="ag-stop" class="danger">Stop autopilot</button></div>
+      <div class="card"><h3>Give Pakman a job</h3>
+        <div class="dim small">It runs in the background (or on a schedule) and posts the result in the chat with a notification. Risky steps still ask you first.</div>
+        <div class="row"><input id="sc-what" placeholder="What to do, e.g. research the best ebikes under $2000 and write a short report" autocomplete="off"></div>
+        <div class="row"><input id="sc-when" placeholder="When (optional), e.g. every day at 8:00, tomorrow at 9am, in 2 hours" autocomplete="off"><button id="sc-add" class="primary">Schedule</button><button id="sc-now">Do it now</button></div>
+        <div id="sc-msg" class="small"></div><div id="sc-list"></div></div>
       <div class="dash"><div class="card"><h3>Autopilot</h3><pre id="ag-auto" class="toolout"></pre></div><div class="card"><h3>Background tasks</h3><pre id="ag-bg" class="toolout"></pre></div>
       <div class="card"><h3>Missions</h3><pre id="ag-mission" class="toolout"></pre></div><div class="card"><h3>Overnight research</h3><pre id="ag-night" class="toolout"></pre></div></div></section>
     <section id="tab-tasks" class="tabpane"><h2>Tasks</h2><div class="dim small">Everything Pakman is working on or has worked on this session. Running ones can be cancelled.</div><div id="tasklist"></div></section>

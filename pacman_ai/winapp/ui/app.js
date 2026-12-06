@@ -467,6 +467,10 @@ $('jv-ask').addEventListener('input',growJv);
 $('jv-ask').addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('jv-form').requestSubmit() } });
 $('jv-form').onsubmit=e=>{ e.preventDefault(); submitFrom($('jv-ask')) };
 $('jv-attach').onclick=()=>$('filepick').click();
+// Pakman's own window is in front when you press this, so give you 3 seconds to switch to what you want it to see
+let jvHold=0;
+$('jv-look').onclick=()=>{ let n=3; jvHold=Date.now()+3600; const st=$('jv-state'); const tick=()=>{ if(n===0){ st.textContent='looking'; sendText('what am I looking at'); return } st.textContent='switch to the window you want me to see… '+n; n--; setTimeout(tick,1000) }; tick() };
+$('jv-ask').addEventListener('paste',async e=>{ for(const it of (e.clipboardData&&e.clipboardData.items)||[]) if(it.kind==='file'){ const f=it.getAsFile(); if(f){ e.preventDefault(); await addFile(f) } } });
 $('jv-stop').onclick=()=>$('stopgen').onclick();
 $('jv-menu').onclick=()=>showTab('home');
 $('jv-new').onclick=()=>$('newconv').onclick();
@@ -479,7 +483,7 @@ function jvRender(){
     if(last && (!lastYou || last.ts>=lastYou.ts-1)){ text=last.text; if(last.who==='system') cls+=' dim' } else if(!last){ text='' } else { text=last.text } }
   jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
-  const v=S.voice||{}; $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
+  const v=S.voice||{}; if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
   $('jv-stop').hidden=!S.busy; $('jv-send').hidden=!!S.busy && !$('jv-ask').value.trim();
   const a=S.ai||{}; const bad = a.running===false || a.reachable===false || a.responding===false || S.estop; const dot=$('jv-dot'); dot.classList.toggle('bad',!!bad);
   dot.title = S.estop?'Emergency stop is on': a.running===false?'The AI engine (Ollama) is not running':a.reachable===false?'The AI engine is not answering':a.responding===false?('The last request failed: '+(a.last_error||'')):'Everything is fine';
@@ -560,5 +564,21 @@ async function loadSecurity(){
 $('sec-safe').onchange=async e=>{ try{ await post('/api/app/secact',{action:'safe_mode',on:e.target.checked}); toast(e.target.checked?'Safe mode on':'Safe mode off') }catch(x){ toast(x.message) } loadSecurity() };
 $('sec-ackall').onclick=async()=>{ await post('/api/app/secact',{action:'ack',id:'all'}); loadSecurity() };
 document.querySelector('[data-tab=security]').addEventListener('click',loadSecurity);
+
+// ---- jobs and schedules (Agents page)
+async function loadSchedule(){
+  let d; try{ d=await api('/api/app/schedule') }catch(e){ return }
+  const box=$('sc-list'); clear(box);
+  for(const r of d.running){ const x=el('div','secrow'); x.append(el('div',null,'Working now: '+r.prompt)); const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ await runTool('bg.cancel',{id:String(r.id)},$('sc-msg')); loadSchedule() }; x.append(c); box.append(x) }
+  if(!d.jobs.length && !d.running.length) box.append(el('div','dim small','Nothing scheduled.'));
+  for(const r of d.jobs){ const x=el('div','secrow'); const t=el('div'); t.append(el('div',null,r.what), el('div','dim small',(r.repeats?'Repeats · ':'Once · ')+'next '+new Date(r.next*1000).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})+(r.kind==='reminder'?' · reminder':'')));
+    const rm=el('button','mini ghost','Remove'); rm.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'remove',id:r.id}) }catch(e){ toast(e.message) } loadSchedule() }; x.append(t,rm); box.append(x) }
+}
+$('sc-add').onclick=async()=>{ const what=$('sc-what').value.trim(), when=$('sc-when').value.trim(); if(!what) return;
+  if(!when){ $('sc-msg').textContent='Say when (or press Do it now).'; return }
+  try{ const r=await post('/api/app/schedact',{action:'add',what,when}); $('sc-msg').textContent=r.message; $('sc-what').value=''; $('sc-when').value='' }catch(e){ $('sc-msg').textContent=e.message } loadSchedule() };
+$('sc-now').onclick=async()=>{ const what=$('sc-what').value.trim(); if(!what) return;
+  try{ await post('/api/app/schedact',{action:'run_now',what}); $('sc-msg').textContent='Started. The result will appear in the chat.'; $('sc-what').value='' }catch(e){ $('sc-msg').textContent=e.message } loadSchedule() };
+document.querySelector('[data-tab=agents]').addEventListener('click',loadSchedule);
 
 showTab('jarvis'); $('jv-ask').focus();

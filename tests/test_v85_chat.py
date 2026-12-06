@@ -351,3 +351,31 @@ class SpeaksTypedReplies(PMCase):
         m = app.mouth()
         self.assertTrue(hasattr(m, "speak") and hasattr(m, "shut_up"))
         self.assertIs(app.mouth(), m)
+
+
+class JobsAndSchedules(PMCase):
+    def test_schedule_add_list_remove_and_result_reaches_chat(self):
+        from pacman_ai.winapp.gui import GuiApi
+        from base import AlwaysYes
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g.ctl.approver = AlwaysYes()                          # schedule.add is risk 2 (asks under 'balanced'); the user said yes
+        r = g.schedule_action({"action": "add", "when": "every day at 8:00", "what": "give me the morning news"})
+        self.assertIn("scheduled", r["message"])
+        jobs = g.schedule_view()["jobs"]
+        self.assertEqual(len(jobs), 1)
+        self.assertTrue(jobs[0]["repeats"])
+        self.assertEqual(jobs[0]["what"], "give me the morning news")
+        with self.assertRaises(ValueError):
+            g.schedule_action({"action": "add", "when": "", "what": "x"})
+        g.schedule_action({"action": "remove", "id": jobs[0]["id"]})
+        self.assertEqual(g.schedule_view()["jobs"], [])
+        seen = []
+        app.bus.subscribe(lambda ev: seen.append(ev) if ev.get("kind") == "notify" else None)
+        self.script(app, [{"final": "Here is the news summary."}])
+        g.schedule_action({"action": "run_now", "what": "summarise the news"})
+        end = time.time() + 10
+        while time.time() < end and not any("news summary" in m["text"] for m in g.transcript):
+            time.sleep(0.05)
+        self.assertTrue(any(m["who"] == "pacman" and "Finished: summarise the news" in m["text"] for m in g.transcript))
+        self.assertTrue(seen and "done" in seen[-1].get("title", ""))    # a notification (and the phone, if paired)
