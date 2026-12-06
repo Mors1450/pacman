@@ -100,6 +100,9 @@ class Memory:
             INSERT INTO memories_fts(rowid, text, tags) VALUES (new.id, new.text, new.tags); END;
         CREATE TRIGGER IF NOT EXISTS mem_ad AFTER DELETE ON memories BEGIN
             INSERT INTO memories_fts(memories_fts, rowid, text, tags) VALUES('delete', old.id, old.text, old.tags); END;
+        CREATE TRIGGER IF NOT EXISTS mem_au AFTER UPDATE OF text, tags ON memories BEGIN
+            INSERT INTO memories_fts(memories_fts, rowid, text, tags) VALUES('delete', old.id, old.text, old.tags);
+            INSERT INTO memories_fts(rowid, text, tags) VALUES (new.id, new.text, new.tags); END;
         CREATE TABLE IF NOT EXISTS episodes(id INTEGER PRIMARY KEY, ts REAL, source TEXT, prompt TEXT,
                                             answer TEXT, tools TEXT, ok INTEGER);
         CREATE TABLE IF NOT EXISTS memory_links(a INTEGER, b INTEGER, PRIMARY KEY(a,b));
@@ -223,9 +226,20 @@ class Memory:
         old = self.db.one("SELECT * FROM memories WHERE id=?", (old_id,))
         if not old:
             raise ValueError(f"no memory #{old_id}")
-        mid = self.add(new_text, old["kind"], old["tags"], max(old["importance"], 2), correct=False)
-        if mid != old_id:
-            self.db.run("UPDATE memories SET superseded_by=? WHERE id=?", (mid, old_id))
+        new_text = new_text.strip()
+        if not new_text:
+            raise ValueError("empty memory")
+        if new_text == old["text"]:
+            return old_id
+        # An explicit correction from you always replaces the old text exactly. (Going through add() would merge it back
+        # into the very memory being corrected, because the two are so similar, and keep the OLD wording.)
+        mid = self.db.run("INSERT INTO memories(ts,kind,text,tags,importance,expires,uses) VALUES (?,?,?,?,?,?,0)",
+                          (time.time(), old["kind"], new_text, old["tags"], max(old["importance"] or 1, 2), old.get("expires")))
+        self.db.run("UPDATE memories SET superseded_by=? WHERE id=?", (mid, old_id))
+        qv = self._embed(new_text)
+        if qv:
+            self.db.run("INSERT OR REPLACE INTO memory_vec VALUES (?,?)", (mid, json.dumps(qv)))
+        self._feat.pop(old_id, None)
         return mid
 
     def link(self, a: int, b: int) -> None:
@@ -308,8 +322,15 @@ class Memory:
         return self.db.query("SELECT * FROM memories WHERE superseded_by IS NULL ORDER BY ts DESC LIMIT ?", (n,))
 
     def forget(self, memory_id: int) -> bool:
-        self.db.run("DELETE FROM memory_links WHERE a=? OR b=?", (memory_id, memory_id))
-        return self.db.run("DELETE FROM memories WHERE id=?", (memory_id,)) > 0
+        """Forget a memory AND the older versions it replaced (forgetting must not leave the old wording behind)."""
+        ids = [r["id"] for r in self.history(memory_id)] or [memory_id]
+        n = 0
+        for i in ids:
+            self.db.run("DELETE FROM memory_links WHERE a=? OR b=?", (i, i))
+            self.db.run("DELETE FROM memory_vec WHERE id=?", (i,))
+            n += self.db.run("DELETE FROM memories WHERE id=?", (i,))
+            self._feat.pop(i, None)
+        return n > 0
 
     def count(self) -> int:
         return self.db.one("SELECT COUNT(*) AS n FROM memories WHERE superseded_by IS NULL")["n"]

@@ -379,3 +379,63 @@ class JobsAndSchedules(PMCase):
             time.sleep(0.05)
         self.assertTrue(any(m["who"] == "pacman" and "Finished: summarise the news" in m["text"] for m in g.transcript))
         self.assertTrue(seen and "done" in seen[-1].get("title", ""))    # a notification (and the phone, if paired)
+
+
+class MicButton(PMCase):
+    def test_listen_explains_why_when_the_mic_cannot_start(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        app.voice = None
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g._start_voice = lambda: "voice not available"
+        r = g.voice_action({"action": "listen"})
+        self.assertFalse(r["ok"])
+        self.assertIn("can't hear you", r["message"])
+
+    def test_listen_opens_the_no_wake_word_window_when_running(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        calls = []
+
+        class FakeVoice:                                       # labelled mock of the running voice loop
+            _thread = types.SimpleNamespace(is_alive=lambda: True)
+
+            def shut_up(self):
+                calls.append("hush")
+
+            def listen_now(self, secs):
+                calls.append(("listen", secs))
+        app.voice = FakeVoice()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        self.assertTrue(g.voice_action({"action": "listen"})["ok"])
+        self.assertEqual(calls, ["hush", ("listen", 10)])
+
+
+class MemoryPage(PMCase):
+    def test_kinds_secrets_refused_edit_forget_and_survives_restart(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g.memory_action({"action": "add", "text": "I like short answers", "kind": "preference"})
+        mid = g.memory_action({"action": "add", "text": "Pakman project lives in C:\\code\\pacman", "kind": "project"})["id"]
+        with self.assertRaises(ValueError):
+            g.memory_action({"action": "add", "text": "x", "kind": "password"})
+        with self.assertRaises(ValueError):
+            g.memory_action({"action": "add", "text": "my api key is sk-ant-abcdefghijklmnopqrstuvwxyz0123456789", "kind": "fact"})
+        kinds = {r["kind"] for r in g.memories()["items"]}
+        self.assertEqual(kinds, {"preference", "project"})
+        g.memory_action({"action": "edit", "id": mid, "text": "Pakman project lives in D:\\code\\pacman"})
+        self.assertTrue(any("D:\\code" in r["text"] for r in g.memories()["items"]))
+        app.stop_services()
+        from pacman_ai.app import PacMan
+        app2 = PacMan()
+        self._apps.append(app2)
+        g2 = GuiApi(app2, types.SimpleNamespace(), on_quit=lambda: None)
+        items = g2.memories()["items"]
+        self.assertTrue(any(r["text"] == "I like short answers" for r in items))       # memory persists after restart
+        pid = next(r["id"] for r in items if r["kind"] == "preference")
+        g2.memory_action({"action": "forget", "id": pid})
+        self.assertFalse(any(r["text"] == "I like short answers" for r in g2.memories()["items"]))
+        newest = next(r["id"] for r in g2.memories()["items"] if "D:\\code" in r["text"])
+        g2.memory_action({"action": "forget", "id": newest})
+        self.assertIsNone(app2.db.one("SELECT id FROM memories WHERE text LIKE '%C:\\code%'"))   # the old wording is gone too

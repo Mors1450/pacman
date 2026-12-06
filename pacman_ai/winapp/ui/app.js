@@ -289,17 +289,28 @@ async function loadPerms(){
 $('perm-add').onclick = async()=>{ try{ await post('/api/app/permission',{pattern:$('perm-pat').value,policy:$('perm-pol').value}); $('perm-pat').value=''; loadPerms() }catch(e){toast(e.message)} };
 
 // ---- activity
-async function loadMemory(){
-  const m = await api('/api/app/memories'); const box=$('mem-list'); clear(box);
-  if(!m.items.length) box.append(el('div','dim','Nothing yet. Pakman learns as you talk to it.'));
-  for(const r of m.items){
-    const row=el('div','row'); row.append(el('span','badge',r.kind)); const t=el('div','grow',r.text); row.append(t);
-    const e=el('button',null,'Edit'); e.onclick=async()=>{ const v=prompt('Correct this memory',r.text); if(v&&v.trim()){ try{ await post('/api/app/memory',{action:'edit',id:r.id,text:v}) }catch(x){toast(x.message)} loadMemory() } };
-    const d=el('button',null,'Forget'); d.onclick=async()=>{ try{ await post('/api/app/memory',{action:'forget',id:r.id}) }catch(x){toast(x.message)} loadMemory() };
-    row.append(e); row.append(d); box.append(row)
-  }
+const MEM_LABEL={all:'All',preference:'Preferences',fact:'Facts',instruction:'Instructions',project:'Projects',lesson:'Lessons learned'};
+let memKind='all', memData=null, memDel='';
+async function loadMemory(){ try{ memData=await api('/api/app/memories') }catch(e){ return } renderMemory() }
+function renderMemory(){
+  if(!memData) return; const f=$('mem-filters'); clear(f);
+  const counts={all:memData.items.length}; for(const r of memData.items) counts[r.kind]=(counts[r.kind]||0)+1;
+  for(const k of Object.keys(MEM_LABEL)){ if(k!=='all'&&!counts[k]&&k!==memKind) continue; const c=el('button','chip'+(k===memKind?' on':''),MEM_LABEL[k]+' '+(counts[k]||0)); c.onclick=()=>{ memKind=k; renderMemory() }; f.append(c) }
+  const q=($('mem-find').value||'').toLowerCase(); const box=$('mem-list'); clear(box);
+  const rows=memData.items.filter(r=>(memKind==='all'||r.kind===memKind)&&(!q||r.text.toLowerCase().includes(q)));
+  if(!rows.length) box.append(el('div','dim',memData.items.length?'Nothing matches.':'Nothing yet. Pakman learns as you talk to it, or add something above.'));
+  for(const r of rows){
+    const row=el('div','memrow'); row.append(el('span','badge',MEM_LABEL[r.kind]||r.kind)); const t=el('div','grow',r.text); row.append(t);
+    const e=el('button','mini',null); e.textContent='Edit'; e.onclick=()=>{ const inp=el('input'); inp.value=r.text; t.replaceWith(inp); inp.focus();
+      let done=false; const save=async()=>{ if(done) return; done=true; const v=inp.value.trim(); if(v&&v!==r.text){ try{ await post('/api/app/memory',{action:'edit',id:r.id,text:v}) }catch(x){toast(x.message)} } loadMemory() };
+      inp.addEventListener('keydown',ev=>{ if(ev.key==='Enter') save(); if(ev.key==='Escape'){ done=true; renderMemory() } }); inp.addEventListener('blur',save) };
+    const d=el('button','mini ghost',memDel===r.id?'Really forget?':'Forget'); d.onclick=async()=>{ if(memDel!==r.id){ memDel=r.id; renderMemory(); setTimeout(()=>{ if(memDel===r.id){ memDel=''; renderMemory() } },3500); return }
+      memDel=''; try{ await post('/api/app/memory',{action:'forget',id:r.id}) }catch(x){toast(x.message)} loadMemory() };
+    row.append(e,d); box.append(row) }
 }
-$('mem-add').onclick=async()=>{ const i=$('mem-new'); if(!i.value.trim()) return; try{ await post('/api/app/memory',{action:'add',text:i.value}) }catch(x){toast(x.message)} i.value=''; loadMemory() };
+$('mem-find').oninput=renderMemory;
+$('mem-add').onclick=async()=>{ const i=$('mem-new'); if(!i.value.trim()) return; try{ await post('/api/app/memory',{action:'add',text:i.value,kind:$('mem-kind').value}); i.value='' }catch(x){toast(x.message)} loadMemory() };
+$('mem-new').addEventListener('keydown',e=>{ if(e.key==='Enter') $('mem-add').click() });
 async function loadActivity(){
   const a = await api('/api/app/activity'); const box=$('audit'); clear(box);
   for(const r of a.audit){ const t=r.ts?new Date(r.ts*1000).toLocaleTimeString():''; box.append(el('div',null,t+'  '+r.kind+'  '+r.text)) }
@@ -469,6 +480,9 @@ $('jv-form').onsubmit=e=>{ e.preventDefault(); submitFrom($('jv-ask')) };
 $('jv-attach').onclick=()=>$('filepick').click();
 // Pakman's own window is in front when you press this, so give you 3 seconds to switch to what you want it to see
 let jvHold=0;
+$('jv-mic').onclick=async()=>{ const st=$('jv-state'); jvHold=Date.now()+2500; st.textContent='starting the microphone…';
+  try{ const r=await post('/api/app/voice',{action:'listen'}); jvHold=Date.now()+(r.ok?10000:15000); st.textContent=r.ok?'listening… go ahead':r.message; $('jv-mic').classList.toggle('on',!!r.ok) }
+  catch(e){ jvHold=Date.now()+8000; st.textContent=e.message } };
 $('jv-look').onclick=()=>{ let n=3; jvHold=Date.now()+3600; const st=$('jv-state'); const tick=()=>{ if(n===0){ st.textContent='looking'; sendText('what am I looking at'); return } st.textContent='switch to the window you want me to see… '+n; n--; setTimeout(tick,1000) }; tick() };
 $('jv-ask').addEventListener('paste',async e=>{ for(const it of (e.clipboardData&&e.clipboardData.items)||[]) if(it.kind==='file'){ const f=it.getAsFile(); if(f){ e.preventDefault(); await addFile(f) } } });
 $('jv-stop').onclick=()=>$('stopgen').onclick();
@@ -483,7 +497,7 @@ function jvRender(){
     if(last && (!lastYou || last.ts>=lastYou.ts-1)){ text=last.text; if(last.who==='system') cls+=' dim' } else if(!last){ text='' } else { text=last.text } }
   jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
     mdInto(box, text, true); box.scrollTop=S.busy?box.scrollHeight:0 }
-  const v=S.voice||{}; if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
+  const v=S.voice||{}; if(Date.now()>jvHold) $('jv-mic').classList.remove('on'); if(Date.now()>jvHold) $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
   $('jv-stop').hidden=!S.busy; $('jv-send').hidden=!!S.busy && !$('jv-ask').value.trim();
   const a=S.ai||{}; const bad = a.running===false || a.reachable===false || a.responding===false || S.estop; const dot=$('jv-dot'); dot.classList.toggle('bad',!!bad);
   dot.title = S.estop?'Emergency stop is on': a.running===false?'The AI engine (Ollama) is not running':a.reachable===false?'The AI engine is not answering':a.responding===false?('The last request failed: '+(a.last_error||'')):'Everything is fine';

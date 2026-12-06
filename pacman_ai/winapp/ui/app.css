@@ -218,3 +218,10 @@ input,select,textarea{background:#0f1213}
 .jvreply .mdlist{list-style-position:inside;padding:0;margin:4px 0}
 .jvreply .mdlist li{margin:3px 0}
 .jvreply .mdh{margin:8px 0 2px}
+#jv-mic.on{color:#ff4fd8;box-shadow:0 0 14px rgba(255,79,216,.6)}
+.jvround svg{display:block;margin:auto}
+.memrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(255,255,255,.06)}
+.memrow .grow{flex:1;overflow-wrap:anywhere}.memrow input{flex:1}
+#mem-filters .chip{cursor:pointer;border:1px solid rgba(255,255,255,.12);background:transparent;color:inherit;padding:4px 10px;border-radius:14px;margin:0 6px 6px 0}
+#mem-filters .chip.on{border-color:var(--accent,#3ddc84);color:var(--accent,#3ddc84)}
+#mem-find{max-width:260px}

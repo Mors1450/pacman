@@ -782,8 +782,16 @@ class GuiApi:
             text = str(body.get("text", "")).strip()
             if not text:
                 raise ValueError("empty text")
-            return {"ok": True, "id": self.app.memory.add(text, "fact", importance=2)}
+            kind = str(body.get("kind") or "fact")
+            if kind not in self.MEMORY_KINDS:
+                raise ValueError("unknown kind of memory")
+            from ..util import redact as _red
+            if _red(text) != text:
+                raise ValueError("that looks like a password or key - put secrets in the Vault (Settings), not in memory")
+            return {"ok": True, "id": self.app.memory.add(text, kind, importance=2)}
         raise ValueError("unknown action")
+
+    MEMORY_KINDS = ("preference", "fact", "instruction", "project", "lesson")
 
     def permissions(self) -> dict:
         return {"overrides": self.app.permissions.all(), "autonomy": self.app.cfg.get("security.autonomy"), "policies": list(POLICIES)}
@@ -1083,6 +1091,20 @@ class GuiApi:
         if act == "restart":
             self._restart_voice()
             return {"ok": True}
+        if act == "listen":                                    # the mic button: stop talking, and take my next sentence without the wake word
+            for v in (self.app.voice, getattr(self.app, "_tts", None)):
+                if v is not None:
+                    v.shut_up()
+            if not self._voice_running():
+                self.app.cfg.set("voice.enabled", True)
+                msg = self._start_voice()
+                time.sleep(0.3)
+                if not self._voice_running():
+                    st = self.voice_status()
+                    why = "; ".join(st.get("problems") or []) or str(msg or "the microphone didn't start")
+                    return {"ok": False, "message": "I can't hear you yet: " + why[:200] + ". Open Voice & audio and press 'Find my microphone'."}
+            self.app.voice.listen_now(10)
+            return {"ok": True, "message": "listening"}
         if act == "interrupt":                                 # the big button: be quiet NOW and drop whatever was still being said
             v = self.app.voice
             if v is not None:
