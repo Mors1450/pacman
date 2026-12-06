@@ -85,7 +85,7 @@ DEFAULTS: dict = {
     "school": {"canvas_url": "", "allow_private": False},
     "screen_agent": {"max_steps": 25, "allow_terminal": False},
     "persona": {"address": "sir", "style": "jarvis"},       # how PacMan addresses you ("sir", "boss", your name...)
-    "briefing": {"on_start": True, "speak_on_start": True, "weather_location": "", "news": False, "mail": True},
+    "briefing": {"on_start": True, "speak_on_start": True, "morning": "wake", "morning_time": "07:30", "weather_location": "", "news": False, "mail": True},
     "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": False,
                "interval_minutes": 30, "max_proposals_per_day": 3},
     "voice": {
@@ -137,7 +137,7 @@ DEFAULTS: dict = {
     "activity": {"enabled": False, "interval": 10, "keep_days": 30, "idle_secs": 300, "paused": False},
     "eyes": {"local_only": True, "keep_shots": False},
     "jarvis": {"briefing": True, "last_briefing": "", "offered_enroll": False},
-    "ui": {"default": "face"},          # what plain `pacman-ai` opens: face (full-screen, hands-free) | terminal
+    "ui": {"default": "face", "core_style": "both"},          # what plain `pacman-ai` opens: face (full-screen, hands-free) | terminal
     "face": {"angle": 75, "captions": "alerts", "browser": "", "fullscreen": True, "size": ""},
     "selftrain": {"enabled": False, "min_examples": 300, "min_days_between": 7, "epochs": 2, "max_hours": 6,
                   "hf_base": "", "hf_base_dir": "", "convert_script": "", "finetune_script": ""},

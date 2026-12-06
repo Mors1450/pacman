@@ -96,6 +96,8 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:call|phone|ring) (?!me\b)(.+?) (?:at|on) (\+?[\d][\d\s().-]{6,}\d)(?:,)? (?:and |to )(.+)$", lambda m: _tool("calls.ai_call", {"number": m.group(2), "goal": f"(calling {m.group(1).strip()}) {m.group(3).strip()}"})),
+        (r"^(?:what happened (?:on|with) (?:the|that|my) (?:ai )?call|how did the call go|(?:show|check) (?:my |the )?(?:ai )?calls?)\??$", lambda m: _tool("calls.status", {})),
         (r"^(?:stop|pause|kill|turn off|shut off|end)(?: the| this| that)? (?:music|song|track|spotify|playback|audio)(?: on spotify| please)?$", lambda m: _tool("media.control", {"action": "pause"}, "Stopped the music.")),
         (r"^(?:(?:stop|pause|skip)(?: the| this)? (?:music|song|track)(?: on spotify)? and )?(?:find|play|put on|pick|give me) (?:me )?something (?:else|different)(?: on spotify)?$|^(?:skip|next)(?: this)?(?: song| track)?$|^(?:skip|change) (?:the |this )?(?:song|track)$",
          lambda m: _tool("media.control", {"action": "next"}, "Skipping to the next song.")),

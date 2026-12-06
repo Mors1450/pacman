@@ -34,7 +34,8 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "evolve.code": ("bool", None), "voice.second_opinion": ("bool", None), "voice.confirm_unsure": ("bool", None),
     "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
     "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
-    "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None),
+    "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None), "ui.core_style": ("enum", ("both", "triangle", "sphere")),
+    "briefing.morning": ("enum", ("off", "time", "wake")), "briefing.morning_time": ("hhmm", 5),
     "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "app.hotkey_opens": ("enum", ("mini", "main")), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None),
     "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
 }
@@ -72,6 +73,11 @@ def coerce(key: str, value):
         if not items or len(items) > extra:
             raise ValueError("give at least one, at most %d, separated by commas" % extra)
         return [i[:40] for i in items]
+    if kind == "hhmm":
+        v = str(value).strip()
+        if not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", v):
+            raise ValueError("a time like 07:30")
+        return v
     if kind == "url":
         import urllib.parse as _up
         u = str(value).strip().rstrip("/")
@@ -918,7 +924,7 @@ class GuiApi:
         return {"ok": True}
 
     PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
-                  "app.kill", "bg.cancel", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
+                  "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:
         """The Files and Browser pages call real tools through the same registry and Guardian as the assistant (only a short safe list)."""
@@ -964,6 +970,10 @@ class GuiApi:
             n = ph.push("Pakman here: your phone is connected.")
             if not n:
                 raise ValueError("no phone is paired yet")
+        elif act == "ai_key":
+            return {"ok": True, "message": a.aicall.setup(str(b.get("key") or ""))}
+        elif act == "ai_recent":
+            return {"ok": True, "configured": a.aicall.configured(), "calls": [{k: (redact(str(v))[:1500] if isinstance(v, str) else v) for k, v in r.items()} for r in a.aicall.recent(8)]}
         elif act == "briefing":
             from ..core import briefing
             if not ph.push("Your briefing:\n" + briefing.build(a)[1]):

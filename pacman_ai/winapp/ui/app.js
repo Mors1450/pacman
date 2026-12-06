@@ -505,12 +505,32 @@ function jvRender(){
 // the triangle: breathes when idle, follows your voice when listening, pulses with its own speech
 (function(){ const c=$('jv-tri'), x=c.getContext('2d'); let t0=performance.now(), amp=0, spin=0;
   const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // a slowly turning sphere of connected points (a "plexus") that swells and brightens when Pakman talks
+  const NP=96, P=[], E=[];
+  for(let i=0;i<NP;i++){ const y=1-2*(i+.5)/NP, r=Math.sqrt(1-y*y), a=i*2.39996; P.push([r*Math.cos(a), y, r*Math.sin(a), Math.random()*6.28]) }
+  for(let i=0;i<NP;i++) for(let j=i+1;j<NP;j++){ const d=Math.hypot(P[i][0]-P[j][0],P[i][1]-P[j][1],P[i][2]-P[j][2]); if(d<.42) E.push([i,j]) }
+  const Q=new Array(NP);
+  function plexus(t,cx,cy,R,amp,st,big){
+    const ry=t*(st==='busy'?.55:st==='speaking'?.3:.12), rx=.35+Math.sin(t*.2)*.15, cY=Math.cos(ry), sY=Math.sin(ry), cX=Math.cos(rx), sX=Math.sin(rx);
+    for(let i=0;i<NP;i++){ const p=P[i]; const k=1+amp*(.10+.16*Math.sin(t*6+p[3]));
+      const X=p[0]*cY+p[2]*sY, Z=-p[0]*sY+p[2]*cY, Y=p[1]; const Y2=Y*cX-Z*sX, Z2=Y*sX+Z*cX; const f=1/(1.9-Z2*.6);
+      Q[i]=[cx+X*R*k*f*1.35, cy+Y2*R*k*f*1.35, Z2] }
+    const base=big?.55:.34, glow=base+amp*(big?.45:.5);
+    x.shadowBlur=0; x.lineWidth=big?1.1:.8;
+    for(const [i,j] of E){ const a=Q[i], b=Q[j], z=(a[2]+b[2])/2; x.globalAlpha=Math.max(.03,(z+1.2)/2.2*glow*.55); x.strokeStyle=z>0?'#22e6ff':'#ff3fd0';
+      x.beginPath(); x.moveTo(a[0],a[1]); x.lineTo(b[0],b[1]); x.stroke() }
+    for(let i=0;i<NP;i++){ const q=Q[i]; x.globalAlpha=Math.max(.08,(q[2]+1.2)/2.2*glow); x.fillStyle=q[2]>0?'#9ff6ff':'#ff7fe3';
+      x.beginPath(); x.arc(q[0],q[1],(big?2.2:1.6)*(1+(q[2]+1)*.4),0,6.283); x.fill() }
+    x.globalAlpha=1 }
   function tri(cx,cy,r,rot){ x.beginPath(); for(let i=0;i<3;i++){ const a=rot+i*2*Math.PI/3-Math.PI/2; const px=cx+r*Math.cos(a), py=cy+r*Math.sin(a); i?x.lineTo(px,py):x.moveTo(px,py) } x.closePath() }
   function frame(now){ requestAnimationFrame(frame); if(!$('tab-jarvis').classList.contains('on')) return;
     const t=(now-t0)/1000, st=(window.PK&&PK.state)||'idle', lvl=(window.PK&&PK.level)||0;
     let target = st==='speaking' ? .45+.45*Math.abs(Math.sin(t*9.3))*Math.abs(Math.sin(t*3.1+1)) : st==='listening' ? .15+lvl*.9 : st==='busy' ? .5+.25*Math.sin(t*5) : .08+.05*Math.sin(t*1.4);
     if(reduce) target=.1; amp+=(target-amp)*.18; spin+= (st==='busy'?.018:st==='speaking'?.006:.0015);
     const W=c.width,H=c.height,cx=W/2,cy=H*.56,R=H*.36; x.clearRect(0,0,W,H);
+    const style=(S&&S.settings&&S.settings['ui.core_style'])||'both';
+    if(style!=='triangle') plexus(t, cx, style==='sphere'?H*.5:cy, style==='sphere'?H*.42:R*1.22, amp, st, style==='sphere');
+    if(style==='sphere'){ x.globalAlpha=1; return }
     const g=x.createLinearGradient(cx-R,cy-R,cx+R,cy+R); g.addColorStop(0,'#22e6ff'); g.addColorStop(1,'#ff3fd0');
     x.lineJoin='round'; x.shadowColor='#22e6ff';
     for(let k=5;k>=0;k--){ const s=R*(.42+k*.13)*(1+amp*(.05+k*.035)); x.globalAlpha=Math.max(.08,.95-k*.15); x.lineWidth=k===0?3.5:2; x.shadowBlur=k===0?26:10;
@@ -594,5 +614,14 @@ $('sc-add').onclick=async()=>{ const what=$('sc-what').value.trim(), when=$('sc-
 $('sc-now').onclick=async()=>{ const what=$('sc-what').value.trim(); if(!what) return;
   try{ await post('/api/app/schedact',{action:'run_now',what}); $('sc-msg').textContent='Started. The result will appear in the chat.'; $('sc-what').value='' }catch(e){ $('sc-msg').textContent=e.message } loadSchedule() };
 document.querySelector('[data-tab=agents]').addEventListener('click',loadSchedule);
+
+// ---- AI calls (Phone page)
+async function loadCalls(){ let d; try{ d=await post('/api/app/phone',{action:'ai_recent'}) }catch(e){ return }
+  const box=$('ac-list'); clear(box); $('ac-key').placeholder=d.configured?'Key saved (paste a new one to replace it)':'Bland API key';
+  for(const c of d.calls){ const x=el('div','secrow'); const t=el('div'); t.append(el('div',null,c.number+' · '+c.status), el('div','dim small',c.goal), el('div',null,c.summary||''));
+    if(c.transcript){ const det=el('details'); det.append(el('summary',null,'Transcript'), el('pre','toolout',c.transcript)); t.append(det) } x.append(t); box.append(x) } }
+$('ac-save').onclick=async()=>{ try{ const r=await post('/api/app/phone',{action:'ai_key',key:$('ac-key').value}); $('ac-key').value=''; $('ac-out').textContent=r.message }catch(e){ $('ac-out').textContent=e.message } loadCalls() };
+$('ac-call').onclick=async()=>{ const number=$('ac-num').value.trim(), goal=$('ac-goal').value.trim(); if(!number||!goal) return; await runTool('calls.ai_call',{number,goal},$('ac-out')); loadCalls() };
+document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
 
 showTab('jarvis'); $('jv-ask').focus();

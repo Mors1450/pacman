@@ -44,6 +44,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("create a complete development roadmap", {"plan.create", "goal.plan"}),
     ("play some lofi on spotify", {"service.go"}), ("what am i looking at", {"eyes.explain", "screen.read"}),
     ("call me and tell me the build finished", {"telephony.call_me"}), ("text me dinner is ready", {"telephony.text_me"}),
+    ("call luigi's at 416 555 0100 and book a table for three at 7 tonight", {"calls.ai_call"}), ("how did the call go", {"calls.status"}),
     ("stop the music on spotify", {"media.control"}), ("find a new song and play it", {"service.go"}), ("skip this song", {"media.control"}),
     ("go to wikipedia.org in your browser", {"browser.go"}), ("show the page controls", {"browser.controls"}), ("click 3", {"browser.click"}),
     ("type pizza near me into 2", {"browser.type"}), ("read this page", {"browser.page"}),

@@ -87,6 +87,9 @@ class Runtime:
         self.hud = HudServer(self.app)
         self.hud.start()
         self.gui = GuiApi(self.app, self.hud, on_quit=self.quit, on_hide=self.hide)
+        from .morning import Morning
+        self.morning = Morning(self.gui)
+        self.morning.start()
         self.app.bus.subscribe(self._notify)
         threading.Thread(target=self._bring_up_ai_and_voice, daemon=True, name="pacman-startup").start()
         threading.Thread(target=self._repair, daemon=True, name="pacman-repair").start()
@@ -215,6 +218,8 @@ class Runtime:
 
     def quit(self) -> None:
         self.stop.set()
+        if getattr(self, "morning", None):
+            self.morning.stop()
         try:
             if self.app and self.app.voice:
                 self.app.voice.stop()

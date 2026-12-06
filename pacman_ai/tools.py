@@ -1225,6 +1225,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("skillpack.install", "Install a skill (SKILL.md) as advice for the assistant. It is text only: it never runs code or grants permissions. Asks you first", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.install(source), 3, untrusted=True)
     T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list(), 0)
     T("skillpack.remove", "Remove an installed skill", {"id": "skill id"}, lambda id: app.skillpack.remove(int(id)), 1)
+    T("calls.ai_call", "Have an AI voice phone a business or person FOR the user and get something done (book a table, ask opening hours, "
+      "reschedule an appointment). Needs the full phone number; find it first with browser.search if the user only gave a name. Always asks first",
+      {"number": "full phone number with area code", "goal": "exactly what the call should achieve, with names, dates, times"},
+      lambda number, goal: app.aicall.place(number, goal),
+      lambda a: (3, f"AI phone call to {a.get('number', '?')}: {short(str(a.get('goal', '')), 120)} (paid calling service, about 9 cents a minute)"))
+    T("calls.status", "AI phone calls: set up or not, and the recent ones with what was agreed", {}, lambda: app.aicall.status(), 0)
+    T("calls.result", "The result and transcript of an AI phone call", {"id": "call number"}, lambda id: app.aicall.details(int(id)), 0)
     T("telephony.status", "Is calling/texting you set up (your number, Twilio account)? Calls and texts are outbound only", {}, lambda: app.telephony.status(), 0)
     T("telephony.setup", "Save your phone number and your Twilio number (with country codes) so Pakman can call or text you", {"my_number": "+1555...", "twilio_number": "+1555..."}, lambda my_number, twilio_number: app.telephony.setup(my_number, twilio_number), 2)
     T("telephony.call_me", "Phone call to YOUR number that speaks a message (costs money via Twilio; asks first; limited per hour)", {"message": "what to say"}, lambda message: app.telephony.call_me(message), 3)

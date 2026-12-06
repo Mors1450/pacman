@@ -198,6 +198,12 @@
           <label class="row"><input type="checkbox" id="ph-push"> Send alerts to my phone</label>
           <div class="row"><input id="ph-time" placeholder="Morning briefing time, like 08:00"><button id="ph-set" class="primary">Save</button><button id="ph-brief" class="ghost">Send briefing now</button></div>
           <div id="ph-msg" class="small"></div></div>
+        <div class="card"><h3>AI calls for you</h3>
+          <div class="dim small">An AI voice phones a business for you (book a table, ask opening hours, move an appointment) and tells you what was agreed. It says it's an AI assistant calling for you, never gives payment details, and Pakman asks you before every call. Needs a Bland AI account (bland.ai, about 9 cents a minute).</div>
+          <div class="row"><input id="ac-key" type="password" placeholder="Bland API key" autocomplete="off"><button id="ac-save">Save key</button></div>
+          <div class="row"><input id="ac-num" placeholder="Phone number, e.g. 416 555 0100" autocomplete="off"></div>
+          <div class="row"><input id="ac-goal" placeholder="What to do, e.g. book a table for 3 at 7pm tonight under Caleb" autocomplete="off"><button id="ac-call" class="primary">Call</button></div>
+          <pre id="ac-out" class="toolout"></pre><div id="ac-list"></div></div>
       </div></section>
     <section id="tab-companion" class="tabpane">
       <h2>Companion</h2>
@@ -258,6 +264,8 @@
           <label>Ollama address<input id="s-brain.ollama_url" placeholder="http://127.0.0.1:11434"></label>
           <label>Creativity (0 = precise, 1.5 = loose)<input id="s-brain.temperature" type="number" min="0" max="1.5" step="0.1"></label>
           <div class="row"><button class="ghost" data-goto="ai">Model, download and GPU…</button></div></div>
+        <div class="card"><h3>Look</h3>
+          <label>Pakman screen<select id="s-ui.core_style"><option value="both">Triangle inside a sphere of light</option><option value="triangle">Triangle only</option><option value="sphere">Sphere only</option></select></label></div>
         <div class="card"><h3>Notifications</h3>
           <label class="check"><input id="s-notify.enabled" type="checkbox"> Show notifications (critical ones always show)</label>
           <label>Security pop-ups from<select id="s-security.notify_min_severity"><option value="low">Low and up</option><option value="medium">Medium and up</option><option value="high">High only</option></select></label>
@@ -265,7 +273,9 @@
         <div class="card"><h3>More settings</h3>
           <div class="row wrap"><button class="ghost" data-goto="voice">Voice, mic, speakers, wake word, speed</button><button class="ghost" data-goto="security">Permissions and safe mode</button><button class="ghost" data-goto="memory">Memory</button><button class="ghost" data-goto="evolve">Self-improvement</button></div></div>
         <div class="card"><h3>You</h3><label>Your name<input id="s-user_name"></label><label>What Pakman calls you<input id="s-persona.address"></label>
-          <label class="check"><input id="s-briefing.on_start" type="checkbox"> Give me a briefing when Pakman starts</label></div>
+          <label class="check"><input id="s-briefing.on_start" type="checkbox"> Give me a briefing when Pakman starts</label>
+          <label>Good-morning briefing (spoken, at most once a day)<select id="s-briefing.morning"><option value="wake">When I first sit down in the morning</option><option value="time">At a set time</option><option value="off">Off</option></select></label>
+          <label>Set time<input id="s-briefing.morning_time" placeholder="07:30"></label></div>
         <div class="card"><h3>Windows</h3>
           <label class="check"><input id="s-app.start_with_windows" type="checkbox"> Start Pakman when I sign in to Windows</label>
           <label class="check"><input id="s-app.start_minimized" type="checkbox"> Start hidden in the tray</label>
