@@ -11,7 +11,7 @@ from .brain import Backend
 ADDRESS = "sir"          # set from config persona.address at start-up
 _URL = re.compile(r"^(?:https?://)?(?:[\w-]+\.)+[a-z]{2,}(?:[/:?#]\S*)?$", re.I)
 
-_WAKE = re.compile(r"^\s*(?:(?:hey|ok|okay)\s+)?pac\s?man\s*[,:!.]?\s*", re.I)
+_WAKE = re.compile(r"^\s*(?:(?:hey|ok|okay|yo)\s+)?(?:pac\s?man|pak\s?man|jarvis)\s*[,:!.]?\s*", re.I)
 
 HELP = ("I'm in offline mode (no AI model reachable), so I understand simple commands:\n"
         "  brief me · open <app or website> · type <text> · volume up/down/mute · set a timer for 5 minutes · weather in <city>\n"

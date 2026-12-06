@@ -679,7 +679,10 @@ class Voice:
 
     # pure helpers (unit-tested; the audio loop below is not testable without a microphone)
     def wake_words(self) -> list[str]:
-        return [w.lower() for w in self.cfg.get("voice.wake_words", ["pac man", "pacman"])]
+        ws = [w.lower() for w in self.cfg.get("voice.wake_words", ["pac man", "pacman"])]
+        if ws == ["pac man", "pacman", "hey pac man"]:           # the old default: "Jarvis" works too now
+            ws += ["jarvis", "hey jarvis"]
+        return ws
 
     def is_wake(self, text: str) -> bool:
         text = normalize_wake_text(text)

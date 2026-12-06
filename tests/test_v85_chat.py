@@ -439,3 +439,17 @@ class MemoryPage(PMCase):
         newest = next(r["id"] for r in g2.memories()["items"] if "D:\\code" in r["text"])
         g2.memory_action({"action": "forget", "id": newest})
         self.assertIsNone(app2.db.one("SELECT id FROM memories WHERE text LIKE '%C:\\code%'"))   # the old wording is gone too
+
+
+class MemoryMap(PMCase):
+    def test_graph_connects_memories_about_the_same_thing(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        for t in ("I live in Toronto", "Toronto weather is cold in December", "I like short answers"):
+            app.memory.add(t, "fact")
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        d = g.memory_graph()
+        label = {n["id"]: n["label"] for n in d["nodes"]}
+        pairs = [{label[a], label[b]} for a, b in d["edges"]]
+        self.assertIn({"I live in Toronto", "Toronto weather is cold in December"}, pairs)
+        self.assertFalse(any("I like short answers" in p for p in pairs))

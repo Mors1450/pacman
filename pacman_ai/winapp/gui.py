@@ -276,7 +276,7 @@ class GuiApi:
         if path in PAGES:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
-        routes = {"/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
+        routes = {"/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
                   "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:
@@ -767,6 +767,44 @@ class GuiApi:
         from ..core import abilities
         rows = abilities.selftest(self.app.registry, per_tool_secs=6.0)
         return {"rows": rows, "summary": abilities.summary(rows)}
+
+    def memory_graph(self) -> dict:
+        """Nodes = what Pakman remembers (plus your projects and recent conversations), edges = links Pakman found between them."""
+        a = self.app
+        nodes, edges, ids = [], [], set()
+        for r in a.memory._live(None, 300):
+            nid = f"m{r['id']}"
+            ids.add(nid)
+            nodes.append({"id": nid, "kind": r["kind"], "label": redact(str(r["text"]))[:120], "w": int(r.get("importance") or 1)})
+        for l in a.db.query("SELECT a,b FROM memory_links LIMIT 2000"):
+            x, y = f"m{l['a']}", f"m{l['b']}"
+            if x in ids and y in ids:
+                edges.append([x, y])
+        stop = {"that", "this", "with", "have", "like", "want", "from", "your", "about", "always", "never", "prefer", "when", "what", "they", "them",
+                "will", "would", "should", "there", "their", "been", "into", "uses", "using", "make", "more", "just", "some", "only", "very"}
+        words = {n["id"]: {w for w in re.findall(r"[a-z0-9]{4,}", n["label"].lower()) if w not in stop} for n in nodes}
+        seen = {tuple(sorted(e)) for e in edges}
+        deg: dict = {}
+        mids = [n["id"] for n in nodes]
+        for i, x in enumerate(mids):                      # memories that mention the same thing (a name, a place, a project) are connected
+            for y in mids[i + 1:]:
+                if deg.get(x, 0) >= 5 or deg.get(y, 0) >= 5:
+                    continue
+                if words[x] & words[y] and (x, y) not in seen:
+                    seen.add((x, y))
+                    edges.append([x, y])
+                    deg[x], deg[y] = deg.get(x, 0) + 1, deg.get(y, 0) + 1
+        try:
+            for gl in a.goals.list("active")[:20]:
+                gid = f"g{gl.get('id')}"
+                nodes.append({"id": gid, "kind": "goal", "label": str(gl.get("title", ""))[:120], "w": 3})
+                words = {w for w in re.findall(r"[a-z]{4,}", str(gl.get("title", "")).lower())}
+                for n in nodes:
+                    if n["id"].startswith("m") and words & set(re.findall(r"[a-z]{4,}", n["label"].lower())):
+                        edges.append([gid, n["id"]])
+        except Exception:  # noqa: BLE001
+            pass
+        return {"nodes": nodes, "edges": edges[:3000]}
 
     def memories(self) -> dict:
         """Everything Pakman remembers about you, newest first, grouped by kind. Nothing here leaves the PC."""

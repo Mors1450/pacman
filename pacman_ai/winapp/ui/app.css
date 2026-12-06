@@ -225,3 +225,6 @@ input,select,textarea{background:#0f1213}
 #mem-filters .chip{cursor:pointer;border:1px solid rgba(255,255,255,.12);background:transparent;color:inherit;padding:4px 10px;border-radius:14px;margin:0 6px 6px 0}
 #mem-filters .chip.on{border-color:var(--accent,#3ddc84);color:var(--accent,#3ddc84)}
 #mem-find{max-width:260px}
+.memmap{background:#050709;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:8px;margin:8px 0}
+.memmap canvas{width:100%;height:auto;display:block;cursor:grab;touch-action:none}
+#mem-pick{padding:6px 4px;min-height:1.4em}

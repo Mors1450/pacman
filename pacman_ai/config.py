@@ -90,7 +90,7 @@ DEFAULTS: dict = {
                "interval_minutes": 30, "max_proposals_per_day": 3},
     "voice": {
         "enabled": False,
-        "wake_words": ["pac man", "pacman", "hey pac man"],
+        "wake_words": ["pac man", "pacman", "hey pac man", "jarvis", "hey jarvis"],
         "vosk_model": "",                    # path to an unpacked Vosk model directory
         "speak_replies": True,
         "piper_model": "",                   # path to a Piper .onnx voice (much nicer than espeak); auto-detected in ~/.pacman/voices

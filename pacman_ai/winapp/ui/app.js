@@ -624,4 +624,30 @@ $('ac-save').onclick=async()=>{ try{ const r=await post('/api/app/phone',{action
 $('ac-call').onclick=async()=>{ const number=$('ac-num').value.trim(), goal=$('ac-goal').value.trim(); if(!number||!goal) return; await runTool('calls.ai_call',{number,goal},$('ac-out')); loadCalls() };
 document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
 
+// ---- memory map: a live force-directed picture of what Pakman knows and how it connects (drag to move, click to read)
+(function(){
+  const COL={preference:'#ff3fd0',fact:'#22e6ff',instruction:'#ffd166',project:'#3ddc84',lesson:'#b48cff',goal:'#3ddc84'};
+  let G=null, run=false, drag=null, pick=null;
+  const cv=$('mem-canvas'), x=cv.getContext('2d');
+  async function load(){ try{ const d=await api('/api/app/memgraph'); const W=cv.width,H=cv.height;
+    const idx={}; G={n:d.nodes.map((n,i)=>{ idx[n.id]=i; return {...n, x:W/2+Math.cos(i*2.4)*(60+i*3)%W*.4, y:H/2+Math.sin(i*2.4)*(60+i*2)%H*.4, vx:0, vy:0} }),
+      e:d.edges.map(([a,b])=>[idx[a],idx[b]]).filter(([a,b])=>a!=null&&b!=null)}; if(!run){ run=true; requestAnimationFrame(step) } }catch(e){ toast(e.message) } }
+  function step(){ if(!G||$('mem-map').hidden||!$('tab-memory').classList.contains('on')){ run=false; return } requestAnimationFrame(step);
+    const N=G.n, W=cv.width, H=cv.height;
+    for(let i=0;i<N.length;i++){ const a=N[i]; for(let j=i+1;j<N.length;j++){ const b=N[j]; let dx=a.x-b.x, dy=a.y-b.y, d2=dx*dx+dy*dy+.01; if(d2>40000) continue; const f=900/d2; dx*=f; dy*=f; a.vx+=dx; a.vy+=dy; b.vx-=dx; b.vy-=dy } }
+    for(const [i,j] of G.e){ const a=N[i], b=N[j]; const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy)||1, f=(d-70)*.02/d; a.vx+=dx*f; a.vy+=dy*f; b.vx-=dx*f; b.vy-=dy*f }
+    for(const n of N){ if(n===drag) continue; n.vx+=(W/2-n.x)*.0008; n.vy+=(H/2-n.y)*.0012; n.vx*=.82; n.vy*=.82; n.x=Math.max(10,Math.min(W-10,n.x+n.vx)); n.y=Math.max(22,Math.min(H-12,n.y+n.vy)) }
+    x.clearRect(0,0,W,H); x.lineWidth=1;
+    for(const [i,j] of G.e){ const a=N[i], b=N[j]; x.globalAlpha=(pick===a||pick===b)?.8:.18; x.strokeStyle='#4fd6ff'; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke() }
+    for(const n of N){ x.globalAlpha=pick&&pick!==n?.7:1; x.fillStyle=COL[n.kind]||'#aab'; x.shadowColor=x.fillStyle; x.shadowBlur=pick===n?18:6; x.beginPath(); x.arc(n.x,n.y,4+n.w*1.6,0,6.283); x.fill() }
+    x.shadowBlur=0; x.globalAlpha=1; x.fillStyle='#cfe7f2'; x.font='11px Inter, Segoe UI, sans-serif';
+    for(const n of N) if(n.w>=3||n===pick||N.length<25) x.fillText(n.label.slice(0,28)+(n.label.length>28?'…':''), n.x+8, n.y-6) }
+  function at(ev){ const r=cv.getBoundingClientRect(), mx=(ev.clientX-r.left)*cv.width/r.width, my=(ev.clientY-r.top)*cv.height/r.height;
+    let best=null, bd=400; for(const n of (G?G.n:[])){ const d=(n.x-mx)**2+(n.y-my)**2; if(d<bd){ bd=d; best=n } } return [best,mx,my] }
+  cv.addEventListener('pointerdown',ev=>{ const [n]=at(ev); if(n){ drag=n; pick=n; $('mem-pick').textContent=(({preference:'Preference',fact:'Fact',instruction:'Instruction',project:'Project',lesson:'Lesson',goal:'Goal'})[n.kind]||n.kind)+': '+n.label; cv.setPointerCapture(ev.pointerId) } });
+  cv.addEventListener('pointermove',ev=>{ if(!drag) return; const [,mx,my]=at(ev); drag.x=mx; drag.y=my; drag.vx=drag.vy=0 });
+  cv.addEventListener('pointerup',()=>{ drag=null });
+  $('mem-mapbtn').onclick=()=>{ const m=$('mem-map'); m.hidden=!m.hidden; $('mem-mapbtn').textContent=m.hidden?'Show the memory map':'Hide the memory map'; if(!m.hidden) load() };
+})();
+
 showTab('jarvis'); $('jv-ask').focus();
