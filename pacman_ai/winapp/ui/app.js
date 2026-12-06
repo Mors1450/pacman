@@ -12,6 +12,7 @@ let S = null, devices = null, voices = null, lastLog = '', filled = false;
 
 // ---- tabs
 function showTab(name){
+  $('app').classList.toggle('jvmode', name==='jarvis'); document.body.classList.toggle('jvbody', name==='jarvis');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
   if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
@@ -43,7 +44,8 @@ async function saveSetting(e){
   catch(err){ e.classList.add('bad'); toast(err.message); }
 }
 for(const e of settingEls()) e.onchange = () => saveSetting(e);
-function toast(msg){const b=$('banner');b.textContent=msg;b.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{b.hidden=true},6000)}
+function toast(msg){ if(document.body.classList.contains('jvbody')){ const d=$('jv-dot'); if(d){ d.classList.add('bad'); d.title=String(msg).slice(0,200) } return }
+  const b=$('banner');b.textContent=msg;b.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{b.hidden=true},6000)}
 
 // ---- dropdowns that depend on the machine
 function fillSelect(sel, items, current, autoLabel){
@@ -78,7 +80,7 @@ testBtn('t-mic','mic','r-mic'); testBtn('t-speaker','speaker','r-speaker'); test
 
 // ---- chat
 let pend=[];
-function renderChips(){ const c=$('chips'); clear(c); pend.forEach((f,i)=>{ const b=el('span','chip',f.name+' ✕'); b.onclick=()=>{ pend.splice(i,1); renderChips() }; c.append(b) }) }
+function renderChips(){ for(const id of ['chips','jv-chips']){ const c=$(id); clear(c); pend.forEach((f,i)=>{ const b=el('span','chip',f.name+' ✕'); b.onclick=()=>{ pend.splice(i,1); renderChips() }; c.append(b) }) } }
 async function addFile(f){
   if(f.size>20*1024*1024){ toast('That file is over 20 MB'); return }
   const buf=new Uint8Array(await f.arrayBuffer()); let bin=''; for(let i=0;i<buf.length;i+=0x8000) bin+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
@@ -97,10 +99,11 @@ async function sendText(t, files){
   try{ const r = await post('/api/app/send',{text:t,files:files||[]}); if(!r.ok){ toast(r.error||'Could not send'); return false } return true }
   catch(x){ toast('Not sent: '+x.message); return false }
   finally{ sending=false; $('sendbtn').disabled=false; poll() } }
-$('askform').onsubmit = async e => { e.preventDefault(); const t=$('ask').value.trim(); if(!t && !pend.length) return;
-  const keepPend=pend.slice(); const files=pend.map(f=>f.path); $('ask').value=''; growAsk(); pend=[]; renderChips();
+async function submitFrom(ta){ const t=ta.value.trim(); if(!t && !pend.length) return;
+  const keepPend=pend.slice(); const files=pend.map(f=>f.path); ta.value=''; growAsk(); growJv(); pend=[]; renderChips();
   const ok = await sendText(t, files);
-  if(!ok){ if(!$('ask').value) $('ask').value=t; pend=keepPend; renderChips(); growAsk() } };     // a failed send never eats what you typed
+  if(!ok){ if(!ta.value) ta.value=t; pend=keepPend; renderChips(); growAsk(); growJv() } }     // a failed send never eats what you typed
+$('askform').onsubmit = e => { e.preventDefault(); submitFrom($('ask')) };
 $('stopgen').onclick = async()=>{ try{ await post('/api/app/stop',{}) }catch(e){toast(e.message)} poll() };
 async function msgAction(m, action){ try{ return await post('/api/app/msg',{id:m.id, action}) }catch(e){ toast(e.message) } finally{ lastLog=''; poll() } }
 async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Copied') }catch(e){ const a=document.createElement('textarea'); a.value=t; document.body.append(a); a.select(); try{ document.execCommand('copy'); toast('Copied') }catch(x){ toast('Select the text and press Ctrl+C') } a.remove() } }
@@ -206,7 +209,7 @@ $('addproject').onclick=()=>{ const v=$('newproject').value.trim(); if(!v) retur
 document.querySelectorAll('.qbtn').forEach(b=>b.onclick=()=>goChat(b.dataset.say));
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
-  $('stopgen').hidden=!S.busy; renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
+  $('stopgen').hidden=!S.busy; jvRender(); renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
@@ -411,3 +414,45 @@ $('b-open').onclick=()=>{ const u=$('b-url').value.trim(); if(u) runTool('browse
 function loadAgents(){ runTool('autopilot.status',{},$('ag-auto')); runTool('bg.list',{},$('ag-bg')); runTool('mission.status',{},$('ag-mission')); runTool('overnight.list',{},$('ag-night')) }
 $('ag-refresh').onclick=loadAgents; $('ag-stop').onclick=async()=>{ await runTool('autopilot.cancel',{},$('ag-auto')); setTimeout(loadAgents,800) };
 document.querySelector('[data-tab=agents]').addEventListener('click',loadAgents);
+
+// ---- the Pakman screen
+function growJv(){ const a=$('jv-ask'); a.style.height='auto'; a.style.height=Math.min(a.scrollHeight,140)+'px' }
+$('jv-ask').addEventListener('input',growJv);
+$('jv-ask').addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.shiftKey && !e.isComposing){ e.preventDefault(); $('jv-form').requestSubmit() } });
+$('jv-form').onsubmit=e=>{ e.preventDefault(); submitFrom($('jv-ask')) };
+$('jv-attach').onclick=()=>$('filepick').click();
+$('jv-stop').onclick=()=>$('stopgen').onclick();
+$('jv-menu').onclick=()=>showTab('home');
+$('jv-new').onclick=()=>$('newconv').onclick();
+let jvText='';
+$('jv-copy').onclick=()=>{ if(jvText) copyText(jvText) };
+function jvRender(){
+  if(!S) return; const box=$('jv-reply'); let text='', cls='jvreply';
+  if(S.busy){ text=S.live||''; cls+=' live' }
+  else { const rows=S.transcript.filter(m=>m.who==='pacman'||m.who==='pakman'||m.who==='system'); const last=rows[rows.length-1]; const lastYou=[...S.transcript].reverse().find(m=>m.who==='you');
+    if(last && (!lastYou || last.ts>=lastYou.ts-1)){ text=last.text; if(last.who==='system') cls+=' dim' } else if(!last){ text='' } else { text=last.text } }
+  jvText=text; const sig=cls+'|'+text; if(box.dataset.sig!==sig){ box.dataset.sig=sig; box.className=cls; clear(box);
+    const parts=text.split('```'); parts.forEach((p,i)=>{ if(i%2===1) box.append(el('pre',null,p.replace(/^[a-zA-Z0-9+-]*\n/,'').trim())); else if(p) box.append(document.createTextNode(p)) }); if(S.busy||true) box.scrollTop=S.busy?box.scrollHeight:0 }
+  const v=S.voice||{}; $('jv-state').textContent = S.estop?'stopped': v.speaking?'speaking': S.busy?'thinking': (v.running?(v.listening?'listening':'ready'):'');
+  $('jv-stop').hidden=!S.busy; $('jv-send').hidden=!!S.busy && !$('jv-ask').value.trim();
+  const a=S.ai||{}; const bad = a.running===false || a.reachable===false || a.responding===false || S.estop; const dot=$('jv-dot'); dot.classList.toggle('bad',!!bad);
+  dot.title = S.estop?'Emergency stop is on': a.running===false?'The AI engine (Ollama) is not running':a.reachable===false?'The AI engine is not answering':a.responding===false?('The last request failed: '+(a.last_error||'')):'Everything is fine';
+}
+// the triangle: breathes when idle, follows your voice when listening, pulses with its own speech
+(function(){ const c=$('jv-tri'), x=c.getContext('2d'); let t0=performance.now(), amp=0, spin=0;
+  const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function tri(cx,cy,r,rot){ x.beginPath(); for(let i=0;i<3;i++){ const a=rot+i*2*Math.PI/3-Math.PI/2; const px=cx+r*Math.cos(a), py=cy+r*Math.sin(a); i?x.lineTo(px,py):x.moveTo(px,py) } x.closePath() }
+  function frame(now){ requestAnimationFrame(frame); if(!$('tab-jarvis').classList.contains('on')) return;
+    const t=(now-t0)/1000, st=(window.PK&&PK.state)||'idle', lvl=(window.PK&&PK.level)||0;
+    let target = st==='speaking' ? .45+.45*Math.abs(Math.sin(t*9.3))*Math.abs(Math.sin(t*3.1+1)) : st==='listening' ? .15+lvl*.9 : st==='busy' ? .5+.25*Math.sin(t*5) : .08+.05*Math.sin(t*1.4);
+    if(reduce) target=.1; amp+=(target-amp)*.18; spin+= (st==='busy'?.018:st==='speaking'?.006:.0015);
+    const W=c.width,H=c.height,cx=W/2,cy=H*.56,R=H*.36; x.clearRect(0,0,W,H);
+    const g=x.createLinearGradient(cx-R,cy-R,cx+R,cy+R); g.addColorStop(0,'#22e6ff'); g.addColorStop(1,'#ff3fd0');
+    x.lineJoin='round'; x.shadowColor='#22e6ff';
+    for(let k=5;k>=0;k--){ const s=R*(.42+k*.13)*(1+amp*(.05+k*.035)); x.globalAlpha=Math.max(.08,.95-k*.15); x.lineWidth=k===0?3.5:2; x.shadowBlur=k===0?26:10;
+      x.strokeStyle=k%2?'#ff3fd0':'#22e6ff'; if(k===0) x.strokeStyle=g; tri(cx,cy+(k*3),s,(k%2?-1:1)*Math.sin(spin+k)*(st==="busy"?.3:st==="speaking"?.09:.035)); x.stroke() }
+    x.globalAlpha=.08+amp*.22; x.shadowBlur=0; x.fillStyle=g; tri(cx,cy,R*.4*(1+amp*.1),0); x.fill();
+    x.globalAlpha=1; }
+  requestAnimationFrame(frame) })();
+
+showTab('jarvis'); $('jv-ask').focus();

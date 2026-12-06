@@ -152,3 +152,24 @@ input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);box-shad
 .dash .toolout{margin-top:0;max-height:240px}
 input,select,textarea{background:#0f1213}
 .tab{padding:7px 12px}
+
+/* ===== the Pakman screen: black, a triangle, the name, the answer, the text bar ===== */
+#app.jvmode{grid-template-columns:1fr}#app.jvmode nav{display:none}
+#app.jvmode main{padding:0;background:#000}#app.jvmode ~ #bg,body.jvbody #bg{display:none}body.jvbody .vignette{display:none}
+#jv{position:relative;height:100vh;display:flex;flex-direction:column;align-items:center;background:#000;color:#e8f6ff;overflow:hidden}
+.jvmenu{position:absolute;top:14px;left:16px;background:none;border:0;color:#7a8a99;font-size:20px;padding:6px 10px;cursor:pointer}.jvmenu:hover{color:#22e6ff}
+.jvdot{position:absolute;top:22px;right:22px;width:9px;height:9px;border-radius:50%;background:#22e6ff;opacity:.5}.jvdot.bad{background:#ff3fd0;opacity:1}
+.jvstage{flex:none;display:flex;flex-direction:column;align-items:center;margin-top:3vh}
+#jv-tri{width:min(52vh,520px);height:min(46vh,455px)}
+.jvname{margin-top:-6px;font-size:30px;font-weight:300;letter-spacing:.7em;padding-left:.7em;color:#fff;text-shadow:0 0 18px rgba(34,230,255,.55),0 0 34px rgba(255,63,208,.35)}
+.jvstate{margin-top:10px;height:16px;font-size:11px;letter-spacing:.35em;text-transform:uppercase;color:#22e6ff;opacity:.75}
+.jvreply{flex:1;min-height:0;width:min(820px,92vw);margin-top:14px;overflow:auto;text-align:center;font-size:17px;line-height:1.6;color:#dff6ff;white-space:pre-wrap;word-break:break-word;padding:0 6px}
+.jvreply.live{color:#9eefff}.jvreply.dim{color:#5d6b78;font-size:14px}.jvreply pre{display:inline-block;text-align:left;background:#07090c;border:1px solid #1d2a36;border-radius:8px;padding:10px 12px;margin:8px 0;font:13px/1.5 Consolas,monospace;max-width:100%;overflow:auto}
+.jvbar{display:flex;gap:8px;margin:6px 0}.jvsmall{background:none;border:1px solid #1d2a36;color:#7a8a99;font-size:12px;padding:3px 12px;border-radius:14px}.jvsmall:hover{color:#22e6ff;border-color:#22e6ff}
+.jvform{display:flex;align-items:flex-end;gap:8px;width:min(820px,92vw);margin:4px 0 22px;padding:8px 10px;background:#06080b;border:1px solid #1d2a36;border-radius:26px}
+.jvform:focus-within{border-color:#22e6ff;box-shadow:0 0 22px rgba(34,230,255,.18)}
+.jvform textarea{flex:1;min-width:0;resize:none;background:transparent;border:0;outline:0;color:#fff;font:16px/1.4 "Segoe UI",system-ui,sans-serif;padding:8px 4px;max-height:140px;margin:0}
+.jvround{flex:none;width:38px;height:38px;border-radius:50%;padding:0;font-size:22px;line-height:1;background:#0c1118;border:1px solid #1d2a36;color:#22e6ff}.jvround:hover{border-color:#ff3fd0;color:#ff3fd0}
+.jvsend{flex:none;border:0;border-radius:20px;padding:9px 22px;background:linear-gradient(135deg,#22e6ff,#ff3fd0);color:#000;font-weight:700}
+.jvstop{flex:none;border:1px solid #ff3fd0;color:#ff3fd0;background:none;border-radius:20px;padding:8px 16px}.jvstop[hidden]{display:none}
+#jv .chips{width:min(820px,92vw);justify-content:center}

@@ -86,6 +86,10 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:call|phone|ring) me(?: up)? (?:and )?(?:with|and read|read) (?:me )?(?:my |the )?(?:morning |daily )?(?:briefing|brief|update|news)$", lambda m: _tool("telephony.brief_call", {})),
+        (r"^(?:call|phone|ring) me(?: up)?(?: and)?(?: tell me| say| to say| and say)\s+(.+)$", lambda m: _tool("telephony.call_me", {"message": m.group(1).strip()})),
+        (r"^(?:text|sms|message) me(?: and say| saying| that| to say|:)?\s+(.+)$", lambda m: _tool("telephony.text_me", {"message": m.group(1).strip()})),
+        (r"^(?:is )?(?:phone|calling|texting)(?: me)?(?: set ?up| working| ready)\??$|^phone status$", lambda m: _tool("telephony.status", {})),
         (r"^(?:preview|check|look at|show me|read) (?:the )?skill (?:at |from )?(\S+)$", lambda m: _tool("skillpack.preview", {"source": m.group(1)})),
         (r"^(?:install|import|add|get) (?:the |a )?skill (?:from |at )?(\S+)$", lambda m: _tool("skillpack.install", {"source": m.group(1)})),
         (r"^(?:list|show) (?:my |the )?(?:installed |imported )?skills$|^what skills (?:do you have|are installed)\??$", lambda m: _tool("skillpack.list", {})),

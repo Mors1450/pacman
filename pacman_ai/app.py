@@ -187,6 +187,8 @@ class PacMan:
         self.skills = Skills(self.db, self.cfg)
         from .intel.skillpack import SkillPack
         self.skillpack = SkillPack(self.db, self.cfg)
+        from .intel.phone import Phone
+        self.telephony = Phone(self.cfg, self.vault, self.audit)
         self.context.skills = self.skills
         self.context.skillpack = self.skillpack
         self.orchestrator.skills = self.skills

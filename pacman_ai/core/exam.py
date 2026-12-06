@@ -42,6 +42,9 @@ CASES: list[tuple[str, set[str]]] = [
     ("what projects are unfinished", {"goal.list", "plan.status"}), ("research this topic, compare the results and prepare a report", {"research.run"}),
     ("organize my downloads folder", {"cleanup.run", "fs.move"}), ("monitor this project and tell me when the build fails", {"repo.watch"}),
     ("create a complete development roadmap", {"plan.create", "goal.plan"}),
+    ("play some lofi on spotify", {"service.go"}), ("what am i looking at", {"eyes.explain", "screen.read"}),
+    ("call me and tell me the build finished", {"telephony.call_me"}), ("text me dinner is ready", {"telephony.text_me"}),
+    ("install skill https://github.com/o/r/blob/main/SKILL.md", {"skillpack.install"}),
 ]
 
 

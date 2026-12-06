@@ -6,7 +6,8 @@
 <div id="app">
   <nav>
     <div class="brand"><span class="orb" id="orb"></span><svg class="logo small-logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#9af0bd"/><stop offset="1" stop-color="#3ddc84"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg></div>
-    <button class="tab on" data-tab="home">Home</button>
+    <button class="tab on" data-tab="jarvis">Pakman</button>
+    <button class="tab" data-tab="home">Home</button>
     <button class="tab" data-tab="assistant">Assistant</button>
     <button class="tab" data-tab="agents">Agents</button>
     <button class="tab" data-tab="tasks">Tasks <span id="taskbadge" class="badge" hidden></span></button>
@@ -30,7 +31,18 @@
   <main>
     <div id="banner" class="banner" hidden></div>
 
-    <section id="tab-home" class="tabpane on">
+    <section id="tab-jarvis" class="tabpane on">
+      <div id="jv">
+        <button id="jv-menu" class="jvmenu" type="button" title="Menu">&#9776;</button>
+        <div id="jv-dot" class="jvdot" title="Everything is fine"></div>
+        <div class="jvstage"><canvas id="jv-tri" width="640" height="560"></canvas><div class="jvname">PAKMAN</div><div id="jv-state" class="jvstate"></div></div>
+        <div id="jv-reply" class="jvreply" aria-live="polite"></div>
+        <div class="jvbar"><button id="jv-copy" class="jvsmall" type="button" title="Copy the answer">Copy</button><button id="jv-new" class="jvsmall" type="button" title="Start a new conversation">New</button></div>
+        <div id="jv-chips" class="chips"></div>
+        <form id="jv-form" class="jvform"><button id="jv-attach" class="jvround" type="button" title="Attach a file or photo (you can also drop or paste one)">+</button><textarea id="jv-ask" rows="1" maxlength="2000" placeholder="Talk to Pakman"></textarea><button id="jv-stop" class="jvstop" type="button" hidden>Stop</button><button id="jv-send" class="jvsend">Send</button></form>
+      </div>
+    </section>
+    <section id="tab-home" class="tabpane">
       <div id="setup" class="card" hidden><h3>Welcome - let's get you set up</h3><div id="setup-list"></div>
         <div class="row"><button id="setup-mic" class="primary">1. Find my microphone (talk for 3 seconds)</button><button id="setup-spk" class="primary">2. Test speakers</button><span id="setup-out" class="small"></span></div>
         <div class="row"><button id="setup-voice" class="primary">3. Test voice end to end</button><button id="setup-done">Done</button></div></div>

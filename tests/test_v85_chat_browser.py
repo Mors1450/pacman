@@ -50,8 +50,15 @@ class ChatInRealBrowser(PMCase):
                 errs = []
                 p.on("pageerror", lambda e: errs.append(str(e)))
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
-                p.wait_for_selector("[data-tab=assistant]")
-                self.assertTrue(p.is_visible(".dash"))                                                 # Home is the dashboard now
+                p.wait_for_selector("#jv-ask")
+                self.assertTrue(p.is_visible("#jv-tri") and p.is_visible(".jvname"))                  # the black screen with the triangle and the name
+                self.assertEqual(p.inner_text(".jvname"), "PAKMAN")
+                p.fill("#jv-ask", "what is 20 percent of 90")                                         # talk to it from that screen
+                p.press("#jv-ask", "Enter")
+                self.until(lambda: "18" in p.inner_text("#jv-reply"))                                 # only the answer is shown
+                self.assertEqual(p.input_value("#jv-ask"), "")
+                p.click("#jv-menu")                                                                    # the menu button brings the sidebar back
+                self.assertTrue(p.is_visible(".dash"))                                                 # Home is the dashboard
                 p.click("[data-tab=assistant]")
                 p.wait_for_selector("#ask")
                 p.fill("#ask", "what is 15 percent of 240")
@@ -61,18 +68,19 @@ class ChatInRealBrowser(PMCase):
                 self.assertEqual(p.input_value("#ask"), "")
                 p.fill("#ask", "what is 10 percent of 50")
                 p.press("#ask", "Enter")
-                self.until(lambda: p.locator(".msg.pacman").count() >= 2)
+                self.until(lambda: p.locator(".msg.pacman").count() >= 3)
                 n = p.locator(".msg.you").count()
-                self.assertEqual(n, 2)                                                               # no duplicate submissions
+                self.assertEqual(n, 3)                                                               # no duplicate submissions
                 p.reload()
-                p.wait_for_selector("[data-tab=assistant]")
+                p.wait_for_selector("#jv-menu")
+                p.click("#jv-menu")
                 p.click("[data-tab=assistant]")
                 p.wait_for_selector(".msg.you:has-text('15 percent of 240')", timeout=8000)          # survives a page reload
                 p.fill("#ask", "line one")
                 p.press("#ask", "Shift+Enter")
                 p.keyboard.type("line two")
                 self.assertEqual(p.input_value("#ask"), "line one\nline two")                        # Shift+Enter = new line, no send
-                self.assertEqual(p.locator(".msg.you").count(), 2)
+                self.assertEqual(p.locator(".msg.you").count(), 3)
                 p.fill("#ask", "")
                 # a failed send must give the text back
                 p.route("**/api/app/send", lambda r: r.abort())
