@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from ..computer import sysinfo, web
+from ..computer import sysinfo
 
 
 def greeting(cfg, now: float | None = None) -> str:
@@ -15,14 +15,14 @@ def greeting(cfg, now: float | None = None) -> str:
 
 
 def _weather(cfg) -> str:
+    """Today's weather with a tip, for the city in Settings (nothing if no city is set: a guess from the IP could be wrong)."""
     loc = (cfg.get("briefing.weather_location") or "").strip()
     if not loc:
         return ""
     try:
-        from urllib.parse import quote
-        _final, status, _h, raw = web.fetch(f"https://wttr.in/{quote(loc)}?format=%l:+%C,+%t", timeout=6)
-        text = raw.strip() if isinstance(raw, str) else raw.decode("utf-8", "replace").strip()
-        return text[:120] if status == 200 and "<" not in text else ""
+        from ..intel.weather import forecast
+        text = forecast(cfg, "today")
+        return "" if text.startswith("I couldn't") else text[:300]
     except Exception:
         return ""
 
@@ -37,7 +37,7 @@ def build(app) -> tuple[str, str]:
     w = _weather(cfg)
     if w:
         shown.append(f"Weather - {w}")
-        said.append(w.replace(":", ",") + ".")
+        said.append(w.replace(":", ",").replace("°C", " degrees"))
 
     # machine
     try:
