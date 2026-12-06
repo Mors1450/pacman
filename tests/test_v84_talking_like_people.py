@@ -1,4 +1,5 @@
 import base  # noqa: F401  (puts the project on sys.path)
+import types
 import unittest
 
 from pacman_ai.interface.disfluency import clean, is_unfinished
@@ -43,6 +44,93 @@ class Interrupting(unittest.TestCase):
     def test_its_own_voice_does_not_interrupt_it(self):
         b = BargeIn(6, 50)
         self.assertFalse(any(b.feed(v) for v in [700, 900, 1100, 800, 1000] * 20))
+
+
+class AutoBrain(unittest.TestCase):
+    def make(self):
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        from pacman_ai.winapp.gui import GuiApi
+        app = t.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        calls = []
+        g.ollama_action = lambda b: (calls.append(b), {"ok": True})[1]
+        return app, g, calls
+
+    def test_downloads_the_right_model_once(self):
+        import os
+        os.environ.pop("PACMAN_NO_AUTODOWNLOAD", None)
+        app, g, calls = self.make()
+        g._env = (__import__("time").time(), {"ollama_running": True, "has_recommended": False, "recommended": "llama3.1:8b", "models": []})
+        self.assertIn("llama3.1:8b", g.auto_brain())
+        self.assertEqual(calls, [{"action": "pull", "model": "llama3.1:8b"}])
+        self.assertEqual(g.auto_brain(), "skipped")            # never twice
+        self.assertEqual(len(calls), 1)
+
+    def test_respects_choice_switch_and_ci(self):
+        import os
+        app, g, calls = self.make()
+        g._env = (__import__("time").time(), {"ollama_running": True, "has_recommended": True, "recommended": "llama3.1:8b", "models": []})
+        self.assertEqual(g.auto_brain(), "nothing to do")
+        g._env = (__import__("time").time(), {"ollama_running": True, "has_recommended": False, "recommended": "llama3.1:8b", "models": []})
+        os.environ["PACMAN_NO_AUTODOWNLOAD"] = "1"
+        self.addCleanup(os.environ.pop, "PACMAN_NO_AUTODOWNLOAD", None)
+        self.assertEqual(g.auto_brain(), "skipped")
+        self.assertEqual(calls, [])
+
+
+class Freedom(unittest.TestCase):
+    def test_more_room_but_risky_things_still_ask(self):
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        from pacman_ai.winapp.platform import apply_freedom
+        app = t.make_app()
+        done = apply_freedom(app.cfg, drives=["C:\\", "D:\\", "E:\\"])
+        self.assertTrue(done)
+        self.assertEqual(app.cfg.get("security.autonomy"), "autonomous")
+        roots = app.cfg.get("security.fs_roots")
+        self.assertTrue(any(r.startswith("D:") for r in roots) and any(r.startswith("E:") for r in roots))
+        self.assertTrue(app.cfg.get("security.protected_paths"))
+        self.assertEqual(apply_freedom(app.cfg, drives=["Z:\\"]), [])        # once only: later edits by the user are kept
+        self.assertEqual(app.cfg.get("security.autonomy"), "autonomous")
+
+    def test_autonomous_still_asks_for_level_three(self):
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        app.cfg.set("security.autonomy", "autonomous")
+        from types import SimpleNamespace as NS
+        mk = lambda lvl: NS(name="x.y", description="d", risk=lvl)       # noqa: E731
+        g = app.guardian
+        self.assertEqual(g.check(mk(2), {}).verdict, "allow")
+        self.assertEqual(g.check(mk(3), {}).verdict, "ask")
+        self.assertEqual(g.check(mk(4), {}).verdict, "deny")
+
+
+class WindowsScreenControl(unittest.TestCase):
+    def test_uia_json_becomes_clickable_elements(self):
+        from pacman_ai.winapp import uia
+        from pacman_ai.computer import uitree
+        raw = ('[{"role":"button","name":"Save","x":100,"y":200,"w":80,"h":30,"app":"Notepad","states":["showing","enabled"]},'
+               '{"role":"edit","name":"","x":10,"y":50,"w":600,"h":400,"app":"Notepad","states":["showing","enabled","focused"]},'
+               '{"role":"hyperlink","name":"Help","x":5000,"y":5000,"w":40,"h":20,"app":"Notepad","states":["showing"]}]')
+        els = uitree.build(uia.parse(raw), (1920, 1080))
+        self.assertEqual([e.name for e in els], ["Save", ""])                  # the off-screen link is dropped
+        self.assertEqual(els[0].center, (140, 215))
+        self.assertEqual(els[0].role, "push button")
+        self.assertEqual(uitree.find(els, "save")[0].name, "Save")
+
+    def test_one_element_and_empty_and_garbage(self):
+        from pacman_ai.winapp import uia
+        self.assertEqual(len(uia.parse('{"role":"button","name":"OK","x":1,"y":1,"w":9,"h":9}')), 1)
+        self.assertEqual(uia.parse(""), [])
+        self.assertEqual(uia.parse("not json"), [])
 
 
 if __name__ == "__main__":

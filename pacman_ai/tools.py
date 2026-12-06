@@ -165,7 +165,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _ui_elements():
         from .computer import uitree
         if not uitree.available():
-            raise RuntimeError("the accessibility bus isn't available. Install it with: sudo apt install python3-pyatspi  (then log out and in)")
+            raise RuntimeError("the accessibility tree isn't available on this system (Linux: sudo apt install python3-pyatspi, then log out and in)")
         els = uitree.snapshot(mouse.screen_size())
         return uitree.render(els) or "no clickable elements found in the active window"
 

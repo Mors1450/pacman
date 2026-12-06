@@ -97,6 +97,10 @@ class Runtime:
             ok, msg = P.start_ollama(self.app.cfg)
             self.app.audit.log("ollama", ok=ok, note=msg)
             if ok:
+                try:                                       # no good model for this GPU yet: fetch the right one in the background
+                    self.app.audit.log("auto_brain", note=self.gui.auto_brain())
+                except Exception as e:  # noqa: BLE001
+                    self.app.audit.log("auto_brain", ok=False, note=str(e)[:120])
                 for b in self.app.router.backends.values():
                     getattr(b, "prewarm", lambda: None)()
         except Exception as e:  # noqa: BLE001

@@ -472,3 +472,13 @@ Self-improvement can never edit the security core; changes are tested, need your
 - Plugins run in-process (hash-pinned, off until you enable them) — only enable code you trust.
 - The shell-command classifier is defense in depth, not a perfect jail. Keep autonomy on "balanced".
 - Run tests: `python3 -m unittest discover -s tests`
+
+
+## v4.1 - freedom, screen control, talking like people
+- **Freedom (Windows, first launch):** autonomy is "autonomous" - everything up to risk 2 runs without asking. Money, sending messages, deleting and anything
+  protected or outside the allowed folders still ask you every time. Allowed folders now include your whole profile and every local non-system drive; Windows,
+  Program Files, ProgramData and saved credentials are protected. Change any of it in Settings; it is only applied once.
+- **Brain:** on first launch, if Ollama is running and the right model for your GPU is missing (8 GB card -> llama3.1:8b), Pakman downloads it by itself, once
+  (`brain.auto_download`, off with `PACMAN_NO_AUTODOWNLOAD=1`).
+- **Voice:** understands "um", stutters and "no wait, I mean..." (`voice.disfluency`) and waits when a sentence trails off (`voice.wait_for_finish`).
+- **Screen control on Windows:** mouse move/click/drag/scroll and the real clickable-element list (UI Automation) now work, so "click Save" and the screen agent work by name.

@@ -228,6 +228,7 @@ class SmallTools(PMCase):
 
     def test_proactive_nudges_once_and_respects_limits(self):
         app = self.make_app()
+        app.cfg.set("voice.quiet_hours", "")                  # uptime is not urgent: the real clock must not decide this
         sent = []
         app.notifier.send = lambda t, m, u="normal": sent.append(m)
         sample = {"disk_pct": 95, "mem_pct": 50, "battery": {"percent": 9, "status": "Discharging"}, "uptime": 20 * 86400}

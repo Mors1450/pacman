@@ -6,6 +6,7 @@ $dist = Join-Path $Root "dist"
 $setup = Join-Path $dist "Pakman-Setup.exe"
 $inst = Join-Path $env:LOCALAPPDATA "Pakman-e2e"
 $data = Join-Path $env:APPDATA "PacMan"
+$env:PACMAN_NO_AUTODOWNLOAD = "1"      # CI has no GPU and must not start a multi-GB model download
 $results = New-Object System.Collections.ArrayList
 $failed = 0
 function Check([string]$name, [scriptblock]$body) {

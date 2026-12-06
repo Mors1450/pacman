@@ -16,6 +16,7 @@ DEFAULTS: dict = {
         "mode": "auto",                      # auto | local | cloud
         "ollama_url": "http://127.0.0.1:11434",
         "ollama_model": "llama3.1:8b",
+        "auto_download": True,                # first launch: download the best model for this GPU by itself (once)
         "base_model": "",                  # the open model your 'pacman' model is built on
         "num_ctx": 8192,                   # context window sent to Ollama (needs ~1-3 GB extra RAM); raise to 16384+ if you have the memory
         "keep_alive": "2h",                # keep the model loaded so replies don't wait for a reload

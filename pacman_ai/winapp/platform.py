@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import shutil
 import subprocess
 import sys
@@ -163,6 +164,53 @@ def set_autostart(on: bool, winreg=None) -> bool:
         return False
 
 
+# ------------------------------------------------------------------------------------------------- freedom
+def fixed_drives() -> list[str]:
+    """['C:\\', 'D:\\', ...] for the local hard drives (not network, USB sticks or CD drives)."""
+    out = []
+    try:
+        import ctypes
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
+        for i in range(26):
+            if mask & (1 << i):
+                root = f"{chr(65 + i)}:\\"
+                if ctypes.windll.kernel32.GetDriveTypeW(root) == 3:           # DRIVE_FIXED
+                    out.append(root)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def windows_protected() -> list[str]:
+    env = os.environ
+    cands = [env.get("SystemRoot", r"C:\Windows"), env.get("ProgramFiles", r"C:\Program Files"), env.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+             env.get("ProgramData", r"C:\ProgramData"), r"C:\Recovery", r"C:\$Recycle.Bin", r"C:\System Volume Information",
+             os.path.join(str(Path.home()), ".ssh"), os.path.join(str(Path.home()), "AppData", "Roaming", "Microsoft", "Credentials"),
+             os.path.join(str(Path.home()), "AppData", "Local", "Microsoft", "Credentials")]
+    return [c for c in dict.fromkeys(cands) if c]
+
+
+def apply_freedom(cfg, drives: list[str] | None = None) -> list[str]:
+    """ONE time (key app.freedom_v4): give Pakman the most room it can safely have on Windows.
+      - autonomy "autonomous": everything up to risk 2 (open apps, change settings, write inside allowed folders, install) runs without asking.
+        Risk 3 (money, sending messages, deleting, anything protected or outside the allowed folders) STILL asks you, every time.
+      - allowed folders: your whole profile, Temp, and every local drive other than the system drive.
+      - protected: Windows, Program Files, ProgramData, your saved credentials and SSH keys.
+    If you change any of these yourself afterwards, they stay as you set them."""
+    if cfg.get("app.freedom_v4", False):
+        return []
+    done = ["autonomy: autonomous (risky actions still ask)"]
+    cfg.set("security.autonomy", "autonomous")
+    drives = fixed_drives() if drives is None else drives
+    sysdrive = os.environ.get("SystemDrive", "C:").upper().rstrip("\\") + "\\"
+    roots = [str(Path.home()), tempfile.gettempdir()] + [d for d in drives if d.upper() != sysdrive]
+    cfg.set("security.fs_roots", list(dict.fromkeys(roots)))
+    cfg.set("security.protected_paths", windows_protected())
+    done.append(f"allowed folders: {len(roots)}, protected system folders: {len(windows_protected())}")
+    cfg.set("app.freedom_v4", True)
+    return done
+
+
 # ------------------------------------------------------------------------------------------------- first run
 def first_run(cfg, home: Path | None = None) -> list[str]:
     """Idempotent set-up on every start: copy the bundled voice + speech model into the data folder (never overwriting), point settings at them,
@@ -183,6 +231,8 @@ def first_run(cfg, home: Path | None = None) -> list[str]:
                 else:
                     shutil.copy2(item, target)
                 done.append(f"installed {dst_rel}/{item.name}")
+    if os.name == "nt":
+        done += apply_freedom(cfg)
     if not cfg.get("brain.ollama_model_chosen", False):
         env = environment_report(cfg)
         installed = env["models"]

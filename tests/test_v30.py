@@ -70,6 +70,7 @@ class Desk(PMCase):
         with self.assertRaises(ValueError):
             desk.window("explode")
 
+    @__import__("unittest").skipIf(__import__("os").name == "nt", "wmctrl is a Linux tool; Windows uses its own window layer")
     def test_missing_tool_gives_install_hint(self):
         self.c.tools.discard("wmctrl")
         with self.assertRaises(RuntimeError) as e:
@@ -94,7 +95,8 @@ class Desk(PMCase):
             self.assertTrue(r.denied, tool)
         self.assertEqual(self.pm.call_count, 0)
         self.assertTrue(self.call("system.power", {"action": "suspend"}).ok)
-        self.assertEqual(self.pm.call_args[0][0], ["systemctl", "suspend"])
+        want = ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"] if __import__("os").name == "nt" else ["systemctl", "suspend"]
+        self.assertEqual(self.pm.call_args[0][0], want)
 
     def test_kill_refuses_dangerous_names(self):
         for n in ("systemd", "sshd", "a b", "$(reboot)", "x"):

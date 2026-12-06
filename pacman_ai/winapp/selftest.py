@@ -171,6 +171,23 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
         return PASS, ", ".join(notes)
     _run(results, "Windows control: clipboard, screenshot, windows, screen size", control)
 
+    def mouse_and_elements():
+        if os.name != "nt":
+            return SKIP, "Windows only"
+        from ..computer import mouse, uitree
+        w, h = mouse.screen_size()
+        if w < 300 or h < 200:
+            return FAIL, f"screen size unreadable ({w}x{h})"
+        import re as _re
+        m = _re.search(r"\((\d+), (\d+)\)", mouse.position())
+        if not m:
+            return FAIL, "mouse position unreadable"
+        x, y = int(m.group(1)), int(m.group(2))
+        mouse.move(x, y)                                              # moves to where it already is: self-restoring
+        n = len(uitree.snapshot((w, h)))                              # best effort: a bare CI desktop may have nothing in front
+        return PASS, f"screen {w}x{h}, mouse at ({x},{y}), {n} clickable element(s) read from the front window"
+    _run(results, "Windows control: mouse, screen size, clickable elements", mouse_and_elements)
+
     def exact_volume():
         if os.name != "nt":
             return SKIP, "Windows only"

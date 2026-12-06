@@ -42,6 +42,9 @@ class Element:
 
 
 def available() -> bool:
+    import os
+    if os.name == "nt":                         # Windows has UI Automation built in
+        return True
     try:
         import pyatspi  # noqa: F401
         return True
@@ -112,7 +115,11 @@ def find(elements: list[Element], query: str) -> list[Element]:
 
 
 def snapshot(screen: tuple[int, int] | None = None, max_nodes: int = 900, seconds: float = 2.5, active_only: bool = True) -> list[Element]:
-    """Live AT-SPI walk of the active window (or everything if active_only is False). Returns [] if AT-SPI isn't usable."""
+    """Live walk of the active window: UI Automation on Windows, AT-SPI on Linux. Returns [] if neither is usable."""
+    import os
+    if os.name == "nt":
+        from ..winapp import uia
+        return build(uia.nodes(min(max_nodes, 400), max(seconds, 6.0)), screen)
     try:
         import pyatspi
     except Exception:  # noqa: BLE001

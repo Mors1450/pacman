@@ -19,7 +19,22 @@ from pathlib import Path
 
 from .. import paths
 
-TEMP_ROOTS = ("/tmp", "/var/tmp", "/dev/shm")
+def _temp_roots() -> tuple:
+    """/tmp & co on Linux; on Windows the real Temp folders (%TEMP%, %TMP%, Windows\\Temp) in both their short (RUNNER~1) and long spellings."""
+    import tempfile
+    roots = {"/tmp", "/var/tmp", "/dev/shm"} if os.name != "nt" else set()
+    cands = [tempfile.gettempdir(), os.environ.get("TEMP", ""), os.environ.get("TMP", ""), os.path.join(os.environ.get("SystemRoot", ""), "Temp") if os.name == "nt" else ""]
+    for c in cands:
+        if c:
+            roots.add(os.path.normcase(c))
+            try:
+                roots.add(os.path.normcase(os.path.realpath(c)))
+            except OSError:
+                pass
+    return tuple(sorted(roots))
+
+
+TEMP_ROOTS = _temp_roots()
 EICAR = b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE"
 KNOWN_SUID = {
     "passwd", "sudo", "su", "mount", "umount", "newgrp", "chsh", "chfn", "gpasswd", "pkexec", "fusermount", "fusermount3",
@@ -90,6 +105,7 @@ class FileScanner:
         iocs, findings = self._iocs(), []
         deadline, seen = time.time() + seconds, 0
         home = str(Path.home())
+        home_n = os.path.normcase(home)
 
         def add(sev, path, reason):
             findings.append({"sev": sev, "path": path, "reason": reason})
@@ -97,7 +113,7 @@ class FileScanner:
         for root in dict.fromkeys(targets):
             depth0 = root.rstrip("/").count("/")
             for dp, dirs, files in os.walk(root, followlinks=False):
-                in_temp = dp.startswith(TEMP_ROOTS)
+                in_temp = os.path.normcase(dp).startswith(TEMP_ROOTS)
                 dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not os.path.join(dp, d).startswith(("/proc", "/sys"))]
                 if root == home and dp.count("/") - depth0 >= 3 and not in_temp:
                     dirs[:] = []                                   # keep the home scan shallow
@@ -132,11 +148,11 @@ class FileScanner:
                         add("medium", path, "executable file in a temporary directory")
                     elif is_elf and path.startswith((home + "/Downloads", home + "/Desktop")) and is_exec:
                         add("low", path, "executable binary in Downloads/Desktop")
-                    if is_elf and (in_temp or path.startswith(home)) and len(head) > 20000 and entropy(head) > 7.4:
+                    if is_elf and (in_temp or os.path.normcase(path).startswith(home_n)) and len(head) > 20000 and entropy(head) > 7.4:
                         add("medium", path, f"high-entropy binary (possibly packed/encrypted, entropy {entropy(head):.1f})")
                     if name.startswith(".") and is_exec and in_temp:
                         add("high", path, "hidden executable in a temporary directory")
-                    if (ext in SCRIPT_EXT or (is_exec and not is_elf)) and st.st_size < 300_000 and (in_temp or path.startswith(home)):
+                    if (ext in SCRIPT_EXT or (is_exec and not is_elf)) and st.st_size < 300_000 and (in_temp or os.path.normcase(path).startswith(home_n)):
                         try:
                             text = open(path, errors="ignore", encoding="utf-8").read()
                         except OSError:

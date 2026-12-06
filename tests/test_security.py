@@ -126,7 +126,7 @@ class GuardianDecisions(PMCase):
         g = app.guardian
         self.assertGreaterEqual(g.path_risk("/etc/passwd", write=True)[0], 3)
         self.assertGreaterEqual(g.path_risk(os.path.expanduser("~/.ssh/id_rsa"), write=False)[0], 3)
-        self.assertEqual(g.path_risk("/tmp/x.txt", write=True)[0], 1)
+        self.assertEqual(g.path_risk(os.path.join(__import__("tempfile").gettempdir(), "x.txt"), write=True)[0], 1)
         self.assertGreaterEqual(g.path_risk("/var/spool/x", write=True)[0], 3)
 
 

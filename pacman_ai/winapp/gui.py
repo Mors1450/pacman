@@ -3,6 +3,7 @@ protections: loopback only, secret token cookie, Host check, same-origin + custo
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -466,6 +467,19 @@ class GuiApi:
             self.setting({"key": "brain.ollama_model", "value": str(b.get("model", ""))})
             return {"ok": True}
         raise ValueError("unknown action")
+
+    def auto_brain(self) -> str:
+        """First launch with Ollama running and no good model for THIS machine's GPU: start downloading the right one, no clicks needed.
+        Once only (a failed or interrupted download is not retried on its own; the Settings button does it again). Returns what it did."""
+        cfg = self.app.cfg
+        if os.environ.get("PACMAN_NO_AUTODOWNLOAD") or not cfg.get("brain.auto_download", True) or cfg.get("brain.ollama_model_chosen", False) or cfg.get("brain.auto_download_tried", False):
+            return "skipped"
+        env = self._environment()
+        if not env.get("ollama_running") or env.get("has_recommended") or not env.get("recommended"):
+            return "nothing to do"
+        cfg.set("brain.auto_download_tried", True)
+        r = self.ollama_action({"action": "pull", "model": env["recommended"]})
+        return f"downloading {env['recommended']}" if r.get("ok") else "busy"
 
     def _pull(self, model: str) -> None:
         import urllib.request

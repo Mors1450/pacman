@@ -216,7 +216,12 @@ secs = int(sys.argv[2]) if len(sys.argv) > 2 else 20
 def done(*a):
     w = wave.open(path, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
     w.writeframes(b'\x00\x00' * 16000 * secs); w.close(); sys.exit(0)
-signal.signal(signal.SIGINT, done)
+if sys.platform == "win32":          # Windows has no SIGINT-to-a-child: the recorder writes the file up front and the app stops it with terminate()
+    done_now = True
+    w = wave.open(path, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+    w.writeframes(b'\x00\x00' * 16000 * secs); w.close()
+else:
+    signal.signal(signal.SIGINT, done)
 if len(sys.argv) > 3 and sys.argv[3] == 'die':
     time.sleep(0.8); done()
 while True:
