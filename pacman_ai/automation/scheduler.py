@@ -1,7 +1,7 @@
 """Scheduler and reminders. Jobs live in SQLite so they survive restarts.
 
 kinds:  reminder (notify you) | prompt (PacMan carries out a request in the background) | command (shell)
-specs:  at:<epoch> | every:<seconds> | daily:HH:MM | weekly:<0-6>:HH:MM
+specs:  at:<epoch> | every:<seconds> | daily:HH:MM | weekdays:HH:MM | weekly:<0-6>:HH:MM
 """
 from __future__ import annotations
 
@@ -30,6 +30,13 @@ def next_after(spec: str, after: float) -> float | None:
     if kind == "daily":
         t = _at_today(rest, now)
         return (t if t > now else t + dt.timedelta(days=1)).timestamp()
+    if kind == "weekdays":                               # Monday to Friday only
+        t = _at_today(rest, now)
+        if t <= now:
+            t += dt.timedelta(days=1)
+        while t.weekday() >= 5:
+            t += dt.timedelta(days=1)
+        return t.timestamp()
     if kind == "weekly":
         dow, hhmm = rest.split(":", 1)
         t = _at_today(hhmm, now) + dt.timedelta(days=(int(dow) - now.weekday()) % 7)

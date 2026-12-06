@@ -147,6 +147,19 @@ def build(app) -> tuple[str, str]:
     except Exception:
         pass
 
+    # school: homework due soon
+    try:
+        sch = getattr(app, "school", None)
+        if sch is not None:
+            due = sch.open_items(48)
+            if due:
+                shown.append("Due in the next 48 hours:\n" + "\n".join(f"  {d.get('course', '')}: {d.get('title', '')}  ({sch.when_text(d.get('due'))})" for d in due[:6]))
+                first = due[0]
+                said.append(f"You have {len(due)} assignment{'s' if len(due) != 1 else ''} due in the next two days; first is {first.get('title', 'one')}"
+                            + (f" for {first['course']}" if first.get("course") else "") + ".")
+    except Exception:
+        pass
+
     # email (unread count only; never reads message bodies into the briefing)
     try:
         if app.cfg.get("briefing.mail", True) and app.mail.configured():

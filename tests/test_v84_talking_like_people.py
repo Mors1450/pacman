@@ -411,5 +411,126 @@ class FileBrain(unittest.TestCase):
         self.assertEqual(default_index_folders(h), [str(h / "Documents")])
 
 
+class LiveCaptionsAndInterrupt(unittest.TestCase):
+    def test_interrupt_action_silences_the_voice(self):
+        import types
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        from pacman_ai.winapp.gui import GuiApi
+        app = t.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        calls = []
+        app.voice = types.SimpleNamespace(shut_up=lambda: calls.append("shut"), _speaking=types.SimpleNamespace(clear=lambda: calls.append("clear")))
+        self.assertTrue(g.voice_action({"action": "interrupt"})["ok"])
+        self.assertEqual(calls, ["shut", "clear"])
+
+    def test_the_page_has_the_button_and_the_caption_logic(self):
+        from pathlib import Path
+        ui = Path(__file__).resolve().parent.parent / "pacman_ai" / "winapp" / "ui"
+        self.assertIn('id="interrupt"', (ui / "index.html").read_text(encoding="utf-8"))
+        js = (ui / "app.js").read_text(encoding="utf-8")
+        self.assertIn("v.saying", js)
+        self.assertIn("action:'interrupt'", js)
+
+
+class MoreNaturalVoices(unittest.TestCase):
+    def test_names_and_urls(self):
+        from pacman_ai.winapp import voicepack as vp
+        self.assertTrue(vp.valid("en_US-lessac-high"))
+        for bad in ("../evil", "en_US-lessac-ultra", "x", "en_US-less ac-high", "en_us-lessac-high"):
+            self.assertFalse(vp.valid(bad), bad)
+        a, b = vp.urls("en_US-lessac-high")
+        self.assertTrue(a.endswith("/en/en_US/lessac/high/en_US-lessac-high.onnx") and b.endswith(".onnx.json"))
+        self.assertTrue(all(vp.valid(c["id"]) for c in vp.CATALOG))
+
+    def _opener(self, size, announce=None):
+        class R:
+            def __init__(s, data, hdr): s.d, s.headers, s.i = data, hdr, 0
+            def __enter__(s): return s
+            def __exit__(s, *a): return False
+            def read(s, n=-1):
+                if n < 0: n = len(s.d)
+                c = s.d[s.i:s.i + n]; s.i += n; return c
+        def op(url, timeout=0):
+            if url.endswith(".json"):
+                return R(b'{"audio": {"sample_rate": 22050}}', {})
+            return R(b"x" * size, {"Content-Length": str(size if announce is None else announce)})
+        return op
+
+    def test_download_is_atomic_and_checked(self):
+        import tempfile, shutil
+        from pathlib import Path
+        from pacman_ai.winapp import voicepack as vp
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        seen = []
+        p = vp.download("en_US-lessac-high", d, progress=seen.append, opener=self._opener(2_500_000))
+        self.assertTrue(p.exists() and (d / "en_US-lessac-high.onnx.json").exists())
+        self.assertEqual(seen[-1], 100)
+        self.assertIn("en_US-lessac-high", vp.installed(d))
+        self.assertEqual([x.name for x in d.glob(".*")], [])                      # no half-finished leftovers
+        d2 = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d2, True)
+        with self.assertRaises(RuntimeError):                                     # cut off: announced 3 MB, got 2.5 MB
+            vp.download("en_US-ryan-high", d2, opener=self._opener(2_500_000, announce=3_000_000))
+        self.assertEqual(list(d2.glob("*")), [])                                  # a broken voice is never left behind
+
+
+class MiniBar(unittest.TestCase):
+    def test_pages_exist_and_are_served(self):
+        import types
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        from pacman_ai.winapp.gui import GuiApi, PAGES
+        g = GuiApi(t.make_app(), types.SimpleNamespace(), on_quit=lambda: None)
+        for path in ("/mini", "/mini.css", "/mini.js"):
+            self.assertIn(path, PAGES)
+            code, body, ctype = g.get(path, {})
+            self.assertEqual(code, 200)
+            self.assertGreater(len(body), 100)
+        self.assertIn(b'id="mtext"', g.get("/mini", {})[1])
+        self.assertNotIn(b"innerHTML", g.get("/mini.js", {})[1])           # text only ever goes in through textContent
+
+    def test_hotkey_opens_the_mini_bar_by_default(self):
+        from pacman_ai.config import DEFAULTS
+        self.assertEqual(DEFAULTS["app"]["hotkey_opens"], "mini")
+
+
+class Workflows(unittest.TestCase):
+    def test_every_morning_do_these_things(self):
+        from pacman_ai.core import offline
+        it = offline.intent("every morning at 7 open my school sites, summarize my email and read me my day")
+        self.assertEqual(it["tool"], "schedule.add")
+        self.assertIn("summarize my email", it["args"]["prompt"])
+        self.assertEqual(offline.intent("start my day")["tool"], "protocol.run")
+
+    def test_night_means_pm_and_weekdays_skip_weekends(self):
+        import datetime as dt
+        from pacman_ai.automation.timeparse import parse_when
+        from pacman_ai.automation.scheduler import next_after
+        self.assertEqual(parse_when("every night at 10").spec, "daily:22:00")
+        self.assertEqual(parse_when("every morning at 7").spec, "daily:07:00")
+        self.assertEqual(parse_when("every night at 10pm").spec, "daily:22:00")
+        self.assertEqual(parse_when("every weekday at 6:30pm").spec, "weekdays:18:30")
+        fri = dt.datetime(2026, 12, 4, 20, 0).timestamp()                            # Friday evening
+        nxt = dt.datetime.fromtimestamp(next_after("weekdays:07:00", fri))
+        self.assertEqual((nxt.weekday(), nxt.hour), (0, 7))                          # Monday 07:00, not Saturday
+        mon = dt.datetime(2026, 12, 7, 6, 0).timestamp()
+        self.assertEqual(dt.datetime.fromtimestamp(next_after("weekdays:07:00", mon)).day, 7)   # the same morning, still ahead
+
+    def test_a_morning_routine_exists_from_the_start(self):
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        self.assertIsNotNone(app.protocols.get("morning"))
+        self.assertTrue(app.cfg.get("protocols.seeded"))                        # seeded once: deleting it later keeps it deleted
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -71,3 +71,7 @@ body{font-weight:700}h2{font-weight:800}h3{font-weight:800}.tab,button,label,inp
 .small-logo{max-width:190px}.logo{filter:drop-shadow(0 0 12px rgba(181,108,255,.85)) drop-shadow(0 0 26px rgba(34,230,255,.5))}
 
 .caption{margin-top:8px;min-height:22px;color:#fff;font-size:15px;opacity:.92;text-shadow:0 0 12px rgba(181,108,255,.8)}
+
+.caption{transition:opacity .15s}.caption.said{color:var(--accent2);font-weight:700}
+.interrupt{display:none;margin-top:10px;padding:8px 18px;border-radius:999px;border:1px solid #ff3fd0;background:rgba(255,63,208,.14);color:#fff;font-weight:800;letter-spacing:.06em;cursor:pointer;box-shadow:0 0 18px rgba(255,63,208,.45)}
+.interrupt.show{display:inline-block}.interrupt:hover{background:rgba(255,63,208,.3)}

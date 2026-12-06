@@ -18,7 +18,8 @@ from ..util import redact
 from . import migrate, platform as P, selfcheck, updater
 
 UI = Path(__file__).resolve().parent / "ui"
-PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "application/javascript")}
+PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "application/javascript"),
+         "/mini": ("mini.html", "text/html"), "/mini.css": ("mini.css", "text/css"), "/mini.js": ("mini.js", "application/javascript")}
 
 # setting key -> (kind, extra).  Only these can be changed from the page; everything is validated.
 SETTINGS: dict[str, tuple[str, object]] = {
@@ -33,7 +34,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
     "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
     "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None),
-    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None),
+    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "app.hotkey_opens": ("enum", ("mini", "main")), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None),
     "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
 }
 RESTART_VOICE = {"voice.vosk_model", "voice.vad_sensitivity", "voice.interrupt_sensitivity", "voice.barge_in", "voice.enabled", "audio.input_device", "audio.output_device", "audio.mic_gain", "voice.wake_words", "voice.speaker_mode", "voice.wake_free"}
@@ -92,6 +93,7 @@ class GuiApi:
         self.transcript: list[dict] = []
         self.pull = {"model": "", "status": "", "pct": 0, "done": True, "error": ""}
         self._shown_alerts: set = set()
+        self.vdl = {"voice": "", "pct": 0, "done": True, "error": ""}
         self._env: tuple[float, dict] = (0.0, {})
         self._busy = False
         app.bus.subscribe(self._on_event)
@@ -144,7 +146,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action}.get(path)
+              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -198,6 +200,7 @@ class GuiApi:
                 "last_error": (getattr(v, "last_error", "") or ""), "audio_log": err[-200:], "listening": bool(getattr(v, "listening", False)),
                 "wake_words": a.cfg.get("voice.wake_words"), "mic": lvl,
                 "speaking": bool(v.is_busy()) if v else False,
+                "saying": str(getattr(v, "now_saying", "") or "") if v else "",
                 "heard": (getattr(v, "last_heard", ("", 0.0))[0] if v and time.time() - getattr(v, "last_heard", ("", 0.0))[1] < 12 else "")}
 
     def state(self) -> dict:
@@ -237,7 +240,33 @@ class GuiApi:
         for base in (paths.home() / "models", P.bundled("models")):
             if base.is_dir():
                 models += [{"name": d.name, "path": str(d)} for d in sorted(base.glob("vosk*")) if d.is_dir()]
-        return {"piper": piper, "sapi": sapi, "models": models, "engine": v.engine() if v else "?"}
+        from . import voicepack
+        have = voicepack.installed(paths.home() / "voices") | set(piper)
+        return {"piper": piper, "sapi": sapi, "models": models, "engine": v.engine() if v else "?", "download": dict(self.vdl),
+                "catalog": [{**c, "installed": c["id"] in have} for c in voicepack.CATALOG]}
+
+    def voicepack_action(self, b: dict) -> dict:
+        """Download a more natural voice (only when you press the button) and switch to it when it is ready."""
+        from . import voicepack
+        vid = str(b.get("voice", "")).strip()
+        if not voicepack.valid(vid) or vid not in {c["id"] for c in voicepack.CATALOG}:
+            raise ValueError("that voice isn't in the list")
+        if not self.vdl["done"]:
+            return {"ok": False, "message": "a voice is already downloading"}
+        self.vdl = {"voice": vid, "pct": 0, "done": False, "error": ""}
+
+        def run():
+            try:
+                voicepack.download(vid, paths.home() / "voices", progress=lambda p: self.vdl.update(pct=p))
+                self.app.cfg.set("voice.piper_voice", vid)
+                if self._voice_running():
+                    self._restart_voice()
+            except Exception as e:  # noqa: BLE001
+                self.vdl["error"] = str(e)[:160]
+            finally:
+                self.vdl["done"] = True
+        threading.Thread(target=run, daemon=True, name="pacman-voicepack").start()
+        return {"ok": True}
 
     def vault_state(self) -> dict:
         v = self.app.vault
@@ -429,6 +458,12 @@ class GuiApi:
             return {"ok": True}
         if act == "restart":
             self._restart_voice()
+            return {"ok": True}
+        if act == "interrupt":                                 # the big button: be quiet NOW and drop whatever was still being said
+            v = self.app.voice
+            if v is not None:
+                v.shut_up()
+                v._speaking.clear()
             return {"ok": True}
         raise ValueError("unknown voice action")
 

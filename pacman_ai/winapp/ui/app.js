@@ -59,6 +59,8 @@ async function loadDevices(){
   fillSelect($('s-audio.input_device'), devices.inputs.filter(d=>!d.virtual).map(mark), S.settings['audio.input_device'], 'Automatic (the one Windows uses)');
   fillSelect($('s-audio.output_device'), devices.outputs.filter(d=>!d.virtual).map(mark), S.settings['audio.output_device'], 'Automatic (the one Windows uses)');
   const pv = $('s-voice.piper_voice'); fillSelect(pv, voices.piper, S.settings['voice.piper_voice'], 'Automatic');
+  {const vp=$('vp-pick'); if(vp && document.activeElement!==vp){ const cur=vp.value; clear(vp); for(const c of voices.catalog||[]) { const o=el('option',null,c.label+(c.installed?'  ✓ installed':'  ('+c.mb+' MB)')); o.value=c.id; vp.append(o) } if(cur) vp.value=cur }
+   const d=voices.download||{}; const st=$('vp-status'); if(st) st.textContent=d.error?('Failed: '+d.error):(d.voice?(d.done?('Now using '+d.voice+' ✓'):('Downloading '+d.voice+'… '+d.pct+'%')):''); const gb=$('vp-get'); if(gb) gb.disabled=!d.done}
   const sv = $('s-voice.sapi_voice'); fillSelect(sv, voices.sapi, S.settings['voice.sapi_voice'], 'Windows default'); if(!S.settings['voice.sapi_voice']) sv.value='auto';
   const vm = $('s-voice.vosk_model'); fillSelect(vm, voices.models.map(m=>({value:m.path,label:m.name})), S.settings['voice.vosk_model'], 'Automatic (best installed)');
   if(devices.error) toast('Audio problem: '+devices.error);
@@ -103,7 +105,8 @@ function renderSide(){
   const tasks=$('tasks'); clear(tasks); for(const t of S.tasks.slice(0,5)) tasks.append(el('div','small '+(t.status==='failed'?'bad':t.status==='done'?'ok':''), '#'+t.id+' '+t.title));
   const al=$('alerts'); clear(al); if(!S.alerts.length) al.append(el('div','dim','Nothing needs attention.')); for(const a of S.alerts.slice(0,4)) al.append(el('div',null,a));
   window.PK=window.PK||{};PK.state=S.estop?'stopped':v.speaking?'speaking':S.busy?'busy':(v.running?(v.listening?'listening':'idle'):'off');PK.level=(v.mic&&v.mic.age<5)?Math.min(1,Math.sqrt(v.mic.peak/32767)*1.6):0;{const cl=$('coreline');if(cl)cl.textContent=({stopped:'EMERGENCY STOP',speaking:'speaking — talk over me to interrupt',busy:'thinking…',listening:'listening',idle:'standing by — say “Hey Pakman”',off:'voice off'})[PK.state];}
-  {const cap=$('caption');if(cap)cap.textContent=v.heard?('“'+v.heard+'”'):'';}
+  {const cap=$('caption'); if(cap){ cap.textContent = v.speaking&&v.saying ? v.saying : (v.heard?('“'+v.heard+'”'):''); cap.classList.toggle('said', !!(v.speaking&&v.saying)) }
+   const ib=$('interrupt'); if(ib) ib.classList.toggle('show', PK.state==='speaking'||PK.state==='busy');}
   const orb=$('orb'); orb.className='orb '+(S.estop?'stopped':S.busy?'busy':(v.running?'listening':''));
   $('estop').hidden=S.estop; $('resume').hidden=!S.estop; $('ver').textContent='v'+S.version;
   $('datadir').textContent=S.data_dir;
@@ -121,11 +124,14 @@ async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
   renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
+  if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
 }
 async function welcome(){
   try{ const h = await api('/api/app/health'); const bad=h.filter(c=>!c.ok); toast(bad.length?('Setup check: '+bad.length+' thing(s) need attention – open the Health tab.'):'Everything checks out. Say “Hey Pakman”!'); await post('/api/app/setting',{key:'app.setup_done',value:true}); }catch(e){}
 }
+$('interrupt').onclick = async()=>{ try{ await post('/api/app/voice',{action:'interrupt'}) }catch(e){toast(e.message)} poll() };
+$('vp-get').onclick = async()=>{ try{ const r=await post('/api/app/voicepack',{voice:$('vp-pick').value}); if(!r.ok) toast(r.message) }catch(e){toast(e.message)} window.vpWatch=true; poll() };
 $('voicetoggle').onclick = async()=>{ try{ const r=await post('/api/app/voice',{action:S.voice.enabled?'stop':'start'}); if(r.message) toast(r.message) }catch(e){toast(e.message)} poll() };
 $('voicerestart').onclick = async()=>{ try{ await post('/api/app/voice',{action:'restart'}); toast('Voice restarted') }catch(e){toast(e.message)} poll() };
 $('estop').onclick = async()=>{ await post('/api/estop',{}); poll() };

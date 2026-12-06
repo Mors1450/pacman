@@ -26,7 +26,7 @@
     <section id="tab-home" class="tabpane on">
       <div class="home">
         <div class="chat">
-          <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#b56cff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg><div id="coreline" class="coreline">initialising…</div><div id="caption" class="caption"></div></div></div>
+          <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#b56cff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg><div id="coreline" class="coreline">initialising…</div><div id="caption" class="caption"></div><button id="interrupt" class="interrupt" title="Stop talking now (or just talk over me)">Stop talking</button></div></div>
           <div id="statusline" class="statusline"></div>
           <div id="log" class="log"></div>
           <div id="approvals"></div>
@@ -54,6 +54,7 @@
         <div class="card"><h3>Speakers &amp; voice</h3>
           <label>Which speaker<select id="s-audio.output_device"></select></label>
           <label>Piper voice<select id="s-voice.piper_voice"></select></label>
+          <div class="row"><select id="vp-pick"></select><button id="vp-get" class="ghost">Get this voice</button></div><div id="vp-status" class="small dim"></div>
           <label>Windows voice (used when Piper isn't available)<select id="s-voice.sapi_voice"></select></label>
           <label>Speaking speed (1.15 = natural conversation pace)<input id="s-voice.speed" type="number" step="0.05" min="0.5" max="2"></label>
           <label>Voice volume (0.05 – 1)<input id="s-voice.volume" type="number" step="0.05" min="0.05" max="1"></label>

@@ -81,9 +81,15 @@ def parse_when(text: str, now_ts: float | None = None) -> Parsed | None:
         hm = _hm(m) if (m.group("h") or m.group("word")) else None
         defaults = {"morning": (8, 0), "evening": (18, 0), "night": (21, 0)}
         h, mi = hm or defaults.get(m.group(1), (9, 0))
+        if hm and m.group(1) in ("evening", "night") and 1 <= h < 12 and not re.search(r"\b(?:a\.?m|p\.?m)\b|\d\s*[ap]m", m.group(0)):
+            h += 12                                       # "every night at 10" means 10 pm
         first = now.replace(hour=h % 24, minute=mi, second=0, microsecond=0)
         if first <= now:
             first += dt.timedelta(days=1)
+        if m.group(1) == "weekday":
+            from .scheduler import next_after
+            spec = f"weekdays:{h % 24:02d}:{mi:02d}"
+            return Parsed(spec, next_after(spec, now.timestamp() - 1), f"every weekday at {h % 24:02d}:{mi:02d}", _clean_rest(text, m.span()))
         return Parsed(f"daily:{h % 24:02d}:{mi:02d}", first.timestamp(), f"every day at {h % 24:02d}:{mi:02d}", _clean_rest(text, m.span()))
 
     m = re.search(rf"\bevery\s+(mon|tue|wed|thu|fri|sat|sun)\w*(?:\s+at)?\s*(?:{_TIME})?", low)

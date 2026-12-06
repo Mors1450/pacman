@@ -23,11 +23,11 @@ def _message_box(title: str, text: str) -> None:
         pass
 
 
-def open_gui(url: str, profile_dir: str, wait: bool = False):
+def open_gui(url: str, profile_dir: str, wait: bool = False, size: str = "1280,820", pos: str = ""):
     """Show the app in its own window. Returns an object with .alive() (or None if it can't tell)."""
     for exe in _edge_candidates():
         try:
-            p = subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={profile_dir}", "--window-size=1280,820", "--no-first-run",
+            p = subprocess.Popen([exe, f"--app={url}", f"--user-data-dir={profile_dir}", f"--window-size={size}", *( [f"--window-position={pos}"] if pos else [] ), "--no-first-run",
                                   "--disable-features=Translate", "--autoplay-policy=no-user-gesture-required"],
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return p
@@ -162,9 +162,26 @@ class Runtime:
         ok = self.hotkey.start()
         self.app.audit.log("hotkey", combo=combo, ok=ok, note=self.hotkey.error)
 
+    def show_mini(self) -> None:
+        """The small floating bar (bottom centre of the screen): state, live caption, a text box and a stop button."""
+        from .. import paths
+        if getattr(self, "mini", None) is not None and getattr(self.mini, "poll", lambda: 1)() is None:
+            return
+        w, h = 1920, 1080
+        try:
+            from ..computer import mouse
+            w, h = mouse.screen_size()
+        except Exception:  # noqa: BLE001
+            pass
+        bw, bh = 680, 150
+        self.mini = open_gui(self.url().replace("/app?", "/mini?"), str(paths.sub("webview-profile")), size=f"{bw},{bh}", pos=f"{max(0, (w - bw) // 2)},{max(0, h - bh - 90)}")
+
     def _summon(self) -> None:
-        """The hotkey: bring the window up and take the next thing you say without the wake word."""
-        self.show()
+        """The hotkey: bring up the mini-bar (or the full window, if app.hotkey_opens is "main") and take the next thing you say without the wake word."""
+        if str(self.app.cfg.get("app.hotkey_opens", "mini")) == "main":
+            self.show()
+        else:
+            self.show_mini()
         v = self.app.voice
         if v is not None:
             try:

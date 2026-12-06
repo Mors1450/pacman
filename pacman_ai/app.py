@@ -124,6 +124,13 @@ class PacMan:
         self.news = News(self.cfg)
         self.protocols = Protocols(self.db, lambda step, approver=None: self.ask(step, approver=approver or self.broker, source="user"),
                                    lambda: self.guardian.estopped)
+        if not self.cfg.get("protocols.seeded", False):                      # a ready-made morning routine (edit or delete it any time)
+            try:
+                if not self.protocols.get("morning"):
+                    self.protocols.save("morning", "brief me; what's on my calendar today; any new email")
+                self.cfg.set("protocols.seeded", True)
+            except Exception:  # noqa: BLE001
+                pass
         self.proactive = Proactive(self)
         from .computer import browser as _br, web as _web
         self.money = Money(self.db)

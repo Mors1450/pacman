@@ -432,11 +432,13 @@ class Voice:
                     self.bus.publish("speaking", on=True)
                 self._speaking.set()
                 try:
+                    self.now_saying = sentence
                     self._say_now(sentence)
                     if gen == self._gen and sentence not in self.ACKS:
                         self._turn_spoken.append(sentence)
                 finally:
                     if self._q.empty():
+                        self.now_saying = ""
                         time.sleep(0.2)                     # let the room echo die before listening again
                         self._speaking.clear()
                         if self.bus:
@@ -447,6 +449,7 @@ class Voice:
                     self._followup_until = time.time() + secs
 
     _last_spoken = ""
+    now_saying = ""                     # the sentence being spoken right now (live captions)
     style_fn = None                     # set by the app: () -> core.style.Style
     presence_fn = None                  # set by the app: () -> True / False / None (at the desk?)
     on_features = None                  # set by the app: (text, audio) -> None, to read the tone of a request
