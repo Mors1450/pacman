@@ -73,7 +73,11 @@ class Runtime:
         from ..interface.hud import HudServer
         from . import platform as P
         from .gui import GuiApi
+        from . import selfrepair
+        crashed = selfrepair.begin()
         self.app = make_app(prompt_vault=False)
+        if crashed:
+            self.app.audit.log("recovered_from_crash", note="the last run did not shut down cleanly; running the startup repair")
         for line in P.first_run(self.app.cfg):
             self.app.audit.log("first_run", note=line)
         self.app.cfg.set("hud.allow_actions", True)
@@ -83,6 +87,7 @@ class Runtime:
         self.gui = GuiApi(self.app, self.hud, on_quit=self.quit, on_hide=self.hide)
         self.app.bus.subscribe(self._notify)
         threading.Thread(target=self._bring_up_ai_and_voice, daemon=True, name="pacman-startup").start()
+        threading.Thread(target=self._repair, daemon=True, name="pacman-repair").start()
         from .tray import Tray
         self.tray = Tray(self.show, self.quit, lambda: self.app.guardian.emergency_stop("tray"), self._toggle_listen,
                          lambda: bool(self.app.cfg.get("voice.enabled")))
@@ -92,6 +97,14 @@ class Runtime:
         if not hidden:                                     # no tray means no way to get a hidden window back, so it is always shown then
             self.show()
         return True
+
+    def _repair(self) -> None:
+        from . import selfrepair
+        try:
+            for line in selfrepair.startup_check(self.app, self.gui):
+                self.app.audit.log("self_repair", note=line)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _bring_up_ai_and_voice(self) -> None:
         from . import platform as P
@@ -214,6 +227,11 @@ class Runtime:
             if self.window is not None and self.window.poll() is None:
                 self.window.terminate()
         finally:
+            try:
+                from . import selfrepair
+                selfrepair.end()
+            except Exception:  # noqa: BLE001
+                pass
             os._exit(0)
 
     def run_forever(self) -> None:

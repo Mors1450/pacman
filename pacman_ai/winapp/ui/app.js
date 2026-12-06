@@ -14,7 +14,7 @@ let S = null, devices = null, voices = null, lastLog = '', filled = false;
 function showTab(name){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve();
+  if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -128,8 +128,19 @@ async function poll(){
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
 }
 async function welcome(){
-  try{ const h = await api('/api/app/health'); const bad=h.filter(c=>!c.ok); toast(bad.length?('Setup check: '+bad.length+' thing(s) need attention – open the Health tab.'):'Everything checks out. Say “Hey Pakman”!'); await post('/api/app/setting',{key:'app.setup_done',value:true}); }catch(e){}
+  try{
+    const h = await api('/api/app/health'); const box=$('setup-list'); clear(box);
+    for(const c of h){
+      const row=el('div','row'); row.append(el('span',null,c.ok?'✓':'•')); row.append(el('div','grow',c.name+(c.detail?' - '+c.detail:'')));
+      if(!c.ok && c.fix){ const b=el('button','primary','Fix'); b.onclick=async()=>{ try{ const r=await post('/api/app/fix',{fix:c.fix}); toast(r.message||'done') }catch(e){toast(e.message)} setTimeout(welcome,1200) }; row.append(b) }
+      box.append(row)
+    }
+    $('setup').hidden=false;
+    await post('/api/app/setting',{key:'app.setup_done',value:true});
+  }catch(e){}
 }
+$('setup-voice').onclick = async()=>{ try{ await post('/api/app/send',{text:'voice test'}) }catch(e){toast(e.message)} poll() };
+$('setup-done').onclick = ()=>{ $('setup').hidden=true };
 $('interrupt').onclick = async()=>{ try{ await post('/api/app/voice',{action:'interrupt'}) }catch(e){toast(e.message)} poll() };
 $('vp-get').onclick = async()=>{ try{ const r=await post('/api/app/voicepack',{voice:$('vp-pick').value}); if(!r.ok) toast(r.message) }catch(e){toast(e.message)} window.vpWatch=true; poll() };
 $('voicetoggle').onclick = async()=>{ try{ const r=await post('/api/app/voice',{action:S.voice.enabled?'stop':'start'}); if(r.message) toast(r.message) }catch(e){toast(e.message)} poll() };
@@ -152,6 +163,17 @@ async function loadPerms(){
 $('perm-add').onclick = async()=>{ try{ await post('/api/app/permission',{pattern:$('perm-pat').value,policy:$('perm-pol').value}); $('perm-pat').value=''; loadPerms() }catch(e){toast(e.message)} };
 
 // ---- activity
+async function loadMemory(){
+  const m = await api('/api/app/memories'); const box=$('mem-list'); clear(box);
+  if(!m.items.length) box.append(el('div','dim','Nothing yet. Pakman learns as you talk to it.'));
+  for(const r of m.items){
+    const row=el('div','row'); row.append(el('span','badge',r.kind)); const t=el('div','grow',r.text); row.append(t);
+    const e=el('button',null,'Edit'); e.onclick=async()=>{ const v=prompt('Correct this memory',r.text); if(v&&v.trim()){ try{ await post('/api/app/memory',{action:'edit',id:r.id,text:v}) }catch(x){toast(x.message)} loadMemory() } };
+    const d=el('button',null,'Forget'); d.onclick=async()=>{ try{ await post('/api/app/memory',{action:'forget',id:r.id}) }catch(x){toast(x.message)} loadMemory() };
+    row.append(e); row.append(d); box.append(row)
+  }
+}
+$('mem-add').onclick=async()=>{ const i=$('mem-new'); if(!i.value.trim()) return; try{ await post('/api/app/memory',{action:'add',text:i.value}) }catch(x){toast(x.message)} i.value=''; loadMemory() };
 async function loadActivity(){
   const a = await api('/api/app/activity'); const box=$('audit'); clear(box);
   for(const r of a.audit){ const t=r.ts?new Date(r.ts*1000).toLocaleTimeString():''; box.append(el('div',null,t+'  '+r.kind+'  '+r.text)) }

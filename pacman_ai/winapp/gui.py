@@ -136,7 +136,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
-                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state}
+                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -146,7 +146,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action}.get(path)
+              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -356,6 +356,29 @@ class GuiApi:
         for e in a.audit.tail(120):
             rows.append({"ts": e.get("ts"), "kind": e.get("kind"), "text": redact(json.dumps({k: v for k, v in e.items() if k not in ("ts", "kind", "hash", "prev")}, default=str))[:240]})
         return {"audit": list(reversed(rows)), "alerts": [redact(str(x.get("message") if isinstance(x, dict) else x))[:200] for x in a.security.alerts(True, 20)]}
+
+    def memories(self) -> dict:
+        """Everything Pakman remembers about you, newest first, grouped by kind. Nothing here leaves the PC."""
+        rows = self.app.memory._live(None, 600)
+        out = [{"id": r["id"], "kind": r["kind"], "text": redact(str(r["text"]))[:400], "ts": r.get("ts")} for r in rows]
+        out.sort(key=lambda r: r.get("ts") or 0, reverse=True)
+        return {"count": len(out), "items": out}
+
+    def memory_action(self, body: dict) -> dict:
+        act = str(body.get("action", ""))
+        if act == "forget":
+            return {"ok": bool(self.app.memory.forget(int(body["id"])))}
+        if act == "edit":
+            text = str(body.get("text", "")).strip()
+            if not text:
+                raise ValueError("empty text")
+            return {"ok": True, "id": self.app.memory.correct(int(body["id"]), text)}
+        if act == "add":
+            text = str(body.get("text", "")).strip()
+            if not text:
+                raise ValueError("empty text")
+            return {"ok": True, "id": self.app.memory.add(text, "fact", importance=2)}
+        raise ValueError("unknown action")
 
     def permissions(self) -> dict:
         return {"overrides": self.app.permissions.all(), "autonomy": self.app.cfg.get("security.autonomy"), "policies": list(POLICIES)}

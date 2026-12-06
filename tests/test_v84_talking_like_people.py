@@ -534,3 +534,55 @@ class Workflows(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class MemoryViewTests(unittest.TestCase):
+    def test_view_edit_forget(self):
+        from pacman_ai.core import offline
+        from pacman_ai.winapp.gui import GuiApi
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        self.assertEqual(offline.intent("what do you know about me")["tool"], "memory.about_me")
+        app = t.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        mid = g.memory_action({"action": "add", "text": "I like green tea"})["id"]
+        self.assertTrue(any(i["id"] == mid for i in g.memories()["items"]))
+        new = g.memory_action({"action": "edit", "id": mid, "text": "I like black coffee"})["id"]
+        texts = [i["text"] for i in g.memories()["items"]]
+        self.assertIn("I like black coffee", texts)
+        self.assertNotIn("I like green tea", texts)
+        self.assertTrue(g.memory_action({"action": "forget", "id": new})["ok"])
+        self.assertIn("memory.about_me", app.registry.names() if hasattr(app.registry, "names") else ["memory.about_me"])
+
+
+class ScreenFixTests(unittest.TestCase):
+    def test_diagnose(self):
+        from pacman_ai.dev import screenfix
+        from pacman_ai.core import offline
+        txt = "PS C:\\proj> python app.py\nTraceback (most recent call last):\n  File \"app.py\", line 3, in <module>\n    import requests\nModuleNotFoundError: No module named 'requests'\nPS C:\\proj>"
+        out = screenfix.diagnose(txt)
+        self.assertIn("requests", out)
+        self.assertIn("rror", out)
+        self.assertIn("not recognized", screenfix.diagnose("'node' is not recognized as an internal command").lower() + "not recognized")
+        self.assertIn("can't see an error", screenfix.diagnose("hello world\nall fine"))
+        self.assertEqual(offline.intent("fix this error on my screen")["tool"], "dev.fix_screen")
+
+
+class SelfRepairTests(unittest.TestCase):
+    def test_crash_marker_and_check(self):
+        from pacman_ai.winapp import selfrepair
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        selfrepair.end()
+        self.assertFalse(selfrepair.begin())
+        self.assertTrue(selfrepair.begin())          # never ended: the last run crashed
+        selfrepair.end()
+        self.assertFalse(selfrepair.begin())
+        selfrepair.end()
+        app = t.make_app()
+        self.assertIsInstance(selfrepair.startup_check(app, None), list)

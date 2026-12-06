@@ -108,6 +108,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda id: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in app.memory.related(int(id))) or "no linked memories", 0)
     T("memory.search", "Search long-term memory", {"query": "what to recall"},
       lambda query: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in app.memory.search(query, 8)) or "nothing relevant in memory", 0)
+    T("memory.about_me", "Everything I remember about the user, grouped (the 'what do you know about me' view)", {},
+      lambda: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in sorted(app.memory._live(None, 60), key=lambda r: -(r.get("ts") or 0))[:40]) or "I don't know anything about you yet", 0)
     T("memory.forget", "Delete a memory by id", {"id": "memory id"}, lambda id: "forgotten" if app.memory.forget(int(id)) else "no such memory", 2)
     T("kb.ingest", "Add a file or folder of notes/docs to the knowledge base",
       {"path": "file or directory"}, lambda path: "indexed " + json.dumps(app.kb.ingest(path)),
@@ -884,6 +886,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("dev.debug", "Run a script in the sandbox and diagnose the failure, or explain a pasted error",
       {"path?": "script to run", "args?": "arguments", "error?": "pasted traceback instead"},
       lambda path="", args="", error="": debugger.explain(error) if error else debugger.run_and_debug(app.sandbox, path, args), 2)
+    T("dev.fix_screen", "Read the error currently on the screen (terminal, editor, browser, installer) and diagnose it",
+      {}, lambda: __import__("pacman_ai.dev.screenfix", fromlist=["diagnose"]).diagnose(__import__("pacman_ai.intel.vision", fromlist=["ocr"]).ocr(screenshot.capture()) or ""), 1, untrusted=True)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
     T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),

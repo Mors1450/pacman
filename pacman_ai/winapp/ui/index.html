@@ -10,6 +10,7 @@
     <button class="tab" data-tab="voice">Voice &amp; audio</button>
     <button class="tab" data-tab="ai">AI model</button>
     <button class="tab" data-tab="security">Permissions &amp; security</button>
+    <button class="tab" data-tab="memory">Memory</button>
     <button class="tab" data-tab="companion">Companion</button>
     <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="activity">Activity</button>
@@ -24,6 +25,8 @@
     <div id="banner" class="banner" hidden></div>
 
     <section id="tab-home" class="tabpane on">
+      <div id="setup" class="card" hidden><h3>Welcome - let's get you set up</h3><div id="setup-list"></div>
+        <div class="row"><button id="setup-voice" class="primary">Test my voice</button><button id="setup-done">Done</button></div></div>
       <div class="home">
         <div class="chat">
           <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#b56cff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg><div id="coreline" class="coreline">initialising…</div><div id="caption" class="caption"></div><button id="interrupt" class="interrupt" title="Stop talking now (or just talk over me)">Stop talking</button></div></div>
@@ -105,6 +108,10 @@
       </div>
     </section>
 
+    <section id="tab-memory" class="tabpane"><h2>What Pakman knows about you</h2>
+      <div class="dim small">Everything Pakman has learned about you, stored only on this PC. Edit anything that is wrong or delete what you do not want kept.</div>
+      <div class="row"><input id="mem-new" placeholder="Tell Pakman something to remember"><button id="mem-add" class="primary">Remember</button></div>
+      <div id="mem-list"></div></section>
     <section id="tab-companion" class="tabpane">
       <h2>Companion</h2>
       <div class="dim small">A private place to talk things through. Pakman listens, reflects, and asks one gentle question at a time. It is an AI, not a therapist or a crisis service: for anything heavy or lasting, please also talk to a real person. These talks are not saved to memory or learning, and are answered by the model on your own PC by default.</div>
