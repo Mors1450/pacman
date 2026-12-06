@@ -38,14 +38,16 @@ and wants things that WORK. Short honest updates beat long promises.
   The sandbox cannot download from GitHub blob storage or push tags; only `git push` works.
 
 ## Current state (see `docs/ASSESSMENT.md`, `docs/ACCEPTANCE.md`, `docs/ARCHITECTURES.md`)
-- Routing exam: 80 example commands reach a real tool without AI (`core/exam.py`); brain-pick mode needs Ollama.
-- Chat: conversations persisted (`conversations.json`: new/switch/delete), real Ollama status (6 separate facts) on Home, Stop, regenerate/edit/delete, Enter/Shift+Enter, failed sends keep your text. Real-browser acceptance test passes.
-- UI: default screen is the black Pakman screen (cyan/magenta triangle, reply only, composer). Menu: Home dashboard, Assistant (conversations, safe markdown, model picker), Agents, Tasks, Projects, Files, Browser (incl. Pakman's own browser), Phone (Telegram), others recoloured only. Approval requests float over every screen (`#approvals`).
-- Browser control: `computer/autobrowser.py` drives Edge/Chrome over the DevTools protocol (stdlib websocket, no Playwright needed at runtime). Tools `browser.go/page/controls/click/type/enter/back/snap/close`; risky clicks and form-submitting Enter are risk 3; password/card fields refused; private hosts blocked. Browser-tested against real Chromium; Edge on Windows unproven.
-- Phone: free Telegram bot (`ext/phone.py`) with in-app setup, push, daily briefing. Real phone unproven. Calls on the user's own number are impossible.
-- NOT yet done: hold-to-talk, UI-Automation-first desktop control, plugin sandbox, multi-file coding with rollback in the UI,
-  a pages-per-feature navigation rebuild.
-- Unproven on the user's PC: real microphone/speaker/echo/barge-in, RTX 5060 GPU use by Ollama, global hotkey, Windows OCR, screen recording.
+- Routing exam: 87/87 example commands reach a real tool without AI (`core/exam.py`); brain-pick mode needs Ollama.
+- Default screen: black Pakman screen (triangle inside a cyan/magenta particle sphere, `ui.core_style`), reply only, composer with attach / look-at-screen (3 s countdown) / mic (talk now) / send. Menu (☰) opens the pages.
+- Pages: Home dashboard, Assistant (conversations, safe markdown incl. `[[image:name]]`, model picker), Agents (jobs now or scheduled, results posted to chat + notification), Tasks, Projects, Files, Browser (+ Pakman's own Edge window), Memory (categories, search, inline edit, memory map), Voice, AI model (+ "give Pakman eyes" vision model), System (live numbers, End asks), Security (sorted warnings, quick permissions, safe mode, recent actions), Phone (Telegram bot + AI calls), Settings. Approvals float over every screen.
+- Brain: search engine chain (DDG -> DDG lite -> Bing -> hidden Edge) with honest failure; same tool call never re-run; two empty searches end the task.
+- New tools: browser.go/page/controls/click/type/enter/back/snap/close, calls.ai_call/status/result (Bland AI, risk 3), image.generate (Pollinations, free), phone.push/push_briefing.
+- Windows specifics: Spotify play via spotify: URIs + window-title play state (`desktop_win.spotify_title/media_smart`); "pause" never toggles music on.
+- Morning: `winapp/morning.py` (briefing.on_start / morning=wake|time), at most once a day, spoken + phone.
+- Typed replies are spoken through `app.mouth()` even when the mic side is off.
+- Unproven on the user's PC: mic/speaker/barge-in, GPU use, Spotify autoplay, AI calls (needs Bland key), Telegram, pictures service, Edge automation outside CI.
+- NOT done: plugin sandbox, multi-file coding with rollback in the UI, UI-Automation-first desktop control, inbound phone calls (impossible without a phone service).
 
 ## Conventions
 - New tool: add `T(...)` in `tools.py`, a test, an exam phrase in `core/exam.py`, and (if instant and safe) `FAST_TOOLS`. Offline rules go right after `rules = [` in `core/offline.py`; run the whole suite because earlier rules win and steal phrases.

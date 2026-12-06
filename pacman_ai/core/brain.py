@@ -214,7 +214,7 @@ class OllamaBackend(Backend):
         best, best_size = None, 0.0
         for m in models:
             p = _models.profile(m)
-            if p.embedding or p.vision and not p.tools or not p.tools or not 0 < p.size_b <= 4.0 or m == configured:
+            if p.embedding or p.vision or not p.tools or not 0 < p.size_b <= 4.0 or m == configured:   # a vision model as the "fast" chat model would swap models in and out of a small GPU
                 continue
             if configured and 0 < _models.profile(configured).size_b <= 4.0:
                 return None

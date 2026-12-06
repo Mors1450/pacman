@@ -278,6 +278,7 @@ $('quit').onclick = async()=>{ await post('/api/app/window',{action:'quit'}) };
 
 // ---- AI tab
 $('ollama-start').onclick = async()=>{ const r=await post('/api/app/ollama',{action:'start'}); toast(r.message); poll() };
+$('pull-eyes').onclick=()=>{ $('pullname').value='qwen2.5vl:3b'; $('pullbtn').click() };
 $('pullbtn').onclick = async()=>{ const m=$('pullname').value.trim(); if(!m) return; try{ const r=await post('/api/app/ollama',{action:'pull',model:m}); if(!r.ok) toast(r.message) }catch(e){toast(e.message)} poll() };
 
 // ---- permissions

@@ -112,3 +112,12 @@ class OpenMissingBrowser(PMCase):
         self.assertTrue(r.ok)
         self.assertIn("default browser", r.output)
         self.assertEqual(opened, ["https://www.google.com"])
+
+
+class VisionModelIsNotTheChatModel(PMCase):
+    def test_small_vision_model_never_picked_as_fast_chat_model(self):
+        app = self.make_app()
+        from pacman_ai.core.brain import OllamaBackend
+        b = OllamaBackend(app.cfg)
+        self.assertIsNone(b._fast_model(["llama3.1:8b", "qwen2.5vl:3b"], "llama3.1:8b"))
+        self.assertEqual(b._fast_model(["llama3.1:8b", "qwen2.5vl:3b", "llama3.2:3b"], "llama3.1:8b"), "llama3.2:3b")
