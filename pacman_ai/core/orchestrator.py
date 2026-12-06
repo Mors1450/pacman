@@ -193,6 +193,17 @@ class Orchestrator:
                 plan, path = fastpath.plan(prompt, offline.intent, have), "fast"
             if plan:
                 return self._fast(original, plan, ctx, task, source, use_history, t0, path, rule=rule, eff=prompt if prompt != original else "")
+        tool_hint, hinted = "", ""
+        if not images and source in ("user", "voice", "api", "phone", "desktop", "chat"):
+            try:                                                  # the instant path can't take this one (it needs approval or judgment) but the parser still recognises it: tell the model
+                from . import offline as _offline
+                it = _offline.intent(prompt)
+                if it and it.get("tool") in set(self.registry.names()):
+                    hinted = it["tool"]
+                    tool_hint = (f"HINT: this request most likely means the tool {it['tool']} with args {json.dumps(it.get('args') or {}, default=str)[:240]}. "
+                                 "Use it unless the request clearly means something else. Call it now; do not just describe it.")
+            except Exception:  # noqa: BLE001 - a hint is a bonus, never a failure
+                tool_hint = ""
         tb = time.time()
         profile = self.router.profile(prompt, bool(images), len(hist))
         lean = (self.cfg.get("brain.lean_prompt", True) and not images and not notes and profile.complexity == "simple"
@@ -212,6 +223,8 @@ class Orchestrator:
                 sty = None
         if notes:
             system += "\n" + "\n".join(notes) + "\n"
+        if tool_hint:
+            system += "\n" + tool_hint + "\n"
         build_secs = time.time() - tb
         llm_secs, calls, slowest = 0.0, 0, 0.0
         if profile.multi_step or profile.complexity == "hard":
@@ -219,6 +232,10 @@ class Orchestrator:
         native_tools = None
         if self.cfg.get("brain.native_tools", True) and not profile.chitchat and not lean:
             native_tools = self.registry.schemas(self.registry.relevant(prompt, 10, int(self.cfg.get("brain.max_tools", 16)), mode.boost)) or None
+        if hinted and native_tools is not None:
+            have_n = {t_.get("function", {}).get("name", t_.get("name")) for t_ in native_tools}
+            if hinted not in have_n:
+                native_tools = list(native_tools) + self.registry.schemas([hinted])
         skill_ids = self.context.last_skill_ids()
         convo_start = len(messages) - 1                       # this turn's conversation starts at the user's message
         self.audit.log("task_start", task=task.id, source=source, prompt=short(prompt, 300))

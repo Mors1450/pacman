@@ -119,6 +119,17 @@ class Evolve:
             a.learning.consolidate(a.traces)
         except Exception as e:  # noqa: BLE001
             self.last_error = f"consolidate: {e}"
+        if self.cfg.get("evolve.exam", True):
+            try:                                              # once a day: quiz myself with real requests, and learn from every wrong answer
+                key = "exam:" + time.strftime("%Y%m%d")
+                if self.db.one("SELECT 1 FROM evolve_tried WHERE key=?", (key,)) is None and a.router.backends:
+                    from ..core import exam as _exam
+                    res = _exam.run(a, brain=True)
+                    self.db.run("INSERT OR REPLACE INTO evolve_tried(key,ts,outcome) VALUES(?,?,?)", (key, self.now(), f"{res['brain_ok']}/{res['brain_tested']}"))
+                    self.log("exam", f"routing {res['route_ok']}/{res['total']}; brain {res['brain_ok']}/{res['brain_tested']}; {len(res['learned'])} lesson(s)")
+                    done.append(f"self-exam: brain {res['brain_ok']}/{res['brain_tested']}, learned {len(res['learned'])}")
+            except Exception as e:  # noqa: BLE001
+                self.last_error = f"exam: {e}"
         if self.cfg.get("evolve.study", True):
             try:
                 got = a.curiosity.cycle()

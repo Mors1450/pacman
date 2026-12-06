@@ -936,3 +936,62 @@ class ChatLayoutTests(unittest.TestCase):
             for _ in range(6):
                 hot = pm.assess(dict(base, pid=11, cpu=584.0, name="WindowsUpdater.exe", exe=r"C:\Users\x\AppData\Roaming\WindowsCache\WindowsUpdater.exe"))
             self.assertTrue(any(s == "high" for s, _r in hot))
+
+
+class ExamTests(unittest.TestCase):
+    def _app(self):
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        app.cfg.set("security.autonomy", "autonomous")
+        return app
+
+    def test_every_exam_request_is_understood_without_ai(self):
+        from pacman_ai.core import exam
+        app = self._app()
+        r = exam.run(app)
+        missed = [x["phrase"] for x in r["rows"] if not x["route_ok"]]
+        self.assertEqual(missed, [], missed)
+        self.assertGreaterEqual(r["total"], 40)
+        self.assertIn("Instant understanding", r["summary"])
+
+    def test_brain_stage_with_a_fake_model(self):
+        from pacman_ai.core import exam
+        app = self._app()
+        app.router.complete = lambda *a, **k: types.SimpleNamespace(text='{"tool": "app.open", "args": {"name": "notepad"}}', backend="fake")
+        r = exam.run(app, brain=True, cases=[("open notepad", {"app.open"}), ("what time is it", {"system.time"})])
+        self.assertEqual((r["brain_tested"], r["brain_ok"]), (2, 1))
+        self.assertIn("picked wrongly", r["summary"])
+
+    def test_gui_exam_runs_in_background(self):
+        import time
+        from pacman_ai.winapp.gui import GuiApi
+        app = self._app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        self.assertTrue(g.exam_start({"brain": False})["ok"])
+        for _ in range(100):
+            if not g.exam_state()["running"]:
+                break
+            time.sleep(0.1)
+        st = g.exam_state()
+        self.assertFalse(st["running"])
+        self.assertEqual(st["error"], "")
+        self.assertGreaterEqual(st["result"]["total"], 40)
+
+
+class ExamLearnsTests(unittest.TestCase):
+    def test_wrong_picks_become_lessons(self):
+        from pacman_ai.core import exam
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        app.router.complete = lambda *a, **k: types.SimpleNamespace(text='{"final": "I could not say"}', backend="fake")
+        r = exam.run(app, brain=True, cases=[("what time is it", {"system.time"})])
+        self.assertEqual(len(r["learned"]), 1)
+        hits = app.memory.search("what time is it", 5)
+        self.assertTrue(any("system.time" in m["text"] for m in hits), hits)
+        self.assertIn("Learned from my mistakes", r["summary"])

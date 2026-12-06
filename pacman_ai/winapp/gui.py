@@ -136,7 +136,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
-                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck}
+                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -146,7 +146,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all}.get(path)
+              "/api/app/clear": self.clear, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -371,6 +371,31 @@ class GuiApi:
             except Exception as e:  # noqa: BLE001
                 failed.append(f"{c['name']}: {str(e)[:100]}")
         return {"fixed": done, "failed": failed, "message": (f"Fixed {len(done)} thing(s)." if done else "Nothing needed fixing.") + (f" {len(failed)} still need you." if failed else "")}
+
+    exam = {"running": False, "done": 0, "total": 0, "result": None, "error": ""}
+
+    def exam_state(self) -> dict:
+        return dict(self.exam)
+
+    def exam_start(self, b: dict) -> dict:
+        """The Jarvis exam, in the background: quick (no AI) or full (the AI picks a tool for every request)."""
+        if self.exam.get("running"):
+            return {"ok": False, "error": "the exam is already running"}
+        brain = bool(b.get("brain"))
+        self.exam = {"running": True, "done": 0, "total": 0, "result": None, "error": ""}
+
+        def work():
+            from ..core import exam as X
+            try:
+                def prog(i, n, row):
+                    self.exam.update(done=i, total=n)
+                self.exam["result"] = X.run(self.app, brain=brain, progress=prog)
+            except Exception as e:  # noqa: BLE001
+                self.exam["error"] = f"{type(e).__name__}: {str(e)[:160]}"
+            finally:
+                self.exam["running"] = False
+        threading.Thread(target=work, daemon=True, name="pacman-exam").start()
+        return {"ok": True}
 
     def toolcheck(self) -> dict:
         """Run every harmless ability once and show which work (the pass/fail grid in the Health tab)."""

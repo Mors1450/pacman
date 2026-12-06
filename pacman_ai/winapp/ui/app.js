@@ -243,6 +243,16 @@ async function loadHealth(){
 }
 $('health-run').onclick = loadHealth;
 $('fix-all').onclick = async()=>{ try{ const r=await post('/api/app/fixall',{}); toast(r.message) }catch(e){toast(e.message)} setTimeout(loadHealth,1200) };
+async function examRun(brain){ try{ const r=await post('/api/app/exam',{brain:brain}); if(!r.ok){ toast(r.error); return } }catch(e){ toast(e.message); return }
+  const box=$('examgrid'), pr=$('exam-prog'); clear(box);
+  for(;;){ await new Promise(r=>setTimeout(r,1200)); let st; try{ st=await api('/api/app/exam') }catch(e){ break }
+    pr.textContent=st.running?('running '+st.done+'/'+(st.total||'?')+'...'):''; if(st.running) continue;
+    clear(box); if(st.error){ box.append(el('div','bad small',st.error)); break }
+    const R=st.result; box.append(el('pre','codeblk',R.summary));
+    for(const x of R.rows){ const ok = x.brain_ok===null ? x.route_ok : (x.route_ok && x.brain_ok); const row=el('div','check-row'); row.append(el('div','dot '+(ok?'ok':'bad')));
+      row.append(el('div',null,'“'+x.phrase+'”  →  '+(x.route_tool||'(not understood)')+(x.brain_tool!==null?('   AI: '+(x.brain_tool||'just talked')):'')+(x.decision==='ask'?'   (asks you first)':''))); box.append(row) }
+    break } }
+$('exam-quick').onclick=()=>examRun(false); $('exam-full').onclick=()=>examRun(true);
 $('tool-run').onclick = async()=>{ const box=$('toolgrid'); clear(box); box.append(el('div','dim','Testing every ability, this takes a minute...'));
   try{ const r=await api('/api/app/toolcheck'); clear(box); box.append(el('div',null,r.summary));
     for(const x of r.rows){ if(x.state==='needs input'||x.state==='asks first') continue; const row=el('div','check-row'); row.append(el('div','dot '+(x.state==='works'?'ok':'bad'))); row.append(el('div',null,x.name+'  '+x.state+(x.state==='works'?'':' - '+x.note))); box.append(row) }

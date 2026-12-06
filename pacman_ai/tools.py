@@ -1015,6 +1015,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 pass
         return r["message"]
     T("mic.autoconfig", "Fix the microphone: listen on every mic for 3 seconds while the user talks, pick the one that hears them, and set it up", {}, _find_mic, 1)
+    def _exam(brain=False):
+        from .core import exam
+        return exam.run(app, brain=str(brain).lower() in ("true", "1", "yes"))["summary"]
+    T("exam.run", "Run the Jarvis exam: real everyday requests checked against the real routing (brain=true also asks the AI model to pick a tool for each)", {"brain?": "true for the full exam"}, _exam, 1)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
     T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),

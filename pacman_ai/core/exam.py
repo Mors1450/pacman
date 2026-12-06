@@ -1,0 +1,127 @@
+"""The Jarvis exam: real everyday requests, run through Pakman's real routing on THIS machine, with an honest pass/fail for each.
+
+Stage 1 (instant, no AI): does the request reach the right tool, and would the Guardian just do it, ask you, or refuse?
+Stage 2 (needs the AI model): hand the request to the model exactly as a real chat would and see which tool it picks. Nothing is executed:
+picking is what small models get wrong, so that is what is measured."""
+from __future__ import annotations
+
+import time
+
+# (what you say, tools that count as right)
+CASES: list[tuple[str, set[str]]] = [
+    ("open notepad", {"app.open"}), ("open chrome", {"app.open"}), ("close chrome", {"app.close", "app.kill"}),
+    ("what time is it", {"system.time"}), ("volume down", {"system.volume"}), ("mute", {"system.volume"}),
+    ("turn the brightness up", {"system.brightness"}), ("turn off wifi", {"system.wifi"}), ("lock my pc", {"system.lock"}),
+    ("take a screenshot", {"screen.capture"}), ("what's on my screen", {"screen.read", "eyes.explain"}),
+    ("fix this error on my screen", {"dev.fix_screen", "eyes.explain"}),
+    ("play lofi on youtube", {"service.go"}), ("google best ebikes", {"browser.google", "browser.search"}),
+    ("research the best ebikes", {"research.run"}), ("compare prices for an ebike", {"shop.compare"}),
+    ("find my physics essay", {"files.search", "fs.search"}), ("clean up my pc", {"cleanup.run"}),
+    ("how much disk space do i have", {"disk.usage", "system.info"}), ("what's using my cpu", {"system.processes"}),
+    ("remind me at 5 to call mum", {"reminder.add"}), ("add a note buy milk", {"note.add"}), ("what's on my calendar today", {"calendar.today"}),
+    ("start my day", {"briefing.run", "protocol.run"}), ("what homework do i have", {"school.homework", "school.sync"}),
+    ("what do you know about me", {"memory.about_me", "memory.search"}), ("remember that i like green tea", {"memory.add"}),
+    ("what can you do", {"abilities.list", "tools.find"}), ("test your tools", {"tools.selftest"}),
+    ("check my security", {"security.status", "security.check", "security.alerts"}), ("any threats on my pc", {"security.alerts", "security.status", "security.check"}),
+    ("fix my mic", {"mic.autoconfig"}), ("you can't hear me", {"mic.autoconfig"}), ("i can't hear you", {"voice.doctor"}),
+    ("do not disturb", {"system.dnd"}), ("quiet mode", {"voice.quiet"}), ("improve yourself", {"evolve.run"}),
+    ("run ipconfig in the terminal", {"terminal.run"}), ("make me a website for my bakery", {"site.build", "code.build"}),
+    ("while i'm away check my email", {"autopilot.start"}), ("what's the news", {"news.headlines"}),
+    ("track package 1Z999AA10123456784", {"track.package"}), ("type hello world", {"app.type"}),
+    ("copy your last answer", {"clipboard.copy_last"}), ("what's 15 percent of 240", {"math.calc"}),
+]
+
+
+def _decision(app, tool: str, args: dict) -> str:
+    t = app.registry.get(tool)
+    if t is None:
+        return "missing"
+    try:
+        return app.guardian.check(t, args or {}, False).verdict
+    except Exception:  # noqa: BLE001
+        return "?"
+
+
+def route(app, phrase: str) -> tuple[str, dict, str]:
+    """What the no-AI parser would do with this phrase: (tool, args, 'instant' | 'hinted' | 'none')."""
+    from . import fastpath, offline
+    have = set(app.registry.names())
+    plan = fastpath.plan(phrase, offline.intent, have)
+    if plan:
+        return plan["tool"], plan["args"], "instant"
+    it = offline.intent(phrase)
+    if it and it.get("tool") in have:
+        return it["tool"], it.get("args") or {}, "hinted"
+    return "", {}, "none"
+
+
+def brain_pick(app, phrase: str) -> str:
+    """Ask the real model which tool it would call for this phrase (nothing is run). '' when it answered in words."""
+    from .orchestrator import parse_action
+    profile = app.router.profile(phrase, False, 0)
+    system, messages = app.context.build(phrase, [], lean=False)
+    r_tool, _a, how = route(app, phrase)
+    if r_tool:
+        import json
+        system += f"\nHINT: this request most likely means the tool {r_tool}. Use it unless the request clearly means something else. Call it now; do not just describe it.\n"
+    comp = app.router.complete(messages, system, hint=phrase, json_mode=True, profile=profile, max_tokens=250)
+    action, _how = parse_action(comp.text)
+    return str((action or {}).get("tool") or "") if action and "tool" in action else ""
+
+
+def run(app, brain: bool = False, cases=None, progress=None, brain_secs: float = 90.0) -> dict:
+    rows, t0 = [], time.time()
+    for i, (phrase, ok_tools) in enumerate(cases or CASES):
+        tool, args, kind = route(app, phrase)
+        row = {"phrase": phrase, "expected": sorted(ok_tools), "route_tool": tool, "route_kind": kind, "route_ok": tool in ok_tools,
+               "decision": _decision(app, tool, args) if tool else "", "brain_tool": None, "brain_ok": None, "brain_error": ""}
+        if brain and time.time() - t0 < brain_secs * len(cases or CASES):
+            try:
+                picked = brain_pick(app, phrase)
+                row["brain_tool"], row["brain_ok"] = picked, picked in ok_tools
+            except Exception as e:  # noqa: BLE001
+                row["brain_error"] = f"{type(e).__name__}: {str(e)[:100]}"
+        rows.append(row)
+        if progress:
+            progress(i + 1, len(cases or CASES), row)
+    n = len(rows)
+    learned = learn_from(app, rows) if brain and app.cfg.get("learning.from_exam", True) else []
+    r_ok = sum(1 for r in rows if r["route_ok"])
+    b_rows = [r for r in rows if r["brain_ok"] is not None]
+    b_ok = sum(1 for r in b_rows if r["brain_ok"])
+    asks = sum(1 for r in rows if r["decision"] == "ask")
+    return {"rows": rows, "total": n, "route_ok": r_ok, "brain_tested": len(b_rows), "brain_ok": b_ok, "would_ask": asks, "learned": learned,
+            "summary": summarize(rows, r_ok, b_ok, len(b_rows), asks) + (f"\nLearned from my mistakes: {len(learned)} new lesson(s) added to my prompt." if learned else "")}
+
+
+def learn_from(app, rows: list[dict]) -> list[str]:
+    """Turn the exam's mistakes into lessons the AI sees in its prompt from now on, and its hits into instant shortcuts."""
+    learned = []
+    for r in rows:
+        tool = r["route_tool"] if r["route_ok"] else next((t for t in r["expected"] if app.registry.get(t)), "")
+        if not tool:
+            continue
+        if r["brain_ok"] is False:
+            try:
+                app.memory.add(f"When the user says \"{r['phrase']}\", call the tool {tool} (not {r['brain_tool'] or 'a plain reply'}).", "lesson", "exam", 3)
+                learned.append(f"lesson: '{r['phrase']}' -> {tool}")
+            except Exception:  # noqa: BLE001
+                pass
+    return learned
+
+
+def summarize(rows, r_ok, b_ok, b_n, asks) -> str:
+    n = len(rows)
+    lines = [f"Instant understanding: {r_ok}/{n} requests reach the right tool without any AI."]
+    if b_n:
+        lines.append(f"AI brain: picked the right tool for {b_ok}/{b_n} requests.")
+    else:
+        lines.append("AI brain: not tested (say 'run the full exam' with Ollama running).")
+    lines.append(f"{asks} of these would ask your approval first (risky ones: that is by design).")
+    miss = [f"'{r['phrase']}' -> {r['route_tool'] or 'nothing'} (wanted {'/'.join(r['expected'])})" for r in rows if not r["route_ok"]]
+    if miss:
+        lines.append("Not understood instantly:\n" + "\n".join(miss[:25]))
+    bm = [f"'{r['phrase']}' -> {r['brain_tool'] or 'just talked'}" for r in rows if r["brain_ok"] is False]
+    if bm:
+        lines.append("The AI picked wrongly for:\n" + "\n".join(bm[:25]))
+    return "\n".join(lines)
