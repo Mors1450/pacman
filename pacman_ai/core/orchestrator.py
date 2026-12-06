@@ -336,6 +336,14 @@ class Orchestrator:
                 self.audit.log("tool_not_asked_for", tool=tool, prompt=short(original, 120))
                 continue
             seen[sig] = seen.get(sig, 0) + 1
+            seq = [s_["tool"] for s_ in steps] + [tool]
+            if len(seq) >= 6 and seq[-6:-4] == seq[-4:-2] == seq[-2:] and seq[-1] != seq[-2]:     # A-B-A-B-A-B (OpenJarvis loop guard)
+                done = [s_ for s_ in steps if s_.get("ok")]
+                answer = ("Here's what I found so far: " + "; ".join(short(s_["summary"], 120) for s_ in done[-2:])) if done else \
+                         "I went round in circles on that one. Can you say it a different way?"
+                ok = bool(done)
+                self.router.feedback(comp, False)
+                break
             if seen[sig] > 2:
                 answer, ok = f"I keep getting stuck repeating {tool}; stopping here so I don't loop.", False
                 self.router.feedback(comp, False)

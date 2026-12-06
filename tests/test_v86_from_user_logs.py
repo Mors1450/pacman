@@ -249,3 +249,16 @@ class AlertFlood(PMCase):
             app.db.run("INSERT INTO alerts(ts,sev,source,message,key) VALUES (?,?,?,?,?)", (i, "medium", "files", "dup", "k1"))
         app.security.collapse_duplicates()
         self.assertEqual(len(app.security.alerts(True, 100)), 1)
+
+
+class PingPong(PMCase):
+    def test_a_b_a_b_loop_is_cut_off(self):
+        app = self.make_app()
+        a = {"tool": "system.info", "args": {}}
+        b = {"tool": "tools.find", "args": {"query": "x"}}
+        bx = lambda i: {"tool": "tools.find", "args": {"query": f"x{i}"}}         # different args so the identical-call guard doesn't fire first
+        ax = lambda i: {"tool": "system.info", "args": {"part": str(i)}}
+        self.script(app, [ax(1), bx(1), ax(2), bx(2), ax(3), bx(3), ax(4), bx(4), {"final": "never"}])
+        r = app.ask("how is my computer doing", approver=AlwaysYes())
+        self.assertLessEqual(len(r.steps), 6)
+        self.assertNotIn("never", r.answer)
