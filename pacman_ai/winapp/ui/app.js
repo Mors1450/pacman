@@ -450,7 +450,6 @@ $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importi
 
 // ---- Files and Browser pages: real tools through the same registry and Guardian
 async function runTool(tool,args,out){ out.textContent='working…'; try{ const r=await post('/api/app/tool',{tool,args}); out.textContent=(r.ok?'':'Failed: ')+(r.output||'(nothing returned)') }catch(e){ out.textContent='Failed: '+e.message } }
-$('f-list').onclick=()=>runTool('fs.list',{path:$('f-path').value||'.'},$('f-out'));
 $('f-search').onclick=()=>{ const q=$('f-query').value.trim(); if(q) runTool('fs.search',{root:$('f-path').value||'.',query:q},$('f-out')) };
 $('f-big').onclick=()=>runTool('disk.usage',{},$('f-out'));
 $('f-ask').onclick=()=>{ const p=$('f-path').value.trim(); goChat(p?('summarize the files in '+p):'what are the biggest files on my computer') };
@@ -679,5 +678,29 @@ async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }cat
     box.append(c) } }
 $('pj-add').onclick=async()=>{ const title=$('pj-title').value.trim(); if(!title) return; try{ await post('/api/app/projact',{action:'add',title,folder:$('pj-folder').value.trim(),description:$('pj-desc').value.trim()}); $('pj-title').value=''; $('pj-folder').value=''; $('pj-desc').value=''; $('pj-msg').textContent='' }catch(e){ $('pj-msg').textContent=e.message } loadProjects() };
 document.querySelector('[data-tab=projects]').addEventListener('click',loadProjects);
+
+// ---- Files: a real folder browser (changes go through the same tools + approvals as the assistant)
+let fbPath='', fbArm='';
+function fmtSize(n){ return n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':n>=1e3?Math.round(n/1e3)+' KB':n+' B' }
+async function fbLoad(path){ let d; try{ d=await api('/api/app/files?path='+encodeURIComponent(path||'')) }catch(e){ $('f-out').textContent=e.message; return }
+  fbPath=d.path; $('fb-path').textContent=d.path; $('f-path').value=d.path; $('fb-up').disabled=!d.parent; $('fb-up').onclick=()=>fbLoad(d.parent);
+  const pl=$('fb-places'); clear(pl); for(const p of d.places){ const b=el('button','chip',p.split(/[\\/]/).pop()||p); b.onclick=()=>fbLoad(p); pl.append(b) }
+  const box=$('fb-list'); clear(box); if(!d.items.length) box.append(el('div','dim small','Empty folder.'));
+  const join=n=>d.path+(d.path.endsWith(d.sep)?'':d.sep)+n;
+  for(const it of d.items){ const r=el('div','fbrow'); const nm=el('button','fbname'+(it.dir?' dir':''),(it.dir?'📁 ':'')+it.name); nm.onclick=()=>it.dir?fbLoad(join(it.name)):runTool('app.open_path',{path:join(it.name)},$('f-out'));
+    r.append(nm, el('span','dim small',it.dir?'':fmtSize(it.size)), el('span','dim small',new Date(it.mtime*1000).toLocaleDateString()));
+    const act=(label,fn)=>{ const b=el('button','mini ghost',label); b.onclick=fn; r.append(b) };
+    act('Rename',()=>{ const inp=el('input'); inp.value=it.name; nm.replaceWith(inp); inp.focus(); inp.select(); let done=false;
+      const go=async()=>{ if(done) return; done=true; const v=inp.value.trim(); if(v&&v!==it.name){ await runTool('fs.move',{src:join(it.name),dst:join(v)},$('f-out')) } fbLoad(fbPath) };
+      inp.addEventListener('keydown',e=>{ if(e.key==='Enter') go(); if(e.key==='Escape'){ done=true; fbLoad(fbPath) } }); inp.addEventListener('blur',go) });
+    act('Copy',async()=>{ const dot=it.name.lastIndexOf('.'); const nn=(!it.dir&&dot>0)?it.name.slice(0,dot)+' (copy)'+it.name.slice(dot):it.name+' (copy)'; await runTool('fs.copy',{src:join(it.name),dst:join(nn)},$('f-out')); fbLoad(fbPath) });
+    act('Move to…',()=>{ const inp=el('input'); inp.placeholder='Folder to move it into'; r.append(inp); inp.focus(); inp.addEventListener('keydown',async e=>{ if(e.key==='Enter'&&inp.value.trim()){ const t=inp.value.trim(); await runTool('fs.move',{src:join(it.name),dst:t+(t.endsWith(d.sep)?'':d.sep)+it.name},$('f-out')); fbLoad(fbPath) } }) });
+    act(fbArm===it.name?'Really delete?':'Delete',async()=>{ if(fbArm!==it.name){ fbArm=it.name; fbLoad(fbPath); setTimeout(()=>{ if(fbArm===it.name){ fbArm=''; fbLoad(fbPath) } },3500); return } fbArm=''; await runTool('fs.delete',{path:join(it.name)},$('f-out')); fbLoad(fbPath) });
+    box.append(r) } }
+$('fb-new').onclick=()=>{ const r=el('div','fbrow'); const inp=el('input'); inp.placeholder='New folder name'; r.append(inp); $('fb-list').prepend(r); inp.focus();
+  inp.addEventListener('keydown',async e=>{ if(e.key==='Enter'&&inp.value.trim()){ await runTool('fs.mkdir',{path:fbPath+(fbPath.endsWith('\\')||fbPath.endsWith('/')?'':'/')+inp.value.trim()},$('f-out')); fbLoad(fbPath) } if(e.key==='Escape') fbLoad(fbPath) }) };
+$('f-list').onclick=()=>fbLoad($('f-path').value.trim());
+$('f-path').addEventListener('keydown',e=>{ if(e.key==='Enter') fbLoad($('f-path').value.trim()) });
+document.querySelector('[data-tab=files]').addEventListener('click',()=>{ if(!fbPath) fbLoad('') });
 
 showTab('jarvis'); $('jv-ask').focus();

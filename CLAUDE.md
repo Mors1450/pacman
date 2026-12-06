@@ -34,7 +34,7 @@ and wants things that WORK. Short honest updates beat long promises.
 - Real-browser UI test: `cd tests && python3 -m pytest -q test_v85_chat_browser.py` (Playwright + Chromium are preinstalled in the sandbox)
 - Screenshot the UI: see `.claude/skills/testing/SKILL.md`
 - Backup / rollback: `python3 scripts/dev/backup.py save "why"` / `list` / `restore <name>`
-- Push + build: `git -c push.negotiate=true push origin main`; cancel stale runs with `gh run cancel`; watch with `gh run view`.
+- Push + build: `git -c push.negotiate=true push origin main`; one build runs at a time (newest waiting build wins); watch with `gh run view`. The v4-latest tag is not moved: check the release BODY for the commit sha and the asset `updated_at`.
   The sandbox cannot download from GitHub blob storage or push tags; only `git push` works.
 
 ## Current state (see `docs/ASSESSMENT.md`, `docs/ACCEPTANCE.md`, `docs/ARCHITECTURES.md`)

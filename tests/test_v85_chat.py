@@ -484,3 +484,25 @@ class ProjectsWorkspace(PMCase):
         self.assertEqual(g.projects_view()["projects"][0]["status"], "done")
         g.project_action({"action": "drop", "id": pid})
         self.assertEqual(g.projects_view()["projects"], [])
+
+
+class FilesBrowser(PMCase):
+    def test_lists_folders_first_and_refuses_secret_places(self):
+        import os
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        d = os.path.join(self.home, "work")
+        os.makedirs(os.path.join(d, "zeta"))
+        open(os.path.join(d, "alpha.txt"), "w").write("hi")
+        open(os.path.join(d, ".hidden"), "w").write("x")
+        v = g.files_view({"path": [d]})
+        self.assertEqual([i["name"] for i in v["items"]], ["zeta", "alpha.txt"])
+        self.assertEqual(v["items"][1]["size"], 2)
+        with self.assertRaises(ValueError):
+            g.files_view({"path": [os.path.join(self.home, "nope")]})
+        os.makedirs(os.path.join(self.home, ".gnupg"), exist_ok=True)
+        with self.assertRaises(ValueError):
+            g.files_view({"path": [os.path.join(self.home, ".gnupg")]})
+        code, body, _ = g.get("/api/app/files", {"path": [d]})
+        self.assertEqual(code, 200)

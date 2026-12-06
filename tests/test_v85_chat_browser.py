@@ -94,7 +94,7 @@ class ChatInRealBrowser(PMCase):
                 p.click("[data-tab=files]")                                                           # the Files page runs a real tool
                 p.fill("#f-path", d)
                 p.click("#f-list")
-                self.until(lambda: "visible-file.txt" in p.inner_text("#f-out"))
+                self.until(lambda: "visible-file.txt" in p.inner_text("#fb-list"))                  # the folder browser lists it
                 p.click("[data-tab=assistant]")
                 p.unroute("**/api/app/send")
                 p.fill("#ask", "")
@@ -275,6 +275,58 @@ class PictureInChat(ChatInRealBrowser):
                 p.press("#jv-ask", "Enter")
                 p.wait_for_selector("#jv-reply img.genimg", timeout=15000)
                 self.until(lambda: p.evaluate("document.querySelector('#jv-reply img.genimg').naturalWidth") > 0)   # really loaded (CSP allows it)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class FilesPageInRealBrowser(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_browse_rename_copy_delete(self):
+        import os
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        work = os.path.join(self.home, "work")
+        os.makedirs(os.path.join(work, "photos"))
+        open(os.path.join(work, "notes.txt"), "w").write("hello")
+        app.cfg.set("security.fs_roots", [self.home])
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                b = pw.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1273, "height": 819})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.click("#jv-menu")
+                p.click("[data-tab=files]")
+                p.fill("#f-path", work)
+                p.press("#f-path", "Enter")
+                p.wait_for_selector(".fbrow:has-text('notes.txt')")
+                self.assertIn("photos", p.inner_text(".fbrow >> nth=0"))                # folders first
+                row = ".fbrow:has-text('notes.txt')"
+                p.click(row + " button:has-text('Copy')")
+                self.until(lambda: os.path.exists(os.path.join(work, "notes (copy).txt")))
+                p.click(row + " >> nth=0 >> button:has-text('Rename')")
+                p.fill(".fbrow input", "renamed.txt")
+                p.press(".fbrow input", "Enter")
+                p.wait_for_selector("#approvals .appr", timeout=10000)                   # moving/renaming asks first
+                p.click("#approvals .appr button.primary")
+                self.until(lambda: os.path.exists(os.path.join(work, "renamed.txt")))
+                p.wait_for_selector(".fbrow:has-text('renamed.txt')", timeout=10000)
+                r2 = ".fbrow:has-text('renamed.txt')"
+                p.click(r2 + " button:has-text('Delete')")
+                p.click(r2 + " button:has-text('Really delete?')")
+                p.wait_for_selector("#approvals .appr", timeout=10000)
+                p.click("#approvals .appr button.primary")
+                self.until(lambda: not os.path.exists(os.path.join(work, "renamed.txt")))
                 self.assertEqual(errs, [])
                 b.close()
         finally:

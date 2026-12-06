@@ -173,9 +173,11 @@
     </section>
 
     <section id="tab-files" class="tabpane"><h2>Files</h2>
-      <div class="dim small">These run the same file tools the assistant uses. Reading and searching only; to move, rename or delete, ask in the Assistant (deleting always asks you first).</div>
+      <div class="dim small">These run the same file tools the assistant uses. Open folders below. Rename, copy and move work right here; deleting moves things to Pakman's trash (recoverable) and always asks first.</div>
       <div class="row"><input id="f-path" placeholder="Folder, e.g. C:\Users\you\Downloads" autocomplete="off"><button id="f-list" class="primary">List</button><button id="f-big">Biggest files</button></div>
       <div class="row"><input id="f-query" placeholder="Find a file by name or text inside it" autocomplete="off"><button id="f-search" class="primary">Search</button><button id="f-ask">Ask Pakman about this</button></div>
+      <div class="card"><div class="row fbar"><button id="fb-up" class="mini" title="Up one folder">↑ Up</button><span id="fb-path" class="mono small grow"></span><button id="fb-new" class="mini">New folder</button></div>
+        <div id="fb-places" class="chips"></div><div id="fb-list" class="fblist"></div></div>
       <pre id="f-out" class="toolout"></pre></section>
     <section id="tab-browser" class="tabpane"><h2>Browser</h2>
       <div class="dim small">Search the web and read pages as text. Pakman reads the real page; nothing is made up. To open a result in your own browser, use Open.</div>

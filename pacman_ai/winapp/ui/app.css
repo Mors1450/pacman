@@ -236,3 +236,7 @@ input,select,textarea{background:#0f1213}
 .pjcard{margin:10px 0}.pjcard.muted{opacity:.6}.pjhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .pjtasks label{display:flex;gap:8px;align-items:center;margin:4px 0}.pjblock{border-left:3px solid #e5534b;padding:4px 10px;margin:6px 0;color:#f3b2ae;font-size:13px}
 .pjcard .toolout:empty{display:none}
+.fbrow{display:grid;grid-template-columns:minmax(0,1fr) 70px 90px auto auto auto auto;gap:8px;align-items:center;padding:4px 0;border-top:1px solid rgba(255,255,255,.05)}
+.fbname{background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:4px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fbname.dir{color:#9ff6ff}.fblist{max-height:56vh;overflow:auto}.fbar .grow{flex:1;overflow-wrap:anywhere}
+@media (max-width:760px){.fbrow{grid-template-columns:1fr auto auto}.fbrow .dim{display:none}}

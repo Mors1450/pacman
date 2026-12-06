@@ -273,6 +273,11 @@ class GuiApi:
 
     # ------------------------------------------------------------------ http hooks
     def get(self, path: str, q: dict):
+        if path == "/api/app/files":
+            try:
+                return 200, json.dumps(self.files_view(q)).encode(), "application/json"
+            except ValueError as e:
+                return 400, json.dumps({"error": str(e)}).encode(), "application/json"
         if path == "/api/app/image":                         # a picture Pakman made (only from its own images folder, by exact name)
             name = q.get("name")
             name = name[0] if isinstance(name, list) else name
@@ -870,6 +875,36 @@ class GuiApi:
             return {"ok": True}
         raise ValueError("unknown project action")
 
+    def files_view(self, q: dict | None = None) -> dict:
+        """A folder's contents for the Files page (viewing only; changes go through the fs.* tools and the Guardian)."""
+        q = q or {}
+        raw = q.get("path")
+        raw = raw[0] if isinstance(raw, list) else raw
+        path = os.path.realpath(os.path.expanduser(str(raw or "~")))
+        lvl, why = self.app.guardian.path_risk(path, write=False)
+        if lvl >= 3:
+            raise ValueError(f"Pakman won't browse that folder: {why}")
+        if not os.path.isdir(path):
+            raise ValueError("that folder doesn't exist")
+        items = []
+        try:
+            with os.scandir(path) as it:
+                for e in it:
+                    if e.name.startswith(".") or len(items) >= 400:
+                        continue
+                    try:
+                        st = e.stat()
+                        items.append({"name": e.name, "dir": e.is_dir(), "size": 0 if e.is_dir() else st.st_size, "mtime": st.st_mtime})
+                    except OSError:
+                        continue
+        except PermissionError:
+            raise ValueError("Windows won't let Pakman read that folder") from None
+        items.sort(key=lambda r: (not r["dir"], r["name"].lower()))
+        parent = os.path.dirname(path)
+        return {"path": path, "parent": parent if parent != path else "", "items": items, "sep": os.sep,
+                "places": [p_ for p_ in (os.path.expanduser("~"), os.path.join(os.path.expanduser("~"), "Desktop"), os.path.join(os.path.expanduser("~"), "Documents"),
+                                         os.path.join(os.path.expanduser("~"), "Downloads"), os.path.join(os.path.expanduser("~"), "Pictures")) if os.path.isdir(p_)]}
+
     def _home_alerts(self) -> list[str]:
         """Home shows only alerts worth acting on (medium and up). Low/info notices stay in the Security page."""
         try:
@@ -1077,7 +1112,7 @@ class GuiApi:
         return {"ok": True}
 
     PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
-                  "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "dev.scan_project", "dev.test", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
+                  "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "dev.scan_project", "dev.test", "fs.copy", "fs.move", "fs.mkdir", "fs.delete", "app.open_path", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:
         """The Files and Browser pages call real tools through the same registry and Guardian as the assistant (only a short safe list)."""
