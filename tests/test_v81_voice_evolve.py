@@ -177,6 +177,8 @@ class Evolve(PMCase):
         app = self.make_app()
         for _ in range(3):
             app.mistakes.record("file.read", {"path": "x"}, "FileNotFoundError: no such file", "test")
+        self.assertFalse(any("to study" in x for x in app.evolve.run_once()["learned"]))   # off by default since v4.2.x (user's request)
+        app.cfg.set("evolve.study_mistakes", True)
         a = app.evolve.run_once()
         self.assertTrue(any("to study" in x for x in a["learned"]))
         b = app.evolve.run_once()

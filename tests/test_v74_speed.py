@@ -30,8 +30,11 @@ class FastPlan(unittest.TestCase):
         self.assertIsNone(fastpath.plan("what time is it", boom))
 
     def test_allowlist_has_nothing_dangerous(self):
+        # v4.2.x: opening a public page in YOUR browser ("pull up nike shoes") is instant; driving a browser (click/type/forms) never is
+        open_only = {"browser.pullup", "browser.search", "browser.google", "browser.open"}
         for t in fastpath.FAST_TOOLS:
-            self.assertFalse(t.startswith(("terminal.", "fs.write", "mail.", "git.", "browser.", "file.")), t)
+            self.assertFalse(t.startswith(("terminal.", "fs.write", "mail.", "git.", "file.")), t)
+            self.assertFalse(t.startswith("browser.") and t not in open_only, t)
 
     def test_direct_ok(self):
         self.assertTrue(fastpath.direct_ok("system.time", "3:00 PM", 1))

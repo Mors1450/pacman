@@ -190,7 +190,9 @@ class Eyes:
             got = self._model_answer(ctx, question, with_image=False)          # no vision model: the model can still read the OCR text
             how = " (read from the screen's text; no vision model was available)" if got else ""
         if got:
-            parts.append(got[0] + f"\n\n[answered by {got[1]}{how}]")
+            parts.append(got[0])                                   # no "[answered by ...]" footer: the user only wants the answer
+            if how and not self._has_vision():
+                parts.append("(I read the text on your screen. Say \"give yourself eyes\" and I'll download a free vision model so I can understand pictures too.)")
         else:
             parts.append(self._rule_based(ctx))
         errs = error_lines(ctx["selection"] or ctx["ocr"])
@@ -201,6 +203,14 @@ class Eyes:
             if q:
                 parts.append(self._lookup_block(q))
         return "\n\n".join(p for p in parts if p)
+
+    def _has_vision(self) -> bool:
+        try:
+            from ..core import models as _m
+            ob = self.router.backends.get("ollama") if self.router else None
+            return any(_m.profile(m).vision for m in (ob._models() if ob else []))
+        except Exception:  # noqa: BLE001
+            return False
 
     def _rule_based(self, ctx: dict) -> str:
         text = ctx["selection"] or ctx["ocr"]
@@ -218,7 +228,7 @@ class Eyes:
             out.append(("Text on screen: " + snippet) if snippet else "I couldn't read any text on the screen.")
             if ctx.get("ocr_error"):
                 out.append(f"({ctx['ocr_error']})")
-            out.append("Install a local model for real understanding: `ollama pull llava` (screens) - then ask again.")
+            out.append("Say \"give yourself eyes\" and I'll download a free vision model so I can really understand your screen.")
         return "\n".join(out)
 
     # ---- look things up

@@ -198,7 +198,11 @@ class Orchestrator:
                     plan = None
                 path = "shortcut"
             if not plan:
-                plan, path = fastpath.plan(prompt, offline.intent, have), "fast"
+                many = fastpath.plan_many(prompt, offline.intent, have)
+                if many:                                             # "play drake and pull up the weather": both, in order
+                    plan, path = {"tool": many[0]["tool"], "args": many[0]["args"], "many": many}, "fast"
+                elif len(fastpath.split(prompt)) < 2 or fastpath.whole_wins(prompt, offline.intent):   # several parts that need thought: the model does it all
+                    plan, path = fastpath.plan(prompt, offline.intent, have), "fast"
             if plan:
                 return self._fast(original, plan, ctx, task, source, use_history, t0, path, rule=rule, eff=prompt if prompt != original else "")
         tool_hint, hinted = "", ""
@@ -487,27 +491,37 @@ class Orchestrator:
 
     def _fast(self, prompt: str, plan: dict, ctx: CallContext, task, source: str, use_history: bool, t0: float, path: str = "fast", rule: str = "", eff: str = "") -> RunResult:
         """Run a crisp command straight through the registry (Guardian, approvals and audit all still apply) - no model."""
-        tool, args = plan["tool"], plan["args"]
         self.audit.log("task_start", task=task.id, source=source, prompt=short(prompt, 300), fast=True)
-        self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
-        res = self.registry.call(tool, args, ctx)
-        self._verify(tool, args, res)
-        answer = truncate((res.output or "").strip() or ("Done." if res.ok else "That didn't work."), fastpath.MAX_ANSWER)
+        steps, outs, all_ok = [], [], True
+        for p_ in plan.get("many") or [plan]:                  # "open spotify and pull up the weather": each part, in order
+            if self.guardian.estopped:
+                outs.append("Emergency stop is active - I stopped there.")
+                all_ok = False
+                break
+            tool, args = p_["tool"], p_["args"]
+            self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
+            res = self.registry.call(tool, args, ctx)
+            self._verify(tool, args, res)
+            outs.append((res.output or "").strip() or ("Done." if res.ok else "That didn't work."))
+            all_ok = all_ok and res.ok
+            steps.append({"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args, "untrusted": res.untrusted})
+        answer = truncate("\n".join(outs), fastpath.MAX_ANSWER * max(1, len(outs)))
+        res = type("R", (), {"ok": all_ok})()
+        tool = steps[0]["tool"] if steps else plan["tool"]
         status = "done" if res.ok else "failed"
         self.board.finish(task.id, status, answer)
-        steps = [{"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args, "untrusted": res.untrusted}]
-        self.audit.log("task_end", task=task.id, ok=res.ok, steps=1, backend="fast", repaired=0, complexity="simple", domain="fast")
+        self.audit.log("task_end", task=task.id, ok=res.ok, steps=len(steps), backend="fast", repaired=0, complexity="simple", domain="fast")
         if use_history:
             with self._hlock:
                 self.history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": truncate(answer, 1500)}]
                 self.history[:] = self.history[-24:]
         try:
-            self.memory.add_episode(source, prompt, answer, [tool], res.ok)
+            self.memory.add_episode(source, prompt, answer, [s_["tool"] for s_ in steps] or [tool], res.ok)
         except Exception:  # noqa: BLE001
             pass
         total = time.time() - t0
         self.latency.add(path=path, total=round(total, 3), calls=0)
-        if path != "carry":
+        if path != "carry" and len(steps) == 1:
             self._remember_phrase(prompt, steps, res.ok, path, total, source)
         self._after(prompt, eff or prompt, answer, steps, res.ok, path, total, source, rule=rule)
         self.bus.publish("answer", task_id=task.id, text=answer, ok=res.ok)

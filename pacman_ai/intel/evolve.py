@@ -103,7 +103,7 @@ class Evolve:
         done = []
         a = self.app
         try:
-            for m in a.mistakes.top(6):
+            for m in a.mistakes.top(6) if self.cfg.get("evolve.study_mistakes", False) else []:   # off: web articles about its own errors taught it nothing (user's request)
                 if m["count"] >= 3 and self.db.one("SELECT 1 FROM evolve_tried WHERE key=?", ("study:" + m["key"],)) is None:
                     topic = f"how to avoid {m['category'].replace('_', ' ')} errors when using {m['tool']}"
                     a.curiosity.add(topic, "I keep getting this wrong", 4)

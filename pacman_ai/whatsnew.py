@@ -4,6 +4,10 @@ from __future__ import annotations
 from . import __version__
 
 CHANGES = [
+    "Say several things at once: \"play Drake and pull up the weather\" does both.",
+    "\"What am I looking at\" really reads your screen and explains it. Say \"give yourself eyes\" for a free picture-understanding model (no API key).",
+    "I never tell you to get an API key or type a command. If my AI gets stuck repeating itself I retry it differently.",
+    "\"Make yourself smarter\" tells you in plain words what I improved.",
     "If you can't hear me, I ask \"Can you hear me?\" with Yes/No buttons and try the Windows voice and each of your speakers until you can.",
     "If my nicer voice ever makes no sound, I switch to the Windows voice by myself instead of going silent.",
     "The microphone no longer switches itself off for good after \"find my mic\" or a settings change.",

@@ -184,7 +184,7 @@ class Seeing(PMCase):
         e = self.eyes(r, self.ERR)
         out = e.explain_this("what is wrong")
         self.assertIn("missing dependency", out)
-        self.assertIn("ollama", out)
+        self.assertNotIn("answered by", out)                                  # just the answer: no "[answered by ollama]" footer (user: no internal status)
         messages, system, kw = r.calls[0]
         self.assertTrue(kw["local_only"])
         self.assertEqual(kw["images"], [str(self.shot)])
@@ -212,7 +212,7 @@ class Seeing(PMCase):
         r = TextOnly()
         out = self.eyes(r, self.ERR).explain_this()
         self.assertIn("Install foo.h", out)
-        self.assertIn("no vision model", out)
+        self.assertIn("free vision model", out)                                # says it read the text, and offers free eyes (no API key)
         self.assertEqual(len(r.calls), 2)
         self.assertNotIn("images", {k for k, v in r.calls[1][2].items() if v})
 
@@ -221,7 +221,7 @@ class Seeing(PMCase):
         self.assertIn("built-in knowledge", out)
         self.assertIn("apt update", out)                                          # the termwatch rules explain the error
         out2 = self.eyes(FakeRouter("offline"), "Just a nice picture of a cat with no errors anywhere at all").explain_this()
-        self.assertIn("ollama pull llava", out2)
+        self.assertIn("give yourself eyes", out2)                                  # a free download, said in plain words (no command to type)
         self.assertIn("Text on screen", out2)
 
     def test_selected_text_wins_and_lookup_adds_web_results(self):
@@ -337,7 +337,7 @@ class Wiring(PMCase):
         self.assertEqual(I("explain this")["tool"], "eyes.explain")
         self.assertEqual(I("look this up")["args"], {"lookup": "true"})
         self.assertEqual(I("scan the qr code")["tool"], "eyes.codes")
-        self.assertEqual(I("what's on my screen")["tool"], "screen.read")          # existing behaviour untouched
+        self.assertEqual(I("what's on my screen")["tool"], "eyes.explain")         # now read AND explained (user: "actually tell me what it is")
 
 
 if __name__ == "__main__":

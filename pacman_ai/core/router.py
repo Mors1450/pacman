@@ -99,6 +99,7 @@ class ModelRouter:
             self.last = Completion(text, arm, time.time() - t0, complexity,
                                    getattr(b, "last_model", ""), bool(getattr(b, "last_native", False)))
             return self.last
+        self.last_errors = errors
         if errors and self.audit:
             self.audit.log("brain_fallback", errors=errors[-3:])
         off = self.backends["offline"]
@@ -125,3 +126,15 @@ class ModelRouter:
             if b and b.available():
                 return n
         return "offline"
+
+
+def why_no_model(router) -> str:
+    """Plain words for 'the AI couldn't do it' - never 'get an API key' or a command to type."""
+    errs = " ".join(getattr(router, "last_errors", None) or []).lower()
+    if "repeat" in errs:
+        return "my AI got stuck repeating itself on that one (I already retried with different settings). Ask again, or ask for a smaller piece"
+    if "connection" in errs or "refused" in errs or "not running" in errs or not errs:
+        return "my AI engine (Ollama) isn't answering. Open the AI model page and press Start, then ask again"
+    if "timed out" in errs or "timeout" in errs:
+        return "my AI took too long. A smaller model (or asking for less at once) is faster"
+    return "my AI engine couldn't finish that (" + errs[:120] + ")"

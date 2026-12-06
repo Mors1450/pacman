@@ -38,7 +38,7 @@ class Vision:
         try:
             text = ocr(path)
             return (f"No vision model is available, so here is the text found on screen (OCR):\n{text[:3000] or '(no text detected)'}\n\n"
-                    f"[image: {path}] - connect Ollama with llava or an API key for full understanding.")
+                    f"[image: {path}] - say \"give yourself eyes\" for a free vision model and full understanding.")
         except RuntimeError as e:
             return f"No vision model available and OCR failed ({e}). The image is saved at {path}."
 

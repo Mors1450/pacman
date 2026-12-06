@@ -579,11 +579,7 @@ class PacMan:
             except Exception:  # noqa: BLE001
                 feats = {}
         r = self.mood.hear(text, feats)
-        if "you repeated yourself" in r.reasons:
-            try:
-                self.mistakes.record("repeated_request", {"prompt": text[:120]}, "the user had to repeat themselves - the last attempt was probably wrong or unheard", "user")
-            except Exception:  # noqa: BLE001
-                pass
+        # (a repeated request used to be recorded as a tool "failure": 571 of them made the self-check report nonsense; mood keeps the signal)
 
     def _guest_text(self, text: str) -> None:
         """A voice that isn't yours: no brain, no memory, no history, only a few harmless tools. Everything is logged."""

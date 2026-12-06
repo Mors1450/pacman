@@ -84,6 +84,9 @@ def _tidy(t: str) -> str:
     t = re.sub(r"\bim\b", "i'm", t, flags=re.I)
     t = re.sub(r"\bu\b", "you", t, flags=re.I)
     t = re.sub(r"\bpls\b|\bplz\b", "please", t, flags=re.I)
+    # the user's most common typos (from their logs): "teh", "taht", "waht", "yuo", "adn", "hte", "pul up"
+    for a, b in (("teh", "the"), ("hte", "the"), ("taht", "that"), ("waht", "what"), ("yuo", "you"), ("adn", "and"), ("pul", "pull"), ("plz", "please"), ("ur", "your")):
+        t = re.sub(rf"\b{a}\b", b, t, flags=re.I)
     t = re.sub(r"\b(open|launch|start) up\b", r"\1", t, flags=re.I)
     for _ in range(3):
         t2 = _FILLER.sub(" ", t).strip()
@@ -111,6 +114,10 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:give (?:yourself|pakman|you) (?:some )?eyes|get (?:yourself )?(?:some )?eyes|(?:download|install|get) (?:a |the )?(?:vision|eyes?) model|(?:i want you to|can you) (?:really )?see (?:my screen|pictures|images))$",
+         lambda m: _tool("eyes.get", {})),
+        (r"^(?:(?:well |ok(?:ay)? |so )?(?:read|look at|check) (?:it|that|this|the screen|my screen)(?: (?:and|then) (?:tell me|explain)(?: (?:it|what it says|about it))?)?|what does (?:it|this|that|the (?:screen|page|search|website|site|error)) say|(?:tell me |explain )?what(?:'s| is) on (?:my|the) screen|what (?:do you see|can you see)(?: on my screen)?)\??$",
+         lambda m: _tool("eyes.explain", {})),
         (r"^(?!.*\b(?:music|song|video|movie|youtube|spotify|game)\b).{0,80}\b(?:cannot|can not|can'?t|cant|couldn'?t|could not)\s+hear\s+(?:you|anything|a thing|your voice|it talk)\b.{0,160}$",
          lambda m: _tool("voice.doctor", {})),
         (r"^(?:(?:can you |could you )?(?:pull up|bring up|open|show(?: me)?|go to|take me to) )(?:my |the )?(downloads|documents|desktop|pictures|photos|music|videos|home)(?: folder)?$",

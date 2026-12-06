@@ -97,7 +97,7 @@ class SelfImprover:
         msg = f"GOAL: {goal}\n\nFILE: {rel}\n```python\n{old}\n```"
         comp = self.router.complete([{"role": "user", "content": msg}], system, hint="hard", max_tokens=8000, temperature=0.2)
         if comp.backend == "offline":
-            raise RuntimeError("self-improvement needs an AI model (the offline brain can't write code) - connect Ollama or an API key")
+            raise RuntimeError("improving my code needs my AI engine (Ollama) running - open the AI model page and press Start")
         m = re.search(r"```(?:python)?\n(.*?)```", comp.text, re.S)
         if not m:
             raise RuntimeError("the model didn't return a code block; try again")
@@ -199,7 +199,7 @@ class SelfImprover:
                   "Reply with ONLY a ```python block containing the plugin file.")
         comp = self.router.complete([{"role": "user", "content": f"Plugin '{name}': {description}"}], system, hint="hard", max_tokens=4000)
         if comp.backend == "offline":
-            raise RuntimeError("writing plugins needs an AI model - connect Ollama or an API key")
+            raise RuntimeError("writing plugins needs my AI engine (Ollama) running - open the AI model page and press Start")
         m = re.search(r"```(?:python)?\n(.*?)```", comp.text, re.S)
         if not m:
             raise RuntimeError("the model didn't return a plugin; try again")

@@ -27,12 +27,19 @@ FAST_TOOLS = frozenset({
     # v4.1: more of the everyday ones skip the model too (the Guardian still decides anything that needs asking, e.g. turning Wi-Fi off)
     "screen.capture", "voice.doctor", "briefing.run", "files.search", "memory.search", "memory.about_me", "mic.autoconfig", "voice.read_last", "person.birthdays", "system.dnd", "voice.quiet", "clipboard.copy_last", "abilities.list", "dev.fix_screen", "system.wifi", "system.bluetooth", "note.search",
     "image.generate", "image.show", "pakman.whats_new", "weather.get", "briefing.night", "reminder.cancel", "system.cancel_shutdown", "clipboard.set", "app.list", "window.show_desktop",
+    # v4.2.x: "pull up ___" and friends were waiting for the model (slow) although the parser already knew exactly what to do
+    "browser.pullup", "browser.search", "browser.google", "browser.open", "image.pullup", "maps.open", "media.now", "files.latest_download",
+    "app.open_path", "app.open_many", "news.headlines", "translate", "eyes.explain", "eyes.get",
 })
 DIRECT = FAST_TOOLS | {"news.headlines", "mission.status", "plan.status", "health.report", "mood.report", "security.status"}
 
 _MULTI = re.compile(r"\b(?:and then|then|after that|afterwards|also|and also|, and)\b|;", re.I)
 MAX_PROMPT = 140
 MAX_ANSWER = 700
+
+
+_WEB = {"browser.pullup", "browser.search", "browser.google"}
+_PERSONAL = re.compile(r"\b(?:my|mine|our|inside|folders?|files?|computer|pc|laptop|desktop|drive|documents?|downloads?)\b", re.I)
 
 
 def plan(prompt: str, intent, have=None) -> dict | None:
@@ -47,7 +54,56 @@ def plan(prompt: str, intent, have=None) -> dict | None:
     if not it or it.get("tool") not in FAST_TOOLS or (have is not None and it["tool"] not in have):
         return None
     args = it.get("args")
+    if it["tool"] in _WEB and _PERSONAL.search(str((args or {}).get("query", ""))):
+        return None                                   # "show me what's inside my folder" is about YOUR stuff, not the web: let the model decide
     return {"tool": it["tool"], "args": args if isinstance(args, dict) else {}, "say": it.get("say", "")}
+
+
+# "play drake and pull up the weather": split only where the next words start a new command, so
+# "a photo of salt and pepper" or "play rock and roll" stay one request.
+_VERB = (r"(?:open|close|quit|play|pause|stop|skip|resume|pull up|bring up|show(?: me)?|turn|set|mute|unmute|remind me|what'?s|what is|"
+         r"what are|tell me|give me|take a|lock|search|google|look up|find|make|generate|draw|read|put on|start|launch|go to|check|"
+         r"switch|minimi[sz]e|maximi[sz]e|volume|next|previous|how(?:'s| is| much| many)|directions|navigate|translate|send|note|add)\b")
+_SPLIT = re.compile(r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|;\s*|\s+and\s+then\s+|\s+then\s+|\s+and\s+(?:also\s+)?|\s+also\s+)(?=" + _VERB + ")", re.I)
+MAX_PARTS = 4
+
+
+def split(prompt: str) -> list[str]:
+    parts = [p.strip(" ,.;") for p in _SPLIT.split((prompt or "").strip())]
+    return [p for p in parts if p]
+
+
+def plan_many(prompt: str, intent, have=None) -> list[dict] | None:
+    """Several instant commands in one sentence -> one plan each (in order), or None if any part needs the model."""
+    t = (prompt or "").strip()
+    if not t or len(t) > 260:
+        return None
+    parts = split(t)
+    if not 2 <= len(parts) <= MAX_PARTS:
+        return None
+    plans = []
+    for part in parts:
+        p = plan(part, intent, have)
+        if p is None:
+            return None
+        plans.append(p)
+    if whole_wins(t, intent, plans):
+        return None
+    return plans
+
+
+def whole_wins(prompt: str, intent, plans: list[dict] | None = None) -> bool:
+    """'open youtube and find a video to play' / 'open spotify and play drake' are ONE request: when every part uses the
+    same action that the whole sentence already understands, the whole sentence wins."""
+    try:
+        whole = intent(prompt)
+    except Exception:  # noqa: BLE001
+        return False
+    if not whole:
+        return False
+    if plans is None:
+        plans = [intent(p) for p in split(prompt)]
+    return all(p and p.get("tool") == whole.get("tool") for p in plans)
 
 
 def direct_ok(tool: str, output: str, n_steps: int) -> bool:

@@ -232,12 +232,13 @@ class Tone(PMCase):
         self.assertIn("calm, direct and brief", b.systems[0])
         self.assertEqual(app.registry.call("tone.status", {}, CallContext(approver=AlwaysYes())).ok, True)
 
-    def test_voice_hook_reads_audio_and_logs_repeat_as_a_mistake(self):
+    def test_voice_hook_reads_audio_but_a_repeat_is_not_a_tool_failure(self):
+        # v4.2.x: repeats were stored as "repeated_request" failures; 571 of them turned the self-check into nonsense (user's log)
         app = self.make_app()
         audio = tone(200, 6000, 2) + b"\0" * 6400 + tone(200, 6000, 1)
         app._on_voice_features("play some jazz", audio)
         app._on_voice_features("play some jazz", audio)
-        self.assertTrue(app.mistakes.lessons(5) or app.db.one("SELECT COUNT(*) AS n FROM mistakes")["n"] >= 1)
+        self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM mistakes WHERE tool='repeated_request'")["n"], 0)
 
     def test_phrases(self):
         I = offline.intent

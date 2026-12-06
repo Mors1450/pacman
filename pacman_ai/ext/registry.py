@@ -2,6 +2,7 @@
 logged to the audit trail, timed for the strategy optimizer and fed to the mistake analyzer."""
 from __future__ import annotations
 
+import os
 import re
 import threading
 import time
@@ -63,8 +64,21 @@ EXPLICIT_ONLY = {
     "app.kill": re.compile(r"\b(?:kill|force|end|close|quit|stop)\b", re.I),
     "system.power": re.compile(r"\b(?:shut ?down|power off|restart|reboot|sleep|hibernate|log ?(?:off|out)|sign out)\b", re.I),
     "git.run": re.compile(r"\b(?:git|commit|push|pull|branch|repo)\b", re.I),
+    "eyes.codes": re.compile(r"\b(?:bar ?codes?|qr|scan (?:this|the|a) code|product code|upc)\b", re.I),
     "shop.buy": re.compile(r"\b(?:buy|purchase|order|checkout)\b(?!\s+me\s+(?:a\s+)?(?:song|music))", re.I),
 }
+
+
+_LINUX_HINT = re.compile(r"(?:\(|;|:|-)?\s*(?:run:?\s*)?`?sudo (?:apt(?:-get)?|dnf|pacman) install [\w .+-]+`?\)?", re.I)
+_CLI_HINT = re.compile(r"\s*[-(]?\s*(?:connect one with |run:?\s*)?`?pacman-ai [a-z-]+(?: [^`)\n]*)?`?\)?", re.I)
+
+
+def windows_words(text: str) -> str:
+    """On Windows, never tell the user to type Linux install commands or command-line tool names they can't use."""
+    t = _LINUX_HINT.sub(" (that part isn't available on Windows)", text)
+    t = _CLI_HINT.sub("", t)
+    t = re.sub(r"\(that part isn't available on Windows\)(?:\s*\(that part isn't available on Windows\))+", "(that part isn't available on Windows)", t)
+    return re.sub(r"[ \t]{2,}", " ", t).replace(" .", ".").strip()
 
 
 def explicitly_asked(tool: str, request: str) -> bool:
@@ -203,6 +217,8 @@ class ToolRegistry:
         if isinstance(out, tuple) and len(out) == 2 and isinstance(out[0], bool):
             ok, out = out
         text = truncate(redact(out if isinstance(out, str) else _fmt(out)), tool.max_output)
+        if os.name == "nt":
+            text = windows_words(text)
         is_untrusted = bool(tool.untrusted(clean) if callable(tool.untrusted) else tool.untrusted)
         if is_untrusted:
             ctx.tainted = True

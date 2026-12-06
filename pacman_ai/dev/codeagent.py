@@ -62,7 +62,8 @@ class CodeAgent:
     def _ask(self, system: str, msg: str) -> dict:
         comp = self.router.complete([{"role": "user", "content": msg}], system, hint="hard", max_tokens=6000, temperature=0.2, json_mode=True)
         if comp.backend == "offline":
-            raise RuntimeError("writing code needs an AI model - connect one with `pacman-ai brain` (or an API key)")
+            from ..core.router import why_no_model
+            raise RuntimeError("I couldn't write that code: " + why_no_model(self.router))
         data = extract_json(comp.text)
         if not data or not isinstance(data.get("files"), dict) or not data["files"]:
             raise RuntimeError("the model didn't return files in the expected format")

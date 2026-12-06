@@ -23,7 +23,7 @@ class Study:
     def _ask(self, system: str, msg: str, tokens: int = 3000) -> str:
         comp = self.router.complete([{"role": "user", "content": msg}], system, hint="hard", max_tokens=tokens, temperature=0.3)
         if comp.backend == "offline":
-            raise RuntimeError("this needs an AI model - connect one with `pacman-ai brain` (or an API key)")
+            raise RuntimeError("this needs my AI engine (Ollama) running - open the AI model page and press Start")
         return comp.text.strip()
 
     def help(self, what: str = "", homework_id: int | None = None, path: str = "", attempt: str = "") -> str:

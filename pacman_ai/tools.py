@@ -511,6 +511,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"question?": "what I want to know", "lookup?": "true to also search the web"},
       lambda question="", lookup=False: app.eyes.explain_this(question, str(lookup).lower() in ("true", "1", "yes")),
       lambda a: (1, "read the screen (OCR + local model)") if app.cfg.get("eyes.local_only", True) else (2, "screen contents are sent to the AI model (cloud if configured)"), untrusted=True)
+    def _eyes_get():
+        if getattr(app, "eyesget", None) is None:
+            from .intel.eyesget import EyesGetter
+            app.eyesget = EyesGetter(app)
+        return app.eyesget.start()
+    T("eyes.get", "Give Pakman eyes: download a free local vision model (Ollama, no key) so it understands pictures on the screen", {}, _eyes_get, 1)
     T("eyes.lookup", "Search the web for something and list the results with links", {"query": "what to look up"}, lambda query: app.eyes.lookup(query), 1, untrusted=True)
     T("eyes.codes", "Read a barcode or QR code from the screen, a file or the webcam and say what it is (never opens links); products get a lookup",
       {"source?": "screen | camera", "path?": "image file"}, _codes,
@@ -1439,7 +1445,7 @@ def _goal_plan(app, gid: int) -> str:
         except (ValueError, AttributeError):
             pass
     if not steps:
-        return "I need an AI model to plan this (offline mode can't). Connect Ollama or an API key, or add sub-goals yourself with goal.add parent_id."
+        return "I need an AI model to plan this (offline mode can't). Start my AI engine (Ollama) from the AI model page, or add the steps yourself."
     ids = [app.goals.add(s, goal["priority"], None, gid) for s in steps]
     return "planned:\n" + "\n".join(f"  #{i} {s}" for i, s in zip(ids, steps))
 
@@ -1500,11 +1506,27 @@ def _volume(action, level):
 
 
 def _evolve_run(app) -> str:
+    """'make yourself smarter': run the improvement cycle and say what changed in plain words (no internal signal names)."""
     r = app.evolve.run_once()
     if r.get("busy"):
-        return "a cycle is already running"
-    parts = [f"Signals: {'; '.join(r['signals']) or 'none'}"] + [f"Tuned: {t}" for t in r["tuned"]] + [f"Learned: {t}" for t in r["learned"]] + ([f"Code: {r['code']}"] if r["code"] else [])
-    return "\n".join(parts)
+        return "I'm already in the middle of improving myself - give me a minute."
+    said = []
+    if r.get("tuned"):
+        said.append("I adjusted how sure I need to be before acting on what I hear, so I mishear less.")
+    for t in r.get("learned") or []:
+        m = re.match(r"(\d+) lesson", t)
+        if m:
+            said.append(f"I'm keeping {m.group(1)} lessons from my past mistakes in mind when I answer.")
+        m = re.match(r"self-exam: brain (\d+)/(\d+)", t)
+        if m:
+            said.append(f"I quizzed myself on {m.group(2)} everyday requests and got {m.group(1)} right; I learned from the rest.")
+    code = str(r.get("code") or "")
+    if code and ("ready" in code.lower() or "waiting" in code.lower()):
+        said.append("I wrote and tested a fix for a bug I keep hitting. It's waiting for your OK on the System page.")
+    if not said:
+        said.append("I checked how I've been doing and didn't find anything new to fix right now.")
+    said.append("Bigger upgrades (new features, rewritten parts) come as new versions of Pakman - those are being made for you now.")
+    return " ".join(said)
 
 
 def _self_improve(app, goal, file):

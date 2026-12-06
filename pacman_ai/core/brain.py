@@ -246,9 +246,19 @@ class OllamaBackend(Backend):
         elif json_mode and not images:
             payload["format"] = "json"              # constrains output to valid JSON: removes most small-model format failures
         url = self.cfg.get("brain.ollama_url").rstrip("/") + "/api/chat"
-        if stream is not None and stream.enabled and not images:
-            return self._complete_streaming(url, payload, native, stream)
-        data = _post(url, payload, {"Content-Type": "application/json"}, float(self.cfg.get("brain.timeout", 120)))
+        try:
+            if stream is not None and stream.enabled and not images:
+                return self._complete_streaming(url, payload, native, stream)
+            data = _post(url, payload, {"Content-Type": "application/json"}, float(self.cfg.get("brain.timeout", 120)))
+        except BackendError as e:
+            if "repeat" not in str(e).lower():
+                raise
+            # "prediction aborted, token repeat limit reached": the model got stuck in a loop (common with forced JSON output).
+            # One more try, loosened up: stronger repeat penalty, a bit more randomness, and no forced-JSON mode.
+            payload = dict(payload, options=dict(payload["options"], repeat_penalty=1.2, temperature=max(0.6, float(temperature or 0)), repeat_last_n=256))
+            payload.pop("format", None)
+            payload["stream"] = False
+            data = _post(url, payload, {"Content-Type": "application/json"}, float(self.cfg.get("brain.timeout", 120)))
         try:
             msg = data["message"]
             content = msg.get("content") or ""

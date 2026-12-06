@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS agenda(id INTEGER PRIMARY KEY, topic TEXT UNIQUE, why
             if not self.cfg.get("learning.web.enabled", True):
                 return []
             self.refill()
+        # never study its own error messages on the web ("linux how to fix ... errors in ... commands"): it taught nothing and showed up as jargon
+        self.db.run("DELETE FROM agenda WHERE topic LIKE '%how to fix % errors in %' OR topic LIKE 'how to avoid % errors when using %'")
         room = force_n or max(0, min(2, cap - self._today_count()))
         out = []
         for row in self.db.query("SELECT * FROM agenda WHERE status='pending' ORDER BY priority, added LIMIT ?", (room,)):

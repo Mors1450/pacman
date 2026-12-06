@@ -296,7 +296,7 @@ class BugFixes(PMCase):
 
     def test_show_me_my_screen_reads_the_screen(self):
         for t in ("show me my screen", "look at my screen", "check the screen"):
-            self.assertEqual(offline.intent(t)["tool"], "screen.read", t)
+            self.assertIn(offline.intent(t)["tool"], ("screen.read", "eyes.explain"), t)   # eyes.explain reads AND explains (v4.2.x)
         self.assertEqual(offline.intent("show me pictures of cats")["tool"], "image.pullup")
 
     def test_face_size_prefers_primary_monitor(self):

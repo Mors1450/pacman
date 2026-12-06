@@ -267,4 +267,4 @@ class UiTools(PMCase):
         from pacman_ai.core.offline import intent
         self.assertEqual(intent("click save")["tool"], "ui.click")
         self.assertEqual(intent("what are the buttons on the screen")["tool"], "ui.elements")
-        self.assertEqual(intent("what's on my screen")["tool"], "screen.read")          # OCR path still works without AT-SPI
+        self.assertEqual(intent("what's on my screen")["tool"], "eyes.explain")         # reads the screen (OCR) AND explains it (v4.2.x, user: "actually tell me what it is")
