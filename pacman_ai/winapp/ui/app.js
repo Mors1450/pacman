@@ -106,6 +106,7 @@ function renderLog(){
   for(const m of rows) log.append(msgNode(m));
   log.scrollTop = q?0:(wasEnd?log.scrollHeight:oldTop);          // don't yank you to the bottom while you read older messages
 }
+$('chatsearch').onclick=()=>{ const f=$('chatfind'); f.hidden=!f.hidden; if(!f.hidden) f.focus(); else { f.value=''; lastLog=''; renderLog() } };
 $('chatfind').oninput=()=>{ lastLog=''; renderLog() };
 $('chatexport').onclick=()=>{ const t=S.transcript.map(m=>new Date(m.ts*1000).toLocaleTimeString()+'  '+m.who+': '+m.text).join('\n\n'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'})); a.download='pakman-chat-'+new Date().toISOString().slice(0,10)+'.txt'; document.body.append(a); a.click(); a.remove() };
 function renderApprovals(){

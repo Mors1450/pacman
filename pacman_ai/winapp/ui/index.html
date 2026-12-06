@@ -32,10 +32,10 @@
         <div class="chat">
           <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".5" stop-color="#b56cff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg><div id="coreline" class="coreline">initialising…</div><div id="caption" class="caption"></div><button id="interrupt" class="interrupt" title="Stop talking now (or just talk over me)">Stop talking</button></div></div>
           <div id="statusline" class="statusline"></div>
+          <div class="chatbar"><input id="chatfind" placeholder="Search this chat" autocomplete="off" hidden><button id="chatsearch" class="mini" type="button" title="Search this chat">Search</button><button id="chatexport" class="mini" type="button" title="Save this chat as a text file">Save chat</button></div>
           <div id="log" class="log"></div>
           <div id="approvals"></div>
           <div id="chips" class="chips"></div>
-          <div class="row"><input id="chatfind" placeholder="Search this chat" autocomplete="off"><button id="chatexport" class="ghost" type="button">Save chat</button></div>
           <form id="askform"><button id="attach" class="ghost" type="button" title="Attach an image, PDF, Word or text file (or drag and drop, or paste a picture)">+</button><input id="filepick" type="file" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.json,.py,.js,.html,.log"><input id="ask" autocomplete="off" maxlength="2000" placeholder="Talk to Pakman — type here, drop a file, or say “Hey Pakman…”"><button class="primary">Send</button></form>
         </div>
         <aside class="side">

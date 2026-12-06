@@ -910,3 +910,29 @@ class FindMicTests(unittest.TestCase):
         for p in ("fix my mic", "you can't hear me", "my mic isn't working", "why can't you hear me"):
             self.assertEqual((offline.intent(p) or {}).get("tool"), "mic.autoconfig", p)
         self.assertEqual((offline.intent("i can't hear you") or {}).get("tool"), "voice.doctor")
+
+
+class ChatLayoutTests(unittest.TestCase):
+    def test_hidden_inputs_stay_hidden_and_one_chat_box(self):
+        from pacman_ai.winapp import gui
+        ui = Path(gui.__file__).parent / "ui"
+        css, html = (ui / "app.css").read_text(encoding="utf-8"), (ui / "index.html").read_text(encoding="utf-8")
+        self.assertIn("[hidden]{display:none!important}", css)           # a display rule on inputs once made the hidden file picker show up
+        self.assertEqual(html.count('id="ask"'), 1)
+        self.assertIn('id="chatfind" placeholder="Search this chat" autocomplete="off" hidden', html)   # search is tucked away until asked for
+
+    def test_installer_and_roblox_are_not_threats(self):
+        from unittest import mock
+        from pacman_ai.security import monitor as M
+        pm = M.ProcessMonitor()
+        base = {"pid": 9, "cmd": "", "cpu": 214.0}
+        with mock.patch.object(M.os, "name", "nt"):
+            sev = set()
+            for _ in range(6):
+                sev |= {s for s, _r in pm.assess(dict(base, name="RobloxPlayerBeta.exe", exe=r"C:\Users\x\AppData\Local\Roblox\Versions\v1\RobloxPlayerBeta.exe"))}
+            self.assertNotIn("high", sev)
+            self.assertEqual(pm.assess(dict(base, pid=10, cpu=1.0, name="Pakman-Setup (1).tmp", exe=r"C:\Users\x\AppData\Local\Temp\is-L05UY.tmp\Pakman-Setup (1).tmp")), [])
+            hot = []
+            for _ in range(6):
+                hot = pm.assess(dict(base, pid=11, cpu=584.0, name="WindowsUpdater.exe", exe=r"C:\Users\x\AppData\Roaming\WindowsCache\WindowsUpdater.exe"))
+            self.assertTrue(any(s == "high" for s, _r in hot))

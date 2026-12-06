@@ -52,6 +52,18 @@ def win_trusted_location(exe: str) -> bool:
     return any(r and e.startswith(os.path.normcase(r).rstrip("\\") + "\\") for r in roots)
 
 
+def _is_installer(exe: str, name: str) -> bool:
+    """Setup programs unpack and run from Temp by design (Inno Setup: is-XXXX.tmp). Pakman's own installer must never alarm."""
+    n = str(name).lower()
+    return n.endswith(".tmp") and "\\is-" in os.path.normcase(str(exe)).replace("/", "\\") or n.startswith(("pakman-setup", "pacman-setup", "pakman", "pacman"))
+
+
+def win_suspicious_home(exe: str) -> bool:
+    """Programs that hide in the places malware likes: Roaming, ProgramData, a made-up 'cache' folder. Games and apps under Local\\Programs / Local are normal."""
+    e = os.path.normcase(str(exe)).replace("/", "\\")
+    return "\\appdata\\roaming\\" in e or "\\programdata\\" in e or "\\windowscache\\" in e
+
+
 def win_masquerade(name: str, exe: str) -> list[tuple[str, str]]:
     """A program that wears a Windows file's name but runs from somewhere else, or a made-up 'Windows updater'."""
     n = str(name).lower()
@@ -132,7 +144,7 @@ class ProcessMonitor:
         exe, name, cmd = p["exe"], p["name"].lower(), p["cmd"]
         if exe.endswith("(deleted)"):
             out.append(("high", "running from a binary that was deleted from disk"))
-        elif exe.startswith(TEMP_DIRS) or (os.name == "nt" and _win_temp(exe)):
+        elif (exe.startswith(TEMP_DIRS) or (os.name == "nt" and _win_temp(exe))) and not _is_installer(exe, name):
             out.append(("high", f"executable runs from a temporary location ({exe})"))
         if name in SUSPICIOUS_NAMES or any(s in cmd.lower() for s in ("stratum+tcp://", "--donate-level")):
             out.append(("high", "looks like a cryptocurrency miner"))
@@ -144,7 +156,7 @@ class ProcessMonitor:
         if p["cpu"] > 90:
             self._hot[p["pid"]] = self._hot.get(p["pid"], 0) + 1
             if self._hot[p["pid"]] >= 4:
-                if os.name == "nt" and exe and not win_trusted_location(exe):
+                if os.name == "nt" and exe and not win_trusted_location(exe) and (win_suspicious_home(exe) or name in WIN_FAKE_UPDATERS):
                     out.append(("high", f"using nearly all your CPU ({p['cpu']:.0f}%) and it is not a standard Windows or installed program ({exe}). "
                                         "Open Task Manager, right-click it, 'Open file location', and scan it with Microsoft Defender"))
                 elif os.name == "nt":
