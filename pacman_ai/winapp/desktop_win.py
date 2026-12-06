@@ -331,3 +331,60 @@ def screenshot(out: str) -> str:
     if r.returncode or not Path(out).exists():
         raise RuntimeError(r.stderr.strip()[:120] or "screenshot failed")
     return out
+
+
+# ------------------------------------------------------------------------------------------------- any app's media (SMTC)
+SMTC_SCRIPT = r'''
+$ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]
+function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
+$null = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime]
+$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+foreach ($s in $mgr.GetSessions()) {
+  $p = Await ($s.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+  $i = $s.GetPlaybackInfo()
+  "PMS`t" + $s.SourceAppUserModelId + "`t" + $i.PlaybackStatus + "`t" + $p.Artist + "`t" + $p.Title
+}
+'''
+
+
+def parse_sessions(out: str) -> list[dict]:
+    """Lines 'PMS<TAB>app<TAB>status<TAB>artist<TAB>title' -> dicts (playing ones first)."""
+    rows = []
+    for line in (out or "").splitlines():
+        parts = line.rstrip("\r").split("\t")
+        if len(parts) >= 5 and parts[0] == "PMS":
+            app_id = parts[1]
+            name = re.sub(r"(?i)\.exe$", "", re.split(r"[!\\/]", app_id)[-1]).replace("_", " ")
+            name = {"msedge": "Edge", "chrome": "Chrome", "firefox": "Firefox", "spotify": "Spotify", "vlc": "VLC"}.get(name.lower(), name)
+            if "spotify" in app_id.lower():
+                name = "Spotify"
+            rows.append({"app": name, "status": parts[2].strip().lower(), "artist": parts[3].strip(), "title": parts[4].strip()})
+    return sorted(rows, key=lambda r: r["status"] != "playing")
+
+
+def media_sessions(run=subprocess.run) -> list[dict]:
+    """What every app that plays media reports to Windows (the same thing the volume pop-up shows). Empty if none / unsupported."""
+    try:
+        r = run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SMTC_SCRIPT],
+                capture_output=True, text=True, timeout=12, encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
+        return parse_sessions(r.stdout)
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+def now_playing_text(sessions: list[dict], spotify: str | None = None) -> str:
+    playing = [s for s in sessions if s["status"] == "playing" and (s["title"] or s["artist"])]
+    if playing:
+        s = playing[0]
+        what = f"{s['artist']} - {s['title']}" if s["artist"] and s["title"] else (s["title"] or s["artist"])
+        return f"{what} on {s['app']}."
+    if spotify and spotify_state(spotify) == "playing":
+        return f"{spotify} on Spotify."
+    paused = [s for s in sessions if s["title"]]
+    if paused:
+        s = paused[0]
+        return f"Nothing is playing right now. {s['app']} is paused on {s['title']}."
+    return "Nothing is playing right now."

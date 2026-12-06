@@ -4,6 +4,7 @@ from __future__ import annotations
 from . import __version__
 
 CHANGES = [
+    "\"What's playing\" works for any app (YouTube in Chrome or Edge, Spotify, VLC...), not just Spotify.",
     "Sports scores with no account: \"did the Leafs win last night\", \"who won the game\" (after \"my team is the ...\"), live scores and the next game.",
     "Live prices with no account: \"what's Bitcoin at\", \"how's Tesla stock doing\", \"price of Ethereum in CAD\".",
     "Window control: \"put Chrome on the left and Discord on the right\", \"move this to my other monitor\", \"minimize everything\", \"make Chrome full screen\", \"close this window\".",

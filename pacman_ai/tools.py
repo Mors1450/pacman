@@ -846,13 +846,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _now_playing():
         if os.name == "nt":
             from .winapp import desktop_win as dw
-            t = dw.spotify_title()
-            st = dw.spotify_state(t) if t else None
-            if st == "playing":
-                return f"{t} on Spotify."
-            if t:
-                return "Spotify is paused right now."
-            return "Spotify isn't open, so I can't tell. (I can read what Spotify is playing, not other apps yet.)"
+            return dw.now_playing_text(dw.media_sessions(), dw.spotify_title())   # any app (YouTube in a browser, Spotify, VLC...), Spotify's title as backup
         if shutil.which("playerctl"):
             r = subprocess.run(["playerctl", "metadata", "--format", "{{artist}} - {{title}}"], capture_output=True, text=True, timeout=5)
             if r.returncode == 0 and r.stdout.strip(" -\n"):

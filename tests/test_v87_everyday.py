@@ -42,13 +42,28 @@ class Everyday(PMCase):
             self.assertIn("on the map", self.call(app, "maps.open", {"place": "toronto"}).output)
         self.assertEqual(urls, ["https://www.google.com/maps/dir/?api=1&destination=the+cn+tower", "https://www.google.com/maps/search/?api=1&query=toronto"])
 
-    def test_now_playing_reads_spotify(self):
+    def test_now_playing_reads_any_app(self):
         app = self.make_app()
         from pacman_ai.winapp import desktop_win as dw
-        with mock.patch("os.name", "nt"), mock.patch.object(dw, "spotify_title", return_value="Drake - Headlines"):
-            self.assertIn("Drake - Headlines on Spotify", self.call(app, "media.now", {}).output)
-        with mock.patch("os.name", "nt"), mock.patch.object(dw, "spotify_title", return_value=None):
-            self.assertIn("isn't open", self.call(app, "media.now", {}).output)
+        out = "PMS\tChrome\tPlaying\tMrBeast\t$1 vs $1,000,000 Hotel Room\nPMS\tSpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify\tPaused\tDrake\tHeadlines\n"
+        with mock.patch("os.name", "nt"), mock.patch.object(dw, "media_sessions", return_value=dw.parse_sessions(out)), \
+             mock.patch.object(dw, "spotify_title", return_value="Spotify Premium"):
+            self.assertEqual(self.call(app, "media.now", {}).output, "MrBeast - $1 vs $1,000,000 Hotel Room on Chrome.")
+        with mock.patch("os.name", "nt"), mock.patch.object(dw, "media_sessions", return_value=[]), \
+             mock.patch.object(dw, "spotify_title", return_value="Drake - Headlines"):
+            self.assertIn("Drake - Headlines on Spotify", self.call(app, "media.now", {}).output)     # Spotify's window title as backup
+        with mock.patch("os.name", "nt"), mock.patch.object(dw, "media_sessions", return_value=dw.parse_sessions(out.splitlines()[1])), \
+             mock.patch.object(dw, "spotify_title", return_value=None):
+            self.assertEqual(self.call(app, "media.now", {}).output, "Nothing is playing right now. Spotify is paused on Headlines.")
+
+    @__import__("unittest").skipUnless(os.name == "nt", "real Windows media sessions")
+    def test_real_media_sessions_query_runs(self):
+        import subprocess
+        from pacman_ai.winapp import desktop_win as dw
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", dw.SMTC_SCRIPT],
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[-600:])     # the Windows media API answered (the CI machine plays nothing)
+        self.assertIsInstance(dw.parse_sessions(r.stdout), list)
 
     def test_news_works_without_setup(self):
         from pacman_ai.intel.news import News
