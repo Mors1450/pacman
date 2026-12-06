@@ -161,6 +161,8 @@ async function welcome(){
     await post('/api/app/setting',{key:'app.setup_done',value:true});
   }catch(e){}
 }
+async function setupTest(kind,label){ const o=$('setup-out'); o.textContent='Testing '+label+'...'; try{ const r=await post('/api/app/test',{kind:kind}); o.textContent=r.ok?(kind==='speaker'?'Did you hear a beep? If not, pick another speaker in Voice & audio.':(r.peak!=null&&r.peak<300?'I can barely hear the mic - raise Windows input volume or pick another mic.':'Microphone works.')):(r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }catch(e){ o.textContent=e.message; o.className='small bad' } }
+$('setup-mic').onclick=()=>setupTest('mic','microphone'); $('setup-spk').onclick=()=>setupTest('speaker','speakers');
 $('setup-voice').onclick = async()=>{ try{ await post('/api/app/send',{text:'voice test'}) }catch(e){toast(e.message)} poll() };
 $('setup-done').onclick = ()=>{ $('setup').hidden=true };
 $('interrupt').onclick = async()=>{ try{ await post('/api/app/voice',{action:'interrupt'}) }catch(e){toast(e.message)} poll() };

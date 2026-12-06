@@ -690,3 +690,19 @@ class AttachTests(unittest.TestCase):
             self.assertIn(needle, html)
         self.assertIn("copyText", js)
         self.assertNotIn("innerHTML", js)
+
+
+class QuietModeTests(unittest.TestCase):
+    def test_quiet_toggle(self):
+        from pacman_ai.core import offline
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        app = t.make_app()
+        self.assertEqual(offline.intent("quiet mode")["args"]["on"], "true")
+        self.assertEqual(offline.intent("talk to me again")["args"]["on"], "false")
+        app.registry.get("voice.quiet").fn(on="true")
+        self.assertFalse(app.cfg.get("voice.speak_replies"))
+        app.registry.get("voice.quiet").fn(on="false")
+        self.assertTrue(app.cfg.get("voice.speak_replies"))

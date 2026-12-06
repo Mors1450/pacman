@@ -943,6 +943,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return "Copied the text from the image to your clipboard:\n" + text[:1500]
         return text
     T("image.text", "Read the text in an image file (OCR) and copy it to the clipboard", {"path": "image file", "copy?": "copy to clipboard (default true)"}, _image_text, 1, untrusted=True)
+    def _quiet(on=True):
+        on = str(on).lower() not in ("false", "0", "no", "off")
+        app.cfg.set("voice.speak_replies", not on)
+        return "Quiet mode on: I'll answer on screen only and keep listening." if on else "Quiet mode off: I'll speak my answers again."
+    T("voice.quiet", "Quiet mode: answer on screen only, no speech (on) / speak again (off)", {"on?": "true to be quiet, false to speak again"}, _quiet, 1)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
     T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),

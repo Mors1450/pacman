@@ -360,6 +360,8 @@ def intent(text: str) -> dict | None:
         (r"^(?:what (?:can|all can) you do|what are your (?:abilities|powers|skills|features)|what do you do|list (?:your )?(?:abilities|skills|tools|commands)|help me|help)\??$", lambda m: _tool("abilities.list", {})),
         (r"^(?:test|check|diagnose) (?:all )?(?:your |the )?(?:tools|abilities|skills)$", lambda m: _tool("tools.selftest", {})),
         (r"^copy (?:your |the )?(?:last |previous )?(?:answer|reply|response|message)(?: to (?:the )?clipboard)?$|^copy (?:that|it)$", lambda m: _tool("clipboard.copy_last", {})),
+        (r"^(?:quiet mode(?: on)?|go quiet|(?:answer|reply|respond|type|write) (?:to me )?(?:on screen|silently|in text)(?: only)?|(?:stop|don't|do not) (?:talking|speaking|speak) (?:out loud|to me)?(?: from now on)?)$", lambda m: _tool("voice.quiet", {"on": "true"})),
+        (r"^(?:quiet mode off|(?:talk|speak) (?:to me )?(?:again|out loud)|you can (?:talk|speak) (?:again|now)|unmute yourself|(?:start|resume) (?:talking|speaking))$", lambda m: _tool("voice.quiet", {"on": "false"})),
         (r"^(?:what do you (?:remember|know) about me|what have you learned about me|show (?:me )?(?:my )?memor(?:y|ies))\??$", lambda m: _tool("memory.about_me", {})),
         (r"^(?:what do you (?:remember|know) about|recall|search memory for)\s+(.+)$", lambda m: _tool("memory.search", {"query": m.group(1)})),
         (r"^(?:research|investigate|look up)\s+(.+)$", lambda m: _tool("research.run", {"topic": m.group(1)}, "Researching - this takes a minute")),

@@ -571,6 +571,8 @@ class PacMan:
             res = self.ask(text, source="voice", stream=stream)
             if not self.voice:
                 return
+            if not self.cfg.get("voice.speak_replies", True):
+                return                                  # quiet mode: the answer is on screen only
             if stream is not None and not self.interrupted_voice(res):
                 stream.finish(res.answer, lambda t: say(t, True), (lambda: self.voice.end_turn(turn)) if turn is not None else self.voice.end_turn)
             elif stream is None:
