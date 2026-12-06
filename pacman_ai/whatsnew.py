@@ -4,6 +4,7 @@ from __future__ import annotations
 from . import __version__
 
 CHANGES = [
+    "Window control: \"put Chrome on the left and Discord on the right\", \"move this to my other monitor\", \"minimize everything\", \"make Chrome full screen\", \"close this window\".",
     "I notice new versions of myself by myself and show \"Install now / Later\" (your settings and memory are kept; the download is checked before it runs).",
     "\"Turn on dark mode\" / \"light mode\" switches Windows; \"make it louder\" works.",
     "Much better hearing: every request is re-heard by Whisper (built in, offline, free), so far fewer \"An air drops.\" mishearings.",

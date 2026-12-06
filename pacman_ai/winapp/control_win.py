@@ -138,6 +138,18 @@ def window(action: str, title: str = "") -> str:
     hwnd = dw._find(title) if title.strip() else u.GetForegroundWindow()
     if not hwnd:
         raise RuntimeError("no window to move")
+    name = (title or _title_of(hwnd) or "that window").strip()
+    short_name = re.split(r"\s+[-|\u2013\u2014]\s+", name)[-1][:40] if not title else title
+    if a in ("close",):
+        if re.search(r"\bpak ?man\b", _title_of(hwnd), re.I) and not title:
+            return "That's my own window - tell me which app to close."
+        u.PostMessageW(hwnd, 0x0010, 0, 0)                          # WM_CLOSE: the app closes itself (and asks about unsaved work)
+        return f"Closed {short_name}."
+    if a in ("monitor", "other monitor", "next monitor", "other screen"):
+        u.ShowWindow(hwnd, 9)
+        u.SetForegroundWindow(hwnd)
+        dw.press_key("win+shift+right")                            # Windows' own "move to the next display"
+        return f"Moved {short_name} to your other screen."
     if a == "maximize" or a == "fullscreen":
         u.ShowWindow(hwnd, 3)
     elif a == "minimize":
@@ -149,8 +161,29 @@ def window(action: str, title: str = "") -> str:
         x, y, w, h = snap_geometry(a, _work_area())
         u.SetWindowPos(hwnd, 0, x, y, w, h, 0x0004 | 0x0040)         # SWP_NOZORDER | SWP_SHOWWINDOW
     else:
-        raise ValueError("choose: maximize, restore, minimize, fullscreen, left, right, top, bottom, center")
-    return f"{a} done" + (f" for '{title}'" if title else "")
+        raise ValueError("choose: maximize, restore, minimize, fullscreen, left, right, top, bottom, center, monitor, close")
+    said = {"maximize": "Made {n} full size.", "fullscreen": "Made {n} full size.", "minimize": "Minimized {n}.", "restore": "Restored {n}.",
+            "left": "Put {n} on the left.", "right": "Put {n} on the right.", "top": "Put {n} on the top half.", "bottom": "Put {n} on the bottom half.",
+            "center": "Centered {n}."}[a]
+    return said.format(n=short_name)
+
+
+def _title_of(hwnd) -> str:
+    try:
+        u = ctypes.windll.user32
+        n = u.GetWindowTextLengthW(hwnd)
+        buf = ctypes.create_unicode_buffer(n + 1)
+        u.GetWindowTextW(hwnd, buf, n + 1)
+        return buf.value
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def side_by_side(left: str, right: str) -> str:
+    """'put chrome on the left and discord on the right'"""
+    window("left", left)
+    window("right", right)
+    return f"Put {left} on the left and {right} on the right."
 
 
 def active_title() -> str:

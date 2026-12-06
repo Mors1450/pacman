@@ -125,6 +125,19 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:show (?:me )?(?:the )?desktop|go to (?:the )?desktop|minimi[sz]e (?:everything|all(?: (?:the )?windows)?|all apps)|hide (?:all|everything)(?: windows)?|clear (?:my|the) screen)$",
+         lambda m: _tool("window.show_desktop", {})),
+        (r"^(?:put|move|snap|place|send) (.{2,40}?) (?:on|to) the (left|right)(?: side| half)?(?: of the screen)? and (.{2,40}?) (?:on|to) the (left|right)(?: side| half)?(?: of the screen)?$",
+         lambda m: _tool("window.side_by_side", {"left": (m.group(1) if m.group(2) == "left" else m.group(3)).strip(), "right": (m.group(3) if m.group(2) == "left" else m.group(1)).strip()})),
+        (r"^(?:put|move|snap|place|send) (?!(?:it|this|that)\b)(.{2,40}?) (?:on|to) the (left|right|top|bottom)(?: side| half)?(?: of the screen)?$",
+         lambda m: _tool("window.arrange", {"action": m.group(2), "title": m.group(1).strip()})),
+        (r"^(?:put|move|snap|place|send) (?:it|this|that)(?: window)? (?:on|to) the (left|right|top|bottom)(?: side| half)?(?: of the screen)?$",
+         lambda m: _tool("window.arrange", {"action": m.group(1)})),
+        (r"^(?:move|send|put|throw) (?:(it|this|that)(?: window)?|(.{2,40}?)) (?:to|on|onto) (?:my |the )?(?:other|second|next|2nd) (?:monitor|screen|display)$",
+         lambda m: _tool("window.arrange", {"action": "monitor", **({"title": m.group(2).strip()} if m.group(2) else {})})),
+        (r"^(?:make|put) (?:(it|this|that)(?: window)?|(.{2,40}?)) (?:full ?screen|full size|bigger|maximi[sz]ed)$",
+         lambda m: _tool("window.arrange", {"action": "maximize", **({"title": m.group(2).strip()} if m.group(2) else {})})),
+        (r"^close (?:this|that|the) window$", lambda m: _tool("window.arrange", {"action": "close"})),
         (r"^(?:make|turn|put) (?:it|the (?:volume|sound|music)|that|this) (louder|quieter|softer|up|down|lower|higher)(?: (?:a bit|a little|please))?$|^(?:a (?:bit|little) )?(louder|quieter|softer)(?: please)?$",
          lambda m: _tool("system.volume", {"action": "up" if (m.group(1) or m.group(2) or "") in ("louder", "up", "higher") else "down"})),
         (r"^(?:turn on|switch to|enable|go to|use|put (?:it|windows|my (?:pc|computer)) (?:in|on)|make it) (dark|light) (?:mode|theme)(?: on)?$|^(dark|light) mode(?: on| please)?$|^(?:turn off|disable) (dark|light) mode$|^(?:toggle|switch) (?:the )?(?:dark|light) mode$|^(?:is (?:it|windows) (?:in )?(?:dark|light) mode|which (?:mode|theme) am i (?:in|using))\??$",
