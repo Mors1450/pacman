@@ -365,10 +365,15 @@ class GuiApi:
         except Exception:  # noqa: BLE001
             pass
         try:
-            for e in reversed(a.audit.tail(60)):
+            nice = {"task_start": "You asked", "tool_call": "Ran", "tool_denied": "Blocked", "tool_declined": "You said no to", "alert": "Alert",
+                    "ai_call_started": "Calling", "image_generated": "Made a picture", "morning_briefing": "Morning briefing", "job_fired": "Scheduled job"}
+            for e in reversed(a.audit.tail(200)):
+                k = str(e.get("kind", ""))
+                if k not in nice:
+                    continue                                 # timings, internal housekeeping: not "activity"
                 d = e.get("data") or {}
-                what = d.get("tool") or d.get("name") or d.get("summary") or d.get("text") or ""
-                out["recent"].append({"ts": e.get("ts"), "kind": str(e.get("kind", ""))[:30], "text": redact(str(what))[:100]})
+                what = d.get("prompt") or d.get("tool") or d.get("message") or d.get("number") or d.get("name") or d.get("kind") or ""
+                out["recent"].append({"ts": e.get("ts"), "kind": nice[k], "text": redact(str(what))[:100]})
                 if len(out["recent"]) >= 8:
                     break
         except Exception:  # noqa: BLE001

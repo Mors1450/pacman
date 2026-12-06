@@ -113,7 +113,10 @@ class Scheduler:
                 self.db.run("UPDATE jobs SET enabled=0, last_run=?, runs=runs+1, last_status=? WHERE id=?", (now, status, job["id"]))
             else:
                 self.db.run("UPDATE jobs SET next_run=?, last_run=?, runs=runs+1, last_status=? WHERE id=?", (nxt, now, status, job["id"]))
-            self.audit.log("job_fired", id=job["id"], kind=job["kind"], status=status)
+            # housekeeping that runs every few seconds would flood the audit log (and the disk: every entry is fsynced);
+            # its runs are still counted in the jobs table. Failures and your own jobs are always logged.
+            if status != "ok" or job["kind"] in ("prompt", "command", "reminder") or nxt is None or nxt - now >= 300:
+                self.audit.log("job_fired", id=job["id"], kind=job["kind"], status=status)
         return fired
 
 
