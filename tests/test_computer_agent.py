@@ -9,6 +9,8 @@ from types import SimpleNamespace
 from base import AlwaysYes, PMCase
 from pacman_ai.computer import docs, mouse
 from pacman_ai.intel.screen_agent import ScreenAgent, parse_action, png_size
+from pacman_ai.core.agents import AgentDirector
+from pacman_ai.computer.uitree import Element
 
 
 def fake_png(w=200, h=100):
@@ -129,6 +131,59 @@ class DocReading(PMCase):
             docs.read(str(d / "a.exe"))
         r = self.make_app().registry.call("doc.read", {"path": str(w)}, __import__("pacman_ai.ext.registry", fromlist=["CallContext"]).CallContext(approver=AlwaysYes()))
         self.assertTrue(r.ok and r.untrusted)
+
+
+
+class AdvancedScreenAgent(PMCase):
+    def test_specialist_director_selects_screen_and_music_operators(self):
+        director = AgentDirector()
+        self.assertEqual(director.select("Take control of my desktop and open Chrome").id, "screen_operator")
+        self.assertEqual(director.select("play Blinding Lights by The Weeknd").id, "music_operator")
+
+    def test_advanced_screen_actions_route_to_the_real_tool_catalog(self):
+        cases = [
+            ({"action": "open_app", "name": "Spotify"}, "app.open"),
+            ({"action": "open_url", "url": "https://example.com"}, "browser.open"),
+            ({"action": "focus_window", "title": "Chrome"}, "app.focus"),
+            ({"action": "arrange_window", "window_action": "left", "title": "Chrome"}, "window.arrange"),
+            ({"action": "open_settings", "page": "sound"}, "system.settings"),
+            ({"action": "media", "command": "next"}, "media.control"),
+            ({"action": "volume", "command": "set", "level": 42}, "system.volume"),
+            ({"action": "browser_go", "url": "https://example.com"}, "browser.go"),
+            ({"action": "browser_controls", "kind": "links"}, "browser.controls"),
+            ({"action": "browser_click", "n": 2}, "browser.click"),
+            ({"action": "browser_type", "n": 3, "text": "query"}, "browser.type"),
+            ({"action": "browser_enter"}, "browser.enter"),
+            ({"action": "browser_back"}, "browser.back"),
+        ]
+        for action, expected in cases:
+            with self.subTest(action=action):
+                app = self.make_app()
+                agent, router, calls = make_agent(app, [action, {"action": "done", "summary": "verified"}])
+                out = agent.run("complete a desktop task", max_steps=2)
+                self.assertIn("verified", out)
+                self.assertEqual(calls[0][0], expected)
+
+    def test_browser_control_results_are_returned_to_the_next_reasoning_turn(self):
+        app = self.make_app()
+        agent, router, calls = make_agent(
+            app,
+            [{"action": "browser_controls", "kind": "links"}, {"action": "done", "summary": "selected the right link"}],
+        )
+        agent.execute = lambda tool, args: (True, "[1] link: Home\\n[2] button: Continue")
+        agent.run("inspect this browser page", max_steps=2)
+        self.assertIn("[1] link: Home", router.calls[1][0])
+        self.assertIn("[2] button: Continue", router.calls[1][0])
+
+    def test_screen_agent_refuses_to_type_into_sensitive_accessibility_fields(self):
+        app = self.make_app()
+        agent, router, calls = make_agent(app, [{"action": "type", "text": "not-a-real-password"}])
+        password = Element(1, "password text", "Password", 0, 0, 100, 20, flags={"focused"})
+        agent.tree = lambda screen: [password]
+        out = agent.run("fill the form", max_steps=2)
+        self.assertIn("Stopped before typing", out)
+        self.assertEqual(calls, [])
+
 
 
 if __name__ == "__main__":
