@@ -7,9 +7,9 @@ worked and what still needs you. Run it again any time - finished steps are skip
     2  voice             Vosk speech recogniser + model, Piper natural voice (downloads ~100 MB)
     3  AI model          Ollama (the official installer) + a model sized to your RAM + your own `pacman` model on top of it
     4  one copy only     turns off the old background service (jarvis mode replaces it, two copies would fight over the mic)
-    5  starts at login   the full-screen PacMan opens when you log in
+    5  starts at login   the full-screen Pakman opens when you log in
     6  vault unlock      (only with --keyring) remember the vault password in your desktop keyring so nothing asks you to type it
-    7  integrity         fingerprints PacMan's files so later tampering is noticeable
+    7  integrity         fingerprints Pakman's files so later tampering is noticeable
 
 Everything that changes your system asks first unless you pass --yes. `--check` only reports. Every external command goes through one
 function so the tests can run the whole wizard with a fake system - the real downloads/installs were NOT run on a real PC here."""
@@ -52,7 +52,7 @@ class Report:
 
     def text(self) -> str:
         sym = {"done": "ok     ", "skipped": "already", "failed": "FAILED ", "needs_you": "YOU     ", "would": "needed "}
-        lines = ["", "PacMan setup:"]
+        lines = ["", "Pakman setup:"]
         for s in self.steps:
             lines.append(f"  {sym.get(s.status, s.status):<8} {s.name}" + (f" - {s.detail}" if s.detail else ""))
             if s.fix and s.status in ("failed", "needs_you", "would"):
@@ -280,7 +280,7 @@ class Wizard:
         if self.check_only:
             self.r.add("one copy only", "would", "the old background service is running (it would fight over the microphone)", "pacman-ai service uninstall")
             return
-        if self.confirm("Turn off the old background service (the full-screen PacMan replaces it)?"):
+        if self.confirm("Turn off the old background service (the full-screen Pakman replaces it)?"):
             svc = self._service
             if svc is None:
                 from ..dev import service as svc
@@ -301,7 +301,7 @@ class Wizard:
         if self.check_only:
             self.r.add("starts at login", "would", "not set", "pacman-ai jarvis --autostart")
             return
-        if self.confirm("Open the full-screen PacMan automatically when you log in?"):
+        if self.confirm("Open the full-screen Pakman automatically when you log in?"):
             svc.install_jarvis_autostart()
             self.r.add("starts at login", "done", "it will open at your next login")
         else:
@@ -348,7 +348,7 @@ def _baseline() -> int:
 
 def run(cfg, args_yes=False, check=False, skip=None, keyring=False, vision=False, say=print) -> int:
     w = Wizard(cfg, yes=args_yes, check_only=check, skip=set(skip or []), keyring=keyring, vision=vision, say=say)
-    say("\n  PacMan setup-all" + ("  (check only - nothing will be changed)" if check else ""))
+    say("\n  Pakman setup-all" + ("  (check only - nothing will be changed)" if check else ""))
     rep = w.go()
     say(rep.text())
     return 0 if rep.ok else 1

@@ -1,5 +1,5 @@
 """Mistake analysis: every failed or denied tool call is categorised and de-duplicated, recurring problems
-are surfaced, and the top lessons are fed back into the prompt so PacMan stops repeating them."""
+are surfaced, and the top lessons are fed back into the prompt so Pakman stops repeating them."""
 from __future__ import annotations
 
 import json

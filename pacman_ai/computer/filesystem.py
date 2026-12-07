@@ -1,5 +1,5 @@
 """Filesystem control. Safe by construction: overwritten files are backed up first and deletes go to a
-trash folder instead of being unlinked, so almost everything PacMan does here can be undone."""
+trash folder instead of being unlinked, so almost everything Pakman does here can be undone."""
 from __future__ import annotations
 
 import fnmatch

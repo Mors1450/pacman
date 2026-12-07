@@ -30,6 +30,8 @@ class ChatTests(PMCase):
         self.assertTrue(self.wait(lambda: g._busy == 0 and len(g.transcript) >= 4))
         g2 = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)                # "restart the application"
         self.assertEqual([m["text"] for m in g2.transcript], ["hello there", "echo: hello there", "and a follow-up", "echo: and a follow-up"])
+        self.assertEqual(app.orchestrator.history, [{"role": "user", "content": "hello there"}, {"role": "assistant", "content": "echo: hello there"},
+                                                   {"role": "user", "content": "and a follow-up"}, {"role": "assistant", "content": "echo: and a follow-up"}])
         self.assertEqual(len({m["id"] for m in g2.transcript}), 4)
         g2.add("you", "after restart")
         self.assertEqual(g2.transcript[-1]["id"], 5)
@@ -117,6 +119,7 @@ class ChatTests(PMCase):
         self.assertEqual({c["title"] for c in g2.state_convs()}, {"talk about cats", "talk about dogs"})
         g2.conversation({"action": "switch", "id": first})
         self.assertEqual([m["text"] for m in g2.transcript], ["talk about cats", "cats are great"])
+        self.assertEqual(app.orchestrator.history, [{"role": "user", "content": "talk about cats"}, {"role": "assistant", "content": "cats are great"}])
         g2.conversation({"action": "delete", "id": first})
         self.assertEqual(list(g2.convs), [second])
         self.assertEqual(g2.active, second)
@@ -378,9 +381,10 @@ class JobsAndSchedules(PMCase):
         self.script(app, [{"final": "Here is the news summary."}])
         g.schedule_action({"action": "run_now", "what": "summarise the news"})
         end = time.time() + 10
-        while time.time() < end and not any("news summary" in m["text"] for m in g.transcript):
+        finished = lambda: any(m["who"] == "pacman" and "Finished: summarise the news" in m["text"] for m in g.transcript)
+        while time.time() < end and not (finished() and seen):
             time.sleep(0.05)
-        self.assertTrue(any(m["who"] == "pacman" and "Finished: summarise the news" in m["text"] for m in g.transcript))
+        self.assertTrue(finished())
         self.assertTrue(seen and "done" in seen[-1].get("title", ""))    # a notification (and the phone, if paired)
 
 

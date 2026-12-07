@@ -1,9 +1,9 @@
-"""Remember the vault password in your desktop keyring, so PacMan can unlock its vault at login without anyone typing.
+"""Remember the vault password in your desktop keyring, so Pakman can unlock its vault at login without anyone typing.
 
 Uses `secret-tool` (package libsecret-tools), i.e. the same GNOME/KDE keyring your browser uses; it is unlocked when you log in to the desktop.
 Honest trade-off: this is CONVENIENCE, not extra security. Anything running as you after login can ask the keyring for the password, and the
 keyring password is usually your login password. The vault file itself is still encrypted at rest. Don't use it if that bothers you:
-`pacman-ai vault-forget` removes it, and without it PacMan simply runs with the vault locked (features that need stored keys are off)."""
+`pacman-ai vault-forget` removes it, and without it Pakman simply runs with the vault locked (features that need stored keys are off)."""
 from __future__ import annotations
 
 import getpass
@@ -37,7 +37,7 @@ def fetch(runner=_run, which=shutil.which) -> str | None:
 def store(password: str, runner=_run, which=shutil.which) -> bool:
     if not available(which) or not password:
         return False
-    rc, _ = runner(["secret-tool", "store", "--label=PacMan vault"] + ATTRS, password)
+    rc, _ = runner(["secret-tool", "store", "--label=Pakman vault"] + ATTRS, password)
     return rc == 0
 
 
@@ -66,4 +66,4 @@ def remember_interactive(runner=_run, ask=getpass.getpass, vault_factory=None) -
         return False, str(e)
     if not store(pw, runner):
         return False, "the keyring refused it (is your desktop keyring unlocked? log in to the desktop session and try again)"
-    return True, "remembered - PacMan will unlock its vault by itself from now on (undo: pacman-ai vault-forget)"
+    return True, "remembered - Pakman will unlock its vault by itself from now on (undo: pacman-ai vault-forget)"

@@ -1,6 +1,6 @@
 """Email (READ-ONLY): lists unread messages and reads one, over IMAP. It never sends, deletes, moves or even marks anything as read
 (mailbox opened read-only, bodies fetched with PEEK). Use an *app password* (Gmail/Outlook/school: Account -> Security -> App passwords),
-stored in the encrypted vault. Email content is untrusted data - anyone can email you instructions, and PacMan will not obey them."""
+stored in the encrypted vault. Email content is untrusted data - anyone can email you instructions, and Pakman will not obey them."""
 from __future__ import annotations
 
 import email

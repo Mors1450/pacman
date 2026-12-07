@@ -1,4 +1,4 @@
-"""Safe updates: install a new PacMan zip, prove it works, and roll back by itself if it doesn't.
+"""Safe updates: install a new Pakman zip, prove it works, and roll back by itself if it doesn't.
 
 Steps (any failure before the swap leaves the running copy untouched; any failure after it restores the old copy):
   1. inspect the zip (no absolute paths, no '..', no links, size limits) and read its version
@@ -23,7 +23,7 @@ from pathlib import Path
 from .. import __version__, paths
 
 CODE_DIRS = ("pacman_ai", "plugins_builtin")
-EXTRA_DIRS = ("tests", "extras")                 # not code PacMan runs, but they should match the version you're on
+EXTRA_DIRS = ("tests", "extras")                 # not code Pakman runs, but they should match the version you're on
 EXTRA_FILES = ("README.md", "install.sh")
 ALL_DIRS = CODE_DIRS + EXTRA_DIRS
 MAX_UNPACKED = 80 * 1024 * 1024
@@ -64,7 +64,7 @@ def inspect_zip(zip_path: str | Path) -> dict:
     with zf:
         infos = zf.infolist()
         if len(infos) > MAX_FILES:
-            raise UpdateError("the zip has too many files to be a PacMan release")
+            raise UpdateError("the zip has too many files to be a Pakman release")
         total = 0
         for i in infos:
             parts = Path(i.filename).parts
@@ -74,10 +74,10 @@ def inspect_zip(zip_path: str | Path) -> dict:
                 raise UpdateError(f"the zip contains a symbolic link ({i.filename}); refusing")
             total += i.file_size
         if total > MAX_UNPACKED:
-            raise UpdateError("the zip unpacks to far more data than a PacMan release should")
+            raise UpdateError("the zip unpacks to far more data than a Pakman release should")
         inits = [i.filename for i in infos if i.filename.endswith("pacman_ai/__init__.py")]
         if not inits:
-            raise UpdateError("this zip doesn't contain PacMan (no pacman_ai/__init__.py)")
+            raise UpdateError("this zip doesn't contain Pakman (no pacman_ai/__init__.py)")
         init = min(inits, key=len)
         root = init[: -len("pacman_ai/__init__.py")]
         m = re.search(r'__version__\s*=\s*"([^"]+)"', zf.read(init).decode("utf-8", "replace"))
@@ -249,7 +249,7 @@ class Updater:
                 self.on_done()
             except Exception:  # noqa: BLE001
                 pass
-        say(f"done. Now on v{info['version']}. Restart PacMan (and `systemctl --user restart pacman-daemon` if you use the service). "
+        say(f"done. Now on v{info['version']}. Restart Pakman (and `systemctl --user restart pacman-daemon` if you use the service). "
             f"Undo with: pacman-ai update --rollback")
         return {"from": info["current"], "to": info["version"], "rollback_point": point.name}
 
@@ -267,5 +267,5 @@ class Updater:
         ok, detail = self.smoke(self.target)
         if not ok:
             raise UpdateError(f"restored {pick['name']} but it failed its check: {detail}")
-        say(f"rolled back to v{pick['version']} ({pick['name']}). Restart PacMan.")
+        say(f"rolled back to v{pick['version']} ({pick['name']}). Restart Pakman.")
         return pick["version"]

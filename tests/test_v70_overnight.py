@@ -279,6 +279,7 @@ class Wiring(PMCase):
 
     def test_end_to_end_phrase(self):
         app = self.make_app()
+        app.cfg.set("brain.fast_path", True)
         r = app.ask("research home lab ideas overnight")
         self.assertIn("Queued", r.answer)
 

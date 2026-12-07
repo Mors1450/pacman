@@ -4,8 +4,8 @@ Two ways in:
  1. Canvas (most US schools/colleges): add your school's Canvas address and a personal access token (Canvas -> Account ->
     Settings -> New Access Token). The token lives in the encrypted vault. `school.sync` pulls assignments + grades.
  2. Any other portal (Google Classroom, Schoology, PowerSchool, Blackboard...): log in once yourself with
-    `pacman-ai login school <url>`, then `web.session_read` lets PacMan read those pages and `school.add` records what it finds.
-PacMan only READS your school accounts. Assignment text from the web is treated as untrusted data.
+    `pacman-ai login school <url>`, then `web.session_read` lets Pakman read those pages and `school.add` records what it finds.
+Pakman only READS your school accounts. Assignment text from the web is treated as untrusted data.
 """
 from __future__ import annotations
 

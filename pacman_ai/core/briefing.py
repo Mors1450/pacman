@@ -1,4 +1,4 @@
-"""Briefing: the 'good morning, here's your day' report PacMan gives on start-up, on request, or on a schedule.
+"""Briefing: the 'good morning, here's your day' report Pakman gives on start-up, on request, or on a schedule.
 build() returns (spoken, full): `spoken` is a short natural paragraph for text-to-speech, `full` is the detailed screen version."""
 from __future__ import annotations
 

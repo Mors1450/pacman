@@ -1,6 +1,6 @@
-"""Hands-free helpers: answer PacMan's questions out loud, and hear short progress updates while it works.
+"""Hands-free helpers: answer Pakman's questions out loud, and hear short progress updates while it works.
 
-VOICE APPROVALS. When PacMan needs your OK it asks out loud ("... Say yes or no?") and the next sentence you say is the answer, no wake word.
+VOICE APPROVALS. When Pakman needs your OK it asks out loud ("... Say yes or no?") and the next sentence you say is the answer, no wake word.
   * "yes / okay / go ahead / do it" approves a normal-risk action; "no / cancel / stop / don't" refuses it. Anything else is NOT taken as a yes.
   * A HIGH-risk action needs the word "approve" or "confirm" ("approve it"); a plain "yes" gets "That one is high risk - say approve to allow it."
   * Silence is a no (the normal approval timeout), the emergency stop always wins, and only YOUR voice counts: other voices become guests
@@ -103,7 +103,7 @@ class VoiceApprover:
 
 
 class Narrator:
-    """Short spoken progress lines while PacMan works (see the module docstring)."""
+    """Short spoken progress lines while Pakman works (see the module docstring)."""
 
     def __init__(self, cfg, voice_fn, bus, gap: float = 6.0, now=time.time):
         self.cfg, self.voice_fn, self.gap, self.now = cfg, voice_fn, gap, now
@@ -134,7 +134,7 @@ class Narrator:
 
 
 class VoiceEnroller:
-    """Teaches PacMan your voice by talking you through it - no keyboard. It says each sentence, listens, checks it was clear enough, asks again if not.
+    """Teaches Pakman your voice by talking you through it - no keyboard. It says each sentence, listens, checks it was clear enough, asks again if not.
     (The terminal version is `pacman-ai voice-enroll`; this is the same voiceprint, only collected by voice.)  Afterwards the only-my-voice check is
     switched on in 'soft' mode (other voices become limited guests) unless you had already chosen a mode."""
 

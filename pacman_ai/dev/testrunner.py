@@ -56,8 +56,9 @@ def run_tests(sandbox, path: str, timeout: float = 120, network: bool = False) -
     if not found:
         return f"No test framework detected in {root} (looked for pytest/unittest, npm, cargo, go, make)."
     framework, argv = found
+    pythonpath = os.pathsep.join(x for x in (str(root), os.environ.get("PYTHONPATH", "")) if x)
     res = sandbox.run(argv, timeout=timeout, network=network, cwd=root, rw=[str(root)], mem_mb=None,
-                      env={"PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"})
+                      env={"PYTHONPATH": pythonpath, "PYTHONDONTWRITEBYTECODE": "1"})
     out = (res.stdout + "\n" + res.stderr).strip()
     verdict = "PASSED" if res.ok else ("TIMED OUT" if res.timed_out else "FAILED")
     summary = summarize(framework, out)

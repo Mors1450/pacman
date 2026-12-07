@@ -42,7 +42,7 @@ def run(app, devices_fn=None) -> list[dict]:
     except (OSError, ValueError):
         prev = {}
     if prev.get("path") and prev["path"].lower() != here.lower() and Path(prev["path"]).exists():
-        out.append(_c("One copy only", False, f"this PacMan runs from {here} but you also have one at {prev['path']} - they share your memory, which is confusing", "forget_other_copy"))
+        out.append(_c("One copy only", False, f"this Pakman runs from {here} but you also have one at {prev['path']} - they share your memory, which is confusing", "forget_other_copy"))
     else:
         out.append(_c("One copy only", True, here))
     try:

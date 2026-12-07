@@ -308,7 +308,8 @@ def theme(mode: str, reg=None) -> str:
     if reg is None:
         import winreg as reg
     mode = str(mode or "").lower().strip()
-    with reg.OpenKey(reg.HKEY_CURRENT_USER, THEME_KEY, 0, reg.KEY_READ | reg.KEY_SET_VALUE) as k:
+    access = reg.KEY_READ if mode in ("status", "which", "") else reg.KEY_READ | reg.KEY_SET_VALUE
+    with reg.OpenKey(reg.HKEY_CURRENT_USER, THEME_KEY, 0, access) as k:
         try:
             light = int(reg.QueryValueEx(k, "AppsUseLightTheme")[0]) == 1
         except OSError:
@@ -357,11 +358,17 @@ namespace PakmanAudio {
   public static class Mixer {
     public static List<string> Fix(string[] names, bool apply) {
       var outp = new List<string>();
+      try {
       var en = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
-      IMMDevice dev; if (en.GetDefaultAudioEndpoint(0, 1, out dev) != 0) { outp.Add("ERR no default speaker"); return outp; }
+      IMMDevice dev; int endpoint = en.GetDefaultAudioEndpoint(0, 1, out dev);
+      if (endpoint != 0 || dev == null) { outp.Add("ERR no default speaker"); return outp; }
       var iid = typeof(IAudioSessionManager2).GUID; object o;
-      dev.Activate(ref iid, 23, IntPtr.Zero, out o);
-      IAudioSessionEnumerator se; ((IAudioSessionManager2)o).GetSessionEnumerator(out se);
+      int activated = dev.Activate(ref iid, 23, IntPtr.Zero, out o);
+      if (activated != 0 || o == null) { outp.Add("ERR speaker audio session manager unavailable"); return outp; }
+      IAudioSessionEnumerator se;
+      if (((IAudioSessionManager2)o).GetSessionEnumerator(out se) != 0 || se == null) {
+        outp.Add("ERR speaker audio sessions unavailable"); return outp;
+      }
       int n; se.GetCount(out n);
       for (int i = 0; i < n; i++) {
         IAudioSessionControl2 c; se.GetSession(i, out c); uint pid; c.GetProcessId(out pid);
@@ -371,6 +378,9 @@ namespace PakmanAudio {
         var v = (ISimpleAudioVolume)c; float lv; bool mu; v.GetMasterVolume(out lv); v.GetMute(out mu);
         outp.Add(pname + "\t" + lv.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "\t" + mu);
         if (apply && (mu || lv < 0.5f)) { var g = Guid.Empty; v.SetMute(false, ref g); v.SetMasterVolume(1.0f, ref g); outp.Add("FIXED\t" + pname); }
+      }
+      } catch (Exception ex) {
+        outp.Add("ERR speaker audio session manager unavailable: " + ex.GetType().Name);
       }
       return outp;
     }

@@ -1,12 +1,12 @@
-"""PacMan's own security pass. PacMan runs commands and can click your screen, so it checks ITSELF:
+"""Pakman's own security pass. Pakman runs commands and can click your screen, so it checks ITSELF:
 
-  1. Integrity   - a fingerprint (sha256) of every PacMan source file; later you can see what changed.
+  1. Integrity   - a fingerprint (sha256) of every Pakman source file; later you can see what changed.
                    Honest limit: someone who can write your files could rewrite the fingerprint too, so the fingerprint's own
                    hash is also written to the tamper-evident audit log.
-  2. Code scan   - reads PacMan's code and plugins for dangerous patterns (shell=True, eval/exec, pickle, disabled TLS,
+  2. Code scan   - reads Pakman's code and plugins for dangerous patterns (shell=True, eval/exec, pickle, disabled TLS,
                    hard-coded keys). Known/accepted findings are remembered so only NEW ones are shouted about.
   3. Dependencies- looks up your installed Python packages in the public OSV vulnerability database (needs internet).
-  4. This machine- file permissions on your private data, risky settings you switched on, ports PacMan listens on, apt updates.
+  4. This machine- file permissions on your private data, risky settings you switched on, ports Pakman listens on, apt updates.
 
 Every check is read-only and can never raise: a failing check becomes a finding, not a crash."""
 from __future__ import annotations
@@ -132,7 +132,7 @@ def scan_source(src: str, filename: str = "<src>") -> list[dict]:
 
 
 class CodeScan:
-    """Scans PacMan's code and plugins. `accepted` findings (fingerprinted by file+rule+code line) are not reported again."""
+    """Scans Pakman's code and plugins. `accepted` findings (fingerprinted by file+rule+code line) are not reported again."""
 
     def __init__(self, roots: list[Path] | None = None, store: Path | None = None):
         self.roots = [Path(r) for r in (roots or [paths.PKG_DIR, paths.PROJECT_DIR / "plugins_builtin", paths.home() / "plugins"]) if Path(r).exists()]
@@ -263,7 +263,7 @@ def check_settings(cfg) -> list[dict]:
 
 
 def check_ports(run=None) -> list[dict]:
-    """Python programs listening on all network interfaces (PacMan's own servers must be localhost-only)."""
+    """Python programs listening on all network interfaces (Pakman's own servers must be localhost-only)."""
     try:
         r = (run or (lambda a: subprocess.run(a, capture_output=True, text=True, timeout=8)))(["ss", "-ltnpH"])
         text = r.stdout
@@ -322,16 +322,16 @@ class SecurityPass:
         def integ():
             r = self.integrity.check()
             if r["status"] == "no_baseline":
-                return [_f("info", "integrity", "no fingerprint of PacMan's files yet", "pacman-ai security --baseline")]
+                return [_f("info", "integrity", "no fingerprint of Pakman's files yet", "pacman-ai security --baseline")]
             if r["status"] == "damaged":
                 return [_f("high", "integrity", "the integrity record is unreadable", "pacman-ai security --baseline (after checking your install)")]
             if r["status"] == "changed":
                 sev = "high" if r["modified"] or r["removed"] else "medium"
                 detail = ", ".join((r["modified"] + r["added"] + r["removed"])[:4])
-                return [_f(sev, "integrity", f"PacMan's own files changed since the last fingerprint ({len(r['modified'])} modified, "
+                return [_f(sev, "integrity", f"Pakman's own files changed since the last fingerprint ({len(r['modified'])} modified, "
                                               f"{len(r['added'])} new, {len(r['removed'])} removed: {detail})",
                            "if YOU updated or edited it: pacman-ai security --baseline. If not, restore: pacman-ai update --rollback")]
-            return [_f("info", "integrity", "PacMan's files match the fingerprint")]
+            return [_f("info", "integrity", "Pakman's files match the fingerprint")]
 
         def code():
             found, hidden = self.code.scan()

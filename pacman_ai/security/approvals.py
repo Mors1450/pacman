@@ -77,7 +77,7 @@ class ApprovalBroker(Approver):
                          level=req.level, reason=req.reason)
         if self.notify:
             try:
-                self.notify("PacMan needs your approval", f"{req.tool}: {req.summary[:100]}")
+                self.notify("Pakman needs your approval", f"{req.tool}: {req.summary[:100]}")
             except Exception:
                 pass
         timeout = float(self.cfg.get("security.approval_timeout", 120))

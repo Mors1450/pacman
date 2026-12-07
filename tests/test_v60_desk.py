@@ -85,6 +85,7 @@ class Controller(PMCase):
 
     def test_submit_runs_the_assistant_and_records_messages(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         c = D.DesktopController(app)
         self.assertTrue(c.submit("what time is it"))
         self.assertTrue(self.wait(lambda: not c.busy and any(m.who == "pacman" for m in c.messages)))
@@ -93,6 +94,7 @@ class Controller(PMCase):
 
     def test_busy_blocks_second_request(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         gate = threading.Event()
         real = app.ask
         app.ask = lambda *a, **k: (gate.wait(5), real(*a, **k))[1]
@@ -154,6 +156,7 @@ class Controller(PMCase):
 
     def test_push_to_talk(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         spoken = []
         c = D.DesktopController(app, listen=lambda: "what time is it", speak=spoken.append)
         self.assertTrue(c.push_to_talk())

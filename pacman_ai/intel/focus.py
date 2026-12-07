@@ -1,7 +1,7 @@
 """Focus and study mode: a timer that keeps you honest.
 
     "focus for 45 minutes on my essay"   ->  starts a session
-    while it runs PacMan notices (never blocks or closes anything) when the window in front looks like a distraction,
+    while it runs Pakman notices (never blocks or closes anything) when the window in front looks like a distraction,
     and nudges you at most once every few minutes. When time's up it tells you, counts your flashcards that are due, and
     suggests a break. Stats show your week.
 

@@ -1,10 +1,12 @@
 import json
 import os
 import stat
+import sys
 import time
 import unittest
 
 from base import AlwaysYes, PMCase
+from pacman_ai import compat
 from pacman_ai.ext.registry import CallContext, Tool
 from pacman_ai.security.approvals import DenyApprover
 from pacman_ai.security.audit import AuditLog
@@ -106,7 +108,7 @@ class GuardianDecisions(PMCase):
     def test_emergency_stop_blocks_everything_and_kills_children(self):
         app = self.make_app()
         import subprocess
-        p = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], **compat.child_flags())
         app.tracker.track(p)
         killed = app.guardian.emergency_stop("test")
         self.assertEqual(killed, 1)

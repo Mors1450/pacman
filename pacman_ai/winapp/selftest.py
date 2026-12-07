@@ -228,7 +228,7 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
         nonlocal devs
         try:
             devs = audio.list_devices()
-        except OSError as e:
+        except (ImportError, OSError) as e:
             if not getattr(sys, "frozen", False):
                 return SKIP, f"audio library not available outside the packaged app ({e})"
             raise

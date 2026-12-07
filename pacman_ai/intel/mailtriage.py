@@ -4,7 +4,7 @@
   * It sorts messages (security, school, bills, calendar, newsletters, personal) and flags urgency - with plain rules,
     no AI model needed.
   * It warns about phishing signs (look-alike senders, mismatched Reply-To, failed SPF/DKIM, "verify your account" pressure).
-  * It warns when an email contains text trying to give an AI instructions - PacMan never obeys email content.
+  * It warns when an email contains text trying to give an AI instructions - Pakman never obeys email content.
   * It drafts replies and saves them as drafts / .eml files for YOU to open in your mail app. It has no way to send.
   * Summaries and drafts use your LOCAL model by default (mail.local_only) so email text isn't sent to a cloud service.
 """

@@ -1,4 +1,4 @@
-"""Bring an existing PacMan (the Linux/WSL one, or an export file) into the Windows app WITHOUT losing or overwriting anything:
+"""Bring an existing Pakman (the Linux/WSL one, or an export file) into the Windows app WITHOUT losing or overwriting anything:
 every import first zips your current Windows data into backups/pre-import-*.zip. Linux-only settings (paths, audio device names) are not copied."""
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ COPY_DIRS = ("voices", "models", "cards", "notes", "projects", "knowledge")
 
 
 def candidates(home: Path | None = None) -> list[dict]:
-    """Places an older PacMan's data might be."""
+    """Places an older Pakman's data might be."""
     found: list[dict] = []
     home = home or Path.home()
 
@@ -118,7 +118,7 @@ def import_folder(src: Path, dst: Path) -> dict:
     if src.resolve() == dst.resolve():
         raise ValueError("that's the Windows app's own data folder")
     if not (src / "pacman.db").exists() and not (src / "config.json").exists():
-        raise ValueError("that folder doesn't look like PacMan data (no pacman.db or config.json)")
+        raise ValueError("that folder doesn't look like Pakman data (no pacman.db or config.json)")
     report = {"backup": str(backup_current(dst)), "copied": [], "kept": [], "notes": []}
     db_src, db_dst = src / "pacman.db", dst / "pacman.db"
     if db_src.exists():
@@ -170,4 +170,4 @@ def import_any(src: str, dst: Path, password: str | None = None) -> dict:
         from ..dev import fullbackup
         res = fullbackup.restore(str(p), password, dry_run=False, running=False, force=True)
         return {"backup": str(res.get("undo_point", "")), "copied": [f"{res['files']} files from the export"], "kept": [], "notes": []}
-    raise ValueError("choose a PacMan data folder or a .pmbak export file")
+    raise ValueError("choose a Pakman data folder or a .pmbak export file")

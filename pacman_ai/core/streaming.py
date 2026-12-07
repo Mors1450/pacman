@@ -1,6 +1,6 @@
 """Streaming speech: start talking while the model is still writing.
 
-Without this, PacMan waits for the WHOLE answer before the first word is spoken. With it, each finished sentence goes to the speaker as
+Without this, Pakman waits for the WHOLE answer before the first word is spoken. With it, each finished sentence goes to the speaker as
 soon as the model produces it - the first words come after a second or two instead of after the full generation.
 
 Three small pieces and one coordinator:
@@ -196,7 +196,7 @@ class Stream:
                 return
             self._started = True
             delta, self._peek = self._peek, ""
-            if head[0] in "{`":                                    # the model answered in PacMan's JSON protocol anyway
+            if head[0] in "{`":                                    # the model answered in Pakman's JSON protocol anyway
                 self._mode = "json"
         text = self._final.feed(delta) if self._mode == "json" else self._think.feed(delta)
         for s in self._split.feed(text):

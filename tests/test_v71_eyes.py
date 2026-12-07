@@ -324,6 +324,7 @@ class Wiring(PMCase):
 
     def test_enable_and_ask_by_voice_phrases(self):
         app = self.make_app()
+        app.cfg.set("brain.fast_path", True)
         self.assertIn("Activity tracking is ON", app.ask("turn on activity tracking").answer)
         self.assertTrue(app.cfg.get("activity.enabled"))
         self.assertIn("Activity tracking: ON", app.ask("activity status").answer)

@@ -1,9 +1,9 @@
 """Contacts and messages: "text mom I'm running late", "email Sam the invoice", "follow up with Dana on Friday".
 
 WHAT ACTUALLY SENDS (honest):
-  email     really sent by PacMan over SMTP once you set it up (mail.smtp_host, mail.user and the vault key `smtp_password`).
+  email     really sent by Pakman over SMTP once you set it up (mail.smtp_host, mail.user and the vault key `smtp_password`).
   sms       really sent through KDE Connect if your phone is paired (`kdeconnect-cli`, config messaging.kdeconnect_device).
-  whatsapp / telegram / signal / sms-without-KDE-Connect  -> PacMan opens the conversation with your text already typed; YOU press send.
+  whatsapp / telegram / signal / sms-without-KDE-Connect  -> Pakman opens the conversation with your text already typed; YOU press send.
 EVERY send asks you first (it is an action that reaches another person), shows who, how and exactly what, and is written to the audit
 log. A message that follows untrusted web/email content is confirmed even if you've relaxed approvals.
 Contacts live in your local database only."""

@@ -207,6 +207,7 @@ class OrchestratorLoop(PMCase):
 
     def test_offline_brain_handles_commands_end_to_end(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         self.assertEqual(app.router.active_label(), "offline")
         self.assertIn("goal #1", app.ask("add goal: write tests").answer)
         self.assertIn("write tests", app.ask("list goals").answer)
@@ -218,6 +219,7 @@ class OrchestratorLoop(PMCase):
 
     def test_background_task(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         done = []
         app.bus.subscribe(lambda ev: done.append(ev) if ev["kind"] == "background_done" else None)
         app.background.start("what time is it")

@@ -1,4 +1,4 @@
-"""Background tasks: PacMan works on requests while you do other things. They appear in the live task display
+"""Background tasks: Pakman works on requests while you do other things. They appear in the live task display
 and can be cancelled. Anything needing approval is routed to the approval broker (dashboard / CLI / API)."""
 from __future__ import annotations
 

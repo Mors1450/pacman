@@ -78,7 +78,7 @@ class Updates(PMCase):
             updater.inspect_zip(self.zip)
         with zipfile.ZipFile(self.zip, "w") as z:
             z.writestr("readme.txt", "no code")
-        with self.assertRaisesRegex(updater.UpdateError, "doesn't contain PacMan"):
+        with self.assertRaisesRegex(updater.UpdateError, "doesn't contain Pakman"):
             updater.inspect_zip(self.zip)
         self.zip.write_bytes(b"not a zip")
         with self.assertRaisesRegex(updater.UpdateError, "valid zip"):

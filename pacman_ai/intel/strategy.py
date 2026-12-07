@@ -1,4 +1,4 @@
-"""Strategy optimization: PacMan measures what works. It keeps success rate and latency per tool and per
+"""Strategy optimization: Pakman measures what works. It keeps success rate and latency per tool and per
 (task-complexity, model) pair, then uses a UCB-style score so the router drifts toward the models and
 approaches that actually succeed - while still exploring occasionally."""
 from __future__ import annotations

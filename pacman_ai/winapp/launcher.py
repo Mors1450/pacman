@@ -50,7 +50,7 @@ def _edge_candidates() -> list[str]:
 
 
 class Runtime:
-    """Owns the running PacMan: services, voice, server, window, tray."""
+    """Owns the running Pakman: services, voice, server, window, tray."""
 
     def __init__(self, background: bool = False):
         self.background = background
@@ -291,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
             return _run_tests(Path.cwd())
         from . import audio
         return audio.main(rest)
-    if getattr(sys, "frozen", False):                      # use any improved modules PacMan wrote for itself
+    if getattr(sys, "frozen", False):                      # use any improved modules Pakman wrote for itself
         try:
             from .. import overlay, paths
             overlay.install(paths.overlay_root())
@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
             (paths.home() / "crash.log").write_text(text, encoding="utf-8")
         except Exception:  # noqa: BLE001
             pass
-        _message_box("Pakman couldn't start", "Pakman hit a problem while starting:\n\n" + text.splitlines()[-1] + "\n\nDetails were saved to crash.log in your PacMan data folder.")
+        _message_box("Pakman couldn't start", "Pakman hit a problem while starting:\n\n" + text.splitlines()[-1] + "\n\nDetails were saved to crash.log in your Pakman data folder.")
         return 1
 
 

@@ -14,8 +14,14 @@ DEFAULTS: dict = {
     "user_name": "",
     "brain": {
         "mode": "auto",                      # auto | local | cloud
+        "preferred_provider": "auto",       # auto | ollama | openai_compatible | anthropic_fast | anthropic
+        "allow_paid_calls": False,            # remote providers need a deliberate cloud-mode selection and this explicit opt-in
         "ollama_url": "http://127.0.0.1:11434",
         "ollama_model": "llama3.1:8b",
+        "openai_compatible_url": "http://127.0.0.1:1234/v1",
+        "openai_compatible_model": "",
+        "openai_compatible_key_name": "openai_compatible_api_key",
+        "openai_compatible_vision": False,
         "auto_download": True,                # first launch: download the best model for this GPU by itself (once)
         "base_model": "",                  # the open model your 'pacman' model is built on
         "num_ctx": 8192,                   # context window sent to Ollama (needs ~1-3 GB extra RAM); raise to 16384+ if you have the memory
@@ -41,7 +47,7 @@ DEFAULTS: dict = {
         "auto_fast": True,                 # use a small installed model (<= 4B, e.g. llama3.2:3b) for plain chat if you have one
         "fast_model": "", "fast_num_ctx": 4096,
         "prewarm": True,
-        "verify_actions": True,            # after an action, check it really happened before claiming success                   # load the models into memory when PacMan starts
+        "verify_actions": True,            # after an action, check it really happened before claiming success                   # load the models into memory when Pakman starts
         "native_tools": True,              # structured tool calling for local models that support it (JSON protocol is the fallback)
     },
     "security": {
@@ -78,15 +84,15 @@ DEFAULTS: dict = {
     "news": {"feeds": [], "allow_private": False},
     "companion": {"local_only": True},                # talk-mode replies come from a model on YOUR PC only (set false to allow Claude API)
     "downloads": {"max_mb": 200},
-    "shopping": {"monthly_limit": 0},                # dollars; 0 = no limit. PacMan never places orders itself.
+    "shopping": {"monthly_limit": 0},                # dollars; 0 = no limit. Pakman never places orders itself.
     "money": {"skills": [], "opportunity_queries": []},   # e.g. skills ["python","video editing"]
     "proactive": {"enabled": True, "max_per_day": 6},
-    "knowledge": {"watch_paths": []},                # folders PacMan keeps re-reading, e.g. ["~/Documents/notes", "~/school"]
+    "knowledge": {"watch_paths": []},                # folders Pakman keeps re-reading, e.g. ["~/Documents/notes", "~/school"]
     "school": {"canvas_url": "", "allow_private": False},
     "screen_agent": {"max_steps": 25, "allow_terminal": False},
-    "persona": {"address": "sir", "style": "jarvis"},       # how PacMan addresses you ("sir", "boss", your name...)
+    "persona": {"address": "sir", "style": "jarvis"},       # how Pakman addresses you ("sir", "boss", your name...)
     "briefing": {"on_start": True, "speak_on_start": True, "morning": "wake", "morning_time": "07:30", "weather_location": "", "news": False, "mail": True},
-    "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": False,
+    "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": True,
                "interval_minutes": 30, "max_proposals_per_day": 3},
     "voice": {
         "enabled": False,
@@ -109,7 +115,7 @@ DEFAULTS: dict = {
         "echo_cancel": True, "echo_parts": 16,   # hear you over its own voice on speakers (interface/aec.py); 16 parts = up to 0.8 s of speaker delay
         "auto_gain": True,                   # raise a quiet microphone to a healthy level (interface/agc.py)
         "warm_up": True,                     # load the voice model silently at start so the first answer is not slow
-        "barge_in": True,                    # talk over PacMan and it stops at once (best with headphones; sensitivity: interrupt_sensitivity)
+        "barge_in": True,                    # talk over Pakman and it stops at once (best with headphones; sensitivity: interrupt_sensitivity)
         "disfluency": True,                  # understand "um", stutters and "no wait, I mean..." (pacman_ai/interface/disfluency.py)
         "wait_for_finish": True,             # a sentence that trails off ("open the...") gets a few more seconds instead of being acted on
         "barge_ratio": 2.4, "barge_floor": 2500,
@@ -130,7 +136,7 @@ DEFAULTS: dict = {
         "announce": True,                    # in `jarvis` mode, say when a background job / mission finishes or a serious alert fires
         "quiet_hours": "23:00-07:00",        # nothing is spoken unprompted then (except CRITICAL security alerts)
         "announce_per_hour": 12,
-        "approve_by_voice": True,            # answer "yes"/"no" out loud when PacMan asks (high-risk actions need the word "approve")
+        "approve_by_voice": True,            # answer "yes"/"no" out loud when Pakman asks (high-risk actions need the word "approve")
     },
     "audio": {"input_device": "auto", "output_device": "auto", "mic_gain": "auto"},       # "auto" = whatever Windows has selected in Sound settings
     "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "check_updates": True, "update_url": "https://github.com/Mors1450/pacman/releases/download/v4-latest/latest.json", "update_skip": "", "setup_done": False, "hotkey": "ctrl+alt+space", "hotkey_opens": "mini"},
@@ -143,7 +149,7 @@ DEFAULTS: dict = {
     "jarvis": {"briefing": True, "last_briefing": "", "offered_enroll": False},
     "ui": {"default": "face", "core_style": "both"},          # what plain `pacman-ai` opens: face (full-screen, hands-free) | terminal
     "face": {"angle": 75, "captions": "alerts", "browser": "", "fullscreen": True, "size": ""},
-    "selftrain": {"enabled": False, "min_examples": 300, "min_days_between": 7, "epochs": 2, "max_hours": 6,
+    "selftrain": {"enabled": True, "min_examples": 300, "min_days_between": 7, "epochs": 2, "max_hours": 6,
                   "hf_base": "", "hf_base_dir": "", "convert_script": "", "finetune_script": ""},
     "objects": {"local_only": True, "threshold": 0.80, "margin": 0.03},
     "termwatch": {"enabled": False, "notify": True, "max_per_hour": 8},
@@ -156,8 +162,8 @@ DEFAULTS: dict = {
     "home": {"url": "", "allow_sensitive": False, "timeout": 10},
     "hud": {"port": 8765, "allow_actions": False},
     "translate": {"local_only": False},
-    "learning": {"auto_reflect": True, "phrases": True, "reflect_min_steps": 2, "auto_skills": True, "record_traces": True,
-                 "interests": [],                                   # e.g. ["rust", "kali linux tools"]: topics PacMan studies on its own
+    "learning": {"auto_reflect": True, "phrases": True, "reflect_min_steps": 1, "auto_skills": True, "record_traces": True,
+                 "interests": [],                                   # e.g. ["rust", "kali linux tools"]: topics Pakman studies on its own
                  "web": {"enabled": True, "max_topics_per_day": 6, "use_goals": False}},
     "research": {"max_sources": 5, "timeout": 15, "search_backend": "ddg", "searxng_url": ""},
     "api": {"socket": True},

@@ -1,7 +1,7 @@
-"""Windows audio for PacMan: finds the right microphone and speaker by itself, records 16 kHz mono, plays speech, and recovers when a
+"""Windows audio for Pakman: finds the right microphone and speaker by itself, records 16 kHz mono, plays speech, and recovers when a
 device disappears. Everything hardware-specific goes through `sounddevice` (PortAudio, bundled in the installer).
 
-Why helper processes? PacMan's voice engine already pipes raw audio through child processes (recorder -> recogniser, Piper -> player).
+Why helper processes? Pakman's voice engine already pipes raw audio through child processes (recorder -> recogniser, Piper -> player).
 Running these helpers the same way keeps one proven design on every OS, and killing a helper is how "stop talking" works.
 
     Pakman.exe --pm-helper record [--device NAME] [--rate 16000] [--gain auto|1.5] [--level-file F]    raw s16le mono -> stdout

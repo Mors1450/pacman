@@ -1,9 +1,9 @@
 """Wake-word-free listening while you're at your desk - with a hard guard so the TV, a phone call or a roommate can't run your PC.
 
-When `voice.wake_free` is on and presence says you're at the desk, PacMan hears you without "PacMan". Because that means it is also hearing
-everything else said in the room, an utterance that arrived this way is only acted on if it is a CRISP COMMAND PacMan already understands
+When `voice.wake_free` is on and presence says you're at the desk, Pakman hears you without "Pakman". Because that means it is also hearing
+everything else said in the room, an utterance that arrived this way is only acted on if it is a CRISP COMMAND Pakman already understands
 (volume up, what time is it, open spotify, stop...) and is short. Chatter, questions and anything the model would have to interpret are
-silently ignored. Say "PacMan, ..." (or use the follow-up window after an answer) for anything else. If you enrolled your voice, requests
+silently ignored. Say "Pakman, ..." (or use the follow-up window after an answer) for anything else. If you enrolled your voice, requests
 from other voices are rejected before this check ever runs."""
 from __future__ import annotations
 
@@ -22,13 +22,13 @@ def accept(text: str, intent_fn, have: set[str]) -> tuple[bool, str]:
     if ALWAYS.match(t):
         return True, "control word"
     if len(t.split()) > MAX_WORDS:
-        return False, "too long to be a command (say 'PacMan' first)"
+        return False, "too long to be a command (say 'Pakman' first)"
     try:
         it = intent_fn(t)
     except Exception:  # noqa: BLE001
         it = None
     if not it or it.get("tool") not in have:
-        return False, "not a command I know (say 'PacMan' first)"
+        return False, "not a command I know (say 'Pakman' first)"
     tool = it["tool"]
     if tool.startswith(NEVER_WITHOUT_WAKE) or any(tool.startswith(p) for p in NEVER_WITHOUT_WAKE):
         return False, f"'{tool}' needs the wake word"

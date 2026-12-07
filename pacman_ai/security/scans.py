@@ -137,7 +137,7 @@ def quick_audit(network_monitor=None, vault=None, audit=None, sandbox=None) -> l
                 add("low", "updates", f"{n} packages can be upgraded", "sudo apt update && sudo apt full-upgrade")
         except (OSError, subprocess.TimeoutExpired):
             pass
-    # PacMan itself
+    # Pakman itself
     home = Path(os.environ.get("PACMAN_HOME") or Path.home() / ".pacman")
     if home.exists() and stat.S_IMODE(home.stat().st_mode) & 0o077:
         add("medium", "pacman", f"{home} is accessible by other users", f"chmod 700 {home}")
@@ -146,7 +146,7 @@ def quick_audit(network_monitor=None, vault=None, audit=None, sandbox=None) -> l
     if audit is not None:
         ok, n, msg = audit.verify()
         if not ok:
-            add("high", "pacman", f"AUDIT TRAIL TAMPERED: {msg}", "Someone edited PacMan's audit log - investigate")
+            add("high", "pacman", f"AUDIT TRAIL TAMPERED: {msg}", "Someone edited Pakman's audit log - investigate")
     if sandbox is not None and sandbox.mode in ("rlimit", "unshare"):
         add("low", "pacman", f"sandbox is weak ({sandbox.mode})", "sudo apt install bubblewrap")
     order = {"high": 0, "medium": 1, "low": 2, "info": 3}

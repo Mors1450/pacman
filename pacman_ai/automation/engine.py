@@ -30,7 +30,7 @@ class AutomationEngine:
             self._stop.wait(tick)
 
     def start(self) -> bool:
-        """Returns False if another PacMan process (e.g. the daemon) already runs the automation."""
+        """Returns False if another Pakman process (e.g. the daemon) already runs the automation."""
         if self._thread and self._thread.is_alive():
             return True
         self._lock = try_lock("automation")

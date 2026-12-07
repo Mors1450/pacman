@@ -91,6 +91,7 @@ class Loop(PMCase):
     def test_direct_answer_skips_the_second_model_call(self):
         app = self.fast_app()
         app.cfg.set("brain.fast_path", False)               # force the model to choose the tool itself
+        app.learning.reflect = lambda *a: []                 # isolate answer-model calls from background learning
         b = self.script(app, [{"tool": "system.time", "args": {}}, {"final": "never reached"}])
         res = app.ask("got the time on you?", approver=AlwaysYes())
         self.assertTrue(res.ok)
@@ -123,14 +124,17 @@ class Loop(PMCase):
         self.assertTrue(started.wait(2))
         gate.set()
 
-    def test_one_step_requests_do_not_reflect(self):
+    def test_one_step_requests_reflect_in_background(self):
         app = self.make_app()
         calls = []
         app.learning.reflect = lambda *a: calls.append(a)
         self.script(app, [{"tool": "system.time", "args": {}}, {"final": "ok"}])
         app.ask("time please", approver=AlwaysYes())
-        time.sleep(0.2)
-        self.assertEqual(calls, [])
+        for _ in range(20):
+            if calls:
+                break
+            time.sleep(0.05)
+        self.assertEqual(len(calls), 1)
 
 
 class Prompts(PMCase):

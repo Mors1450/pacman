@@ -1,4 +1,4 @@
-"""Self-benchmark: a fixed set of real tasks that measures how well PacMan (with a given brain) actually does.
+"""Self-benchmark: a fixed set of real tasks that measures how well Pakman (with a given brain) actually does.
 
 Why: "is this model good enough?" and "did my last upgrade break something?" should be numbers, not feelings.
  * every task runs through the real agent loop (tools, guardian, everything) inside a throw-away folder

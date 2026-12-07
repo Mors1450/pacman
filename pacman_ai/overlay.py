@@ -1,9 +1,9 @@
-"""Code overlay: lets PacMan's self-improvement work in the packaged Windows app.
+"""Code overlay: lets Pakman's self-improvement work in the packaged Windows app.
 
-A packaged app's code is sealed inside the program; it can't be edited in place. Instead, improved versions of PacMan's own modules are
+A packaged app's code is sealed inside the program; it can't be edited in place. Instead, improved versions of Pakman's own modules are
 written to an OVERLAY folder in your data directory, and this loader makes Python prefer them over the sealed copy at the next start.
 Safety: the protected modules (security layer, tool registry, vault, this loader, ...) can NEVER be overlaid, even if someone drops a file
-there, and removing the overlay folder (or Rollback) returns PacMan to exactly the version you installed."""
+there, and removing the overlay folder (or Rollback) returns Pakman to exactly the version you installed."""
 from __future__ import annotations
 
 import importlib.abc

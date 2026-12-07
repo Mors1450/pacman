@@ -4,7 +4,7 @@
     ->  a few minutes later: notes, deadlines/homework found, a flashcard deck, and `ask`: "what did they say about mitosis?"
 
 Privacy and honesty:
-  * Recording is NEVER silent: PacMan says it started, reminds you every `lectures.reminder_minutes`, and stops itself after
+  * Recording is NEVER silent: Pakman says it started, reminds you every `lectures.reminder_minutes`, and stops itself after
     `lectures.max_hours`. Only record where you're allowed to - that part is on you.
   * Audio and text stay on your PC. Summaries use your LOCAL model (`lectures.local_only`, on by default); with no model at all
     you still get a rule-based digest.

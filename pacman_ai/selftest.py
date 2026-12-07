@@ -62,12 +62,12 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
 
     def home_perms():
         mode = paths.home().stat().st_mode & 0o777
-        return (OK, oct(mode), "") if mode & 0o077 == 0 else (WARN, f"{oct(mode)} (others can read your PacMan folder)", f"chmod 700 {paths.home()}")
+        return (OK, oct(mode), "") if mode & 0o077 == 0 else (WARN, f"{oct(mode)} (others can read your Pakman folder)", f"chmod 700 {paths.home()}")
     add("private data folder", home_perms)
 
     def space():
         free = shutil.disk_usage(paths.home()).free
-        return (OK if free > 2e9 else WARN, f"{free / 1e9:.1f} GB free", "free some disk space: ask PacMan 'what can I clean up'")
+        return (OK if free > 2e9 else WARN, f"{free / 1e9:.1f} GB free", "free some disk space: ask Pakman 'what can I clean up'")
     add("disk space", space)
 
     def sandbox():
@@ -96,7 +96,7 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
         secs = time.time() - t0
         detail = f"{comp.backend} answered in {secs:.1f}s" + ("" if ok else " but did NOT follow the JSON format")
         if not ok:
-            return WARN, detail, "this model is too weak to drive PacMan - try a bigger one: pacman-ai brain"
+            return WARN, detail, "this model is too weak to drive Pakman - try a bigger one: pacman-ai brain"
         return (WARN if secs > 25 else OK), detail, ("model is slow: use a smaller model or free RAM" if secs > 25 else "")
     add("AI brain (live test)", brain)
 
@@ -106,7 +106,7 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
         try:
             final, status, _, raw = web.fetch("https://example.com", timeout=10)
         except web.WebError as e:
-            return WARN, f"could not reach the internet: {str(e)[:120]}", "check your connection; behind a proxy/VPN that resolves to private addresses PacMan's web safety check blocks it"
+            return WARN, f"could not reach the internet: {str(e)[:120]}", "check your connection; behind a proxy/VPN that resolves to private addresses Pakman's web safety check blocks it"
         return (OK, f"HTTPS works (HTTP {status})", "") if status == 200 and "Example" in raw else (WARN, f"HTTP {status}", "check your connection / proxy")
     add("internet", net)
 
@@ -114,7 +114,7 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
     if hardware:
         session = os.environ.get("XDG_SESSION_TYPE", "").lower() or ("wayland" if os.environ.get("WAYLAND_DISPLAY") else "x11" if os.environ.get("DISPLAY") else "none")
         add("desktop session", lambda: (OK if session == "x11" else WARN, session, "mouse/keyboard control needs X11: log out and pick 'Xorg' on the login screen") if session != "none"
-            else (WARN, "no graphical session detected", "run PacMan from inside your desktop for screen/mouse features"))
+            else (WARN, "no graphical session detected", "run Pakman from inside your desktop for screen/mouse features"))
 
         def xdo():
             from .computer import mouse
@@ -203,7 +203,7 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
             return WARN, "systemd isn't available", "start it yourself with: pacman-ai daemon"
         if st["active"] == "active":
             return OK, "background service is running (starts at login, restarts if it crashes)", ""
-        return WARN, "PacMan doesn't start by itself yet", "pacman-ai service install"
+        return WARN, "Pakman doesn't start by itself yet", "pacman-ai service install"
     add("autostart", autostart)
 
     def notes_engine():
@@ -231,7 +231,7 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
             installed = False
         if installed:
             return OK, f"terminal watcher hook is in your {sh} startup file", ""
-        return WARN, "PacMan can't see failed terminal commands yet (optional)", "pacman-ai shell-hook --install"
+        return WARN, "Pakman can't see failed terminal commands yet (optional)", "pacman-ai shell-hook --install"
     add("terminal watcher", terminal_hook)
 
     def voiceprint():
@@ -324,11 +324,11 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
     def integrity():
         r = app.securitypass.integrity.check()
         if r["status"] == "ok":
-            return OK, "PacMan's files match the saved fingerprint", ""
+            return OK, "Pakman's files match the saved fingerprint", ""
         if r["status"] == "no_baseline":
-            return WARN, "no fingerprint of PacMan's files yet", "pacman-ai security --baseline"
+            return WARN, "no fingerprint of Pakman's files yet", "pacman-ai security --baseline"
         return FAIL, f"{len(r['modified'])} files changed, {len(r['added'])} added, {len(r['removed'])} removed since the fingerprint", \
-            "if you didn't update PacMan: pacman-ai update --rollback; if you did: pacman-ai security --baseline"
+            "if you didn't update Pakman: pacman-ai update --rollback; if you did: pacman-ai security --baseline"
     add("file integrity", integrity)
 
     return R
@@ -373,7 +373,7 @@ def install_crash_handlers() -> None:
 
 def bugreport(app, out: str | None = None) -> str:
     """A single redacted text file with everything needed to diagnose a problem. Contains no passwords/keys."""
-    lines = [f"PacMan v{__version__} bug report  {time.strftime('%Y-%m-%d %H:%M:%S')}",
+    lines = [f"Pakman v{__version__} bug report  {time.strftime('%Y-%m-%d %H:%M:%S')}",
              f"OS: {platform.platform()}  Python {platform.python_version()}  session: {os.environ.get('XDG_SESSION_TYPE', '?')}",
              f"Brain: {app.router.active_label()}  sandbox: {app.sandbox.mode}  tools: {len(app.registry.names())}", "", "== self-test =="]
     lines.append(render(run(app, say=lambda r: None)))

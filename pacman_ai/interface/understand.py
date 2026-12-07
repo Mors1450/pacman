@@ -8,7 +8,7 @@
 2. PARSE (`parse_media`): a request that mentions a video/music service, or just "a video", is understood as an ACTION on a SERVICE with a
    TOPIC, a CREATOR and a "newest" flag, wherever those words sit in the sentence: "open YouTube and find a video about hacking",
    "search YouTube for AI agents and play it", "play a video about Linux", "the latest video from Fireship". The topic is what is left once
-   the verbs, service name and filler are taken away; if nothing is left it says so (so PacMan can ask instead of guessing)."""
+   the verbs, service name and filler are taken away; if nothing is left it says so (so Pakman can ask instead of guessing)."""
 from __future__ import annotations
 
 import difflib

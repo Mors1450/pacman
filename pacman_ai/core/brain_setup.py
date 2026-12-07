@@ -1,4 +1,4 @@
-"""Brain setup helper: finds Ollama, recommends a model that fits this machine's RAM, pulls it and points PacMan at it."""
+"""Brain setup helper: finds Ollama, recommends a model that fits this machine's RAM, pulls it and points Pakman at it."""
 from __future__ import annotations
 
 import json
@@ -41,7 +41,7 @@ def installed_models(url: str) -> list[str] | None:
 
 
 def run(cfg, say=print, ask=input) -> int:
-    say("\n  PacMan brain setup\n  " + "-" * 40)
+    say("\n  Pakman brain setup\n  " + "-" * 40)
     url = cfg.get("brain.ollama_url")
     have = installed_models(url)
     if have is None:
@@ -65,5 +65,5 @@ def run(cfg, say=print, ask=input) -> int:
             say("  pull failed")
             return 1
     cfg.set("brain.ollama_model", choice)
-    say(f"  PacMan will now think with {choice}. Try:  pacman-ai ask \"explain what you can do\"")
+    say(f"  Pakman will now think with {choice}. Try:  pacman-ai ask \"explain what you can do\"")
     return 0

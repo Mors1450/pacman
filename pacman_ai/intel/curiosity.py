@@ -1,10 +1,10 @@
-"""Curiosity: PacMan teaches itself from the web while you're away.
+"""Curiosity: Pakman teaches itself from the web while you're away.
 It keeps a learning AGENDA (topics it wants to know), researches a few per cycle (several sources, reliability-scored, cited), and stores
 a short sourced note in its knowledge base, so next time you ask something related it already knows. Topics come from: what you tell it
 to learn, your own `learning.interests` list, and its own recurring mistakes ("how do I fix X errors with tool Y").
 Safety rules (deliberate):
   * Learned text is web content = UNTRUSTED DATA. It is only ever shown to the model as reference material inside <untrusted_content>.
-    It never becomes a tool, a skill, a protocol, a preference, or a line of PacMan's own code. Self-edits still need your approval.
+    It never becomes a tool, a skill, a protocol, a preference, or a line of Pakman's own code. Self-edits still need your approval.
   * Privacy: search queries leave your PC, so topics that look personal (emails, long numbers, secrets, your goals unless you opt in) are skipped.
   * Limits: a few topics per day (learning.web.max_topics_per_day), single-source notes are labelled low-confidence, notes expire and are
     re-researched after 45 days, and everything can be listed and forgotten."""
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS agenda(id INTEGER PRIMARY KEY, topic TEXT UNIQUE, why
         return f"Added '{t}' to what I'm learning. I'll research it in the next cycle (or say 'learn now')."
 
     def refill(self) -> int:
-        """Let PacMan decide what it should study next (privacy-filtered)."""
+        """Let Pakman decide what it should study next (privacy-filtered)."""
         n = 0
         # Pakman's own mistakes are NOT researched on the web any more: "linux how to fix not_found errors in app commands" taught
         # nothing on a Windows PC and showed up as nonsense in the briefing. Mistakes become lessons in intel/mistakes.py instead.

@@ -3,8 +3,8 @@ sending them through one costs a full prompt (the persona, the rules and a dozen
 which on a CPU is the difference between instant and twenty seconds.
 
 Only WHOLE utterances count ("hello" yes; "hello, can you open firefox" no - that goes to the normal path). Replies vary, follow your
-formality/verbosity sliders and the time of day, and never claim things PacMan can't back up. Acknowledgements like "ok" or "yes" are deliberately
-NOT handled here: they are often the answer to a question PacMan just asked."""
+formality/verbosity sliders and the time of day, and never claim things Pakman can't back up. Acknowledgements like "ok" or "yes" are deliberately
+NOT handled here: they are often the answer to a question Pakman just asked."""
 from __future__ import annotations
 
 import random

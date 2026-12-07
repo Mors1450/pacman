@@ -1,9 +1,9 @@
 """API framework: a local JSON-lines API over a Unix socket (~/.pacman/pacman.sock, mode 0600). No URL, no TCP port:
 only processes running as YOU can connect (SO_PEERCRED is checked). Scripts, hotkey tools, i3 binds, cron jobs,
-or other programs can talk to a running PacMan:
+or other programs can talk to a running Pakman:
 
     echo '{"method":"ask","params":{"prompt":"what is my cpu usage?"}}' | nc -U ~/.pacman/pacman.sock
-    pacman-ai ask "..."        # uses this socket automatically when a PacMan daemon is running
+    pacman-ai ask "..."        # uses this socket automatically when a Pakman daemon is running
 """
 from __future__ import annotations
 
@@ -83,10 +83,10 @@ class ApiServer:
         })
 
     def start(self) -> bool:
-        """Returns False if another PacMan process is already serving the socket."""
+        """Returns False if another Pakman process is already serving the socket."""
         if self._srv:
             return True
-        if not hasattr(socket, "AF_UNIX"):               # Windows: no Unix sockets; the desktop app talks to PacMan in-process instead
+        if not hasattr(socket, "AF_UNIX"):               # Windows: no Unix sockets; the desktop app talks to Pakman in-process instead
             return False
         try:
             client_call("ping", timeout=1)
@@ -126,16 +126,16 @@ def _call(app, tool: str, args: dict) -> dict:
 
 
 def client_call(method: str, params: dict | None = None, timeout: float = 600):
-    """Talk to a running PacMan. Raises ConnectionError if none is running."""
+    """Talk to a running Pakman. Raises ConnectionError if none is running."""
     path = paths.file("pacman.sock")
     if not hasattr(socket, "AF_UNIX"):
-        raise ConnectionError("no PacMan daemon is running")
+        raise ConnectionError("no Pakman daemon is running")
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(timeout)
     try:
         s.connect(str(path))
     except OSError as e:
-        raise ConnectionError("no PacMan daemon is running") from e
+        raise ConnectionError("no Pakman daemon is running") from e
     with s:
         s.sendall((json.dumps({"method": method, "params": params or {}}) + "\n").encode())
         buf = b""

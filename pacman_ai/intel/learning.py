@@ -1,4 +1,4 @@
-"""Learning: preferences you tell PacMan, lessons from mistakes, and your thumbs-up/down feedback are stored
+"""Learning: preferences you tell Pakman, lessons from mistakes, and your thumbs-up/down feedback are stored
 in memory and recalled into future prompts. Optional 'reflection' asks the model to distil lessons after a task."""
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ class Learning:
         rows = traces.recent()
         if len(rows) < 3:
             return []
-        digest = "\n".join(f"- user: {r['prompt'][:160]} | PacMan: {r['answer'][:120]}" for r in rows)
+        digest = "\n".join(f"- user: {r['prompt'][:160]} | Pakman: {r['answer'][:120]}" for r in rows)
         sys = ("You maintain a long-term memory about an assistant's owner. From these recent exchanges, extract at most 5 DURABLE facts about the "
                "owner (name, preferences, projects, routines, tools they use). Skip one-off requests. Reply JSON only: {\"facts\": [\"...\"]}")
         try:

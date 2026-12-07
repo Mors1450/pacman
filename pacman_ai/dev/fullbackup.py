@@ -1,11 +1,11 @@
-"""One-file backup and restore of EVERYTHING PacMan knows: memory, settings, flashcards, routines, notes, goals,
+"""One-file backup and restore of EVERYTHING Pakman knows: memory, settings, flashcards, routines, notes, goals,
 the encrypted vault, designs, audit log. Move to a new PC with two commands:
 
     pacman-ai export  --password ...      (old PC)
     pacman-ai import  backup.pmbak --password ...   (new PC)
 
 * Every file is checksummed in a manifest; a restore verifies them before touching anything.
-* The database is copied with SQLite's online backup, so it's consistent even while PacMan runs.
+* The database is copied with SQLite's online backup, so it's consistent even while Pakman runs.
 * The vault stays encrypted inside the archive; --password additionally encrypts the whole file (needs `cryptography`).
 * Before a restore overwrites anything, your current data is exported to backups/ so the restore itself can be undone.
 * Not included: old backups, emergency-stop flag, the HUD token and phone pairing (they're per-install secrets), voice
@@ -138,7 +138,7 @@ def _read(path: Path, password: str | None) -> tuple[dict, dict[str, bytes]]:
     try:
         tar = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz")
     except (tarfile.TarError, OSError, EOFError) as e:
-        raise BackupError("that doesn't look like a PacMan backup (or it's damaged)") from e
+        raise BackupError("that doesn't look like a Pakman backup (or it's damaged)") from e
     files, manifest = {}, None
     with tar:
         for m in tar.getmembers():
@@ -171,7 +171,7 @@ def restore(path: str | Path, password: str | None = None, dry_run: bool = False
     home = Path(home) if home else paths.home()
     manifest, files = _read(Path(path), password)
     if running and not force:
-        raise BackupError("PacMan's background service is running. Stop it first "
+        raise BackupError("Pakman's background service is running. Stop it first "
                           "(systemctl --user stop pacman-daemon) or add --force.")
     summary = {"files": len(files), "from_version": manifest.get("version"), "dry_run": dry_run}
     if dry_run:
@@ -182,7 +182,7 @@ def restore(path: str | Path, password: str | None = None, dry_run: bool = False
     for rel, data in files.items():
         dest = (home / rel).resolve()
         if not str(dest).startswith(str(home.resolve()) + os.sep):
-            raise BackupError(f"refusing to write outside PacMan's folder: {rel}")
+            raise BackupError(f"refusing to write outside Pakman's folder: {rel}")
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(dest.name + ".restoring")
         tmp.write_bytes(data)

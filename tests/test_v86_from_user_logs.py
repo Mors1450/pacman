@@ -84,6 +84,9 @@ class RoutesWhatTheUserSaid(PMCase):
         ("find a soong for me then play it not this", "service.go", {"service": "spotify"}),
         ("skip this song", "media.control", {"action": "next"}),
         ("stop the music", "media.control", {"action": "pause"}),
+        ("it's just playing the same song", "media.control", {"action": "next"}),
+        ("its just playing the same song", "media.control", {"action": "next"}),
+        ("Find any viruses or malware on my device", "security.scan_files", {}),
         ("play lofi on spotify", "service.go", {"query": "lofi"}),
         ("now search for ebikes under 2000s dollars give me the best ones", "browser.search", {"query": "best ebikes under 2000 dollars"}),
         ("find me ebikes now", "browser.search", {"query": "ebikes"}),
@@ -101,6 +104,13 @@ class RoutesWhatTheUserSaid(PMCase):
 
 
 class OpenMissingBrowser(PMCase):
+    def test_context_about_missing_firefox_does_not_authorize_opening_apps(self):
+        from pacman_ai.ext.registry import explicitly_asked
+        self.assertFalse(explicitly_asked("app.open", "I don't have Firefox"))
+        self.assertFalse(explicitly_asked("app.open_many", "I don't have Firefox"))
+        self.assertTrue(explicitly_asked("app.open", "Open Firefox"))
+        self.assertTrue(explicitly_asked("app.open_many", "Open Chrome and Spotify"))
+
     def test_firefox_not_installed_opens_default_browser(self):
         app = self.make_app()
         from pacman_ai.computer import apps, browser

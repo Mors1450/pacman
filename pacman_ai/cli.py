@@ -32,7 +32,7 @@ def make_app(prompt_vault: bool = True):
     if pw is None and prompt_vault and paths.file("vault.enc").exists() and sys.stdin is not None and sys.stdin.isatty():
         for attempt in range(3):
             try:
-                pw = getpass.getpass("PacMan vault password (Enter to skip): ")
+                pw = getpass.getpass("Pakman vault password (Enter to skip): ")
             except (EOFError, KeyboardInterrupt):
                 pw = None
                 break
@@ -127,7 +127,7 @@ def cmd_daemon(args):
     app.bus.subscribe(lambda ev: print(f"[{time.strftime('%H:%M:%S')}] {ev['kind']}: {ev.get('message') or ev.get('text') or ''}", flush=True)
                       if ev["kind"] in ("alert", "reminder", "estop", "approval_request", "trigger")
                       and not (ev["kind"] == "alert" and str(ev.get("sev")) in ("low", "medium", "info")) else None)
-    print(f"PacMan daemon running (security + automation + API socket {paths.file('pacman.sock')}). Ctrl-C to stop.", flush=True)
+    print(f"Pakman daemon running (security + automation + API socket {paths.file('pacman.sock')}). Ctrl-C to stop.", flush=True)
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
@@ -138,7 +138,7 @@ def cmd_daemon(args):
 
 def cmd_approvals(args):
     from .ext.api import client_call
-    print("Watching for approval requests from the PacMan daemon (Ctrl-C to stop)...")
+    print("Watching for approval requests from the Pakman daemon (Ctrl-C to stop)...")
     try:
         while True:
             for req in client_call("approvals", timeout=5):
@@ -151,7 +151,7 @@ def cmd_approvals(args):
 
 
 def cmd_estop(args):
-    """Works even if PacMan isn't running: drops the flag file every PacMan process checks."""
+    """Works even if Pakman isn't running: drops the flag file every Pakman process checks."""
     from .security.audit import AuditLog
     flag = paths.file("ESTOP")
     flag.write_text("emergency stop from CLI\n", encoding="utf-8")
@@ -161,7 +161,7 @@ def cmd_estop(args):
         client_call("estop", {"reason": "cli"}, timeout=3)
     except Exception:
         pass
-    print(f"{RED}🛑 EMERGENCY STOP engaged.{OFF} All PacMan actions are blocked. Lift it with: pacman-ai resume")
+    print(f"{RED}🛑 EMERGENCY STOP engaged.{OFF} All Pakman actions are blocked. Lift it with: pacman-ai resume")
 
 
 def cmd_resume(args):
@@ -172,7 +172,7 @@ def cmd_resume(args):
         print("no emergency stop was active")
         return
     AuditLog().log("resume", via="cli")
-    print(f"{GREEN}✅ resumed.{OFF} (Running PacMan processes pick this up immediately.)")
+    print(f"{GREEN}✅ resumed.{OFF} (Running Pakman processes pick this up immediately.)")
 
 
 def cmd_voice_setup(args):
@@ -227,7 +227,7 @@ def cmd_school(args):
             sys.exit(f"  {e}")
         vault.set("canvas_token", token)
         cfg.set("school.canvas_url", url)
-        print("  saved. PacMan will now check Canvas every 3 hours and warn you about homework due soon.\n"
+        print("  saved. Pakman will now check Canvas every 3 hours and warn you about homework due soon.\n"
               "  Try:  pacman-ai ask \"what homework do I have\"")
         return
     app = make_app()
@@ -250,7 +250,7 @@ def cmd_model(args):
         info = app.traces.export(out, min_steps=1 if args.tools_only else 0)
         print(f"wrote {info['examples']} examples ({info['with_tool_use']} with tool use) to {out}")
         if info["examples"] < 100:
-            print("That's still a small set - keep using PacMan; a fine-tune needs a few hundred good examples.")
+            print("That's still a small set - keep using Pakman; a fine-tune needs a few hundred good examples.")
     elif args.action == "clear":
         print(f"deleted {app.traces.clear()} recorded examples")
     else:
@@ -294,7 +294,7 @@ def cmd_mail(args):
     vault.set("mail_password", pw)
     cfg.set("mail.imap_host", host)
     cfg.set("mail.user", user)
-    print("  saved. PacMan reads mail READ-ONLY (never sends, deletes or marks read). Try:  pacman-ai ask \"check my email\"")
+    print("  saved. Pakman reads mail READ-ONLY (never sends, deletes or marks read). Try:  pacman-ai ask \"check my email\"")
 
 
 def cmd_phone(args):
@@ -303,11 +303,11 @@ def cmd_phone(args):
     ph = app.phone
     if args.action == "setup":
         print("""
-  Control PacMan from your phone (Telegram):
+  Control Pakman from your phone (Telegram):
    1. In Telegram, message @BotFather, send /newbot, and follow the steps. Copy the bot token it gives you.
    2. Store it here:   pacman-ai vault set telegram_bot_token      (or set PACMAN_TELEGRAM_TOKEN)
    3. Pair your phone: pacman-ai phone pair   (shows a one-time code), then send  /pair CODE  to your bot.
-   4. Start it:        pacman-ai phone run    (or set phone.enabled to true to start it with PacMan)
+   4. Start it:        pacman-ai phone run    (or set phone.enabled to true to start it with Pakman)
   Telegram chats are not end-to-end encrypted: don't send passwords. /stop on your phone halts everything.
 """)
         return 0
@@ -333,7 +333,7 @@ def cmd_phone(args):
 
 
 def cmd_bench(args):
-    """Score PacMan on a fixed set of real tasks; optionally compare every installed local model."""
+    """Score Pakman on a fixed set of real tasks; optionally compare every installed local model."""
     app = make_app(prompt_vault=False)
     app.guardian.permissions  # noqa: B018 (touch: make sure permissions are loaded)
     b = app.bench
@@ -370,7 +370,7 @@ def cmd_hud(args):
     app.start_services(security=True, automation=True, api=False)
     hud = HudServer(app, port=args.port)
     port = hud.start()
-    print(f"\n  PacMan HUD running (this computer only, port {port}).")
+    print(f"\n  Pakman HUD running (this computer only, port {port}).")
     print(f"  Open this link in your browser:\n\n    {hud.url()}\n")
     print("  Mode: " + ("can approve and ask (hud.allow_actions is on)" if hud.actions else "READ-ONLY (turn on hud.allow_actions to approve things from the page)"))
     print("  Ctrl+C to stop.\n")
@@ -402,7 +402,7 @@ def cmd_vault_remember(args):
 
 
 def cmd_jarvis(args):
-    """The full-screen, hands-free PacMan: green triangle on black, talks and listens, no typing."""
+    """The full-screen, hands-free Pakman: green triangle on black, talks and listens, no typing."""
     from .interface import jarvis
     from .dev import service
     if args.stop:
@@ -424,7 +424,7 @@ def cmd_window(args):
 
 
 def cmd_shell_hook(args):
-    """Install/uninstall/print the shell hook that lets PacMan see failed commands."""
+    """Install/uninstall/print the shell hook that lets Pakman see failed commands."""
     from .computer import termwatch as tw
     shell = args.shell or tw.detect_shell()
     try:
@@ -450,7 +450,7 @@ def cmd_run(args):
         return 2
     code, d = tw.run_command(argv)
     if d:
-        print(f"\n  {YEL}PacMan:{OFF} " + d.text().replace("\n", "\n  "))
+        print(f"\n  {YEL}Pakman:{OFF} " + d.text().replace("\n", "\n  "))
         print("  (for more: pacman-ai explain)")
     return code
 
@@ -464,7 +464,7 @@ def cmd_explain(args):
 
 
 def cmd_voice_enroll(args):
-    """Teach PacMan the sound of your voice (six sentences) so it can ignore other voices."""
+    """Teach Pakman the sound of your voice (six sentences) so it can ignore other voices."""
     import shutil
     import subprocess
     from .interface.voice import Voice
@@ -518,7 +518,7 @@ def cmd_voice_enroll(args):
 
 
 def cmd_speed(args):
-    """Measure how quickly PacMan answers: an instant command, a simple chat and a tool request, then say where the time goes."""
+    """Measure how quickly Pakman answers: an instant command, a simple chat and a tool request, then say where the time goes."""
     app = make_app()
     app.prewarm()
     import time as _t
@@ -610,7 +610,7 @@ def cmd_ptt(args):
 
 
 def cmd_think(args):
-    """Show how PacMan would approach a request: analysis, which brain, which tools. Makes no model call."""
+    """Show how Pakman would approach a request: analysis, which brain, which tools. Makes no model call."""
     from .core.analyzer import analyze
     from .core.brain import OllamaBackend
     from .core import models as M
@@ -641,7 +641,7 @@ def cmd_think(args):
 def cmd_selftest(args):
     from . import selftest
     app = make_app(prompt_vault=False)
-    print("\n  Testing every part of PacMan on this machine (this takes about 20 seconds)...\n")
+    print("\n  Testing every part of Pakman on this machine (this takes about 20 seconds)...\n")
     results = selftest.run(app, say=lambda r: print(f"  ... {r['name']}", end="\r", flush=True), hardware=not args.no_hardware)
     print(" " * 60, end="\r")
     out = selftest.render(results)
@@ -713,7 +713,7 @@ def cmd_status(args):
 
 
 def cmd_doctor(args):
-    print(f"\nPacMan v{__version__} - system check\n")
+    print(f"\nPakman v{__version__} - system check\n")
     py = sys.version_info
     (_ok if py >= (3, 10) else _bad)(f"Python {py.major}.{py.minor}.{py.micro}" + ("" if py >= (3, 10) else " (need 3.10+)"))
     for mod, hint in (("cryptography", "sudo apt install python3-cryptography  (needed for the vault)"),
@@ -760,7 +760,7 @@ def cmd_doctor(args):
         _ok("vault exists (API key is read from it after you unlock it)")
     else:
         _warn("no API key/vault yet - run `pacman-ai setup` to add one (optional if you use Ollama)")
-    print("\nPacMan home:")
+    print("\nPakman home:")
     home = paths.home()
     mode = oct(home.stat().st_mode & 0o777)
     (_ok if (home.stat().st_mode & 0o077) == 0 else _bad)(f"{home} permissions {mode}")
@@ -782,7 +782,7 @@ def cmd_setup(args):
     from .config import Config
     from .ext.vault import Vault, VaultError
     cfg = Config()
-    print("\n  PacMan setup\n  " + "-" * 40)
+    print("\n  Pakman setup\n  " + "-" * 40)
     name = input(f"  What should I call you? [{cfg.get('user_name') or 'skip'}] ").strip()
     if name:
         cfg.set("user_name", name)
@@ -812,7 +812,7 @@ def cmd_setup(args):
         if key:
             vault.set(cfg.get("brain.anthropic_key_name"), key)
             print(f"  {GREEN}key stored in the vault{OFF}")
-    print("\n  How much should PacMan do without asking?")
+    print("\n  How much should Pakman do without asking?")
     print("    1) cautious   - asks before anything except reading")
     print("    2) balanced   - acts freely on safe things, asks for system changes (recommended)")
     print("    3) autonomous - also runs medium-risk commands; high-risk ALWAYS asks")
@@ -1024,7 +1024,7 @@ def cmd_import(args):
     if args.dry_run:
         print(f"  backup is valid: {res['files']} files from v{res['from_version']} (nothing changed)")
     else:
-        print(f"  restored {res['files']} files. Your previous data was saved to {res['undo_point']}. Restart PacMan.")
+        print(f"  restored {res['files']} files. Your previous data was saved to {res['undo_point']}. Restart Pakman.")
 
 
 def cmd_security(args):
@@ -1033,12 +1033,12 @@ def cmd_security(args):
     sp = app.securitypass
     if args.baseline:
         r = sp.integrity.baseline()
-        print(f"  fingerprinted {r['files']} PacMan files")
+        print(f"  fingerprinted {r['files']} Pakman files")
         return 0
     if args.accept:
         print(f"  accepted {sp.code.accept_all()} known code findings")
         return 0
-    print("\n  Checking PacMan's own security...\n")
+    print("\n  Checking Pakman's own security...\n")
     findings = sp.run(deps=not args.offline)
     print(hardening.render(findings, show_info=args.all))
     return 1 if any(f["severity"] == "high" for f in findings) else 0
@@ -1046,15 +1046,15 @@ def cmd_security(args):
 
 # ---------------------------------------------------------------------------- parser
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="pacman-ai", description="PacMan v2 - your private Jarvis-style assistant")
-    p.add_argument("--version", action="version", version=f"PacMan {__version__}")
+    p = argparse.ArgumentParser(prog="pacman-ai", description="Pakman v2 - your private Jarvis-style assistant")
+    p.add_argument("--version", action="version", version=f"Pakman {__version__}")
     sub = p.add_subparsers(dest="cmd")
-    sv = sub.add_parser("service", help="start PacMan automatically at login (and restart it if it crashes)")
+    sv = sub.add_parser("service", help="start Pakman automatically at login (and restart it if it crashes)")
     sv.add_argument("action", choices=["install", "uninstall", "status"], nargs="?", default="status")
-    sv.add_argument("--window", action="store_true", help="also open the PacMan window at login")
+    sv.add_argument("--window", action="store_true", help="also open the Pakman window at login")
     sv.add_argument("--boot", action="store_true", help="start at boot, before you log in (loginctl linger)")
     sv.set_defaults(fn=cmd_service)
-    up = sub.add_parser("update", help="install a new PacMan zip safely (tests it first, rolls back if it breaks)")
+    up = sub.add_parser("update", help="install a new Pakman zip safely (tests it first, rolls back if it breaks)")
     up.add_argument("zip", nargs="?")
     up.add_argument("--rollback", nargs="?", const="", default=None, metavar="NAME", help="go back to the version before the last update")
     up.add_argument("--list", action="store_true", help="list rollback points")
@@ -1074,7 +1074,7 @@ def build_parser() -> argparse.ArgumentParser:
     im.add_argument("--inspect", action="store_true")
     im.add_argument("--force", action="store_true", help="restore even if the background service is running")
     im.set_defaults(fn=cmd_import)
-    se = sub.add_parser("security", help="check PacMan's own security: files, code, dependencies, settings")
+    se = sub.add_parser("security", help="check Pakman's own security: files, code, dependencies, settings")
     se.add_argument("--baseline", action="store_true", help="record the current files as the trusted version")
     se.add_argument("--accept", action="store_true", help="mark current code findings as known and acceptable")
     se.add_argument("--offline", action="store_true", help="skip the online vulnerability lookup")
@@ -1091,12 +1091,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("approvals", help="answer approval requests from a running daemon").set_defaults(fn=cmd_approvals)
     sub.add_parser("estop", help="EMERGENCY STOP").set_defaults(fn=cmd_estop)
     sub.add_parser("resume", help="lift the emergency stop").set_defaults(fn=cmd_resume)
-    sub.add_parser("voice-test", help="record 6 seconds and show what PacMan understood (tune your mic)").set_defaults(fn=cmd_voice_test)
+    sub.add_parser("voice-test", help="record 6 seconds and show what Pakman understood (tune your mic)").set_defaults(fn=cmd_voice_test)
     vs = sub.add_parser("voice-setup", help="install voice: speech recognition + a natural voice")
     vs.add_argument("--list", action="store_true", help="list voices you can install")
     vs.add_argument("--voice", help="install and switch to this voice (alan, northern, lessac, ryan)")
     vs.set_defaults(fn=cmd_voice_setup)
-    lg = sub.add_parser("login", help="sign in to a website once, so PacMan can read it later (school portal etc.)")
+    lg = sub.add_parser("login", help="sign in to a website once, so Pakman can read it later (school portal etc.)")
     lg.add_argument("name", help="profile name, e.g. school")
     lg.add_argument("url")
     lg.set_defaults(fn=cmd_login)
@@ -1123,10 +1123,10 @@ def build_parser() -> argparse.ArgumentParser:
     br2.add_argument("--out")
     br2.set_defaults(fn=cmd_bugreport)
     sub.add_parser("brain", help="set up the AI brain (Ollama model) for this machine").set_defaults(fn=cmd_brain)
-    ph = sub.add_parser("phone", help="control PacMan from your phone through your own Telegram bot")
+    ph = sub.add_parser("phone", help="control Pakman from your phone through your own Telegram bot")
     ph.add_argument("action", choices=["setup", "pair", "run", "status"], nargs="?", default="setup")
     ph.set_defaults(fn=cmd_phone)
-    bn = sub.add_parser("bench", help="score how well PacMan does on a fixed set of real tasks (and compare models/versions)")
+    bn = sub.add_parser("bench", help="score how well Pakman does on a fixed set of real tasks (and compare models/versions)")
     bn.add_argument("--full", action="store_true", help="include the slower memory tasks")
     bn.add_argument("--models", action="store_true", help="test every installed local model and rank them")
     bn.add_argument("--history", action="store_true", help="show past runs")
@@ -1146,16 +1146,16 @@ def build_parser() -> argparse.ArgumentParser:
     vr = sub.add_parser("vault-remember", help="remember the vault password in your desktop keyring so it unlocks by itself")
     vr.add_argument("--forget", action="store_true", help="remove it from the keyring")
     vr.set_defaults(fn=cmd_vault_remember)
-    jv = sub.add_parser("jarvis", help="the full-screen hands-free PacMan (no typing): talks, listens, shows the green triangle")
+    jv = sub.add_parser("jarvis", help="the full-screen hands-free Pakman (no typing): talks, listens, shows the green triangle")
     jv.add_argument("--open-mic", action="store_true", help="no wake word: always listening (use with only-my-voice)")
     jv.add_argument("--no-screen", action="store_true", help="voice only, don't open the full-screen face")
     jv.add_argument("--windowed", action="store_true", help="a normal window instead of full screen")
     jv.add_argument("--autostart", action="store_true", help="open it automatically when you log in")
     jv.add_argument("--no-autostart", action="store_true", help="stop opening it at login")
-    jv.add_argument("--stop", action="store_true", help="stop a running PacMan")
+    jv.add_argument("--stop", action="store_true", help="stop a running Pakman")
     jv.set_defaults(fn=cmd_jarvis)
     sub.add_parser("window", help="desktop window with mic button, STOP button, tray icon and push-to-talk hotkey").set_defaults(fn=cmd_window)
-    sh = sub.add_parser("shell-hook", help="let PacMan see failed commands in your terminal (bash/zsh/fish)")
+    sh = sub.add_parser("shell-hook", help="let Pakman see failed commands in your terminal (bash/zsh/fish)")
     sh.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"])
     sh.add_argument("--install", action="store_true", help="add it to your shell startup file")
     sh.add_argument("--uninstall", action="store_true", help="remove it")
@@ -1164,18 +1164,18 @@ def build_parser() -> argparse.ArgumentParser:
     ru.add_argument("command", nargs=argparse.REMAINDER)
     ru.set_defaults(fn=cmd_run)
     sub.add_parser("explain", help="explain why the last failed command failed").set_defaults(fn=cmd_explain)
-    ve = sub.add_parser("voice-enroll", help="teach PacMan your voice so it can ignore other voices")
+    ve = sub.add_parser("voice-enroll", help="teach Pakman your voice so it can ignore other voices")
     ve.add_argument("--test", action="store_true", help="check whether a spoken sentence sounds like you")
     ve.add_argument("--clear", action="store_true", help="delete the voiceprint")
     ve.set_defaults(fn=cmd_voice_enroll)
     sub.add_parser("speed", help="time a few requests and show where the time goes (and how to make it faster)").set_defaults(fn=cmd_speed)
     sub.add_parser("hardware", help="will your AI model run well on this PC? (RAM / VRAM / CPU check, suggests a model)").set_defaults(fn=cmd_hardware)
-    sub.add_parser("self-audit", help="read-only check of what is weak or missing in PacMan, ranked").set_defaults(fn=cmd_audit_self)
+    sub.add_parser("self-audit", help="read-only check of what is weak or missing in Pakman, ranked").set_defaults(fn=cmd_audit_self)
     vt = sub.add_parser("voice-tune", help="calibrate the microphone (how loud counts as speech) for your room")
     vt.add_argument("--dry-run", action="store_true", help="measure and show, don't change settings")
     vt.set_defaults(fn=cmd_voice_tune)
     sub.add_parser("ptt", help="push-to-talk once: speak one request, hear the answer (bind this to a key)").set_defaults(fn=cmd_ptt)
-    th = sub.add_parser("think", help="show how PacMan would approach a request (analysis, model, no model call)")
+    th = sub.add_parser("think", help="show how Pakman would approach a request (analysis, model, no model call)")
     th.add_argument("text", nargs="*")
     th.set_defaults(fn=cmd_think)
     sy = sub.add_parser("say", help="speak text aloud (tests your voice)")

@@ -30,4 +30,4 @@ class Notice(PMCase):
     def test_untrusted_sources_never_count(self):
         app = self.make_app()
         app.ask("I live in Narnia", approver=AlwaysYes(), source="web")
-        self.assertFalse(any("Narnia" in m["text"] for m in app.memory.recent(20)))
+        self.assertFalse(any("Narnia" in m["text"] for m in app.memory.recent(20)), app.memory.recent(20))

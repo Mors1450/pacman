@@ -1,4 +1,4 @@
-"""Self-improvement engine. PacMan can propose improvements to its own code and write new plugins - but under
+"""Self-improvement engine. Pakman can propose improvements to its own code and write new plugins - but under
 hard guard-rails:
 
   1. It can NEVER modify the security layer, the tool registry, the vault, backups, this engine, the config
@@ -74,11 +74,11 @@ class SelfImprover:
         try:
             rel = p.relative_to(root).as_posix()
         except ValueError:
-            raise PermissionError("self-improvement is limited to PacMan's own package files")
+            raise PermissionError("self-improvement is limited to Pakman's own package files")
         if paths.frozen() and self._dest(rel).is_file():
             p = self._dest(rel)                       # the already-improved version is the one to build on
         if not p.is_file() or p.suffix != ".py":
-            raise FileNotFoundError(f"{rel} is not a Python module of PacMan")
+            raise FileNotFoundError(f"{rel} is not a Python module of Pakman")
         if self.is_protected(rel):
             raise PermissionError(f"{rel} is protected - the self-improvement engine may never modify it")
         return p, rel
@@ -89,7 +89,7 @@ class SelfImprover:
         old = path.read_text(encoding="utf-8")
         if len(old) > MAX_FILE:
             raise ValueError(f"{rel} is too large to rewrite safely ({len(old)} chars)")
-        system = ("You are a careful senior Python engineer improving one module of PacMan, a local AI assistant. "
+        system = ("You are a careful senior Python engineer improving one module of Pakman, a local AI assistant. "
                   "Keep every public function/class name and signature unchanged so other modules keep working. "
                   "Make the smallest change that achieves the goal. Do not add new network, subprocess, eval or "
                   "file-deletion behaviour unless the goal explicitly requires it.\n"
@@ -137,7 +137,7 @@ class SelfImprover:
                 prop.tested, prop.test_report = True, "compiles, but no tests were available to run"
                 return True, prop.test_report
             argv = ([sys.executable, "--pm-helper", "unittest"] if paths.frozen() else [python_cmd(), "-m", "unittest", "discover", "-s", "tests"])
-            res = self.sandbox.run(argv, timeout=300 if paths.frozen() else 180,
+            res = self.sandbox.run(argv, timeout=600 if paths.frozen() else 480,
                                    cwd=stage, rw=[str(stage)], mem_mb=None,
                                    env={"PYTHONPATH": str(stage), "PACMAN_HOME": str(stage / "home")})
             prop.tested = True
@@ -174,7 +174,7 @@ class SelfImprover:
         self.pending.pop(prop_id, None)
         self.audit.log("self_improve_applied", id=prop_id, target=rel, snapshot=snap.name)
         self.bus.publish("self_improved", target=rel)
-        return f"applied to {rel}. Snapshot {snap.name} saved - undo with: rollback. Restart PacMan to load the change."
+        return f"applied to {rel}. Snapshot {snap.name} saved - undo with: rollback. Restart Pakman to load the change."
 
     def rollback(self) -> str:
         snaps = [s for s in self.backups.list() if "pre-improve" in s["name"]]
@@ -192,7 +192,7 @@ class SelfImprover:
         pdir = paths.sub("plugins") / name
         if pdir.exists():
             raise FileExistsError(f"plugin '{name}' already exists")
-        system = ("You write PacMan plugins. A plugin is one Python file defining register(api). Inside, call "
+        system = ("You write Pakman plugins. A plugin is one Python file defining register(api). Inside, call "
                   "api.add_tool(name, description, params_dict, function, risk=2) for each tool (names are auto-prefixed with the plugin name). "
                   "Tool functions take keyword args and return a string. Use only the standard library. "
                   "api.log(msg) and api.notify(title, msg) are available. Never read secrets or touch files outside the plugin's needs.\n"

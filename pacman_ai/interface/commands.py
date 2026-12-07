@@ -9,7 +9,7 @@ from ..util import iso
 
 QUIT = "__QUIT__"
 
-HELP = """PacMan commands
+HELP = """Pakman commands
   just type naturally - "open firefox", "research quantum batteries", "remind me at 5pm to call mom"
   /status            overall status          /sec        Guardian + security status
   /scan              security audit          /files      scan for suspicious files
@@ -17,10 +17,10 @@ HELP = """PacMan commands
   /tasks             live + recent tasks     /cancel [id]  cancel a task (or all)
   /goals             active goals            /remind     list reminders
   /mem <query>       search memory           /remember <text>
-  /good | /bad <why> feedback on the last answer (PacMan learns)    /skills  recipes it has learned   /dictate on|off   /hot [minutes]
+  /good | /bad <why> feedback on the last answer (Pakman learns)    /skills  recipes it has learned   /dictate on|off   /hot [minutes]
   /tools [query]     find tools              /plugins    plugin status
   /audit             verify audit trail      /strategy   what's working   /mistakes  recurring errors
-  /backup            snapshot PacMan         /clear      reset conversation
+  /backup            snapshot Pakman         /clear      reset conversation
   /briefing          daily briefing   /shutup  stop talking         /voice on|off  voice + wake word       /estop      EMERGENCY STOP      /resume   lift emergency stop
   /quit"""
 
@@ -110,7 +110,7 @@ def handle(app, line: str) -> str | None:
         return f"🛑 EMERGENCY STOP - killed {killed} process(es), cancelled {n} task(s). Type /resume when ready."
     if cmd == "resume":
         app.guardian.resume()
-        return "✅ resumed - PacMan is active again"
+        return "✅ resumed - Pakman is active again"
     if cmd == "voice":
         if arg in ("on", "start"):
             return app.start_voice()

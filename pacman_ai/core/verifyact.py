@@ -1,4 +1,4 @@
-"""Verify, don't assume: after an action PacMan checks the world to see that it really happened.
+"""Verify, don't assume: after an action Pakman checks the world to see that it really happened.
 
 "Opened the app" is only true if a process appears; "saved the file" only if it's on disk with the text in it. Each check is read-only
 and quick. If one fails, the failure is appended to the tool's result so the model (or you) sees it and tries something else, instead of

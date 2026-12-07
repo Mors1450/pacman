@@ -2,7 +2,7 @@
 
 What it records, every few seconds while you're at the computer: the program in front and its window title. That's all.
   * No screenshots, no keystrokes, no page contents (screen TEXT is the separate, optional `history.screen` feature).
-  * OFF until you turn it on (`activity.enabled`). When it's on, PacMan says so at start and the status line shows it.
+  * OFF until you turn it on (`activity.enabled`). When it's on, Pakman says so at start and the status line shows it.
   * Banking, password-manager, sign-in and private-browsing windows are recorded as "(private window)" with no title.
   * Secrets that look like keys/passwords inside a title are masked. Nothing is recorded while you're idle, paused, or after an emergency stop.
   * "pause activity for an hour", "forget the last 30 minutes", "clear my activity" - all work. Entries expire after `activity.keep_days` (30).

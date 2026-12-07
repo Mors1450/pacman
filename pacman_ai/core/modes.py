@@ -1,4 +1,4 @@
-"""Operating modes: how PacMan approaches things right now. Switch by voice: "developer mode", "research mode", "safe mode", "normal mode".
+"""Operating modes: how Pakman approaches things right now. Switch by voice: "developer mode", "research mode", "safe mode", "normal mode".
 
 A mode changes three real things: which tools are offered first (so prompts stay small and the model picks better), a short instruction
 added to the model's prompt, and how many steps it may take. `safe` is different: it is enforced by the Guardian - only read-only tools

@@ -167,7 +167,7 @@ class Phone(PMCase):
     def test_stop_and_status(self):
         self.pair()
         self.msg("/status")
-        self.assertIn("PacMan v", self.last())
+        self.assertIn("Pakman v", self.last())
         self.msg("/stop")
         self.assertTrue(self.app.guardian.estopped)
         self.assertIn("Emergency stop", self.last())

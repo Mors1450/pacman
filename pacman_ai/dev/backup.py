@@ -1,8 +1,8 @@
 """Backups and rollback.
 
-* snapshots  - tar.gz of PacMan's own code, config and database; restorable (and the restore itself is
+* snapshots  - tar.gz of Pakman's own code, config and database; restorable (and the restore itself is
                snapshotted first, so a rollback can be rolled back)
-* file backups - every file PacMan overwrites or deletes is copied aside first
+* file backups - every file Pakman overwrites or deletes is copied aside first
 """
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ class BackupManager:
                 restored.append("config")
             if what in ("data", "all") and (tmp_p / "data/pacman.db").exists():
                 shutil.copy2(tmp_p / "data/pacman.db", paths.file("pacman.db"))
-                restored.append("data (restart PacMan to reload)")
+                restored.append("data (restart Pakman to reload)")
         return f"restored {', '.join(restored) or 'nothing'} from {arc.name} (safety snapshot: {safety.name})"
 
     # ---- per-file backups

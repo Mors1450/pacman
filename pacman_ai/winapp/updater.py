@@ -1,5 +1,5 @@
 """Application updater. Checks a small JSON manifest, downloads the new Pakman-Setup.exe, VERIFIES its SHA-256, then runs it silently.
-The installer replaces program files only; settings, memory, conversations and projects live in %APPDATA%\\PacMan and are never touched.
+The installer replaces program files only; settings, memory, conversations and projects live in %APPDATA%\\Pakman and are never touched.
 
 Manifest (host it anywhere over HTTPS, e.g. a GitHub release asset):
     {"version": "3.17.0", "url": "https://.../Pakman-Setup.exe", "sha256": "<64 hex>", "notes": "what's new"}"""
@@ -76,6 +76,6 @@ def sha256_file(path: Path) -> str:
 
 
 def run_installer(path: Path, silent: bool = True) -> None:
-    """Start the installer and let it close/restart PacMan. /SILENT shows a progress bar only; /CLOSEAPPLICATIONS + /RESTARTAPPLICATIONS are Inno Setup flags."""
+    """Start the installer and let it close/restart Pakman. /SILENT shows a progress bar only; /CLOSEAPPLICATIONS + /RESTARTAPPLICATIONS are Inno Setup flags."""
     args = [str(path)] + (["/SILENT", "/CLOSEAPPLICATIONS", "/RESTARTAPPLICATIONS", "/NOCANCEL"] if silent else [])
     subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0)

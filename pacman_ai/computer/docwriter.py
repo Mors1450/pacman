@@ -46,6 +46,8 @@ def docx_xml(title: str, content: str) -> str:
 def create(path: str, content: str, title: str = "") -> str:
     p = Path(path).expanduser()
     ext = p.suffix.lower()
+    if ext not in (".docx", ".html", ".htm", ".md", ".txt", ".csv", ".tsv"):
+        raise ValueError("supported types: .docx .html .md .txt .csv (for PDF: create .docx/.html and print or export it)")
     p.parent.mkdir(parents=True, exist_ok=True)
     if ext == ".docx":
         with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:

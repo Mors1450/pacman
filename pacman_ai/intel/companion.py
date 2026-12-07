@@ -1,7 +1,7 @@
 """Companion: a private place to talk things through. It listens, reflects, asks one gentle question at a time, and can walk you through
 calming exercises. It is NOT a therapist, doctor or crisis service, and it says so honestly. What it does that a friend can't: it's there at 3am.
 Rules built in (deliberately):
-  * CRISIS: if you mention suicide or hurting yourself, PacMan answers immediately with a fixed, caring message and real helplines. No AI model
+  * CRISIS: if you mention suicide or hurting yourself, Pakman answers immediately with a fixed, caring message and real helplines. No AI model
     is involved in that reply, so it can't be talked out of it or get it wrong.
   * PRIVACY: these conversations are NOT saved to memory, training traces, skills, learning, the study list or the audit log (the log only
     records that a talk happened). The chat history lives in RAM and vanishes when you end the talk or restart. By default the reply is
@@ -87,7 +87,7 @@ class Companion:
 
     # ---------------------------------------------------------------- main entry
     def handle(self, text: str) -> str | None:
-        """Returns a reply if this message belongs to companion mode, else None (normal PacMan)."""
+        """Returns a reply if this message belongs to companion mode, else None (normal Pakman)."""
         t = (text or "").strip()
         if self.active and time.time() - self.last_seen > 1800:
             self.end()

@@ -1,7 +1,7 @@
 """Conversation memory for follow-ups: "send that to him", "open it", "make it shorter", "say that again", "do it again",
 "no, the other one".
 
-PacMan keeps a small, short-lived picture of the last thing you were doing (who, which file, which app, what it said, what it did) and uses it to
+Pakman keeps a small, short-lived picture of the last thing you were doing (who, which file, which app, what it said, what it did) and uses it to
   * rewrite a vague request into a precise one BEFORE it is parsed ("text him I'm late" -> "text John Smith I'm late"),
   * answer instantly where no model is needed ("say that again", "do that again"),
   * hand the model the missing context when it does need to think, and warn it off repeating something you just rejected,
@@ -148,7 +148,7 @@ class Dialog:
         return hits[0] if len(hits) == 1 else ""
 
     def interrupted(self, spoken: str, full: str) -> None:
-        """You cut PacMan off. Remember what it had said so far, so your next words are understood as a reply to it."""
+        """You cut Pakman off. Remember what it had said so far, so your next words are understood as a reply to it."""
         if not self.enabled():
             return
         self.s["interrupted"] = {"ts": self.now(), "spoken": oneline(spoken, 400), "full": oneline(full, 600)}
@@ -189,7 +189,7 @@ class Dialog:
         intr = self.s.get("interrupted") or {}
         was_interrupted = bool(intr) and self.now() - intr.get("ts", 0) <= float(self.cfg.get("dialog.interrupt_secs", 25))
 
-        # 0. PacMan just asked "what would you like to watch?" - a short reply that isn't a command of its own is the answer
+        # 0. Pakman just asked "what would you like to watch?" - a short reply that isn't a command of its own is the answer
         aw = self.awaiting() if getattr(self, "awaiting", None) else None
         if aw and aw[0] == "youtube" and self.now() - aw[1] < 45 and len(low.split()) <= 8:
             from . import offline

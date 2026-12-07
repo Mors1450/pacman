@@ -30,7 +30,7 @@ class Notifier:
             self.bus.publish("notify", title=title, message=message)
         if shutil.which("notify-send") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
             try:
-                subprocess.Popen(["notify-send", "-a", "PacMan", "-u", urgency, "-i", "dialog-information", title, message[:300]],
+                subprocess.Popen(["notify-send", "-a", "Pakman", "-u", urgency, "-i", "dialog-information", title, message[:300]],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=_gui_env(), start_new_session=True)
             except OSError:
                 pass

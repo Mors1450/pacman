@@ -1,13 +1,13 @@
 """Voice: wake word + speech-to-text (Vosk, offline) and text-to-speech (Piper neural voice if installed, else espeak-ng).
 
 Everything stays on your machine. One-command setup:   pacman-ai voice-setup
-Then `/voice on` in the dashboard (or `pacman-ai config set voice.enabled true`). Say "PacMan" ... then your request.
+Then `/voice on` in the dashboard (or `pacman-ai config set voice.enabled true`). Say "Pakman" ... then your request.
 
 Listening modes (say them any time): "start dictation" / "stop dictation" turns everything you say into a timestamped note file
 (~/.pacman/notes); "stay awake for 10 minutes" / "go to sleep" removes the need for the wake word for a while (auto-expires, 30 min max).
-PacMan only listens locally; nothing is recorded to disk except dictation you start yourself.
+Pakman only listens locally; nothing is recorded to disk except dictation you start yourself.
 
-Hands-free conversation: after PacMan answers out loud it keeps listening for `voice.follow_up_secs` seconds, so you can
+Hands-free conversation: after Pakman answers out loud it keeps listening for `voice.follow_up_secs` seconds, so you can
 reply without saying the wake word again. Say "that's all", "thank you" or "never mind" to end the conversation early.
 """
 from __future__ import annotations
@@ -136,10 +136,10 @@ def rms_of(data: bytes) -> int:
 
 
 class BargeIn:
-    """Voice-activity detection for talking OVER PacMan (barge-in).
+    """Voice-activity detection for talking OVER Pakman (barge-in).
 
-    The microphone also hears PacMan's own voice from the speakers, and there is no echo cancellation, so "is it loud?" is not enough.
-    Instead it keeps the loudest level of PacMan's OWN voice over the last ~1.5 s (`recent`) and fires when you are clearly and
+    The microphone also hears Pakman's own voice from the speakers, and there is no echo cancellation, so "is it loud?" is not enough.
+    Instead it keeps the loudest level of Pakman's OWN voice over the last ~1.5 s (`recent`) and fires when you are clearly and
     steadily louder than that: `ratio` times louder (and above an absolute `floor`) for `need_ms` of audio in a row. The first
     `warm_ms` of speech are ignored (the speakers haven't started yet and the room is settling). `sensitivity` 1-10 sets ratio, floor and
     how long you must speak: 10 reacts within about 0.15 s even over speakers, 1 needs a deliberate, loud interruption (headphones are best)."""
@@ -158,7 +158,7 @@ class BargeIn:
         self._recent: list[int] = []
 
     def feed(self, level: int) -> bool:
-        """One chunk's loudness (rms), only while PacMan is speaking. True = you interrupted."""
+        """One chunk's loudness (rms), only while Pakman is speaking. True = you interrupted."""
         self._seen += 1
         base = max(self._recent) if self._recent else 0
         if self._seen <= self.warm:
@@ -185,10 +185,10 @@ STOP_WORDS = ["stop", "wait", "cancel", "quiet", "enough", "hold on", "never min
 
 
 class StopWatch:
-    """Hears "stop" / "wait" / "cancel" WHILE PacMan is talking (the normal recogniser is deaf during speech so it doesn't transcribe itself).
+    """Hears "stop" / "wait" / "cancel" WHILE Pakman is talking (the normal recogniser is deaf during speech so it doesn't transcribe itself).
 
     A tiny recogniser that only knows a handful of words runs on the microphone during speech; anything else is "[unk]". It must hear the
-    same stop word in `need` consecutive audio chunks (~0.2 s) so a stray syllable in PacMan's own voice doesn't cut it off. Works best
+    same stop word in `need` consecutive audio chunks (~0.2 s) so a stray syllable in Pakman's own voice doesn't cut it off. Works best
     with headphones or a moderate speaker volume (a speaker right next to the mic can still confuse it - turn off with voice.stop_word)."""
 
     def __init__(self, recognizer, need: int = 2):
@@ -358,7 +358,7 @@ class Voice:
         if self.piper_model() and self._piper_bin() and self._player(22050):
             return "piper"
         if IS_WIN:
-            return "sapi"                                # the built-in Windows voice: always there, so PacMan is never mute
+            return "sapi"                                # the built-in Windows voice: always there, so Pakman is never mute
         for e in ("espeak-ng", "spd-say", "espeak"):
             if shutil.which(e):
                 return e
@@ -520,11 +520,11 @@ class Voice:
     _ack_timer: threading.Timer | None = None
 
     def spoken_this_turn(self) -> str:
-        """What PacMan has actually said out loud since your last request (so an interruption knows where it was cut off)."""
+        """What Pakman has actually said out loud since your last request (so an interruption knows where it was cut off)."""
         return " ".join(self._turn_spoken)
 
     def turn_text(self) -> str:
-        """Everything PacMan meant to say in answer to your last request."""
+        """Everything Pakman meant to say in answer to your last request."""
         return " ".join(self._turn_full)
 
     def wake_free_now(self) -> bool:
@@ -783,7 +783,7 @@ class Voice:
         return (now or time.time()) < self._hot_until
 
     def listen_now(self, secs: float = 20.0) -> None:
-        """Take your next sentence without the wake word (used right after PacMan asks you a question)."""
+        """Take your next sentence without the wake word (used right after Pakman asks you a question)."""
         self._followup_until = time.time() + secs
 
     def set_hot(self, minutes: float) -> float:
@@ -804,7 +804,7 @@ class Voice:
 
     def route(self, text: str) -> str:
         """Decide what an utterance is. Returns: 'meta' (a listening-mode command, already handled), 'dictation' (saved as a note),
-        'end' (end the conversation window) or 'command' (send to PacMan)."""
+        'end' (end the conversation window) or 'command' (send to Pakman)."""
         t = text.lower().strip(" .!,")
         if re.match(r"^(?:start|begin)\s+(?:dictation|taking notes|notes)$|^take\s+(?:a\s+)?notes?$|^dictate$", t):
             self.dictation = True
@@ -869,7 +869,7 @@ class Voice:
         if self.cfg.get("voice.warm_up", True):
             threading.Thread(target=self.warm_up, name="voice-warm", daemon=True).start()
             threading.Thread(target=lambda: self.ears() and self.ears().warm_up(), name="whisper-warm", daemon=True).start()
-        return f"🎤 voice on ({self.engine()} voice) - say \"PacMan\" then your request"
+        return f"🎤 voice on ({self.engine()} voice) - say \"Pakman\" then your request"
 
     def warm_up(self) -> bool:
         """Say a silent line once so the voice model is already in memory when the first real answer comes (otherwise that one is slow).
@@ -1013,7 +1013,7 @@ class Voice:
                                 self.bus.publish("voice_unsure", text=out.text)
                             self.speak(out.question, follow=True)
                             return
-                except Exception as e:  # noqa: BLE001 - hearing repair must never stop PacMan from hearing you
+                except Exception as e:  # noqa: BLE001 - hearing repair must never stop Pakman from hearing you
                     self.last_error = f"voice repair failed: {e}"
             self._tls.wake_free = wake_free
             if self.on_features and who == "owner":
@@ -1040,7 +1040,7 @@ class Voice:
         wake_rec.SetWords(True)
         cmd_rec = KaldiRecognizer(model, 16000)
         try:
-            cmd_rec.SetWords(True)                             # per-word confidence: lets PacMan tell "heard clearly" from "guessed"
+            cmd_rec.SetWords(True)                             # per-word confidence: lets Pakman tell "heard clearly" from "guessed"
         except Exception:  # noqa: BLE001
             pass
         # (created ONCE and Reset() per command: building one per utterance was a visible delay
@@ -1091,7 +1091,7 @@ class Voice:
                         continue
                     if use_barge and mode == "wake":
                         recent_chunks.append(data)
-                        if barge.feed(rms_of(data)):          # you talked over PacMan: stop talking at once and listen
+                        if barge.feed(rms_of(data)):          # you talked over Pakman: stop talking at once and listen
                             heard_first = list(recent_chunks)            # the first words of your interruption were already spoken: keep them
                             recent_chunks.clear()
                             self.shut_up()
@@ -1194,7 +1194,7 @@ class Voice:
     _tap = None
 
     def record_sentence(self, max_secs: float = 10.0, silence_secs: float = 1.0, wait_idle: float = 20.0) -> bytes:
-        """Borrow the running microphone stream for ONE sentence (two programs can't both record from the same device). Waits until PacMan
+        """Borrow the running microphone stream for ONE sentence (two programs can't both record from the same device). Waits until Pakman
         has finished talking, then returns the raw 16-bit 16 kHz audio of the next thing you say ('' if you said nothing)."""
         import queue
         from ..security.voiceprint import capture_pcm

@@ -1,6 +1,6 @@
 """`pacman-ai jarvis`: start everything and show the face. No typing: one command (or log in and it's already there).
 
-  * starts PacMan's services, the microphone loop and a tiny local web server (127.0.0.1 only, same token protection as the HUD),
+  * starts Pakman's services, the microphone loop and a tiny local web server (127.0.0.1 only, same token protection as the HUD),
   * opens the face full-screen in a browser kiosk window (Chrome/Chromium/Firefox, whichever you have) with its own throw-away profile,
   * speaks and listens by voice; asks for approvals out loud; says short progress lines while it works.
 
@@ -154,7 +154,7 @@ def preflight(app, browser=None, display=True, daemon_active: bool = False) -> l
     if app.cfg.get("voice.open_mic") and v.speaker_mode() == "off":
         out.append(Problem(False, "open mic is on but only-my-voice is off, so anyone (or the TV) can give it orders", "pacman-ai voice-enroll, then config set voice.speaker_mode soft"))
     if daemon_active:
-        out.append(Problem(False, "the background service is also running, so two copies of PacMan would both listen", "pacman-ai service uninstall   (jarvis mode replaces it)"))
+        out.append(Problem(False, "the background service is also running, so two copies of Pakman would both listen", "pacman-ai service uninstall   (jarvis mode replaces it)"))
     if not (shutil.which("xdotool") or os.environ.get("WAYLAND_DISPLAY")):
         out.append(Problem(False, "xdotool is missing, so it can't click/type/open windows for you", "sudo apt install xdotool wmctrl"))
     return out
@@ -179,7 +179,7 @@ def running_pid() -> int | None:
         if IS_WIN:                                       # os.kill(pid, 0) would TERMINATE the process on Windows
             if not pid_alive(pid):
                 return None
-            try:                                         # a recycled process id must not look like a running PacMan
+            try:                                         # a recycled process id must not look like a running Pakman
                 import subprocess
                 out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=8).stdout.lower()
                 return pid if ("pacman" in out or "python" in out) else None
@@ -212,18 +212,18 @@ def release_pid() -> None:
 def stop_running() -> str:
     pid = running_pid()
     if not pid:
-        return "PacMan (jarvis mode) isn't running."
+        return "Pakman (jarvis mode) isn't running."
     from ..compat import kill_pid
     if os.name == "nt":
         kill_pid(pid)
     else:
         os.kill(pid, signal.SIGTERM)
-    return f"Stopping PacMan (process {pid})."
+    return f"Stopping Pakman (process {pid})."
 
 
 # ---------------------------------------------------------------------------- keeping it alive and friendly
 class Watchdog:
-    """The microphone loop is a thread; if the recorder dies (a USB mic unplugged, a sound-server restart) the thread ends and PacMan goes deaf
+    """The microphone loop is a thread; if the recorder dies (a USB mic unplugged, a sound-server restart) the thread ends and Pakman goes deaf
     without a word. This restarts it - at most `max_per_hour` times - and tells the screen when it can't."""
 
     def __init__(self, app, max_per_hour: int = 6, now=time.time):
@@ -258,7 +258,7 @@ class Watchdog:
 
 
 def todays_briefing(app, say_fn, now=time.time, hours=(4, 23)) -> bool:
-    """Speak a short morning briefing the FIRST time PacMan starts each day (jarvis.briefing = false to turn off). True if it spoke."""
+    """Speak a short morning briefing the FIRST time Pakman starts each day (jarvis.briefing = false to turn off). True if it spoke."""
     if not app.cfg.get("jarvis.briefing", True):
         return False
     lt = time.localtime(now())
@@ -312,7 +312,7 @@ def first_run_offer(app, say_fn) -> bool:
 def run(app, open_mic: bool = False, screen: bool = True, fullscreen: bool = True, say=print, popen=subprocess.Popen) -> int:
     from .hud import HudServer
     if not claim_pid():
-        say("PacMan is already running (pacman-ai jarvis --stop to stop it).")
+        say("Pakman is already running (pacman-ai jarvis --stop to stop it).")
         return 1
     stop = app.quit_event
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -346,7 +346,7 @@ def run(app, open_mic: bool = False, screen: bool = True, fullscreen: bool = Tru
             time.sleep(0.5)
         watchdog = Watchdog(app)
         if app.voice and app.voice.engine() != "none" and not app.face.notice:
-            app.voice.speak("PacMan online.", follow=False)
+            app.voice.speak("Pakman online.", follow=False)
             if getattr(app.voice, "listening", False) or "voice on" in started:
                 watchdog.expect()
             threading.Thread(target=lambda: (todays_briefing(app, lambda t: app.voice.speak(t, follow=False)),
@@ -359,7 +359,7 @@ def run(app, open_mic: bool = False, screen: bool = True, fullscreen: bool = Tru
             size = (int(m.group(1)), int(m.group(2))) if m else screen_size()
             cmd = browser_command(browser[0], browser[1], hud.face_url(), profile, fullscreen, size=size)
             proc = popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            say("  Close the screen with Alt+F4 (PacMan keeps listening) - or say \"quit PacMan\". Stop everything: pacman-ai jarvis --stop")
+            say("  Close the screen with Alt+F4 (Pakman keeps listening) - or say \"quit Pakman\". Stop everything: pacman-ai jarvis --stop")
         elif screen:
             say("  (no browser, so no screen - voice only)")
         beat = 0
@@ -371,7 +371,7 @@ def run(app, open_mic: bool = False, screen: bool = True, fullscreen: bool = Tru
                 except Exception:  # noqa: BLE001
                     pass
             if proc is not None and proc.poll() is not None:
-                say("  the screen was closed - still listening. (say \"quit PacMan\" to stop)")
+                say("  the screen was closed - still listening. (say \"quit Pakman\" to stop)")
                 proc = None
         return 0
     finally:

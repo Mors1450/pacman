@@ -1,4 +1,4 @@
-import hashlib, http.server, os, threading, unittest, json
+import hashlib, http.server, os, socket, threading, unittest, json
 from pathlib import Path
 from base import AlwaysYes, PMCase
 from pacman_ai.computer import web
@@ -37,6 +37,12 @@ class Download(PMCase):
         cls.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         cls.port = cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        try:
+            with socket.create_connection(("127.0.0.1", cls.port), timeout=2):
+                pass
+        except PermissionError as e:
+            cls.srv.shutdown()
+            raise unittest.SkipTest(f"sandbox blocks loopback sockets: {e}") from e
 
     @classmethod
     def tearDownClass(cls):

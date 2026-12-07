@@ -23,7 +23,11 @@ PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"
 
 # setting key -> (kind, extra).  Only these can be changed from the page; everything is validated.
 SETTINGS: dict[str, tuple[str, object]] = {
-    "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.temperature": ("float", (0.0, 1.5)),
+    "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.openai_compatible_url": ("url", 240),
+    "brain.openai_compatible_model": ("str", 120), "brain.openai_compatible_vision": ("bool", None),
+    "brain.cloud_model": ("str", 120), "brain.cloud_fast_model": ("str", 120),
+    "brain.allow_paid_calls": ("bool", None), "brain.preferred_provider": ("enum", ("auto", "ollama", "openai_compatible", "anthropic_fast", "anthropic")),
+    "brain.temperature": ("float", (0.0, 1.5)),
     "notify.enabled": ("bool", None), "security.notify_min_severity": ("enum", ("low", "medium", "high")), "brain.mode": ("enum", ("auto", "local", "cloud")), "brain.num_ctx": ("int", (2048, 65536)),
     "voice.enabled": ("bool", None), "voice.wake_words": ("list", 8), "voice.speak_replies": ("bool", None), "voice.speed": ("float", (0.5, 2.0)),
     "voice.piper_voice": ("str", 80), "voice.sapi_voice": ("str", 80), "voice.barge_in": ("bool", None), "voice.wake_confidence": ("float", (0.0, 1.0)),
@@ -109,6 +113,7 @@ class GuiApi:
         self._gen = 0                                       # bumped by Stop / switching conversations: replies from before it are dropped
         self.morning_until = 0.0                            # set by the morning briefing: the Pakman screen goes full sphere meanwhile
         self._load_chat()
+        self._restore_context()
         self.pull = {"model": "", "status": "", "pct": 0, "done": True, "error": ""}
         self._shown_alerts: set = set()
         self.vdl = {"voice": "", "pct": 0, "done": True, "error": ""}
@@ -197,8 +202,25 @@ class GuiApi:
         except OSError:
             pass                                                # a full disk must not break chatting
 
+    def _restore_context(self) -> None:
+        """The saved chat is also the assistant's active short-term context after restart or conversation switching."""
+        rows = []
+        for m in self.transcript:
+            who = m.get("who")
+            if who == "you":
+                role = "user"
+            elif who in ("pacman", "pakman"):
+                role = "assistant"
+            else:
+                continue
+            rows.append({"role": role, "content": m.get("text", "")})
+        try:
+            self.app.orchestrator.restore_history(rows)
+        except Exception:  # noqa: BLE001 - persisted UI history must not prevent the app from starting
+            pass
+
     def conversation(self, b: dict) -> dict:
-        """new / switch / delete / rename. Each conversation has its own context: the model's short-term memory is reset when you change."""
+        """new / switch / delete / rename. Each conversation restores its own recent context; switching never mixes chats."""
         act = str(b.get("action") or "")
         with self.lock:
             if act == "new":
@@ -237,6 +259,7 @@ class GuiApi:
         try:
             self.app.orchestrator.cancel_all()
             self.app.orchestrator.reset()
+            self._restore_context()
         except Exception:  # noqa: BLE001
             pass
         return {"ok": True, "id": self.active}
@@ -299,7 +322,7 @@ class GuiApi:
         if path in PAGES:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
-        routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/activity": self.activity,
+        routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity,
                   "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:

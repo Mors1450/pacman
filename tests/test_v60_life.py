@@ -341,6 +341,7 @@ class Triage(PMCase):
 
     def test_draft_needs_a_real_model(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         app.mailtriage = MT.MailTriage(self.mail, app.db, app.router, app.cfg)
         with self.assertRaisesRegex(RuntimeError, "needs an AI model"):
             app.mailtriage.draft_reply("1")
@@ -380,6 +381,7 @@ class EndToEnd(PMCase):
 
     def test_phrases_run_end_to_end_offline(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         yes = AlwaysYes()
         r = app.ask("start a focus session for 20 minutes on algebra", approver=yes)
         self.assertIn("20 minutes on algebra", r.answer)

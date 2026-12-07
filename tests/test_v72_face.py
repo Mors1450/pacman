@@ -125,7 +125,7 @@ class Page(PMCase):
             self.assertIn("requestAnimationFrame", js)
             self.assertIn("rotate", js)
             st = json.loads(self.get(base + "/api/face", cookie)[1])
-            self.assertEqual((st["mood"], st["angle"], st["title"], st["credit"]), ("idle", 75, "PacMan", "Made By ISF Intel Sonic Framework"))
+            self.assertEqual((st["mood"], st["angle"], st["title"], st["credit"]), ("idle", 75, "Pakman", "Made By ISF Intel Sonic Framework"))
             app.bus.publish("speaking", on=True)
             self.assertEqual(json.loads(self.get(base + "/api/face", cookie)[1])["mood"], "speaking")
             app.cfg.set("face.angle", 9999)

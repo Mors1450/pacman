@@ -1,4 +1,4 @@
-"""Object memory: show PacMan something, tell it what it is, and it recognises it next time - and gets better when you correct it.
+"""Object memory: show Pakman something, tell it what it is, and it recognises it next time - and gets better when you correct it.
 
     teach:     "remember this as my multimeter"   (camera photo, or the screen, or an image file)  - show it from a few angles
     identify:  "what am I holding?"               -> "That looks like your multimeter (91% match to what you taught me)."

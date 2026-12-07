@@ -1,4 +1,4 @@
-"""System-tray icon (optional: needs pystray + Pillow, which the installer bundles). Everything is best-effort; PacMan works without it."""
+"""System-tray icon (optional: needs pystray + Pillow, which the installer bundles). Everything is best-effort; Pakman works without it."""
 from __future__ import annotations
 
 

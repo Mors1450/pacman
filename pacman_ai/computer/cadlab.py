@@ -1,4 +1,4 @@
-"""3D design lab. Describe a part -> PacMan writes OpenSCAD code you can edit, and (for simple shapes) builds a real STL file and an isometric SVG
+"""3D design lab. Describe a part -> Pakman writes OpenSCAD code you can edit, and (for simple shapes) builds a real STL file and an isometric SVG
 preview itself, with a filament estimate. Anything more complex is rendered by OpenSCAD when it's installed (sudo apt install openscad).
 Design rules: all sizes in millimetres, every number is range-checked, and model-written OpenSCAD is validated (no include/use/import/surface,
 so a model can't make OpenSCAD read arbitrary files)."""

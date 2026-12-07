@@ -45,7 +45,7 @@ class ModelRouter:
     def arms(self, complexity: str, need_vision: bool = False, local_only: bool = False) -> list[str]:
         mode = self.cfg.get("brain.mode", "auto")
         cap = int(self.cfg.get("brain.max_cloud_calls_per_day", 500))
-        over_cap = self.strategy.calls_today("anthropic") >= cap
+        over_cap = self.strategy.calls_today("cloud:") + self.strategy.calls_today("anthropic") >= cap
         names = []
         for n, b in self.backends.items():
             if b.kind == "offline" or not b.available():
@@ -54,17 +54,26 @@ class ModelRouter:
                 continue
             if mode == "cloud" and b.kind != "cloud":
                 continue
+            # Paid/remote models never enter automatic selection. Cloud must be selected
+            # explicitly and its separate opt-in must be enabled before remote inference.
+            if b.kind == "cloud" and (mode != "cloud" or not self.cfg.get("brain.allow_paid_calls", False)):
+                continue
             if b.kind == "cloud" and over_cap:
                 continue
             if need_vision and not b.supports_vision:
                 continue
             names.append(n)
         priors = {
-            "simple": {"ollama": 0.4, "anthropic_fast": 0.3, "anthropic": 0.0},
-            "normal": {"anthropic": 0.3, "anthropic_fast": 0.15, "ollama": 0.1},
-            "hard": {"anthropic": 0.5, "anthropic_fast": -0.2, "ollama": 0.0},
+            "simple": {"ollama": 0.4, "openai_compatible": 0.2, "anthropic_fast": 0.3, "anthropic": 0.0},
+            "normal": {"anthropic": 0.3, "anthropic_fast": 0.15, "ollama": 0.1, "openai_compatible": 0.1},
+            "hard": {"anthropic": 0.5, "anthropic_fast": -0.2, "ollama": 0.0, "openai_compatible": 0.0},
         }[complexity]
-        return self.strategy.rank(complexity, names, priors)
+        ranked = self.strategy.rank(complexity, names, priors)
+        preferred = str(self.cfg.get("brain.preferred_provider", "auto") or "auto").strip()
+        if preferred != "auto" and preferred in ranked:
+            ranked.remove(preferred)
+            ranked.insert(0, preferred)
+        return ranked
 
     def complete(self, messages, system, hint: str = "", images=None, max_tokens: int | None = None,
                  temperature: float | None = None, json_mode: bool = False, local_only: bool = False,
@@ -95,7 +104,7 @@ class ModelRouter:
                 self.strategy.record_arm(complexity, arm, False, time.time() - t0)
                 continue
             if b.kind == "cloud":
-                self.strategy.count_call("anthropic")
+                self.strategy.count_call("cloud:" + arm)
             self.last = Completion(text, arm, time.time() - t0, complexity,
                                    getattr(b, "last_model", ""), bool(getattr(b, "last_native", False)))
             return self.last
@@ -118,12 +127,43 @@ class ModelRouter:
             out[n] = {"kind": b.kind, "available": b.available()}
         return out
 
+    def provider_health(self) -> dict:
+        """One provider-neutral health report per configured backend."""
+        out = {}
+        for name, backend in self.backends.items():
+            try:
+                out[name] = backend.health()
+            except Exception as e:  # provider diagnostics must not take down the assistant
+                out[name] = {"ok": False, "provider": name, "kind": backend.kind,
+                             "error": f"{type(e).__name__}: {str(e)[:200]}"}
+        return out
+
+    def model_catalog(self) -> list[dict]:
+        """Aggregate normalized model records while isolating individual provider failures."""
+        out = []
+        for name, backend in self.backends.items():
+            try:
+                out.extend(backend.list_models())
+            except Exception:
+                continue
+        return out
+
+    def model_info(self, provider: str, model: str | None = None) -> dict:
+        backend = self.backends.get(provider)
+        if backend is None:
+            raise ValueError(f"unknown provider: {provider}")
+        return backend.model_info(model)
+
     def active_label(self) -> str:
         if self.last:
             return self.last.backend
-        for n in ("anthropic", "ollama"):
+        if self.cfg.get("brain.mode", "auto") == "cloud" and self.cfg.get("brain.allow_paid_calls", False):
+            names = ("anthropic", "anthropic_fast", "openai_compatible")
+        else:
+            names = ("ollama", "openai_compatible")
+        for n in names:
             b = self.backends.get(n)
-            if b and b.available():
+            if b and b.available() and (b.kind != "cloud" or (self.cfg.get("brain.mode") == "cloud" and self.cfg.get("brain.allow_paid_calls", False))):
                 return n
         return "offline"
 

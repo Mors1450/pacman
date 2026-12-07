@@ -38,7 +38,7 @@ class SecurityCenter:
 
     # ---------------------------------------------------------------- alerts
     def raise_alert(self, sev: str, source: str, message: str, key: str | None = None) -> int | None:
-        if not self.owner:                                    # another PacMan process (the daemon) raises alerts
+        if not self.owner:                                    # another Pakman process (the daemon) raises alerts
             return None
         key = key or f"{source}:{message}"
         cooldown = float(self.cfg.get("security.alert_cooldown", 300))
@@ -64,7 +64,7 @@ class SecurityCenter:
         min_sev = self.cfg.get("security.notify_min_severity", "high")
         if self.notify and SEV_RANK.get(sev, 0) >= SEV_RANK.get(min_sev, 3):
             try:
-                self.notify(f"PacMan security: {sev.upper()}", message[:160])
+                self.notify(f"Pakman security: {sev.upper()}", message[:160])
             except Exception:
                 pass
         return aid

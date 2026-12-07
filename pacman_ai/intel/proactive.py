@@ -1,4 +1,4 @@
-"""Proactive nudges: PacMan notices things worth telling you without being asked (full disk, low battery, a week without a backup, an
+"""Proactive nudges: Pakman notices things worth telling you without being asked (full disk, low battery, a week without a backup, an
 event about to start...). At most `proactive.max_per_day` nudges a day, each kind at most once per day, never while the emergency stop is on."""
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ class Proactive:
                 continue
             self.sent[key] = time.strftime("%Y-%m-%d")
             nudges.sent(key)
-            app.notifier.send("PacMan", msg, "normal")
+            app.notifier.send("Pakman", msg, "normal")
             app.bus.publish("proactive", text=msg, key=key)
             if app.voice and app.cfg.get("voice.speak_replies", True) and not quiet and not focus:
                 app.voice.speak(msg, follow=True)               # follow=True: "thanks" / "not now" can be said without the wake word

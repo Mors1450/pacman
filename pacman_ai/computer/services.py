@@ -7,7 +7,7 @@ One command that knows how to reach lots of apps and sites, and falls back sensi
 HONEST LIMITS: this opens the right place with your search already typed in. It only STARTS PLAYING by itself where there is a real
 way to: Spotify (needs a free Spotify developer client id/secret in the vault: `vault set spotify_client_id` / `spotify_client_secret`;
 the Spotify desktop app must be installed), YouTube (needs yt-dlp), and local files/other searches through mpv + yt-dlp. Logging in to
-your accounts is always your job - PacMan never types passwords."""
+your accounts is always your job - Pakman never types passwords."""
 from __future__ import annotations
 
 import base64

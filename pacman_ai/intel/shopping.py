@@ -1,5 +1,5 @@
 """Shopping assistant: wishlist, price watching with alerts, comparison, and a monthly spending limit.
-HARD RULE: PacMan never clicks "Buy", never fills in card/payment details and never has your payment info. `buy` opens the product
+HARD RULE: Pakman never clicks "Buy", never fills in card/payment details and never has your payment info. `buy` opens the product
 page (after checking your monthly limit) and YOU place the order. Reasons: a web page could contain hidden instructions trying to
 trick an AI into spending your money, and an order can't be undone."""
 from __future__ import annotations
@@ -61,7 +61,7 @@ class Shopping:
             raise ValueError("url must start with http:// or https://")
         t = abs(to_cents(target)) if target not in (None, "") else None
         self.db.run("INSERT INTO wishlist(name,url,target) VALUES(?,?,?) ON CONFLICT(url) DO UPDATE SET name=?, target=?", (name[:100], url, t, name[:100], t))
-        return f"Watching '{name}'" + (f", will alert at or below {money(t)}" if t else "") + ". PacMan checks prices every 6 hours."
+        return f"Watching '{name}'" + (f", will alert at or below {money(t)}" if t else "") + ". Pakman checks prices every 6 hours."
 
     def remove(self, key: str) -> str:
         n = self.db.run("DELETE FROM wishlist WHERE id=? OR name LIKE ?", (int(key) if str(key).isdigit() else -1, f"%{key}%"))
@@ -135,7 +135,7 @@ class Shopping:
         page = open_page(r["url"])
         left = f" That leaves {money(lim - spent - price)} of this month's limit." if lim and price else ""
         return (f"Opened {r['name']} ({money(price) if price else 'check price'}) in your browser.{left} Review it and press the buy button yourself; "
-                f"PacMan never places orders or handles payment. Afterwards tell me 'I bought {r['name']}' so I log it. ({page})")
+                f"Pakman never places orders or handles payment. Afterwards tell me 'I bought {r['name']}' so I log it. ({page})")
 
     def bought(self, key: str, amount=None) -> str:
         r = self.db.one("SELECT * FROM wishlist WHERE id=? OR name LIKE ?", (int(key) if str(key).isdigit() else -1, f"%{key}%"))

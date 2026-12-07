@@ -1,4 +1,4 @@
-"""Smarter ears: repairs what the microphone heard BEFORE PacMan acts on it, and asks when it genuinely isn't sure.
+"""Smarter ears: repairs what the microphone heard BEFORE Pakman acts on it, and asks when it genuinely isn't sure.
 
 The small speech model mishears ("log into my account" for something else, "h w c d as be dark"). Acting on garbage is worse than asking.
 

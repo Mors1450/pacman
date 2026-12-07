@@ -1,4 +1,4 @@
-"""Protocols: your own named routines. "Movie night protocol" = a list of plain-English steps PacMan carries out in order.
+"""Protocols: your own named routines. "Movie night protocol" = a list of plain-English steps Pakman carries out in order.
     protocol.save name="movie night" steps="set volume to 30; open vlc; lock notifications"
     "run the movie night protocol"   (voice or text, or schedule it: 'every day at 7am run the morning protocol')
 Every step is run like any other request, so the Guardian still checks and (when needed) asks about each one. A protocol stops at the

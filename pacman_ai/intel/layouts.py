@@ -1,6 +1,6 @@
 """Layout memory: where things were on screen in each app, so the screen agent starts with hints instead of from scratch.
 
-Stores, per app, the label of something PacMan clicked successfully and where (as a fraction of the screen, so it survives a
+Stores, per app, the label of something Pakman clicked successfully and where (as a fraction of the screen, so it survives a
 resolution change). Labels come from the accessibility tree or from the model's own reason. Only app/label/position are stored,
 never text that was typed or page content. Hints are advice, not commands: the agent still looks at the screen."""
 from __future__ import annotations

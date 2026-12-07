@@ -1,11 +1,11 @@
-"""PacMan's face: the full-screen, no-typing view.
+"""Pakman's face: the full-screen, no-typing view.
 
-Black screen. "PacMan" and "Made By ISF Intel Sonic Framework" in green, and under them one green triangle tipped to point 75 degrees
-off vertical. It breathes while idle and moves while PacMan talks. That's all - everything else happens by voice.
+Black screen. "Pakman" and "Made By ISF Intel Sonic Framework" in green, and under them one green triangle tipped to point 75 degrees
+off vertical. It breathes while idle and moves while Pakman talks. That's all - everything else happens by voice.
 
-`FaceState` turns what PacMan is doing (events on the bus) into one of a few moods the page draws:
+`FaceState` turns what Pakman is doing (events on the bus) into one of a few moods the page draws:
     idle       slow breathing
-    listening  you said the wake word / PacMan is hearing you: brighter, steadier glow
+    listening  you said the wake word / Pakman is hearing you: brighter, steadier glow
     thinking   working on it (also while tools run): a slow shimmer
     speaking   talking: the triangle pulses and sways with a speech-like rhythm
     asking     waiting for your yes/no (an approval is pending): the caption says what to answer
@@ -19,7 +19,7 @@ import time
 
 from ..util import redact, short
 
-TITLE = "PacMan"
+TITLE = "Pakman"
 CREDIT = "Made By ISF Intel Sonic Framework"
 ANGLE_DEFAULT = 75
 LISTEN_SECS = 9.0           # how long "listening" lasts after the wake word if nothing else happens
@@ -120,7 +120,7 @@ class FaceState:
 
 # ---------------------------------------------------------------------------- the page (external files only: the HUD's CSP forbids inline scripts)
 PAGE = ("""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PacMan</title><link rel="stylesheet" href="/face.css"></head><body>
+<title>Pakman</title><link rel="stylesheet" href="/face.css"></head><body>
 <canvas id="c"></canvas><div id="cap"></div><script src="/face.js"></script></body></html>""").encode()
 
 CSS = b"""
@@ -135,7 +135,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 JS = b"""
 'use strict';
 const cv=document.getElementById('c'),g=cv.getContext('2d'),cap=document.getElementById('cap');
-let W=0,H=0,DPR=1,face={mood:'idle',caption:'',angle:75,title:'PacMan',credit:'Made By ISF Intel Sonic Framework'};
+let W=0,H=0,DPR=1,face={mood:'idle',caption:'',angle:75,title:'Pakman',credit:'Made By ISF Intel Sonic Framework'};
 let energy=0,glow=0.35,sway=0,seed=Math.random()*100,red=0;
 function size(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;g.setTransform(DPR,0,0,DPR,0,0)}
 addEventListener('resize',size);size();

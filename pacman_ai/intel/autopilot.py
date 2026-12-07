@@ -1,4 +1,4 @@
-"""Autopilot: hand PacMan a big job ("handle my inbox") and get on with your life.
+"""Autopilot: hand Pakman a big job ("handle my inbox") and get on with your life.
 
 It works in the background with the normal brain and the normal safety rules, with ONE difference in how approvals work: instead of stopping
 to ask you (you're not watching), every action that would need your OK is put in a CHECKPOINT list and skipped - the work carries on around
@@ -125,7 +125,7 @@ class Autopilot:
         self.db.run("UPDATE autopilot_runs SET end=?, status=?, report=? WHERE id=?", (self.now(), status, redact(report)[:3000], rid))
         spoken = self._spoken(goal, status, report, waiting)
         try:
-            app.notifier.send("PacMan autopilot", spoken, "normal")
+            app.notifier.send("Pakman autopilot", spoken, "normal")
             app.bus.publish("autopilot_done", id=rid, status=status, waiting=waiting, text=spoken)
             if app.voice and app.cfg.get("voice.speak_replies", True):
                 app.voice.speak(spoken, follow=True)

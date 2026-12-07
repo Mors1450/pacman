@@ -99,6 +99,7 @@ class Review(PMCase):
 
     def test_generate_needs_model_and_parses_json(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         with self.assertRaises(RuntimeError):
             app.cards.generate("x", "anything")
         self.script(app, [json.dumps({"cards": [{"front": "2+2", "back": "4"}, {"front": "", "back": "x"}, "junk"]})])
@@ -114,6 +115,7 @@ class Translate(PMCase):
 
     def test_sentence_needs_model(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         with self.assertRaisesRegex(RuntimeError, "needs an AI model"):
             app.translator.translate("Where is the train station near the old market?", "spanish")
 

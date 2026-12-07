@@ -1,7 +1,7 @@
 """Customers and deals: a small, honest business tracker that lives in your local database.
 
 Builds on contacts (ext/messaging.py). Each deal has a stage - lead, contacted, quoted, negotiating, won, lost - a value and notes; every
-call/email/meeting/message is logged against the person so PacMan can tell you WHO TO FOLLOW UP WITH and what your pipeline is worth.
+call/email/meeting/message is logged against the person so Pakman can tell you WHO TO FOLLOW UP WITH and what your pipeline is worth.
 It does bookkeeping and reminders. It does not move money, send anything by itself or promise a forecast: "weighted value" is just
 value x a rough win-chance per stage that you can change (crm.stage_odds)."""
 from __future__ import annotations

@@ -44,6 +44,13 @@ async function saveSetting(e){
   catch(err){ e.classList.add('bad'); toast(err.message); }
 }
 for(const e of settingEls()) e.onchange = () => saveSetting(e);
+if($('provider-check')) $('provider-check').onclick = async()=>{
+  const out=$('provider-status'); out.textContent='Checking configured providers…'; out.className='small';
+  try{ const p=await api('/api/app/providers'); const models=await api('/api/app/models'); const rows=Object.entries(p).filter(([k])=>k!=='offline').map(([k,v])=>k+': '+(v.ok?(v.checked?'connected':'configured; connection not checked'):'not connected'+(v.error?' — '+v.error:'')));
+    const catalog=models.map(m=>m.provider+': '+m.id+(m.local?' (local)':' (cloud)'));
+    out.textContent=(rows.join(' · ')||'No providers configured')+(catalog.length?' | Models: '+catalog.join(', '):''); out.className='small '+(Object.values(p).some(v=>v.ok)?'ok':'');
+  }catch(e){out.textContent=e.message;out.className='small bad'}
+};
 document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>{ const t=document.querySelector('.tab[data-tab='+b.dataset.goto+']'); if(t) t.click(); else showTab(b.dataset.goto) }));
 function toast(msg){ if(document.body.classList.contains('jvbody')){ const d=$('jv-dot'); if(d){ d.classList.add('bad'); d.title=String(msg).slice(0,200) } return }
   const b=$('banner');b.textContent=msg;b.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>{b.hidden=true},6000)}

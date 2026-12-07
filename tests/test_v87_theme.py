@@ -42,10 +42,13 @@ class Theme(PMCase):
     def test_real_registry_round_trip(self):
         from pacman_ai.winapp.control_win import theme
         before = theme("status")
+        original_dark = "dark" in before
+        target = "light" if original_dark else "dark"
         try:
-            theme("dark")
-            self.assertEqual(theme("status"), "Windows is in dark mode.")
-            theme("light")
-            self.assertEqual(theme("status"), "Windows is in light mode.")
+            theme(target)
+        except PermissionError as e:
+            self.skipTest(f"Windows denied access to change the current-user theme: {e}")
+        try:
+            self.assertEqual(theme("status"), f"Windows is in {target} mode.")
         finally:
-            theme("light" if "light" in before else "dark")
+            theme("dark" if original_dark else "light")

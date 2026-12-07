@@ -61,7 +61,7 @@ def cleanup_report() -> str:
     cands = []
     for label, p in (("~/.cache (app caches - safe to clear, apps rebuild them)", home / ".cache"),
                      ("Trash", home / ".local/share/Trash"),
-                     ("PacMan's own screenshots", home / ".pacman/screens"),
+                     ("Pakman's own screenshots", home / ".pacman/screens"),
                      ("apt package cache (sudo apt clean)", Path("/var/cache/apt/archives"))):
         if p.exists():
             cands.append((dir_size(p, deadline), label))

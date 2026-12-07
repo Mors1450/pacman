@@ -1,6 +1,6 @@
 """Money: a private ledger, budgets, bank-CSV import, subscription finder, invoices and an opportunity scanner.
 Amounts are stored as integer cents (no float rounding). Everything stays in your local database.
-Honest limits: PacMan does bookkeeping and finds leads; it cannot promise income, and it never moves money."""
+Honest limits: Pakman does bookkeeping and finds leads; it cannot promise income, and it never moves money."""
 from __future__ import annotations
 
 import csv

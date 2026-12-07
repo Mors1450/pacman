@@ -1,13 +1,13 @@
 """Terminal watcher: notices when a command you ran failed, says why in plain words, and keeps an eye on your git repos.
 
     shell hook  ->  ~/.pacman/shell_events.tsv   (one line per command: time, exit code, folder, command)
-    PacMan      ->  "that failed because ... try: ..."   (a suggestion only; PacMan NEVER re-runs your command)
+    Pakman      ->  "that failed because ... try: ..."   (a suggestion only; Pakman NEVER re-runs your command)
 
 How it works, honestly:
   * The hook (`pacman-ai shell-hook --install`) records the command line and its exit code. It does NOT see the output.
     For output-aware help, run the command through `pacman-ai run -- <command>`; that copies stderr, and on failure explains it.
   * Recording is private: the file is 0600 and trimmed to the last 2000 lines. The shell writes commands as typed, so the raw file
-    can hold a secret you typed on a command line; PacMan masks passwords, tokens, KEY=value and URL credentials whenever it
+    can hold a secret you typed on a command line; Pakman masks passwords, tokens, KEY=value and URL credentials whenever it
     reads, shows or rewrites it (a trim rewrites the kept lines masked). Avoid typing secrets in commands anyway. `terminal.clear` wipes it.
   * Notifications are OFF until `termwatch.enabled` is true (they are rate-limited too). Asking "why did that fail" always works.
   * A local model, if you have one, can add a suggestion. Terminal text is never sent to a cloud model."""
@@ -320,7 +320,7 @@ OUTPUT_RULES: list[tuple[str, str, list[str]]] = [
     (r"temporary failure in name resolution|could not resolve host|name or service not known", "No DNS/internet from this machine right now.", ["ping -c1 1.1.1.1   (internet at all?)", "nmcli general status"]),
     (r"connection refused", "Nothing is listening there (the service is down or the port is wrong).", ["systemctl status <service>", "ss -ltn   (what is listening)"]),
     (r"connection timed out|operation timed out", "The other side didn't answer (firewall, wrong address, or it's down).", ["ping -c2 <host>"]),
-    (r"sudo: a password is required|sudo: no tty present", "sudo needs your password, and there's no way to ask here.", ["run it in a normal terminal", "or give PacMan an approved task instead"]),
+    (r"sudo: a password is required|sudo: no tty present", "sudo needs your password, and there's no way to ask here.", ["run it in a normal terminal", "or give Pakman an approved task instead"]),
     (r"is not in the sudoers file", "Your account isn't allowed to use sudo.", ["log in as an admin and add you to the sudo group: usermod -aG sudo <you>"]),
     (r"syntaxerror|indentationerror", "Python can't read the file (a typo or bad indentation).", ["python3 -m py_compile <file>   (shows the exact line)"]),
     (r"no such file or directory", "A file or folder in that command doesn't exist (typo, wrong folder, or not created yet).", ["pwd && ls   (check where you are)", "ls -la <path>"]),
@@ -479,7 +479,7 @@ def run_command(argv: list[str], log: EventLog | None = None, router=None, echo=
 MARK = "# >>> pacman terminal watcher >>>"
 MARK_END = "# <<< pacman terminal watcher <<<"
 
-BASH = r'''# PacMan terminal watcher (bash). Records: time, exit code, folder, command. Never output. Remove with: pacman-ai shell-hook --uninstall
+BASH = r'''# Pakman terminal watcher (bash). Records: time, exit code, folder, command. Never output. Remove with: pacman-ai shell-hook --uninstall
 __pacman_file="${PACMAN_HOME:-$HOME/.pacman}/shell_events.tsv"
 __pacman_last=""
 __pacman_record() {
@@ -496,7 +496,7 @@ __pacman_record() {
 case ";${PROMPT_COMMAND};" in *";__pacman_record;"*) ;; *) PROMPT_COMMAND="__pacman_record${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;; esac
 '''
 
-ZSH = r'''# PacMan terminal watcher (zsh). Records: time, exit code, folder, command. Never output. Remove with: pacman-ai shell-hook --uninstall
+ZSH = r'''# Pakman terminal watcher (zsh). Records: time, exit code, folder, command. Never output. Remove with: pacman-ai shell-hook --uninstall
 zmodload zsh/datetime 2>/dev/null
 autoload -Uz add-zsh-hook
 __pacman_file="${PACMAN_HOME:-$HOME/.pacman}/shell_events.tsv"
@@ -514,7 +514,7 @@ add-zsh-hook preexec __pacman_preexec
 add-zsh-hook precmd __pacman_precmd
 '''
 
-FISH = r'''# PacMan terminal watcher (fish). Records: time, exit code, folder, command. Never output. Remove with: pacman-ai shell-hook --uninstall
+FISH = r'''# Pakman terminal watcher (fish). Records: time, exit code, folder, command. Never output. Remove with: pacman-ai shell-hook --uninstall
 function __pacman_record --on-event fish_postexec
     set -l code $status
     test -n "$PACMAN_NO_WATCH"; and return

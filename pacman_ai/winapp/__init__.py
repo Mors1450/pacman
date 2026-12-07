@@ -1,1 +1,1 @@
-"""PacMan for Windows: native audio, app launcher/GUI, installer glue."""
+"""Pakman for Windows: native audio, app launcher/GUI, installer glue."""

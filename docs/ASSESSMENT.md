@@ -1,4 +1,4 @@
-# Pakman: architecture assessment, roadmap, changelog and limitations
+﻿# Pakman: architecture assessment, roadmap, changelog and limitations
 
 Evidence levels used below (nothing is called "working" without one):
 - **CI-Windows**: exercised by the build on a real Windows machine (install, launch, self-test, upgrade, uninstall, full unit suite).
@@ -15,6 +15,14 @@ Evidence levels used below (nothing is called "working" without one):
 | Windows control: apps, windows, mouse, UI Automation, OCR, hotkey, tray | `winapp/` | Unit and partly CI-Windows; real desktop use unproven |
 | Security: guardian risk levels, approvals, vault, audit log, process/file monitor | `security/`, `ext/vault.py` | Unit |
 | Installer and updates | `windows/` | CI-Windows (install, upgrade, uninstall) |
+
+## Pakman Core provider work (local review; CI build pending)
+- Added a small provider factory registry and common backend entry points for Ollama, Anthropic, OpenAI-compatible services (including local compatible servers), and offline mode. Paid remote routing remains opt-in and is excluded from automatic selection.
+- Added UI configuration, provider health/model listing, and the configured preferred-provider choice while retaining fallbacks.
+- Strengthened continuity and learning defaults: the active conversation restores its last 24 user/assistant messages after restart or switch; successful one-tool tasks can be reflected asynchronously; clean self-code fixes may auto-apply only after staged tests pass, with no new capability warnings and a 40-line cap; model fine-tuning is enabled but remains gated on 300 clean examples, dependencies, overnight window, benchmark improvement and rollback.
+- Fixed a verification regression where long tool output hid the `[NOT VERIFIED]` result in the task summary; the model observation and saved summary now both preserve it.
+- Local checks passed: full suite 1,396 passed, 65 skipped, 20 subtests passed; fast gate 126 passed, 20 skipped. Loopback integration tests skip only when the sandbox denies loopback access. Real Windows installer/CI and the user's audio hardware remain unverified.
+- Reviewed OpenJarvis's architecture and registry. See `docs/ARCHITECTURES.md` for adopted boundaries and the remaining trace/model-catalog gaps.
 
 ## Weak or fake implementations found (and what was done)
 1. The brain prompt said "Kali Linux" on a Windows PC: fixed.

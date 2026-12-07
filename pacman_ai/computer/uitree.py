@@ -1,5 +1,5 @@
 """Accessibility tree: ask the desktop WHAT is on screen (buttons, links, fields, dialogs and their exact positions) instead of
-guessing from pixels. This is what makes clicking reliable: the model picks "[7] button 'Save'" and PacMan clicks its true centre.
+guessing from pixels. This is what makes clicking reliable: the model picks "[7] button 'Save'" and Pakman clicks its true centre.
 
 Uses AT-SPI (the Linux accessibility bus) through python3-pyatspi when installed:  sudo apt install python3-pyatspi
 Firefox, Chrome (with --force-renderer-accessibility), GTK and Qt apps expose their widgets this way. When it isn't available the

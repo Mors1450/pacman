@@ -1,4 +1,4 @@
-"""Integration framework: connect PacMan to other services without writing code.
+"""Integration framework: connect Pakman to other services without writing code.
 
 Configure in ~/.pacman/config.json under "integrations", for example:
   "discord":  {"type": "webhook", "url": "{vault:discord_webhook}"}

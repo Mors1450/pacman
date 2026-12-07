@@ -1,4 +1,4 @@
-"""Tracks every child process PacMan starts so the emergency stop can kill them all."""
+"""Tracks every child process Pakman starts so the emergency stop can kill them all."""
 from __future__ import annotations
 
 import os

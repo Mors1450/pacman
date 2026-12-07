@@ -30,7 +30,7 @@ def find_habits(events: list[tuple[float, str, str]], now: float | None = None, 
     events = [e for e in events if now - e[0] <= window_days * DAY]
     if not events:
         return []
-    # which calendar days did the user use PacMan at all (so one idle week doesn't count against a habit)
+    # which calendar days did the user use Pakman at all (so one idle week doesn't count against a habit)
     active: dict[str, set[str]] = {"weekday": set(), "weekend": set()}
     per: dict[tuple[str, str, str], dict[str, list[int]]] = {}
     for ts, kind, key in events:

@@ -1,4 +1,4 @@
-"""Training traces: PacMan records its own clean, successful work (the exact conversation: prompt -> tool call -> result -> ... ->
+"""Training traces: Pakman records its own clean, successful work (the exact conversation: prompt -> tool call -> result -> ... ->
 answer) in a local table. Export them as a JSONL dataset and you can fine-tune a model on YOUR usage - that is how the model itself
 becomes yours rather than a generic download. Nothing leaves your machine; secrets are redacted; runs that touched web/clipboard/
 download content, failed, or used failing tools are never recorded; /bad ratings exclude a run."""

@@ -1,4 +1,4 @@
-"""Screen agent: PacMan looks at the screen, decides one mouse/keyboard action, does it, looks again - until the goal is done.
+"""Screen agent: Pakman looks at the screen, decides one mouse/keyboard action, does it, looks again - until the goal is done.
 
 Needs a vision-capable model (Claude is best; local llava is weak at coordinates). Safety:
  * the user approves the whole goal up front (screen.agent is a HIGH-risk tool, so it always asks);

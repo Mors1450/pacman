@@ -114,7 +114,10 @@ class LinuxSoundServer(PMCase):
 class RealWindowsAudioCheck(PMCase):
     """Runs on the Windows CI machine (no speakers or mic there, so hardware steps are expected to FAIL honestly)."""
     def test_real_check_completes_and_never_passes_hardware_it_does_not_have(self):
+        import importlib.util
         import time
+        if importlib.util.find_spec("sounddevice") is None:
+            self.skipTest("sounddevice is not installed in this Python environment; the packaged app bundles it")
         app = self.make_app()
         app.cfg.set("voice.force_windows_voice", True)
         ac = AudioCheck(app)

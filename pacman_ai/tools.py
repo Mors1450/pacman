@@ -1,4 +1,4 @@
-"""The tool catalog: everything PacMan can DO, with a risk level for each. This file is deliberately explicit -
+"""The tool catalog: everything Pakman can DO, with a risk level for each. This file is deliberately explicit -
 the risk numbers are what the Guardian uses to decide what runs freely, what asks you first, and what is blocked.
 
 Risk: 0 read-only | 1 low | 2 medium | 3 HIGH (always asks) | 4 critical (blocked)
@@ -73,8 +73,8 @@ def _wakefree_set(app, on, camera="") -> str:
         have = app.presence.idle_known() or app.cfg.get("presence.camera", False)
         warn = "" if have else " BUT I can't sense you yet: install xprintidle (sudo apt install xprintidle), or turn on the webcam check."
         return (f"Wake-word-free listening is ON while you're at your desk ({how}). Only short, simple commands are accepted that way - "
-                f"for anything else say 'PacMan' first. Turn off: 'turn off hands free'.{warn}")
-    return "Wake-word-free listening is OFF. Say 'PacMan' first again."
+                f"for anything else say 'Pakman' first. Turn off: 'turn off hands free'.{warn}")
+    return "Wake-word-free listening is OFF. Say 'Pakman' first again."
 
 def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to audit than many files
     g, fs, cfg = app.guardian, app.fs, app.cfg
@@ -143,7 +143,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("fs.move", "Move/rename a file or folder", {"src": "from", "dst": "to"}, lambda src, dst: fs.move(src, dst),
       lambda a: (max(2, write_risk("src", "dst")(a)[0]), "moves files"))
     T("fs.copy", "Copy a file or folder", {"src": "from", "dst": "to"}, lambda src, dst: fs.copy(src, dst), write_risk("dst"))
-    T("fs.delete", "Delete a file or folder (moves it to PacMan's trash, recoverable)", {"path": "what to delete"},
+    T("fs.delete", "Delete a file or folder (moves it to Pakman's trash, recoverable)", {"path": "what to delete"},
       lambda path: fs.delete(path), lambda a: (max(2, write_risk("path")(a)[0]), "deletes (to trash)"))
     T("fs.search", "Find files by name and/or contained text", {"root?": "folder (default .)", "name?": "filename part or glob", "text?": "text inside files"},
       lambda root=".", name="", text="": fs.search(root, name, text), read_risk("root"))
@@ -198,7 +198,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("screen.agent", "Take over the mouse and keyboard to do a task on screen by looking at it (needs a vision model). Asks you first.",
       {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 25)"},
       lambda goal, max_steps=25: app.screen_agent.run(goal, _num(max_steps, 25, int)),
-      lambda a: (3, "PacMan will control your mouse and keyboard to: " + short(str(a.get("goal", "")), 120)))
+      lambda a: (3, "Pakman will control your mouse and keyboard to: " + short(str(a.get("goal", "")), 120)))
     T("school.sync", "Pull assignments and grades from the school's Canvas and list what is due", {},
       lambda: app.school.sync() if app.school.configured() else
       ("Canvas isn't connected (pacman-ai school setup), so this is just the homework I have on record:\n" + app.school.format_open()), 1, untrusted=True)
@@ -211,9 +211,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda url, profile="school", max_chars=8000: webprofile.read(url, profile, _num(max_chars, 8000, int),
                                                                      allow_private=bool(cfg.get("school.allow_private", False))), 1, untrusted=True)
     T("code.build", "Write code for a request INTO a project folder, run its tests in the sandbox and keep fixing until they pass. Asks you first.",
-      {"spec": "what to build or change", "path": "project folder", "test_cmd?": "test command (auto-detected if omitted)", "rounds?": "max fix rounds (default 5)", "lang?": "python|node|..."},
-      lambda spec, path, test_cmd=None, rounds=5, lang="python": app.code_agent.run(spec, path, test_cmd or None, _num(rounds, 5, int), lang),
-      lambda a: (3, "PacMan will write code into " + short(str(a.get("path", "")), 80) + " and run tests: " + short(str(a.get("spec", "")), 100)))
+      {"spec": "what to build or change", "path?": "project folder (default: a new folder under Documents\\PakmanProjects)", "test_cmd?": "test command (auto-detected if omitted)", "rounds?": "max fix rounds (default 5)", "lang?": "python|node|..."},
+      lambda spec, path="", test_cmd=None, rounds=5, lang="python": app.code_agent.run(spec, path, test_cmd or None, _num(rounds, 5, int), lang),
+      lambda a: (3, "Pakman will write code into " + short(app.code_agent.describe_project_path(a.get("path", "")), 100) + " and run tests: " + short(str(a.get("spec", "")), 100)))
     T("homework.help", "Understand an assignment: step-by-step worked solution with explanations, or check your own attempt",
       {"what?": "question or topic", "homework_id?": "id from school.homework", "path?": "assignment file (pdf/docx/txt/image)", "attempt?": "your own answer to check"},
       lambda what="", homework_id=None, path="", attempt="": app.study.help(what, _num(homework_id, None, int) if homework_id else None, path, attempt),
@@ -439,10 +439,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("mail.draft_export", "Save a draft as an .eml file you can open in your mail app and send yourself", {"id": "draft number"}, lambda id: app.mailtriage.export(id), 1)
 
     from .security import hardening as _hard
-    T("security.check", "Run PacMan's own security pass: file fingerprints, risky code patterns, vulnerable packages, permissions, risky settings",
+    T("security.check", "Run Pakman's own security pass: file fingerprints, risky code patterns, vulnerable packages, permissions, risky settings",
       {"online?": "true to look up vulnerable packages (default true)"},
       lambda online="true": _hard.render(app.securitypass.run(deps=_truthy(online)), show_info=False), 1)
-    T("security.integrity", "Check that PacMan's own files haven't been changed since the last fingerprint", {},
+    T("security.integrity", "Check that Pakman's own files haven't been changed since the last fingerprint", {},
       lambda: json.dumps(app.securitypass.integrity.check(), indent=1), 0)
     T("backup.auto_run", "Back up everything now (verified, kept with the nightly ones)", {"force?": "true = even if nothing changed"},
       lambda force="": __import__("pacman_ai.dev.autobackup", fromlist=["x"]).run(app.cfg, force=str(force).lower() in ("1", "true", "yes"))["msg"], 1)
@@ -452,7 +452,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"password?": "optional password to encrypt the whole file"},
       lambda password="": (lambda r: f"Saved {r[0]} ({len(r[1]['files'])} files{', encrypted' if r[1]['encrypted'] else ''}). Restore elsewhere with: pacman-ai import <file>")(
           __import__("pacman_ai.dev.fullbackup", fromlist=["export"]).export(None, password or None)), 2)
-    T("service.status", "Is PacMan set to start automatically at login?", {},
+    T("service.status", "Is Pakman set to start automatically at login?", {},
       lambda: json.dumps(__import__("pacman_ai.dev.service", fromlist=["status"]).status(), indent=1), 0)
     T("error.explain", "Explain an error message in plain words and say how to fix it", {"error": "the error text"},
       lambda error: __import__("pacman_ai.core.friendly", fromlist=["explain"]).explain(error).text(), 0)
@@ -542,15 +542,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return (3, "takes a photo with your webcam")
         return (1, "look at the screen")
 
-    T("objects.teach", "Teach PacMan an object from a webcam photo, the screen or an image file so it recognises it later",
+    T("objects.teach", "Teach Pakman an object from a webcam photo, the screen or an image file so it recognises it later",
       {"label": "what it is called", "source?": "camera | screen", "path?": "image file", "region?": "x,y,w,h crop"},
       _obj(lambda label, source="camera", path="", region="": app.objects.teach(label, source, os.path.expanduser(path) if path else "", region)), _obj_risk)
     T("objects.identify", "Say which taught object is in front of the camera / on screen (or a vision model's guess)",
       {"source?": "camera | screen", "path?": "image file", "region?": "x,y,w,h crop"},
       _obj(lambda source="camera", path="", region="": app.objects.identify(source, os.path.expanduser(path) if path else "", region).text()), _obj_risk, untrusted=True)
-    T("objects.correct", "Correct the last identification: tell PacMan what the object really was so it learns", {"label": "the right name"},
+    T("objects.correct", "Correct the last identification: tell Pakman what the object really was so it learns", {"label": "the right name"},
       _obj(lambda label: app.objects.correct(label)), 1)
-    T("objects.list", "List the objects PacMan has been taught", {}, lambda: app.objects.list(), 0)
+    T("objects.list", "List the objects Pakman has been taught", {}, lambda: app.objects.list(), 0)
     T("objects.forget", "Forget a taught object and delete its photos", {"label": "object name"}, _obj(lambda label: app.objects.forget(label)), 2)
 
     # ---- self-training (light learning always; real fine-tuning opt-in and gated)
@@ -570,10 +570,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         threading.Thread(target=app.selftrain._guarded, name="selftrain-now", daemon=True).start()
         return "Started a training run in the background. It can take hours; I'll notify you when it finishes. 'self training status' shows progress."
 
-    T("speed.report", "Show how fast PacMan has been answering (instant vs model requests, where the time went) and what would make it faster", {}, lambda: app.orchestrator.latency.text(), 0),
+    T("speed.report", "Show how fast Pakman has been answering (instant vs model requests, where the time went) and what would make it faster", {}, lambda: app.orchestrator.latency.text(), 0),
     T("selftrain.status", "Show self-training status: examples collected, last run, and what is missing before real training can run", {}, lambda: app.selftrain.status(), 0)
     T("selftrain.history", "List recent self-training runs", {}, lambda: app.selftrain.history(), 0)
-    T("selftrain.report", "Summarise what PacMan learned recently (preferences, lessons, objects, failing tools, benchmark trend)", {"days?": "default 7"},
+    T("selftrain.report", "Summarise what Pakman learned recently (preferences, lessons, objects, failing tools, benchmark trend)", {"days?": "default 7"},
       lambda days=7: app.selftrain.report(int(_num(days, 7, float)), app.objects, app.bench), 0)
     T("selftrain.enable", "Turn real self-training (nightly fine-tune with a benchmark gate) on or off", {"on?": "true | false"}, _st_enable, 2)
     T("selftrain.run", "Start a self-training run now (long, uses the GPU); the new model is only used if it passes the benchmark gate", {}, _st_run,
@@ -584,8 +584,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     # ---- the full-screen face / hands-free mode
     def _quit():
         app.quit_event.set()
-        return "Shutting PacMan down. Goodbye."
-    T("pacman.quit", "Quit PacMan itself (stops listening and closes the face); only when jarvis mode is running", {}, _quit, 1)
+        return "Shutting Pakman down. Goodbye."
+    T("pacman.quit", "Quit Pakman itself (stops listening and closes the face); only when jarvis mode is running", {}, _quit, 1)
 
     # ---- overnight research
     T("overnight.queue", "Queue a web research topic to run overnight; the cited report is ready for the morning briefing",
@@ -622,7 +622,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _enroll_voice():
         v = app.voice
         if v is None or not getattr(v, "listening", False):
-            return "The microphone isn't listening. Start PacMan in full-screen mode (pacman-ai) or run: pacman-ai voice-enroll"
+            return "The microphone isn't listening. Start Pakman in full-screen mode (pacman-ai) or run: pacman-ai voice-enroll"
         from .interface.handsfree import VoiceEnroller
         from .security.voiceprint import VoicePrint
         en = VoiceEnroller(lambda t: v.speak(t, follow=False), v.record_sentence, v.voiceprint(), app.cfg, audit=app.audit)
@@ -631,7 +631,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         import threading
         threading.Thread(target=en.run, name="voice-enroll", daemon=True).start()
         return "Starting. Follow my voice."
-    T("voice.enroll", "Teach PacMan the owner's voice by talking through six sentences (hands-free), then only obey that voice", {}, _enroll_voice, 2)
+    T("voice.enroll", "Teach Pakman the owner's voice by talking through six sentences (hands-free), then only obey that voice", {}, _enroll_voice, 2)
     T("voice.guest", "Guest mode: let other voices in (limited to time, volume, music, stop) for N minutes; 0 turns it off",
       {"minutes?": "default 30; 0 = off"}, _guest, 1)
 
@@ -649,7 +649,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     T("terminal.explain_last", "Explain, in plain words, why the last failed terminal command failed (and what to try). Never re-runs it",
       {"output?": "the error text, if you have it"}, _explain_last, 0, untrusted=True)
-    T("terminal.recent", "Show the last few terminal commands PacMan saw (secrets masked) and which failed", {"n?": "how many"}, _recent_cmds, 0)
+    T("terminal.recent", "Show the last few terminal commands Pakman saw (secrets masked) and which failed", {"n?": "how many"}, _recent_cmds, 0)
     T("terminal.clear", "Wipe the recorded terminal command history", {}, lambda: f"Cleared {app.termlog.clear()} recorded command(s).", 1)
     T("repo.check", "Show a git repo's state: branch, ahead/behind, uncommitted files, conflicts, last commit",
       {"path?": "repo folder (default: current folder)"}, lambda path="": app.repos.status(path or ".").text(),
@@ -697,7 +697,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     EXEC_EXT = {".sh", ".run", ".bin", ".exe", ".msi", ".deb", ".rpm", ".appimage", ".py", ".pl", ".jar", ".bat", ".cmd", ".ps1", ".scr", ".apk", ".so", ".desktop"}
 
     def _dl_dir(a):
-        return a.get("folder") or str(Path.home() / "Downloads" / "PacMan")
+        return a.get("folder") or str(Path.home() / "Downloads" / "Pakman")
 
     def _dl_risk(a):
         from urllib.parse import urlparse
@@ -709,7 +709,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _download(url, folder="", filename=""):
         from .computer import web as _w
-        info = _w.download(url, folder or str(Path.home() / "Downloads" / "PacMan"), filename, int(float(app.cfg.get("downloads.max_mb", 200)) * 1e6))
+        info = _w.download(url, folder or str(Path.home() / "Downloads" / "Pakman"), filename, int(float(app.cfg.get("downloads.max_mb", 200)) * 1e6))
         warn = ""
         if os.path.splitext(info["path"].lower())[1] in EXEC_EXT:                      # the server chose a risky name we didn't predict
             os.replace(info["path"], info["path"] + ".download")
@@ -730,12 +730,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             lines.append(f"{i}. {h['title']}  [{h['license']}]  by {h['author'] or 'unknown'}\n   {h['url']}\n   page: {h['page']}")
             if _truthy(save):
                 try:
-                    p = _w.download(h["url"], str(Path.home() / "Pictures" / "PacMan"), max_bytes=25_000_000)["path"]
+                    p = _w.download(h["url"], str(Path.home() / "Pictures" / "Pakman"), max_bytes=25_000_000)["path"]
                     lines.append(f"   saved: {p}")
                     saved += 1
                 except Exception as e:  # noqa: BLE001
                     lines.append(f"   (couldn't save: {str(e)[:60]})")
-        return "\n".join(lines) + ("\nSaved images go to ~/Pictures/PacMan. Check each licence before reusing." if saved else "\nSay 'download images of ...' to save them. Check each licence before reusing.")
+        return "\n".join(lines) + ("\nSaved images go to ~/Pictures/Pakman. Check each licence before reusing." if saved else "\nSay 'download images of ...' to save them. Check each licence before reusing.")
 
     def _image_pullup(query, engine="google"):
         from urllib.parse import quote_plus
@@ -747,11 +747,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("image.pullup", "Open an image search in your browser (google, bing or ddg)", {"query": "what to look for", "engine?": "google|bing|ddg"}, lambda query, engine="google": _image_pullup(query, engine), 1)
     T("pakman.whats_new", "What changed in Pakman recently ('what's new', 'what changes have you made to yourself')", {},
       lambda: __import__("pacman_ai.whatsnew", fromlist=["summary"]).summary(app), 0)
-    T("image.find", "Find free-to-use images (Wikimedia Commons) with licences; save=true downloads them to ~/Pictures/PacMan", {"query": "subject", "n?": "how many (max 10)", "save?": "true to download"},
+    T("image.find", "Find free-to-use images (Wikimedia Commons) with licences; save=true downloads them to ~/Pictures/Pakman", {"query": "subject", "n?": "how many (max 10)", "save?": "true to download"},
       lambda query, n=5, save=False: _image_find(query, n, save), lambda a: (2, "saves images from the internet") if _truthy(a.get("save")) else (1, "searches images"), untrusted=True)
-    T("file.download", "Download a file from a public URL to ~/Downloads/PacMan (size-limited, never executable, asks first)", {"url": "http(s) link", "folder?": "where to save", "filename?": "name"},
+    T("file.download", "Download a file from a public URL to ~/Downloads/Pakman (size-limited, never executable, asks first)", {"url": "http(s) link", "folder?": "where to save", "filename?": "name"},
       lambda url, folder="", filename="": _download(url, folder, filename), _dl_risk)
-    T("download.list", "Files PacMan has downloaded, with checksums", {}, lambda: "\n".join(f"{time.strftime('%b %d %H:%M', time.localtime(r['ts']))}  {r['path']}  ({human_bytes(r['size'])})" for r in (app.db.query("SELECT * FROM downloads ORDER BY id DESC LIMIT 20") if app.db.one("SELECT name FROM sqlite_master WHERE name='downloads'") else [])) or "nothing downloaded yet", 0)
+    T("download.list", "Files Pakman has downloaded, with checksums", {}, lambda: "\n".join(f"{time.strftime('%b %d %H:%M', time.localtime(r['ts']))}  {r['path']}  ({human_bytes(r['size'])})" for r in (app.db.query("SELECT * FROM downloads ORDER BY id DESC LIMIT 20") if app.db.one("SELECT name FROM sqlite_master WHERE name='downloads'") else [])) or "nothing downloaded yet", 0)
 
     # ---- advice & wellbeing
     def _advice_ask(question, topic=""):
@@ -766,7 +766,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       "likes?": "fresh, sweet, woody, spicy...", "dislikes?": "", "budget?": ""}, lambda occasion="", season="", likes="", dislikes="", budget="": advisor.fragrance(budget, occasion, season, likes, dislikes), 0)
     T("advice.decide", "Weighted scorecard to choose between options. criteria JSON {\"price\":4,\"quality\":5}; options JSON {\"A\":{\"price\":7,\"quality\":6},\"B\":{...}}",
       {"criteria": "JSON importance 1-5", "options": "JSON scores 1-10"}, lambda criteria, options: advisor.decide(criteria, options), 0)
-    T("advice.ask", "Ask PacMan for friendly, honest advice on a decision (shopping, style, school, life). Personal topics stay on your PC only", {"question": "your situation/question", "topic?": ""},
+    T("advice.ask", "Ask Pakman for friendly, honest advice on a decision (shopping, style, school, life). Personal topics stay on your PC only", {"question": "your situation/question", "topic?": ""},
       lambda question, topic="": _advice_ask(question, topic), 0)
     T("mood.log", "Log how you feel today, 1 (very low) to 10 (great), with an optional note. Stays on your PC", {"score": "1-10", "note?": ""}, lambda score, note="": app.companion.log_mood(_num(score, 5, int), note), 1)
     T("mood.report", "How your mood has been lately", {"days?": "default 14"}, lambda days=14: app.companion.mood_report(_num(days, 14, int)), 0)
@@ -812,7 +812,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("window.workspace", "Switch to virtual desktop number N", {"n": "1-20"}, lambda n: desk.workspace(_num(n, 1, int)), 1)
     T("window.show_desktop", "Minimize everything and show the desktop", {}, lambda: desk.show_desktop(), 1)
     T("system.brightness", "Screen brightness", {"action": "up|down|set", "level?": "1-100 for set"}, lambda action, level=50: desk.brightness(action, _num(level, 50, int)), 1)
-    T("system.wifi", "Turn Wi-Fi on or off", {"state": "on|off"}, lambda state: desk.wifi(state), lambda a: (3, "turning Wi-Fi off cuts PacMan's internet") if str(a.get("state", "")).lower() in ("off", "false", "0", "no", "disable") else (2, "turn Wi-Fi on"))
+    T("system.wifi", "Turn Wi-Fi on or off", {"state": "on|off"}, lambda state: desk.wifi(state), lambda a: (3, "turning Wi-Fi off cuts Pakman's internet") if str(a.get("state", "")).lower() in ("off", "false", "0", "no", "disable") else (2, "turn Wi-Fi on"))
     T("system.bluetooth", "Turn Bluetooth on or off", {"state": "on|off"}, lambda state: desk.bluetooth(state), 2)
     def _theme(mode):
         if os.name != "nt":
@@ -936,14 +936,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("note.list", "List your notes", {"count?": "default 15"}, lambda count=15: app.notes.list(_num(count, 15, int)), 0)
     T("note.search", "Search your notes", {"query": "words"}, lambda query: app.notes.search(query), 0)
     T("note.show", "Read a note", {"id": "note number"}, lambda id: app.notes.show(_num(id, 0, int)), 0)
-    T("note.delete", "Delete a note (file is kept in PacMan's trash)", {"id": "note number"}, lambda id: app.notes.delete(_num(id, 0, int)), 2)
+    T("note.delete", "Delete a note (file is kept in Pakman's trash)", {"id": "note number"}, lambda id: app.notes.delete(_num(id, 0, int)), 2)
     # ---- self-study
-    T("learn.topic", "Add something to PacMan's self-study list (it researches it from the web and remembers it with sources)", {"topic": "what to learn", "now?": "true to research immediately"},
+    T("learn.topic", "Add something to Pakman's self-study list (it researches it from the web and remembers it with sources)", {"topic": "what to learn", "now?": "true to research immediately"},
       lambda topic, now=False: app.curiosity.add(topic) + ("\n" + "\n".join(app.curiosity.cycle(force_n=1)) if _truthy(now) else ""), 1, untrusted=lambda a: _truthy(a.get("now")))
     T("learn.now", "Run a self-study pass now (researches up to N pending topics)", {"count?": "default 2"}, lambda count=2: "\n".join(app.curiosity.cycle(force_n=_num(count, 2, int))) or "nothing pending", 1, untrusted=True)
-    T("learn.agenda", "Show what PacMan is learning / has learned", {}, lambda: app.curiosity.agenda(), 0)
-    T("learn.report", "What PacMan taught itself recently", {"days?": "default 7"}, lambda days=7: app.curiosity.report(_num(days, 7, int)), 0)
-    T("learn.forget", "Delete something PacMan learned from the web (by id or topic)", {"topic": "id or name"}, lambda topic: app.curiosity.forget(topic), 1)
+    T("learn.agenda", "Show what Pakman is learning / has learned", {}, lambda: app.curiosity.agenda(), 0)
+    T("learn.report", "What Pakman taught itself recently", {"days?": "default 7"}, lambda days=7: app.curiosity.report(_num(days, 7, int)), 0)
+    T("learn.forget", "Delete something Pakman learned from the web (by id or topic)", {"topic": "id or name"}, lambda topic: app.curiosity.forget(topic), 1)
     # ---- money & shopping
     def _ensure_shop_job():
         if not any(j["kind"] == "shop" for j in app.scheduler.list()):
@@ -991,7 +991,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("shop.history", "Price history for a wishlist item with a good-deal verdict", {"item": "id or name"}, lambda item: app.shopping.history(item), 0)
     T("shop.compare", "Search the web for a product to compare prices and sellers (results are untrusted text)", {"query": "product"},
       lambda query: "\n\n".join(f"{h['title']}\n{h['url']}\n{h['snippet'][:160]}" for h in browser_web_search_raw(query + " price")) or "no results", 1, untrusted=True)
-    T("shop.buy", "Open a wishlist item's page to buy it (checks your monthly limit). You click Buy yourself; PacMan never pays", {"item": "id or name"},
+    T("shop.buy", "Open a wishlist item's page to buy it (checks your monthly limit). You click Buy yourself; Pakman never pays", {"item": "id or name"},
       lambda item: app.shopping.buy(item, app._open_page), 3)
     T("shop.bought", "Log that you bought something (adds to spending, removes from wishlist)", {"item": "wishlist id/name or description", "amount?": "dollars if different"},
       lambda item, amount="": app.shopping.bought(item, amount or None), 1)
@@ -1189,7 +1189,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (3, "sandbox with network access") if _truthy(a.get("network")) else ((3, "sandbox isolation is weak on this system") if app.sandbox.mode == "rlimit" else (2, "runs code in the sandbox")))
     T("git.run", "Run a git command", {"args": "e.g. 'status', 'diff', 'commit -m msg'", "path?": "repo folder"},
       lambda args, path=".": gitops.run(app.tracker, args, path), lambda a: gitops.risk(a.get("args", "")))
-    T("self.improve", "Propose + test an improvement to one of PacMan's own modules (does NOT apply it)", {"goal": "what to improve", "file": "module path, e.g. core/context.py"},
+    T("self.improve", "Propose + test an improvement to one of Pakman's own modules (does NOT apply it)", {"goal": "what to improve", "file": "module path, e.g. core/context.py"},
       lambda goal, file: _self_improve(app, goal, file), 2)
     def _pace(change="faster"):
         c = str(change).lower()
@@ -1198,21 +1198,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         new = max(0.7, min(1.8, round(new, 2)))
         cfg.set("voice.speed", new)
         return f"Okay - speaking {'faster' if new > cur else 'slower' if new < cur else 'the same'} now (speed {new})."
-    T("voice.pace", "Make PacMan's speaking voice faster or slower", {"change": "faster|slower"}, _pace, 1)
-    T("evolve.status", "What PacMan has been doing to improve itself, and what is waiting for approval", {}, lambda: app.evolve.status(), 0)
+    T("voice.pace", "Make Pakman's speaking voice faster or slower", {"change": "faster|slower"}, _pace, 1)
+    T("evolve.status", "What Pakman has been doing to improve itself, and what is waiting for approval", {}, lambda: app.evolve.status(), 0)
     T("evolve.run", "Run a self-improvement cycle right now", {}, lambda: _evolve_run(app), 1)
     T("evolve.approve", "Install a tested self-written fix that is waiting", {"id": "improvement id"}, lambda id: app.evolve.approve(id), 3)
     T("evolve.reject", "Discard a waiting self-written fix", {"id": "improvement id"}, lambda id: app.evolve.reject(id), 1)
-    T("evolve.undo", "Undo the last thing PacMan changed about itself", {}, lambda: app.evolve.undo(), 3)
+    T("evolve.undo", "Undo the last thing Pakman changed about itself", {}, lambda: app.evolve.undo(), 3)
     T("self.apply", "Apply a tested self-improvement proposal", {"id": "proposal id"}, lambda id: app.improver.apply(id), 3)
     T("self.rollback", "Undo the last self-improvement (restore the snapshot)", {}, lambda: app.improver.rollback(), 3)
     T("self.new_plugin", "Write a new plugin (left disabled for your review)", {"name": "short name", "description": "what it should do"},
       lambda name, description: app.improver.new_plugin(name, description), 2)
-    T("backup.create", "Snapshot PacMan's code, config and database", {"label?": "name"}, lambda label="manual": f"created {app.backups.snapshot(label).name}", 1)
+    T("backup.create", "Snapshot Pakman's code, config and database", {"label?": "name"}, lambda label="manual": f"created {app.backups.snapshot(label).name}", 1)
     T("backup.list", "List snapshots", {}, lambda: "\n".join(f"{s['name']}  {human_bytes(s['size'])}" for s in app.backups.list()) or "no snapshots", 0)
-    T("backup.restore", "Roll PacMan back to a snapshot", {"name": "snapshot name", "what?": "code|config|data|all"},
+    T("backup.restore", "Roll Pakman back to a snapshot", {"name": "snapshot name", "what?": "code|config|data|all"},
       lambda name, what="code": app.backups.restore(name, what), 3)
-    T("backup.restore_file", "Restore an earlier version of a file PacMan changed", {"path": "file", "version?": "0 = newest backup"},
+    T("backup.restore_file", "Restore an earlier version of a file Pakman changed", {"path": "file", "version?": "0 = newest backup"},
       lambda path, version=0: app.backups.restore_file(path, _num(version, 0, int)), write_risk("path"))
 
     # ============================================================ SECURITY
@@ -1243,7 +1243,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("service.go", "Do something on ANY app or site: play/watch/search/open <thing> on <service> (Spotify, YouTube, Netflix, Amazon, Maps, Discord, WhatsApp... or any installed app). Plays directly where possible",
       {"action": "play|watch|search|open|next", "query?": "song, show, product, place...", "service?": "e.g. spotify, youtube, netflix, amazon, discord", "creator?": "channel/creator name, or 'this' for the last video's channel", "newest?": "true for the latest upload"},
       lambda action, query="", service="", creator="", newest=False: app.services.go(action, query, service, creator, newest), 1)
-    T("service.list", "List the apps and sites PacMan knows by name", {}, lambda: ", ".join(sorted({s.name for s in __import__("pacman_ai.computer.services", fromlist=["CATALOG"]).CATALOG})), 0)
+    T("service.list", "List the apps and sites Pakman knows by name", {}, lambda: ", ".join(sorted({s.name for s in __import__("pacman_ai.computer.services", fromlist=["CATALOG"]).CATALOG})), 0)
     T("contacts.add", "Save or update a contact (name plus phone/email/handle/tags)", {"name": "name", "phone?": "number with area code", "email?": "address", "handle?": "telegram/discord handle", "tags?": "e.g. customer, family", "prefer?": "sms|email|whatsapp|telegram|signal"},
       lambda name, phone="", email="", handle="", tags="", prefer="": app.contacts.add(name, phone, email, handle, tags, "", prefer), 1)
     T("contacts.list", "List saved contacts (optionally by tag, e.g. customer)", {"tag?": "filter"}, lambda tag="": app.contacts.list(tag), 0)
@@ -1259,16 +1259,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("mode.status", "Show the current operating mode", {}, lambda: __import__("pacman_ai.core.modes", fromlist=["x"]).status(app.cfg), 0)
     T("hardware.check", "Check this PC's RAM/CPU/GPU and whether the chosen AI model will run well on it", {},
       lambda: _hardware_text(app), 0)
-    T("audit.self", "Self-audit (read-only): what is weak or missing in PacMan right now, ranked, with the fix for each", {},
+    T("audit.self", "Self-audit (read-only): what is weak or missing in Pakman right now, ranked, with the fix for each", {},
       lambda: __import__("pacman_ai.dev.selfaudit", fromlist=["x"]).text(app), 0)
     # ---- v3.15: how it sounds, how it listens, follow-ups, explanations, nudges, autopilot
     from .core import style as _style
-    T("style.set", "Change PacMan's personality: formality, humor or verbosity (0-10). direction: up|down|min|max|reset or '=7'", {"trait": "formality | humor | verbosity", "direction": "up | down | min | max | reset | =N"},
+    T("style.set", "Change Pakman's personality: formality, humor or verbosity (0-10). direction: up|down|min|max|reset or '=7'", {"trait": "formality | humor | verbosity", "direction": "up | down | min | max | reset | =N"},
       lambda trait, direction="up": _style.apply_request(app.cfg, trait, direction), 1)
     T("style.show", "Show the current personality settings and any automatic tuning (time of day, mood)", {},
       lambda: _style.describe(app.cfg, mood=app.mood.current()[0], mood_conf=app.mood.current()[1]), 0)
     T("style.reset", "Put the personality sliders back to their defaults", {}, lambda: _style.reset(app.cfg), 1)
-    T("tone.status", "How do I sound right now? (a rough hint from voice tone and words; only used to adjust how PacMan talks)", {}, lambda: app.mood.status(), 0)
+    T("tone.status", "How do I sound right now? (a rough hint from voice tone and words; only used to adjust how Pakman talks)", {}, lambda: app.mood.status(), 0)
     T("tone.report", "Summarise how you've sounded over the last days (rough hint)", {"days?": "default 7"}, lambda days=7: app.mood.report(_num(days, 7, int)), 0)
     T("tone.forget", "Delete the tone notes and the learned voice baseline", {}, lambda: app.mood.forget(), 1)
     T("tone.enable", "Turn the tone/mood hint on or off", {"on": "true | false"}, lambda on: (app.cfg.set("mood.enabled", str(on).lower() in ("1", "true", "yes", "on")), "Tone hints are " + ("on." if str(on).lower() in ("1", "true", "yes", "on") else "off."))[1], 1)
@@ -1295,12 +1295,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return ac.text()
     T("audio.check", "Full audio check: microphones, real capture and level, speech recognition, speakers, real playback, voice engine, interruption", {}, _audio_check, 1)
     T("voice.doctor", "Fix 'I can't hear you' / 'you're too quiet': check the voice engine, speakers, mute and volume, fix what is safe, and say a test sentence", {}, _voice_doctor, 1)
-    T("voice.accuracy", "How well PacMan is hearing you: mishearings it fixed, times it asked 'did you say', corrections you made, and what it learned",
+    T("voice.accuracy", "How well Pakman is hearing you: mishearings it fixed, times it asked 'did you say', corrections you made, and what it learned",
       {"days?": "look back this many days (default 7)"}, lambda days=7: _voice_accuracy(app, _num(days, 7, int)), 0)
-    T("voice.fixes", "List the mishearings PacMan has learned to correct (heard -> meant)", {}, lambda: "\n".join(f"{r['heard']}  ->  {r['said']}  (x{r['n']})" for r in app.voicefix.fixes()) or "none learned yet", 0)
+    T("voice.fixes", "List the mishearings Pakman has learned to correct (heard -> meant)", {}, lambda: "\n".join(f"{r['heard']}  ->  {r['said']}  (x{r['n']})" for r in app.voicefix.fixes()) or "none learned yet", 0)
     T("voice.forget_fix", "Forget a learned mishearing correction", {"heard": "the mis-heard text"}, lambda heard: (app.voicefix.forget(heard), "forgotten")[1], 1)
     T("diag.recent", "List the last few requests with route and time", {"n?": "how many (default 8)"}, lambda n=8: app.diag.summary(_num(n, 8, int)), 0)
-    T("nudges.status", "Which suggestions PacMan has made, which helped and which you ignore", {}, lambda: app.nudges.status(), 0)
+    T("nudges.status", "Which suggestions Pakman has made, which helped and which you ignore", {}, lambda: app.nudges.status(), 0)
     T("nudges.unmute", "Turn muted suggestions back on (all, or one kind such as 'break')", {"kind?": "e.g. break, meal, stuck"}, lambda kind="": app.nudges.unmute(app.nudges.match_key(kind) if kind else ""), 1)
     T("presence.status", "Are you at your desk, and how long have you been at it", {}, lambda: _presence_text(app), 0)
     T("wakefree.set", "Listen without the wake word while you're at your desk (only simple commands are accepted that way). camera=true also uses the webcam to see you", {"on": "true | false", "camera?": "true | false"},
@@ -1333,7 +1333,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda when, text="": app.reminders.add(when, text), 1)
     T("reminder.list", "List reminders", {}, lambda: app.reminders.list(), 0)
     T("reminder.cancel", "Cancel a reminder", {"id": "reminder id"}, lambda id: app.reminders.cancel(int(id)), 1)
-    T("schedule.add", "Schedule PacMan to do something later or repeatedly", {"when": "e.g. 'every day at 8:00'", "prompt?": "task for PacMan", "command?": "shell command instead"},
+    T("schedule.add", "Schedule Pakman to do something later or repeatedly", {"when": "e.g. 'every day at 8:00'", "prompt?": "task for Pakman", "command?": "shell command instead"},
       lambda when, prompt="", command="": _schedule_add(app, when, prompt, command),
       lambda a: (max(2, g.command_risk(a["command"])[0]) if a.get("command") else 2, "schedules autonomous work"))
     T("schedule.list", "List scheduled jobs", {}, lambda: "\n".join(f"#{j['id']} {j['kind']:8} {j['spec']:18} next {iso(j['next_run'])}  {j['name']}" for j in app.scheduler.list()) or "nothing scheduled", 0)
@@ -1344,7 +1344,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (3 if a.get("action") == "command" else 2, "creates an automatic trigger"))
     T("trigger.list", "List triggers", {}, lambda: "\n".join(f"#{t['id']} {t['name']}: {t['kind']} {t['params']} -> {t['action']} (fired {t['fired']}x)" for t in app.triggers.list()) or "no triggers", 0)
     T("trigger.remove", "Delete a trigger", {"id": "trigger id"}, lambda id: "removed" if app.triggers.remove(int(id)) else "no such trigger", 1)
-    T("bg.start", "Start a task in the background and keep chatting", {"prompt": "what PacMan should do"}, lambda prompt: f"started background task #{app.background.start(prompt)}", 2)
+    T("bg.start", "Start a task in the background and keep chatting", {"prompt": "what Pakman should do"}, lambda prompt: f"started background task #{app.background.start(prompt)}", 2)
     T("bg.list", "List background tasks", {}, lambda: "\n".join(f"#{j['id']} [{j['status']}] {short(j['prompt'], 60)} {short(j['result'], 80)}" for j in app.background.list()) or "none", 0)
     T("bg.cancel", "Cancel a background task", {"id": "task id"}, lambda id: "cancelling" if app.background.cancel(int(id)) else "no such running task", 1)
 
@@ -1357,9 +1357,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("vision.describe", "Describe/analyse an image file", {"path": "image path", "question?": "what to ask"},
       lambda path, question="Describe this image.": app.vision.describe(path, question), lambda a: (2, "image is sent to the AI model (cloud if configured)"), untrusted=True)
     T("learning.preference", "Learn a standing preference about the user", {"text": "e.g. 'prefers short answers'"}, lambda text: f"learned (#{app.learning.preference(text)})", 1)
-    T("learning.feedback", "Record feedback on PacMan's last answer", {"rating": "1 good, -1 bad", "note?": "what to change"},
+    T("learning.feedback", "Record feedback on Pakman's last answer", {"rating": "1 good, -1 bad", "note?": "what to change"},
       lambda rating, note="": app.learning.feedback(_num(rating, 0, int), note), 1)
-    T("skill.list", "List recipes PacMan has learned from tasks that worked", {}, lambda: app.skills.describe(), 0)
+    T("skill.list", "List recipes Pakman has learned from tasks that worked", {}, lambda: app.skills.describe(), 0)
     T("skillpack.preview", "Show what an installable skill (a SKILL.md on GitHub, or a local file) says and any warnings, WITHOUT installing it", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.preview(source), 1, untrusted=True)
     T("skillpack.install", "Install a skill (SKILL.md) as advice for the assistant. It is text only: it never runs code or grants permissions. Asks you first", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.install(source), 3, untrusted=True)
     T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list(), 0)
@@ -1402,7 +1402,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("tools.find", "Search the tool catalog for an ability", {"query": "what you want to do"}, lambda query: app.registry.find(query), 0)
     T("briefing.run", "Give the daily briefing: time, weather, system health, security, reminders, goals", {},
       lambda: __import__("pacman_ai.core.briefing", fromlist=["build"]).build(app)[1], 0)
-    T("status.overview", "Overall PacMan status", {}, lambda: json.dumps(app.status_dict(), indent=1, default=str)[:3500], 0)
+    T("status.overview", "Overall Pakman status", {}, lambda: json.dumps(app.status_dict(), indent=1, default=str)[:3500], 0)
 
 
 # ====================================================================== helpers
@@ -1608,7 +1608,7 @@ def _audit_verify(app):
 
 def _schedule_add(app, when, prompt, command):
     if not prompt and not command:
-        raise ValueError("give either a prompt (for PacMan) or a command")
+        raise ValueError("give either a prompt (for Pakman) or a command")
     kind = "command" if command else "prompt"
     payload = {"command": command} if command else {"prompt": prompt}
     jid, label, _ = app.scheduler.add_natural(when, kind, payload, name=(command or prompt)[:80])

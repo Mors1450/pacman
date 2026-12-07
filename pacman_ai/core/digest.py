@@ -16,7 +16,7 @@ def weekly(app, now: float | None = None) -> tuple[str, str]:
             said.append(spoken)
             shown.append(full or spoken)
 
-    try:                                                   # work PacMan did for you (counted from the tamper-evident audit log)
+    try:                                                   # work Pakman did for you (counted from the tamper-evident audit log)
         done = failed = 0
         for e in app.audit.tail(3000):
             if e.get("kind") == "task_end" and e.get("ts", 0) >= now - 7 * 86400 and (e.get("data") or {}).get("backend") != "fast":

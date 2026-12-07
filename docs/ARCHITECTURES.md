@@ -1,3 +1,11 @@
+# Pakman Core and OpenJarvis reference
+
+Reviewed the [OpenJarvis architecture overview](https://github.com/open-jarvis/OpenJarvis/blob/main/docs/architecture/overview.md) and its [registry source](https://github.com/open-jarvis/OpenJarvis/blob/main/src/openjarvis/core/registry.py). OpenJarvis separates model catalog/intelligence, inference engines, agents, memory, and trace-driven learning. Its shared typed registries and engine discovery make provider fallback and component replacement explicit.
+
+Pakman's direction follows the useful boundaries without importing OpenJarvis: `core/orchestrator.py` owns task flow and verification; `core/brain.py` owns provider adapters behind the common backend; `core/providers.py` is the provider factory registry; existing memory, Guardian, tools, audit and learning remain Pakman systems. The current registry is intentionally small and the current adapters are Ollama, Anthropic, and OpenAI-compatible endpoints (including local LM Studio/llama.cpp servers). OpenAI and Gemini do not yet have dedicated native adapters. Provider catalog metadata is partial; workload-specific models and per-model context/hardware requirements are still gaps. Streaming is integrated through Pakman's existing Stream object, and is not yet a complete standalone provider-neutral streaming API.
+
+The review also confirms a useful next architectural step: persist normalized execution traces (route, model, memory context, tool call, verification and outcome) in one queryable schema so learning can use measured outcomes. Pakman currently has audit and learning records, but not an OpenJarvis-style end-to-end trace store and trace-driven routing policy. This is a roadmap item, not a delivered capability.
+
 # What to adopt from other assistants (researched Dec 2026)
 
 Sources: [OpenClaw architecture write-up](https://dev.to/jiade/inside-openclaw-how-the-worlds-fastest-growing-ai-agent-actually-works-under-the-hood-4p5n),

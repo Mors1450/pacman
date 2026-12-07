@@ -306,10 +306,11 @@ class VerifyAct(PMCase):
     def test_failed_check_turns_success_into_failure_the_model_sees(self):
         app = self.make_app()
         app.orchestrator.verifier.checks["fs.mkdir"] = lambda a, o: (False, "it isn't there")
-        self.script(app, [{"tool": "fs.mkdir", "args": {"path": os.path.join(tempfile.mkdtemp(), "d")}}, {"final": "made it"}])
+        backend = self.script(app, [{"tool": "fs.mkdir", "args": {"path": os.path.join(tempfile.mkdtemp(), "d")}}, {"final": "made it"}])
         res = app.ask("make a folder", approver=AlwaysYes())
         self.assertFalse(res.steps[0]["ok"])
-        self.assertIn("NOT VERIFIED", res.steps[0]["summary"] + str(app.orchestrator.history))  # the model was told
+        self.assertIn("NOT VERIFIED", res.steps[0]["summary"])
+        self.assertTrue(any("NOT VERIFIED" in observation for observation in backend.seen))  # the model was told
 
     def test_can_be_turned_off(self):
         app = self.make_app()

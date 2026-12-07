@@ -2,7 +2,7 @@
 
 "what time is it", "volume to 40", "pause the music", "what's 15% of 240", "open firefox" are already understood by the
 rule-based intent parser (core/offline.py). Sending them through an LLM costs several full prompt evaluations (tens of
-seconds on a CPU) for the same answer. So when the parser is sure AND the tool is on this short allowlist, PacMan just runs
+seconds on a CPU) for the same answer. So when the parser is sure AND the tool is on this short allowlist, Pakman just runs
 the tool - through the normal registry, so the Guardian, approvals, taint rules, audit log and emergency stop all still apply.
 
 Anything not on the list, anything long or multi-part, and anything that has pictures attached goes to the model as before.
@@ -19,8 +19,8 @@ FAST_TOOLS = frozenset({
     "app.open", "app.close", "app.focus", "app.running", "mouse.position", "clipboard.get",
     "window.show_desktop", "window.arrange", "window.workspace",
     "note.add", "note.list", "reminder.add", "reminder.list", "goal.list", "calendar.today", "calendar.upcoming",
-    "focus.start", "focus.stop", "focus.status", "activity.now", "voice.speaker_status", "pacman.quit",
-    "disk.usage", "phrases.learn", "phrases.suggest", "phrases.list", "phrases.forget", "backup.auto_run", "backup.auto_status", "crm.followups", "crm.pipeline", "crm.deals", "crm.customer", "digest.weekly", "speed.report", "mode.set", "mode.status", "hardware.check", "audit.self", "briefing.run",
+    "focus.start", "focus.stop", "focus.status", "activity.now", "activity.status", "activity.enable", "activity.pause", "voice.speaker_status", "pacman.quit",
+    "disk.usage", "phrases.learn", "phrases.suggest", "phrases.list", "phrases.forget", "backup.auto_run", "backup.auto_status", "crm.followups", "crm.pipeline", "crm.deals", "crm.customer", "digest.weekly", "speed.report", "mode.set", "mode.status", "hardware.check", "audit.self", "briefing.run", "overnight.queue",
     "style.set", "style.show", "style.reset", "tone.status", "tone.report", "tone.forget", "tone.enable", "dialog.repeat", "dialog.forget",
     "diag.last", "diag.slow", "diag.recent", "nudges.status", "nudges.unmute", "presence.status", "wakefree.set",
     "autopilot.start", "autopilot.status", "autopilot.checkpoints", "autopilot.cancel",

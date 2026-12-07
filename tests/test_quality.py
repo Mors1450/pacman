@@ -52,9 +52,11 @@ class ConfigDefaults(PMCase):
 
     def test_learning_settings_all_survive(self):
         app = self.make_app()
-        for key, want in (("learning.auto_reflect", True), ("learning.auto_skills", True), ("learning.record_traces", True), ("learning.interests", []),
+        for key, want in (("learning.auto_reflect", True), ("learning.reflect_min_steps", 1), ("learning.auto_skills", True), ("learning.record_traces", True), ("learning.interests", []),
                           ("learning.web.enabled", True), ("learning.web.max_topics_per_day", 6), ("learning.web.use_goals", False)):
             self.assertEqual(app.cfg.get(key, "MISSING"), want, key)
+        self.assertTrue(app.cfg.get("evolve.auto_apply"))
+        self.assertTrue(app.cfg.get("selftrain.enabled"))
 
     def test_user_config_merges_without_dropping_siblings(self):
         app = self.make_app()

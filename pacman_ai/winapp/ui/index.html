@@ -143,9 +143,19 @@
           <div class="row"><button id="ollama-start" class="primary">Start Ollama</button></div></div>
         <div class="card"><h3>Model</h3>
           <label>Model Pakman uses<select id="s-brain.ollama_model"></select></label>
-          <label>Mode<select id="s-brain.mode"><option value="auto">Auto (local first)</option><option value="local">Local only</option><option value="cloud">Cloud only</option></select></label>
+          <label>Mode<select id="s-brain.mode"><option value="auto">Automatic local models</option><option value="local">Local only</option><option value="cloud">Cloud only</option></select></label>
+          <label>Preferred provider<select id="s-brain.preferred_provider"><option value="auto">Automatic</option><option value="ollama">Ollama</option><option value="openai_compatible">OpenAI-compatible endpoint</option><option value="anthropic_fast">Anthropic fast</option><option value="anthropic">Anthropic main</option></select></label>
           <label>Memory window (tokens)<input id="s-brain.num_ctx" type="number" min="2048" max="65536" step="1024"></label>
-          <div class="dim small">Bigger windows remember more of the conversation but use more graphics memory.</div></div>
+          <div class="dim small">Pakman tries your preferred provider first, then eligible providers if it is unavailable. Cloud providers require Cloud only mode and paid-call permission. Bigger windows remember more of the conversation but use more graphics memory.</div></div>
+        <div class="card"><h3>Other providers</h3>
+          <label>OpenAI-compatible API URL<input id="s-brain.openai_compatible_url" type="url" maxlength="240" placeholder="http://127.0.0.1:1234/v1"></label>
+          <label>Model ID<input id="s-brain.openai_compatible_model" maxlength="120" placeholder="model name from the provider"></label>
+          <label class="check"><input id="s-brain.openai_compatible_vision" type="checkbox"> This model supports image input</label>
+          <label>Anthropic main model ID<input id="s-brain.cloud_model" maxlength="120"></label>
+          <label>Anthropic fast model ID<input id="s-brain.cloud_fast_model" maxlength="120"></label>
+          <label class="check"><input id="s-brain.allow_paid_calls" type="checkbox"> Allow paid cloud calls in Cloud only mode</label>
+          <div class="dim small">Leave the URL on localhost for LM Studio or llama.cpp. A remote provider receives the prompts and context sent for that request. Remote providers run only with Cloud only mode and this opt-in enabled. Store credentials in the encrypted Vault as <code>openai_compatible_api_key</code>. Use Check connections to validate the configured providers.</div>
+          <div class="row"><button id="provider-check" class="ghost">Check connections</button><span id="provider-status" class="small"></span></div></div>
         <div class="card"><h3>Download a model</h3>
           <div class="row"><input id="pullname" placeholder="e.g. llama3.1:8b"><button id="pullbtn" class="primary">Download</button></div>
           <div class="row"><button id="pull-eyes" class="ghost" title="Lets Pakman SEE pictures and your screen (about 3 GB)">Give Pakman eyes (vision model, ~3 GB)</button></div>

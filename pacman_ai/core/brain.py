@@ -8,6 +8,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlparse
 
 from ..util import register_secret
 from . import models as _models
@@ -71,6 +72,31 @@ def _post_stream(url: str, payload: dict, headers: dict, timeout: float, on_line
         raise BackendError(f"connection failed: {e}") from e
 
 
+def _post_sse(url: str, payload: dict, headers: dict, timeout: float, on_event, cancelled=lambda: False) -> None:
+    """Read Server-Sent Events until [DONE], closing the response promptly on cancellation."""
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            for raw in r:
+                if cancelled():
+                    raise Cancelled()
+                line = raw.decode(errors="replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    return
+                try:
+                    obj = json.loads(data)
+                except ValueError:
+                    continue
+                on_event(obj)
+    except urllib.error.HTTPError as e:
+        raise BackendError(f"HTTP {e.code}: {e.read().decode(errors='replace')[:400]}") from e
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise BackendError(f"connection failed: {e}") from e
+
+
 class Backend:
     name = "backend"
     kind = "local"            # local | cloud | offline
@@ -83,9 +109,27 @@ class Backend:
     def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False) -> str:
         raise NotImplementedError
 
+    def list_models(self) -> list[dict]:
+        """Common model-catalog shape: id, provider, local, capabilities."""
+        return []
+
+    def health(self) -> dict:
+        return {"ok": bool(self.available()), "provider": self.name, "kind": self.kind}
+
+    def model_info(self, model: str | None = None) -> dict:
+        return {"id": model or "", "provider": self.name, "capabilities": {"vision": self.supports_vision,
+                "tools": self.native_tools, "stream": bool(getattr(self, "streams", False))}}
+
+    def generate(self, messages, system, **options) -> str:
+        """Provider-neutral one-shot generation entry point."""
+        return self.complete(messages, system, **options)
+
+    def validate_config(self) -> dict:
+        return self.health()
+
 
 def native_to_protocol(msg: dict, content: str) -> str:
-    """Turn an Ollama native reply into PacMan's JSON protocol so the orchestrator has ONE format to handle.
+    """Turn an Ollama native reply into Pakman's JSON protocol so the orchestrator has ONE format to handle.
     Tool names travel with '.' replaced by '__' (some servers reject dots); we restore them here."""
     calls = msg.get("tool_calls") or []
     if calls:
@@ -105,7 +149,7 @@ def native_to_protocol(msg: dict, content: str) -> str:
         try:
             obj = json.loads(text.strip("`").removeprefix("json").strip())
             if isinstance(obj, dict) and ("tool" in obj or "final" in obj):
-                return json.dumps(obj)               # the model answered in PacMan's JSON protocol anyway
+                return json.dumps(obj)               # the model answered in Pakman's JSON protocol anyway
         except ValueError:
             pass
     return json.dumps({"final": text})
@@ -138,6 +182,16 @@ class OllamaBackend(Backend):
 
     def available(self) -> bool:
         return bool(self._models())
+
+    def list_models(self) -> list[dict]:
+        return [{"id": m, "provider": self.name, "local": True, "capabilities": {
+            "vision": _models.profile(m).vision, "tools": _models.profile(m).tools, "stream": True}}
+                for m in self._models()]
+
+    def health(self) -> dict:
+        models = self._models()
+        return {"ok": bool(models), "checked": True, "provider": self.name, "kind": self.kind,
+                "models": len(models), "model_configured": bool(self.cfg.get("brain.ollama_model"))}
 
     def embed(self, text: str) -> list[float] | None:
         """Embedding from an installed embedding model (nomic-embed-text, bge, mxbai...). None if there isn't one."""
@@ -204,7 +258,7 @@ class OllamaBackend(Backend):
 
     def _fast_model(self, models: list[str], configured: str | None) -> str | None:
         """The model for plain chat: `brain.fast_model` if you set one, otherwise (brain.auto_fast) the largest installed chat model of
-        4B parameters or less that can follow PacMan's protocol. None when the main model is already small, or none is installed."""
+        4B parameters or less that can follow Pakman's protocol. None when the main model is already small, or none is installed."""
         want = str(self.cfg.get("brain.fast_model", "") or "")
         if want:
             hit = next((m for m in models if m == want or m.split(":")[0] == want.split(":")[0]), None)
@@ -229,7 +283,7 @@ class OllamaBackend(Backend):
             if not _models.profile(model).vision:
                 raise BackendError("no vision-capable Ollama model installed (try: ollama pull llava)")
             msgs[-1]["images"] = [base64.b64encode(open(p, "rb").read()).decode() for p in images]
-        # num_ctx matters a lot: Ollama's default window (2-4k tokens) silently CUTS OFF the start of PacMan's prompt
+        # num_ctx matters a lot: Ollama's default window (2-4k tokens) silently CUTS OFF the start of Pakman's prompt
         # (its instructions + tool list), which makes a local model look far dumber than it is.
         small = bool(self.want.get("lean")) and model != self._pick_main()        # the small fast model gets a small window (and stays loaded with it)
         payload = {"model": model, "messages": msgs, "stream": False,
@@ -293,9 +347,169 @@ class OllamaBackend(Backend):
         return content
 
 
+class OpenAICompatibleBackend(Backend):
+    """OpenAI Chat Completions-compatible provider (OpenAI, LM Studio, llama.cpp, and compatible gateways)."""
+    streams = True
+
+    def __init__(self, cfg, vault=None):
+        self.cfg, self.vault = cfg, vault
+        self.name = "openai_compatible"
+        self._down_until = 0.0
+        self._bad_key = False
+        self._cache: tuple[float, list[dict]] | None = None
+
+    @property
+    def base_url(self) -> str:
+        return str(self.cfg.get("brain.openai_compatible_url", "")).strip().rstrip("/")
+
+    @property
+    def supports_vision(self) -> bool:
+        return bool(self.cfg.get("brain.openai_compatible_vision", False))
+
+    @supports_vision.setter
+    def supports_vision(self, enabled: bool) -> None:
+        self.cfg.set("brain.openai_compatible_vision", bool(enabled))
+
+    def _parsed_url(self):
+        p = urlparse(self.base_url)
+        if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password or p.query or p.fragment:
+            raise BackendError("provider URL must be an http(s) base URL without credentials, query, or fragment")
+        return p
+
+    @property
+    def kind(self) -> str:
+        try:
+            return "local" if self._parsed_url().hostname.lower() in ("localhost", "127.0.0.1", "::1") else "cloud"
+        except (BackendError, AttributeError):
+            return "cloud"
+
+    def _key(self) -> str | None:
+        key = os.environ.get("OPENAI_API_KEY")
+        if not key and self.vault is not None:
+            key = self.vault.get(self.cfg.get("brain.openai_compatible_key_name", "openai_compatible_api_key"))
+        if key:
+            register_secret(key)
+        return key
+
+    def available(self) -> bool:
+        try:
+            self._parsed_url()
+        except BackendError:
+            return False
+        return bool(str(self.cfg.get("brain.openai_compatible_model", "")).strip()) and (self.kind == "local" or bool(self._key())) \
+            and not self._bad_key and time.time() >= self._down_until
+
+    def _url(self, endpoint: str) -> str:
+        base = self.base_url
+        return base + "/" + endpoint.lstrip("/")
+
+    def _headers(self) -> dict:
+        h = {"Content-Type": "application/json"}
+        key = self._key()
+        if key:
+            h["Authorization"] = "Bearer " + key
+        return h
+
+    def _get(self, endpoint: str, timeout: float = 5) -> dict:
+        req = urllib.request.Request(self._url(endpoint), headers=self._headers(), method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = json.loads(r.read().decode())
+            if not isinstance(data, dict):
+                raise BackendError("provider returned an invalid response")
+            return data
+        except urllib.error.HTTPError as e:
+            body = e.read().decode(errors="replace")[:300]
+            if e.code in (401, 403):
+                self._bad_key = True
+            raise BackendError(f"HTTP {e.code}: {body}") from e
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            raise BackendError(f"connection failed: {e}") from e
+
+    def list_models(self) -> list[dict]:
+        if self._cache and time.time() - self._cache[0] < 15:
+            return list(self._cache[1])
+        data = self._get("models")
+        rows = data.get("data", [])
+        if not isinstance(rows, list):
+            raise BackendError("provider model list was not a list")
+        items = [{"id": str(m["id"]), "provider": self.name, "local": self.kind == "local",
+                  "capabilities": {"vision": self.supports_vision, "tools": False, "stream": True}}
+                 for m in rows if isinstance(m, dict) and m.get("id")]
+        self._cache = (time.time(), items)
+        return list(items)
+
+    def health(self) -> dict:
+        try:
+            models = self.list_models()
+            wanted = str(self.cfg.get("brain.openai_compatible_model", "")).strip()
+            return {"ok": bool(models), "checked": True, "provider": self.name, "kind": self.kind,
+                    "model_configured": bool(wanted), "model_available": not models or wanted in {m["id"] for m in models},
+                    "models": len(models)}
+        except BackendError as e:
+            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind, "error": str(e)}
+
+    def model_info(self, model: str | None = None) -> dict:
+        wanted = model or str(self.cfg.get("brain.openai_compatible_model", ""))
+        found = next((m for m in self.list_models() if m["id"] == wanted), None)
+        return found or {"id": wanted, "provider": self.name, "local": self.kind == "local",
+                         "capabilities": {"vision": self.supports_vision, "tools": False, "stream": True}}
+
+    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, stream=None) -> str:
+        if not self.available():
+            raise BackendError("provider is not configured or is unavailable")
+        msgs = [{"role": "system", "content": system}] + normalize(messages)
+        if images:
+            user = msgs[-1]
+            content = [{"type": "text", "text": user["content"]}]
+            for p in images:
+                ext = os.path.splitext(p)[1].lower().lstrip(".") or "png"
+                mt = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+                payload = base64.b64encode(open(p, "rb").read()).decode()
+                content.append({"type": "image_url", "image_url": {"url": f"data:{mt};base64,{payload}"}})
+            msgs[-1] = {"role": "user", "content": content}
+        payload = {"model": str(self.cfg.get("brain.openai_compatible_model")), "messages": msgs,
+                   "max_tokens": int(max_tokens), "temperature": float(temperature)}
+        if json_mode:
+            payload["response_format"] = {"type": "json_object"}
+        try:
+            if stream is not None and stream.enabled and not images:
+                payload["stream"] = True
+                stream.begin_call("json")
+                parts: list[str] = []
+
+                def on_event(obj: dict) -> None:
+                    choices = obj.get("choices") or []
+                    delta = (choices[0] or {}).get("delta") or {} if choices else {}
+                    piece = delta.get("content") or ""
+                    if piece:
+                        parts.append(piece)
+                        stream.token(piece)
+
+                _post_sse(self._url("chat/completions"), payload, self._headers(),
+                          float(self.cfg.get("brain.timeout", 120)), on_event, stream.cancelled)
+                return "".join(parts)
+            data = _post(self._url("chat/completions"), payload, self._headers(), float(self.cfg.get("brain.timeout", 120)))
+        except BackendError as e:
+            msg = str(e)
+            if "HTTP 401" in msg or "HTTP 403" in msg:
+                self._bad_key = True
+            elif "connection failed" in msg or "HTTP 429" in msg or "HTTP 5" in msg:
+                self._down_until = time.time() + 60
+            raise
+        try:
+            content = data["choices"][0]["message"]["content"]
+            if isinstance(content, list):
+                return "".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
+            return str(content or "")
+        except (KeyError, IndexError, TypeError) as e:
+            raise BackendError(f"unexpected OpenAI-compatible response: {str(data)[:200]}") from e
+
+
 class AnthropicBackend(Backend):
     kind = "cloud"
     supports_vision = True
+    streams = True
     URL = "https://api.anthropic.com/v1/messages"
 
     def __init__(self, cfg, vault, fast=False, name=None):
@@ -315,7 +529,34 @@ class AnthropicBackend(Backend):
     def available(self) -> bool:
         return bool(self._key()) and not self._bad_key and time.time() >= self._down_until
 
-    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False) -> str:
+    def list_models(self) -> list[dict]:
+        keys = ("brain.cloud_fast_model", "brain.cloud_model")
+        return [{"id": str(self.cfg.get(k)), "provider": self.name, "local": False,
+                 "capabilities": {"vision": True, "tools": False, "stream": False}}
+                for k in keys if self.cfg.get(k)]
+
+    def health(self) -> dict:
+        key = self._key()
+        if not key:
+            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind,
+                    "error": "API key is not available in the encrypted Vault or environment"}
+        req = urllib.request.Request("https://api.anthropic.com/v1/models?limit=1",
+                                     headers={"x-api-key": key, "anthropic-version": "2023-06-01"}, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = json.loads(r.read().decode())
+            return {"ok": isinstance(data.get("data"), list), "checked": True, "provider": self.name,
+                    "kind": self.kind, "models": len(data.get("data", []))}
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                self._bad_key = True
+            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind,
+                    "error": f"HTTP {e.code}: {e.read().decode(errors='replace')[:200]}"}
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind,
+                    "error": f"connection failed: {e}"}
+
+    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, stream=None) -> str:
         key = self._key()
         if not key:
             raise BackendError("no API key (store one with: pacman-ai vault set anthropic_api_key)")
@@ -331,8 +572,22 @@ class AnthropicBackend(Backend):
         model = self.cfg.get("brain.cloud_fast_model" if self.fast else "brain.cloud_model")
         payload = {"model": model, "max_tokens": max_tokens, "temperature": temperature, "system": system, "messages": msgs}
         try:
-            data = _post(self.URL, payload, {"x-api-key": key, "anthropic-version": "2023-06-01",
-                                             "content-type": "application/json"}, float(self.cfg.get("brain.timeout", 120)))
+            headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+            if stream is not None and stream.enabled and not images:
+                payload["stream"] = True
+                stream.begin_call("json")
+                parts: list[str] = []
+
+                def on_event(obj: dict) -> None:
+                    delta = obj.get("delta") or {}
+                    piece = delta.get("text") if obj.get("type") == "content_block_delta" and delta.get("type") == "text_delta" else ""
+                    if piece:
+                        parts.append(piece)
+                        stream.token(piece)
+
+                _post_sse(self.URL, payload, headers, float(self.cfg.get("brain.timeout", 120)), on_event, stream.cancelled)
+                return "".join(parts)
+            data = _post(self.URL, payload, headers, float(self.cfg.get("brain.timeout", 120)))
         except BackendError as e:
             msg = str(e)
             if "HTTP 401" in msg or "HTTP 403" in msg:

@@ -1,4 +1,4 @@
-"""The PacMan dashboard: a live, full-terminal HUD built on curses (no web server, no URL).
+"""The Pakman dashboard: a live, full-terminal HUD built on curses (no web server, no URL).
 
  ┌ SYSTEM ┐  ┌ chat / commands ─────────┐  ┌ LIVE TASKS ┐
  │ gauges │  │ you › open firefox       │  │ ⠋ #4 research…
@@ -175,7 +175,7 @@ class Dashboard:
             elif ch == curses.KEY_ENTER:
                 self._enter()
             elif ch == curses.KEY_F5:
-                self.add("sys", self.app.start_voice() if not (self.app.voice and self.app.voice.listening) else "already listening - say 'PacMan'")
+                self.add("sys", self.app.start_voice() if not (self.app.voice and self.app.voice.listening) else "already listening - say 'Pakman'")
             return
         if ch in ("\n", "\r"):
             self._enter()
@@ -416,7 +416,7 @@ class Dashboard:
         H, W = scr.getmaxyx()
         self.tick += 1
         if H < 12 or W < 44:
-            self.put(0, 0, "PacMan: terminal too small - enlarge the window (min 44x12)")
+            self.put(0, 0, "Pakman: terminal too small - enlarge the window (min 44x12)")
             scr.refresh()
             return
         self.draw_header(W)
@@ -473,7 +473,7 @@ class Dashboard:
                 curses.init_pair(i, fg, bg)
         app = self.app
         label = app.router.active_label()
-        self.add("sys", f"PacMan online. Brain: {label}. {len(app.registry.names())} tools loaded, sandbox: {app.sandbox.mode}. Type /help.")
+        self.add("sys", f"Pakman online. Brain: {label}. {len(app.registry.names())} tools loaded, sandbox: {app.sandbox.mode}. Type /help.")
         if label == "offline":
             self.add("sys", "No AI model connected - offline command mode. Install Ollama or run `pacman-ai setup` to add an API key.")
         threading.Thread(target=self._worker, daemon=True).start()

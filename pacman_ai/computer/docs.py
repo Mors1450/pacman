@@ -1,4 +1,4 @@
-"""Read documents so PacMan can understand homework sheets, PDFs, Word/PowerPoint files, web pages and images (OCR)."""
+"""Read documents so Pakman can understand homework sheets, PDFs, Word/PowerPoint files, web pages and images (OCR)."""
 from __future__ import annotations
 
 import os

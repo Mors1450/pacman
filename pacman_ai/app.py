@@ -1,4 +1,4 @@
-"""PacMan - the application container. Builds every subsystem and wires them together."""
+"""Pakman - the application container. Builds every subsystem and wires them together."""
 from __future__ import annotations
 
 import re
@@ -15,12 +15,10 @@ from .computer import sysinfo
 from .computer.filesystem import FileSystem
 from .computer.terminal import Terminal
 from .config import Config
-from .core.brain import AnthropicBackend, OllamaBackend
 from .core.context import ContextEngine
 from .core.goals import GoalManager
 from .core.knowledge import KnowledgeBase
 from .core.memory import Memory
-from .core.offline import OfflineBackend
 from .core.orchestrator import Orchestrator
 from .core.router import ModelRouter
 from .core.tasks import TaskBoard
@@ -76,7 +74,7 @@ class PacMan:
     def __init__(self, vault_password: str | None = None):
         self.cfg = Config()
         self.bus = EventBus()
-        self.quit_event = threading.Event()          # set by 'quit PacMan' or Ctrl-C in `jarvis` mode
+        self.quit_event = threading.Event()          # set by 'quit Pakman' or Ctrl-C in `jarvis` mode
         from .interface.face import FaceState
         self.face = FaceState()
         self.bus.subscribe(self.face.feed)
@@ -107,8 +105,8 @@ class PacMan:
         self.fs = FileSystem(self.backups)
 
         # brain
-        backends = {"ollama": OllamaBackend(self.cfg), "anthropic_fast": AnthropicBackend(self.cfg, self.vault, fast=True),
-                    "anthropic": AnthropicBackend(self.cfg, self.vault), "offline": OfflineBackend()}
+        from .core.providers import default_provider_registry
+        backends = default_provider_registry().build(self.cfg, self.vault)
         self.router = ModelRouter(self.cfg, backends, self.strategy, self.audit)
         self._embed_cache: OrderedDict = OrderedDict()
         self.learning.router = self.router
@@ -642,7 +640,7 @@ class PacMan:
         if self.voice and self.voice.speaker() == "guest":
             threading.Thread(target=self._guest_text, args=(text,), daemon=True).start()
             return                                     # never reaches the dashboard, memory or the model
-        if self.voiceapprove.handle(text):                  # "yes" / "no" to a question PacMan just asked
+        if self.voiceapprove.handle(text):                  # "yes" / "no" to a question Pakman just asked
             return
         from .intel.phrases import clean as _clean
         raw, text = text, _clean(text)                      # "um hey pacman could you please open firefox" -> "open firefox"
@@ -850,7 +848,7 @@ class PacMan:
             self.audit.log("index_error", error=str(e)[:200])
 
     def _on_integrity_job(self, job: dict) -> None:
-        """Daily: make sure PacMan's own files are still what they were (first run just records the fingerprint)."""
+        """Daily: make sure Pakman's own files are still what they were (first run just records the fingerprint)."""
         try:
             integ = self.securitypass.integrity
             r = integ.check()
@@ -859,7 +857,7 @@ class PacMan:
             elif r["status"] in ("changed", "damaged"):
                 n = len(r["modified"]) + len(r["added"]) + len(r["removed"])
                 self.security.raise_alert("high" if r["modified"] or r["removed"] else "medium", "integrity",
-                                          f"PacMan's own files changed ({n}). If you didn't update it: pacman-ai update --rollback",
+                                          f"Pakman's own files changed ({n}). If you didn't update it: pacman-ai update --rollback",
                                           key="integrity:changed")
         except Exception as e:  # noqa: BLE001
             self.audit.log("integrity_error", error=str(e)[:200])

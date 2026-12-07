@@ -2,10 +2,11 @@ import json
 import os
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from base import AlwaysYes, PMCase
-from pacman_ai.dev.codeagent import safe_target
+from pacman_ai.dev.codeagent import CodeAgent, safe_target
 from pacman_ai.ext.registry import CallContext
 from pacman_ai.interface.voice import Voice
 
@@ -16,15 +17,35 @@ FIXED = {"files": {"calc.py": "def add(a, b):\n    return a + b\n"}, "notes": "f
 
 
 class CodeAgentTests(PMCase):
+    def test_unspecified_and_relative_projects_go_under_documents(self):
+        home = Path(self.home) / "profile"
+        home.mkdir()
+        with mock.patch("pacman_ai.dev.codeagent.Path.home", return_value=home):
+            self.assertEqual(CodeAgent.project_path(""), home / "Documents" / "PakmanProjects" / "new_project")
+            self.assertEqual(CodeAgent.project_path("projects/new_python"), home / "Documents" / "PakmanProjects" / "projects" / "new_python")
+            with self.assertRaises(ValueError):
+                CodeAgent.project_path("../outside")
+
+    def test_project_builder_rejects_a_different_windows_users_profile(self):
+        if os.name != "nt":
+            self.skipTest("Windows user profile boundary")
+        other = Path.home().parent / "PakmanOtherProfile" / "Documents" / "animation"
+        with self.assertRaises(PermissionError):
+            CodeAgent.project_path(str(other))
+
     def test_safe_paths(self):
         root = Path(self.home) / "proj"
         root.mkdir()
         for bad in ("../x.py", "/etc/passwd", "a/../../x", ".git/config", "~/x", "a\\b"):
             with self.assertRaises(ValueError, msg=bad):
                 safe_target(root, bad)
-        (root / "link").symlink_to("/tmp")
-        with self.assertRaises(ValueError):
-            safe_target(root, "link/evil.py")                       # symlink escape
+        try:
+            (root / "link").symlink_to(root.parent, target_is_directory=True)
+        except OSError:
+            pass  # Windows may not grant this test process symlink-creation privilege.
+        else:
+            with self.assertRaises(ValueError):
+                safe_target(root, "link/evil.py")                   # symlink escape
         self.assertEqual(safe_target(root, "pkg/mod.py"), (root / "pkg" / "mod.py").resolve())
 
     def test_writes_runs_tests_sees_failure_and_fixes_itself(self):
@@ -51,6 +72,7 @@ class CodeAgentTests(PMCase):
 
     def test_needs_a_model_and_always_asks_the_user(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         with self.assertRaises(RuntimeError):
             app.code_agent.run("x", str(Path(self.home) / "p4"))
         app.cfg.set("security.autonomy", "autonomous")
@@ -150,6 +172,7 @@ class Growth(PMCase):
         self.assertTrue(app.memory.search("physics lo-fi"))
         self.assertTrue(any(j["kind"] == "consolidate" for j in app.scheduler.list()))
         app2 = self.make_app()
+        app2.router.backends = {"offline": app2.router.backends["offline"]}
         self.assertEqual(app2.learning.consolidate(app2.traces), [])           # offline / too little data: does nothing
 
 

@@ -1,6 +1,6 @@
 """Plugin manager. A plugin is a folder with plugin.json + plugin.py exposing register(api).
 
-Security model (be aware): plugins are ordinary Python running inside PacMan with your privileges, so only
+Security model (be aware): plugins are ordinary Python running inside Pakman with your privileges, so only
 enable code you've read. To make that safer:
   * plugins are DISABLED until you enable them (`pacman-ai plugins enable <name>`)
   * enabling records a SHA-256 of the plugin's files; if any file changes later, the plugin refuses to load
@@ -127,7 +127,7 @@ class PluginManager:
             try:
                 self.load(p)
                 loaded.append(p["name"])
-            except Exception as e:  # noqa: BLE001 - a broken plugin must not stop PacMan starting
+            except Exception as e:  # noqa: BLE001 - a broken plugin must not stop Pakman starting
                 self.errors[p["name"]] = f"{type(e).__name__}: {e}"
                 self.registry.unregister_prefix(p["name"] + ".")
                 self.audit.log("plugin_error", name=p["name"], error=self.errors[p["name"]])

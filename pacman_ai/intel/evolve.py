@@ -1,4 +1,4 @@
-"""Evolve: PacMan's standing job is to get better. It never stops looking for what's weak and works on it in the background.
+"""Evolve: Pakman's standing job is to get better. It never stops looking for what's weak and works on it in the background.
 
 Each cycle it
   1. WATCHES   - gathers signals: how often it mishears you, which tools keep failing (and where in its own code), how slow it is;
@@ -143,7 +143,7 @@ class Evolve:
     # ------------------------------------------------------------------ 4. code
     @staticmethod
     def target_of(row: dict) -> str | None:
-        """Which of PacMan's own modules does this failure point into? (None if unknown or off limits.)"""
+        """Which of Pakman's own modules does this failure point into? (None if unknown or off limits.)"""
         text = f"{row.get('error', '')}\n{row.get('example_args', '')}"
         hits = re.findall(r"pacman_ai[\\/]([\w\\/]+\.py)", text)
         for h in reversed(hits):                         # innermost frame last

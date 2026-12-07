@@ -1,4 +1,4 @@
-"""Platform differences in one place, so the rest of PacMan doesn't sprinkle `if windows` everywhere.
+"""Platform differences in one place, so the rest of Pakman doesn't sprinkle `if windows` everywhere.
 
 On Windows: no /proc, no process groups/sessions, no POSIX signals, no fcntl/pwd, no Unix sockets, and a GUI app must never flash a
 console window for every child process. Everything here degrades to a safe no-op/empty answer instead of crashing."""
@@ -120,7 +120,16 @@ def python_cmd() -> str:
     """The command that starts Python: 'python3' on Linux/macOS; on Windows whichever of python / py is installed (there is no 'python3')."""
     if not IS_WIN:
         return "python3"
-    return shutil.which("python") or shutil.which("py") or "python"
+    # WindowsApps' python.exe is an App Execution Alias, not the interpreter.
+    # It can open interactively but often fails when a sandboxed child process
+    # tries to launch it. Prefer the real interpreter running Pakman when the
+    # PATH result is that alias.
+    found = shutil.which("python") or shutil.which("py")
+    if found and "\\windowsapps\\" in found.replace("/", "\\").lower():
+        running = os.path.abspath(sys.executable)
+        if os.path.basename(running).lower().startswith("python") and os.path.isfile(running):
+            return running
+    return found or "python"
 
 
 def which_any(*names: str) -> str | None:

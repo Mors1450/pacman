@@ -1,5 +1,5 @@
 """Study helper: understand assignments, get step-by-step worked solutions, have your own attempt checked, and make practice quizzes.
-PacMan reads school work but never submits anything anywhere - what you turn in is always yours to hand in."""
+Pakman reads school work but never submits anything anywhere - what you turn in is always yours to hand in."""
 from __future__ import annotations
 
 from ..computer import docs

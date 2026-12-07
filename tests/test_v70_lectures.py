@@ -187,6 +187,7 @@ class Digest(PMCase):
 
     def test_llm_digest_survives_garbage_and_offline(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         self.assertIsNone(L.llm_digest(segs(), app.router, True))       # only the offline brain: caller falls back to rules
         self.script(app, ["not json at all", "{broken"])
         self.assertIsNone(L.llm_digest(segs(), app.router, True))
@@ -232,6 +233,7 @@ while True:
 class Service(PMCase):
     def build(self, engine=None, recorder=None, **cfg):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         for k, v in cfg.items():
             app.cfg.set(k.replace("__", "."), v)
         notes = []
@@ -373,6 +375,7 @@ class Service(PMCase):
 
     def test_ask_offline_and_with_model(self):
         app, lec = self.build()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         lec.start("Bio")
         time.sleep(0.6)
         lec.stop()

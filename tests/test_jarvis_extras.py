@@ -1,6 +1,7 @@
 import datetime as dt
 import json
 import os
+import socket
 import threading
 import time
 import unittest
@@ -172,12 +173,18 @@ class NewsTests(unittest.TestCase):
         cfg.set("news.feeds", [f"http://127.0.0.1:{srv.server_port}/rss"])
         self.assertIn("couldn't read", n.headlines())                           # private hosts blocked by default
         cfg.set("news.allow_private", True)
+        try:
+            with socket.create_connection(("127.0.0.1", srv.server_port), timeout=2):
+                pass
+        except PermissionError as e:
+            self.skipTest(f"sandbox blocks loopback sockets: {e}")
         self.assertIn("Local headline", n.headlines(refresh=True))
 
 
 class ProtocolTests(PMCase):
     def test_save_run_stop_on_failure_and_taint_gate(self):
         app = self.make_app()
+        app.router.backends = {"offline": app.router.backends["offline"]}
         self.assertIn("saved (3 steps)", app.protocols.save("Movie Night!", "add goal: pick a film; add goal: enjoy the film; run echo popcorn"))
         self.assertIn("movie night", app.protocols.list())
         out = app.protocols.run("the movie night", AlwaysYes())

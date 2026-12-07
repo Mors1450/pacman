@@ -4,6 +4,7 @@ Evidence: **Browser** = real Chromium vs real local server; **Unit** = automated
 
 | Feature | Acceptance workflow | Test | Evidence today |
 |---|---|---|---|
+| Provider routing | configure local Ollama, OpenAI-compatible local/cloud, Anthropic, and offline; enumerate models and health; verify paid calls require explicit opt-in | `test_v87_providers.py` | **Unit: pass**; direct OpenAI/Gemini adapters, hardware-aware model catalog and real credentials remain unproven |
 | Chat send/receive | type, Enter, answer from a real tool shows, input clears, follow-up works, no duplicate sends | `test_v85_chat_browser.py` | **Browser: pass** |
 | Chat history | reload page and restart server: history is back; damaged file is not fatal; delete/clear persist | `test_v85_chat.py`, browser test | Browser + Unit: pass |
 | Chat reliability | failed send returns your text; Stop drops the late reply and cuts the model call; double-submit ignored | `test_v85_chat.py`, browser test | Unit + Browser: pass |

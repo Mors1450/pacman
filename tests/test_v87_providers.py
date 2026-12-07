@@ -1,0 +1,187 @@
+"""Provider contract and explicit paid-inference authorization tests."""
+import json
+import os
+from unittest import mock
+
+from base import PMCase, Scripted
+
+
+class ProviderRouting(PMCase):
+    def test_preferred_provider_is_tried_first_but_local_fallback_remains(self):
+        app = self.make_app()
+
+        class Local(Scripted):
+            kind, name = "local", "local_test"
+
+        class Preferred(Scripted):
+            kind, name = "local", "preferred_test"
+
+        local, preferred = Local(["fallback"]), Preferred(["preferred"])
+        app.router.backends = {"local_test": local, "preferred_test": preferred, "offline": app.router.backends["offline"]}
+        app.cfg.set("brain.preferred_provider", "preferred_test")
+        self.assertEqual(app.router.arms("normal")[0], "preferred_test")
+        self.assertIn("local_test", app.router.arms("normal"))
+        comp = app.router.complete([{"role": "user", "content": "hello"}], "system", hint="normal")
+        self.assertEqual(comp.backend, "preferred_test")
+
+    def test_provider_factories_are_registered_as_one_catalog(self):
+        from pacman_ai.core.providers import default_provider_registry, ProviderRegistry
+        from pacman_ai.core.brain import Backend
+
+        registry = default_provider_registry()
+        self.assertEqual(registry.names(), ("ollama", "openai_compatible", "anthropic_fast", "anthropic", "offline"))
+        built = registry.build(self.make_app().cfg)
+        self.assertEqual(tuple(built), registry.names())
+        self.assertTrue(all(isinstance(b, Backend) for b in built.values()))
+        with self.assertRaises(ValueError):
+            registry.register("ollama", lambda cfg, vault: built["ollama"])
+        custom = ProviderRegistry()
+        custom.register("custom_local", lambda cfg, vault: built["ollama"])
+        self.assertEqual(custom.names(), ("custom_local",))
+
+    def test_paid_providers_are_never_eligible_in_auto_mode(self):
+        app = self.make_app()
+
+        class Cloud(Scripted):
+            kind, name = "cloud", "cloud_test"
+
+        class Local(Scripted):
+            kind, name = "local", "local_test"
+
+        cloud, local = Cloud(["cloud"]), Local(["local"])
+        app.router.backends = {"cloud_test": cloud, "local_test": local, "offline": app.router.backends["offline"]}
+        self.assertNotIn("cloud_test", app.router.arms("hard"))
+        app.cfg.set("brain.mode", "cloud")
+        self.assertNotIn("cloud_test", app.router.arms("hard"))
+        app.cfg.set("brain.allow_paid_calls", True)
+        self.assertIn("cloud_test", app.router.arms("hard"))
+        self.assertNotIn("cloud_test", app.router.arms("hard", local_only=True))
+
+    def test_paid_cloud_usage_is_counted_under_one_shared_daily_cap(self):
+        app = self.make_app()
+        class Cloud(Scripted):
+            kind, name = "cloud", "cloud_test"
+        cloud = Cloud(["cloud"])
+        app.router.backends = {"cloud_test": cloud, "offline": app.router.backends["offline"]}
+        app.cfg.set("brain.mode", "cloud")
+        app.cfg.set("brain.allow_paid_calls", True)
+        app.cfg.set("brain.max_cloud_calls_per_day", 1)
+        self.assertIn("cloud_test", app.router.arms("hard"))
+        app.strategy.count_call("cloud:some_other_provider")
+        self.assertNotIn("cloud_test", app.router.arms("hard"))
+
+
+class OpenAICompatibleProvider(PMCase):
+    def backend(self, url="http://127.0.0.1:1234/v1", model="test-model", vault=None):
+        from pacman_ai.core.brain import OpenAICompatibleBackend
+        app = self.make_app()
+        app.cfg.set("brain.openai_compatible_url", url)
+        app.cfg.set("brain.openai_compatible_model", model)
+        return OpenAICompatibleBackend(app.cfg, vault)
+
+    def test_model_list_health_and_completion_use_normalized_provider_contract(self):
+        from pacman_ai.core.brain import OpenAICompatibleBackend
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return b'{"data":[{"id":"test-model"}]}'
+
+        app = self.make_app()
+        app.cfg.set("brain.openai_compatible_url", "http://127.0.0.1:1234/v1")
+        app.cfg.set("brain.openai_compatible_model", "test-model")
+        app.cfg.set("brain.openai_compatible_vision", True)
+        backend = OpenAICompatibleBackend(app.cfg)
+        with mock.patch("pacman_ai.core.brain.urllib.request.urlopen", return_value=Response()) as opened:
+            models = backend.list_models()
+            health = backend.health()
+        self.assertEqual(models[0]["id"], "test-model")
+        self.assertTrue(models[0]["local"])
+        self.assertTrue(models[0]["capabilities"]["vision"] and models[0]["capabilities"]["stream"])
+        self.assertTrue(health["ok"] and health["model_available"])
+        self.assertEqual(opened.call_args.args[0].full_url, "http://127.0.0.1:1234/v1/models")
+        with mock.patch("pacman_ai.core.brain._post", return_value={"choices": [{"message": {"content": json.dumps({"final": "ok"})}}]}) as post:
+            result = backend.generate([{"role": "user", "content": "hello"}], "system", json_mode=True)
+        self.assertIn("ok", result)
+        payload = post.call_args.args[1]
+        self.assertEqual(payload["model"], "test-model")
+        self.assertEqual(payload["response_format"], {"type": "json_object"})
+
+    def test_remote_provider_needs_a_key_and_explicit_localhost_is_classified_local(self):
+        from pacman_ai.core.brain import OpenAICompatibleBackend
+        app = self.make_app()
+        app.cfg.set("brain.openai_compatible_url", "https://api.example.com/v1")
+        app.cfg.set("brain.openai_compatible_model", "paid-model")
+        backend = OpenAICompatibleBackend(app.cfg)
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+            self.assertEqual(backend.kind, "cloud")
+            self.assertFalse(backend.available())
+        app.cfg.set("brain.openai_compatible_url", "http://localhost:1234/v1")
+        self.assertEqual(backend.kind, "local")
+        self.assertTrue(backend.available())
+
+    def test_provider_rejects_credentials_embedded_in_endpoint_url(self):
+        backend = self.backend("http://user:secret@localhost:1234/v1")
+        self.assertFalse(backend.available())
+
+    def test_streaming_forwards_tokens_and_stops_when_cancelled(self):
+        from pacman_ai.core.brain import Cancelled
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def __iter__(self):
+                yield b'data: {"choices":[{"delta":{"content":"hello"}}]}\n'
+                yield b'data: {"choices":[{"delta":{"content":" world"}}]}\n'
+                yield b'data: [DONE]\n'
+
+        class Stream:
+            enabled = True
+            def __init__(self, cancel=False): self.parts, self.cancel = [], cancel
+            def begin_call(self, mode): self.mode = mode
+            def token(self, value): self.parts.append(value)
+            def cancelled(self): return self.cancel
+
+        backend = self.backend()
+        stream = Stream()
+        with mock.patch("pacman_ai.core.brain.urllib.request.urlopen", return_value=Response()):
+            result = backend.complete([{"role": "user", "content": "hi"}], "system", stream=stream)
+        self.assertEqual(result, "hello world")
+        self.assertEqual(stream.parts, ["hello", " world"])
+        self.assertEqual(stream.mode, "json")
+        with mock.patch("pacman_ai.core.brain.urllib.request.urlopen", return_value=Response()):
+            with self.assertRaises(Cancelled):
+                backend.complete([{"role": "user", "content": "hi"}], "system", stream=Stream(cancel=True))
+
+
+class AnthropicProviderStreaming(PMCase):
+    def test_sse_text_stream_and_cancel_use_the_common_stream_contract(self):
+        from pacman_ai.core.brain import AnthropicBackend, Cancelled
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def __iter__(self):
+                yield b'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hello"}}\n'
+                yield b'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":" there"}}\n'
+                yield b'data: {"type":"message_stop"}\n'
+
+        class Stream:
+            enabled = True
+            def __init__(self, cancel=False): self.parts, self.cancel = [], cancel
+            def begin_call(self, mode): self.mode = mode
+            def token(self, value): self.parts.append(value)
+            def cancelled(self): return self.cancel
+
+        app = self.make_app()
+        backend = AnthropicBackend(app.cfg, None)
+        stream = Stream()
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}), \
+                mock.patch("pacman_ai.core.brain.urllib.request.urlopen", return_value=Response()):
+            result = backend.complete([{"role": "user", "content": "hi"}], "system", stream=stream)
+        self.assertEqual(result, "Hello there")
+        self.assertEqual(stream.parts, ["Hello", " there"])
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}), \
+                mock.patch("pacman_ai.core.brain.urllib.request.urlopen", return_value=Response()):
+            with self.assertRaises(Cancelled):
+                backend.complete([{"role": "user", "content": "hi"}], "system", stream=Stream(cancel=True))

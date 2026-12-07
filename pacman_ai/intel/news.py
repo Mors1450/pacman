@@ -54,9 +54,16 @@ class News:
         lines = []
         for url in self.feeds()[:6]:
             try:
-                web.check_url(url, allow_private=bool(self.cfg.get("news.allow_private", False)))
+                allow_private = bool(self.cfg.get("news.allow_private", False))
+                web.check_url(url, allow_private=allow_private)
                 req = urllib.request.Request(url, headers={"User-Agent": "pacman-ai"})
-                with urllib.request.urlopen(req, timeout=12) as r:
+                # Private feeds are an explicit opt-in. Connect directly so a configured
+                # system proxy cannot redirect loopback/LAN traffic outside that choice.
+                handlers = [web._Redirect()]
+                if allow_private and not web.is_public_host(urllib.parse.urlparse(url).hostname or ""):
+                    handlers.insert(0, urllib.request.ProxyHandler({}))
+                opener = urllib.request.build_opener(*handlers)
+                with opener.open(req, timeout=12) as r:
                     items = parse_feed(r.read(2_000_000).decode("utf-8", "replace"), per_feed)
                 host = url.split("/")[2]
                 lines += [f"[{host}] {i['title']}" for i in items]

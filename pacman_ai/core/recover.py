@@ -2,7 +2,7 @@
 
 Small local models often almost-follow the JSON protocol: trailing commas, single quotes, a missing brace, <think>
 blocks, "tool: x args: {...}" prose, or different key names ("action", "function", "arguments"). Instead of burning a
-retry on every one of those, `parse_action` repairs what it safely can and normalises it to PacMan's protocol:
+retry on every one of those, `parse_action` repairs what it safely can and normalises it to Pakman's protocol:
 
     {"tool": str, "args": dict, "say": str}   or   {"final": str}
 

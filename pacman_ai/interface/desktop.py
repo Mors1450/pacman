@@ -1,4 +1,4 @@
-"""The PacMan desktop window: a chat window with a microphone button, an always-visible STOP button, approval pop-ups, an optional
+"""The Pakman desktop window: a chat window with a microphone button, an always-visible STOP button, approval pop-ups, an optional
 system-tray icon and an optional global push-to-talk hotkey.
 
 Layout of this file (so it stays testable on a machine with no screen):
@@ -247,11 +247,11 @@ def start_tray(controller: DesktopController, show, quit_):
     d.ellipse((4, 4, 60, 60), fill=(255, 214, 0, 255))
     d.pieslice((4, 4, 60, 60), 20, 340, fill=(255, 214, 0, 255))
     d.polygon([(32, 32), (60, 14), (60, 50)], fill=(0, 0, 0, 0))
-    menu = pystray.Menu(pystray.MenuItem("Show PacMan", lambda: show(), default=True),
+    menu = pystray.Menu(pystray.MenuItem("Show Pakman", lambda: show(), default=True),
                         pystray.MenuItem("EMERGENCY STOP", lambda: controller.emergency_stop()),
                         pystray.MenuItem("Resume", lambda: controller.resume()),
                         pystray.MenuItem("Quit", lambda: quit_()))
-    icon = pystray.Icon("pacman", img, "PacMan", menu)
+    icon = pystray.Icon("pacman", img, "Pakman", menu)
     threading.Thread(target=icon.run, daemon=True, name="pacman-tray").start()
     return icon
 
@@ -276,7 +276,7 @@ def run_window(app) -> int:
     app.start_services(security=True, automation=True, api=False)
 
     root = tk.Tk()
-    root.title("PacMan")
+    root.title("Pakman")
     root.geometry("760x560")
     root.configure(bg="#10121a")
     log = scrolledtext.ScrolledText(root, wrap="word", bg="#10121a", fg="#e8eaf2", insertbackground="#ffd600", relief="flat",
@@ -309,7 +309,7 @@ def run_window(app) -> int:
         if len(msgs) != shown[0]:
             log.config(state="normal")
             for m in msgs[shown[0]:]:
-                label = {"you": "You", "pacman": "PacMan", "system": "·", "alert": "!"}[m.who]
+                label = {"you": "You", "pacman": "Pakman", "system": "·", "alert": "!"}[m.who]
                 log.insert("end", f"{label}: ", m.who)
                 log.insert("end", m.text + "\n\n", m.who)
             log.config(state="disabled")
@@ -319,7 +319,7 @@ def run_window(app) -> int:
         mic.config(bg="#d62828" if ctl.listening else "#1b1f2e")
         req = ctl.pending_approval()
         if req:
-            ok = messagebox.askyesno("PacMan wants to do something",
+            ok = messagebox.askyesno("Pakman wants to do something",
                                      f"{req['summary']}\n\nRisk level {req['level']}: {req['reason']}\n\nAllow it?", parent=root)
             ctl.answer_approval(ok)
         root.after(250, refresh)

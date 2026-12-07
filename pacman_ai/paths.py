@@ -1,4 +1,4 @@
-"""Filesystem locations. Everything PacMan stores lives under ~/.pacman (or $PACMAN_HOME)."""
+"""Filesystem locations. Everything Pakman stores lives under ~/.pacman (or $PACMAN_HOME)."""
 from __future__ import annotations
 
 import os
@@ -10,7 +10,7 @@ PROJECT_DIR = PKG_DIR.parent
 
 def default_home() -> Path:
     from . import compat
-    if compat.IS_WIN:                                    # %APPDATA%\\PacMan: survives updates and uninstalls
+    if compat.IS_WIN:                                    # legacy %APPDATA%\\PacMan data: survives upgrades unchanged
         return Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming")) / "PacMan"
     return Path.home() / ".pacman"
 
@@ -31,7 +31,7 @@ def frozen() -> bool:
 
 
 def source_root() -> Path:
-    """Folder holding the editable .py source of PacMan's package (the packaged app ships a copy next to the exe)."""
+    """Folder holding the editable .py source of Pakman's package (the packaged app ships a copy next to the exe)."""
     if frozen():
         import sys
         return Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent)) / "src" / "pacman_ai"

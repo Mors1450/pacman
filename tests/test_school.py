@@ -1,4 +1,5 @@
 import json
+import socket
 import threading
 import time
 import unittest
@@ -61,6 +62,12 @@ class Portal(BaseHTTPRequestHandler):
 def serve(handler):
     srv = HTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with socket.create_connection(("127.0.0.1", srv.server_port), timeout=2):
+            pass
+    except PermissionError as e:
+        srv.shutdown()
+        raise unittest.SkipTest(f"sandbox blocks loopback sockets: {e}") from e
     return srv, f"http://127.0.0.1:{srv.server_port}"
 
 

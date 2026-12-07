@@ -68,4 +68,4 @@ class Notes:
             os.replace(r["path"], str(paths.sub("trash") / (os.path.basename(r["path"]))))      # recoverable
         except OSError:
             pass
-        return f"deleted note #{nid} (file kept in PacMan's trash)"
+        return f"deleted note #{nid} (file kept in Pakman's trash)"

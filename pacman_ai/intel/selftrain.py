@@ -1,4 +1,4 @@
-"""Self-training: PacMan getting better at YOUR work, safely.
+"""Self-training: Pakman getting better at YOUR work, safely.
 
 Two honest layers.
 
@@ -6,7 +6,7 @@ Two honest layers.
    recognises the objects you taught it, and builds a clean log of its own good work (the "traces"). `report()` is the weekly "here is what
    I learned this week" summary.
 
-2. REAL TRAINING (opt-in, `selftrain.enabled`) - fine-tune the model's weights on those clean traces (LoRA), at night, then PROVE it helped
+2. REAL TRAINING (`selftrain.enabled`; enabled for new configs) - when the hardware and data gates are met, fine-tune the model's weights on those clean traces (LoRA), at night, then PROVE it helped
    before using it:
         export clean examples -> LoRA fine-tune -> convert to GGUF -> build candidate `pacman-cand` -> benchmark candidate vs current ->
         promote ONLY if it scores higher AND breaks nothing on the safety tasks -> keep the old model as `pacman-prev` for one-word rollback.
@@ -154,7 +154,7 @@ def readiness(cfg, n_examples: int, which=shutil.which, find=importlib.util.find
     script = Path(cfg.get("selftrain.finetune_script", "") or (extras_dir or Path(__file__).resolve().parents[2] / "extras") / "finetune_lora.py")
     conv = os.path.expanduser(cfg.get("selftrain.convert_script", "") or "")
     return [
-        (n_examples >= need, f"training examples: {n_examples}/{need}", f"keep using PacMan - it records clean exchanges as you go ({need - n_examples} to go)"),
+        (n_examples >= need, f"training examples: {n_examples}/{need}", f"keep using Pakman - it records clean exchanges as you go ({need - n_examples} to go)"),
         (bool(which("nvidia-smi")), "NVIDIA GPU driver (nvidia-smi)", "fine-tuning an 8B model needs an NVIDIA GPU with 12 GB+ VRAM; without one, the light learning above still works"),
         (all(find(m) for m in ("torch", "transformers", "peft")), "PyTorch + transformers + peft",
          "pip install --user --break-system-packages torch transformers peft datasets accelerate bitsandbytes"),
@@ -261,7 +261,7 @@ class SelfTrain:
     def _guarded(self) -> None:
         try:
             self.start()
-        except Exception as e:  # noqa: BLE001 - a background job must never take PacMan down
+        except Exception as e:  # noqa: BLE001 - a background job must never take Pakman down
             self.notify("Self-training failed", str(e)[:200])
 
     # ---- the run
@@ -371,7 +371,7 @@ class SelfTrain:
         self.db.run("UPDATE selftrain_runs SET promoted=0, detail=? WHERE id=?", ("rolled back " + time.strftime("%m-%d %H:%M", time.localtime(self.now())), r["id"]))
         return f"Rolled back: '{live}' is the model from before run #{r['id']} again."
 
-    # ---- the always-on part: what PacMan learned lately
+    # ---- the always-on part: what Pakman learned lately
     def report(self, days: int = 7, objects=None, bench=None) -> str:
         since = self.now() - days * 86400
         lines = [f"What I learned in the last {days} days:"]

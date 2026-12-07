@@ -1,4 +1,4 @@
-"""Live task board: every request PacMan works on is a Task the dashboard can show, cancel or review."""
+"""Live task board: every request Pakman works on is a Task the dashboard can show, cancel or review."""
 from __future__ import annotations
 
 import itertools

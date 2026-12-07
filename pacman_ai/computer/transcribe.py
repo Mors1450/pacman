@@ -4,7 +4,7 @@ Three engines, best first; the first one installed is used (override with `trans
 
   faster_whisper  - pip install faster-whisper       (best accuracy, punctuation, any language; downloads a model once)
   whisper_cpp     - the `whisper-cli` program + a ggml model file (config `transcribe.whisper_model`)
-  vosk            - what PacMan's voice control already uses (fast, lighter, no punctuation)
+  vosk            - what Pakman's voice control already uses (fast, lighter, no punctuation)
 
 Each returns timestamped Segments, so notes can say *when* something was said."""
 from __future__ import annotations

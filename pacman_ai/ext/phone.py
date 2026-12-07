@@ -1,6 +1,6 @@
-"""Phone bridge: talk to PacMan from your phone through a private Telegram bot you create yourself (@BotFather).
+"""Phone bridge: talk to Pakman from your phone through a private Telegram bot you create yourself (@BotFather).
 
-No server, no port forwarding: PacMan polls Telegram outward, like a browser. Safety design:
+No server, no port forwarding: Pakman polls Telegram outward, like a browser. Safety design:
  * PAIRING: `pacman-ai phone pair` shows a one-time code on your PC (valid 10 minutes, single use, 5 wrong tries locks it for 15 minutes).
    Send `/pair CODE` to your bot from your phone. Only that private chat is then allowed. Everyone else is silently ignored.
  * Messages from the phone run with source="phone": they NEVER go through private-talk mode, and HIGH-risk actions (level 3) are
@@ -158,7 +158,7 @@ class PhoneBridge:
         ids = sorted(set(self.chats()) | {chat_id})
         self.cfg.set("phone.chat_ids", ids)
         self.app.audit.log("phone_paired", chat=chat_id)
-        return ("Paired. I'm PacMan. Risky actions will ask you to reply 'YES <code>'. Send /stop to halt everything, /status for a summary.\n"
+        return ("Paired. I'm Pakman. Risky actions will ask you to reply 'YES <code>'. Send /stop to halt everything, /status for a summary.\n"
                 "Note: Telegram chats aren't end-to-end encrypted: no passwords here please.")
 
     # ---- message handling
@@ -202,11 +202,11 @@ class PhoneBridge:
             return
         if low == "/status":
             st = self.app.status_dict()
-            self.send(cid, f"PacMan v{st['version']} | brain {st['active_backend']} | tasks running {st['tasks_active']} | "
+            self.send(cid, f"Pakman v{st['version']} | brain {st['active_backend']} | tasks running {st['tasks_active']} | "
                            f"approvals waiting {st['pending_approvals']} | estop {'ON' if self.app.guardian.estopped else 'off'}")
             return
         if low in ("/start", "/help"):
-            self.send(cid, "Send me anything you'd tell PacMan. /status, /stop. Risky actions ask for 'YES <code>'.")
+            self.send(cid, "Send me anything you'd tell Pakman. /status, /stop. Risky actions ask for 'YES <code>'.")
             return
         if cid in self._busy:
             self.send(cid, "Still working on your last message.")
@@ -291,7 +291,7 @@ class PhoneBridge:
     def _on_event(self, ev: dict) -> None:
         if ev.get("kind") == "notify":
             for cid in self.chats():
-                self.send(cid, f"{ev.get('title', 'PacMan')}: {ev.get('message', '')}")
+                self.send(cid, f"{ev.get('title', 'Pakman')}: {ev.get('message', '')}")
 
     def stop(self) -> None:
         self._stop.set()

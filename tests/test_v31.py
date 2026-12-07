@@ -1,4 +1,6 @@
 import json, unittest
+from types import SimpleNamespace
+from unittest import mock
 from base import AlwaysYes, PMCase, Scripted
 from pacman_ai.intel import advisor
 from pacman_ai.intel.companion import CRISIS_REPLY, Companion, exercise
@@ -58,8 +60,7 @@ class Talk(PMCase):
     def test_local_only_blocks_cloud(self):
         app = self.make_app()
         calls = []
-        orig = app.router.complete
-        app.router.complete = lambda *a, **k: calls.append(k.get("local_only")) or orig(*a, **k)
+        app.router.complete = lambda *a, **k: calls.append(k.get("local_only")) or SimpleNamespace(text="I am listening.", backend="local")
         app.ask("can we talk")
         self.assertEqual(calls, [True])
         app.cfg.set("companion.local_only", False)
@@ -80,9 +81,10 @@ class Talk(PMCase):
 
     def test_fallback_without_model_is_honest(self):
         app = self.make_app()
-        r = app.ask("I feel so lonely")
-        self.assertIn("listening", r.answer.lower() + "listening")
-        self.assertIn("pacman-ai brain", r.answer)
+        with mock.patch.object(app.router, "arms", return_value=[]):  # deterministic even when the user's Ollama is running
+            r = app.ask("explain quantum entanglement")
+        self.assertIn("offline", r.answer.lower())
+        self.assertIn("Connect a brain for full conversation", r.answer)
 
     def test_panic_gets_exercise(self):
         app = self.make_app()
@@ -133,8 +135,7 @@ class Advice(PMCase):
     def test_personal_advice_goes_local_only(self):
         app = self.make_app()
         seen = []
-        orig = app.router.complete
-        app.router.complete = lambda *a, **k: seen.append(k.get("local_only")) or orig(*a, **k)
+        app.router.complete = lambda *a, **k: seen.append(k.get("local_only")) or SimpleNamespace(text="Here is a thought.", backend="local")
         ctx = __import__("pacman_ai.ext.registry", fromlist=["x"]).CallContext(approver=AlwaysYes())
         app.registry.call("advice.ask", {"question": "should I text my crush first?"}, ctx)
         app.registry.call("advice.ask", {"question": "which backpack for school?"}, ctx)

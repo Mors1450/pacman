@@ -2,7 +2,7 @@
 
 kinds   cpu_above{pct,secs} | mem_above{pct} | disk_above{pct} | battery_below{pct} | file_changed{path}
         process_started{name} | process_stopped{name} | alert{sev}
-actions notify | prompt (PacMan handles it in the background) | command
+actions notify | prompt (Pakman handles it in the background) | command
 """
 from __future__ import annotations
 

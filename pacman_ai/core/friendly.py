@@ -1,6 +1,6 @@
 """Plain-language error messages: turn "ConnectionRefusedError: [Errno 111]" into "Ollama isn't running - start it with ...".
 
-`explain(error)` returns a Friendly(message, fixes, offer) where `offer` is a SAFE command PacMan may suggest running for
+`explain(error)` returns a Friendly(message, fixes, offer) where `offer` is a SAFE command Pakman may suggest running for
 you (it is only ever shown or asked about, never run silently). Unknown errors fall back to a short generic message and
 point at `pacman-ai bugreport`. Pure functions, no I/O."""
 from __future__ import annotations
@@ -31,7 +31,7 @@ BINARIES = {
 class Friendly:
     message: str
     fixes: list[str] = field(default_factory=list)
-    offer: str = ""                    # one safe command PacMan can offer to run for the user
+    offer: str = ""                    # one safe command Pakman can offer to run for the user
     kind: str = "unknown"
 
     def text(self) -> str:
@@ -58,7 +58,7 @@ def explain(err, context: str = "") -> Friendly:  # noqa: C901 - a flat decision
     if m:
         mod = m.group(1).split(".")[0]
         fix = next((v for k, v in MODULES.items() if k.lower() == mod), None)
-        return Friendly(f"A Python package called '{mod}' is missing. PacMan still works without it, but this ability won't.",
+        return Friendly(f"A Python package called '{mod}' is missing. Pakman still works without it, but this ability won't.",
                         [fix] if fix else [f"pip install --user --break-system-packages {mod}"], kind="missing_module")
 
     if "11434" in low or "ollama" in low and ("refused" in low or "connect" in low or "unreachable" in low):
@@ -82,26 +82,26 @@ def explain(err, context: str = "") -> Friendly:  # noqa: C901 - a flat decision
     if "no space left" in low or "errno 28" in low:
         return Friendly("Your disk is full.", ["ask me: 'what can I clean up'", "or: pacman-ai ask \"what's using my disk\""], kind="disk_full")
     if "database is locked" in low:
-        return Friendly("PacMan's database is busy - probably another PacMan (the background service or another window) is writing to it.",
+        return Friendly("Pakman's database is busy - probably another Pakman (the background service or another window) is writing to it.",
                         ["wait a few seconds and try again", "check for duplicates: systemctl --user status pacman-daemon"], kind="db_locked")
     if "malformed" in low and "sqlite" in low or "database disk image is malformed" in low:
         return Friendly("The database file is damaged.", ["restore a backup: pacman-ai backup list  then  pacman-ai backup restore <name> --what data",
                                                           "or: pacman-ai import <your .pmbak file>"], kind="db_corrupt")
     if "vault" in low and ("locked" in low or "wrong password" in low or "password" in low and "incorrect" in low):
         return Friendly("The encrypted vault is locked (or the password was wrong).",
-                        ["set PACMAN_VAULT_PASSWORD or run PacMan in a terminal and type the password when asked"], kind="vault")
+                        ["set PACMAN_VAULT_PASSWORD or run Pakman in a terminal and type the password when asked"], kind="vault")
     if "address already in use" in low or "errno 98" in low:
-        return Friendly("That network port is already taken - probably PacMan is already running somewhere.",
+        return Friendly("That network port is already taken - probably Pakman is already running somewhere.",
                         ["check: pacman-ai status", "or choose another port: pacman-ai config set hud.port 8766"], kind="port_busy")
     if "cannot open display" in low or "unable to open display" in low or "no display" in low or "authorization required" in low \
             and "x" in low:
-        return Friendly("There's no graphical desktop for PacMan to use (it's running without a screen, e.g. over SSH or as a service).",
+        return Friendly("There's no graphical desktop for Pakman to use (it's running without a screen, e.g. over SSH or as a service).",
                         ["run it from a terminal inside your desktop session", "for the service: it needs DISPLAY and XAUTHORITY - log in to the desktop first"], kind="no_display")
     if "password is required" in low or "a terminal is required" in low:
-        return Friendly("That command needs your sudo password, and PacMan can't type it for you.",
+        return Friendly("That command needs your sudo password, and Pakman can't type it for you.",
                         ["run it yourself in a terminal", "or allow it permanently with a sudoers rule (only if you understand what it permits)"], kind="sudo")
     if "permission denied" in low or "errno 13" in low or isinstance(err, PermissionError):
-        return Friendly("PacMan isn't allowed to touch that file or folder.", ["check the owner: ls -l <path>", "your own files only: chown $USER <path>"], kind="permission")
+        return Friendly("Pakman isn't allowed to touch that file or folder.", ["check the owner: ls -l <path>", "your own files only: chown $USER <path>"], kind="permission")
 
     if "name or service not known" in low or "temporary failure in name resolution" in low or "nodename nor servname" in low \
             or "network is unreachable" in low or "no route to host" in low:
@@ -109,7 +109,7 @@ def explain(err, context: str = "") -> Friendly:  # noqa: C901 - a flat decision
     if "401" in low and ("unauthorized" in low or "invalid" in low or "x-api-key" in low) or "invalid x-api-key" in low or "authentication_error" in low:
         return Friendly("The API key was rejected.", ["store a fresh key in the vault: pacman-ai vault set anthropic_api_key", "or just use the local model (no key needed): pacman-ai brain"], kind="bad_key")
     if "429" in low or "rate limit" in low or "rate_limit" in low or "overloaded" in low or "529" in low:
-        return Friendly("The AI service is busy or you've hit its rate limit.", ["wait a minute and retry", "PacMan will fall back to your local model automatically"], kind="rate_limit")
+        return Friendly("The AI service is busy or you've hit its rate limit.", ["wait a minute and retry", "Pakman will fall back to your local model automatically"], kind="rate_limit")
     if "timed out" in low or "timeout" in low:
         return Friendly("That took too long and was cancelled.", ["try again", "for slow local models: use a smaller one (pacman-ai brain) or raise brain.timeout"], kind="timeout")
     if "jsondecodeerror" in low or "expecting value" in low or "unterminated string" in low:

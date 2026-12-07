@@ -36,6 +36,10 @@ PLAN_NOTE = ("\nTHIS IS A MULTI-STEP TASK. In the \"say\" of your FIRST tool cal
              "Work through it one tool call at a time. Before you finish, CHECK the result with a read-only tool "
              "(list the folder, read the file back, check the process) instead of assuming it worked.\n")
 
+# Only direct user conversation is eligible for personalization and learned examples.
+# Browser/API/automation content can be useful for the current task without becoming memory.
+LEARNING_SOURCES = frozenset({"user", "voice", "chat", "desktop", "phone"})
+
 
 def unverified_claim(answer: str, steps: list[dict]) -> str | None:
     """If the answer sounds like success but the last tool call failed, return a message that makes the model re-check."""
@@ -117,6 +121,16 @@ def _empty(summary: str) -> bool:
     return s.startswith(("no results", "no web results", "found 0 results")) or "every search engine failed" in s
 
 
+def _step_summary(output: str, limit: int = 120) -> str:
+    """Keep a failed verification visible even when a tool emitted a long path or log first."""
+    marker = "[NOT VERIFIED:"
+    text = str(output or "")
+    at = text.find(marker)
+    if at >= 0:
+        return short(text[at:].strip(), limit)
+    return short(text, limit)
+
+
 class Orchestrator:
     def __init__(self, cfg, router, context, registry, guardian, board, memory, learning, bus, audit):
         self.cfg, self.router, self.context, self.registry = cfg, router, context, registry
@@ -141,6 +155,22 @@ class Orchestrator:
     def reset(self) -> None:
         with self._hlock:
             self.history.clear()
+
+    def restore_history(self, messages: list[dict]) -> None:
+        """Restore one conversation's short-term context from its locally persisted chat transcript."""
+        rows = []
+        for item in messages if isinstance(messages, list) else []:
+            if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
+                continue
+            content = str(item.get("content") or "").strip()
+            if content:
+                limit = 1500 if item["role"] == "assistant" else 4000
+                rows.append({"role": item["role"], "content": content[:limit]})
+        rows = rows[-24:]
+        while rows and rows[0]["role"] != "user":
+            rows.pop(0)
+        with self._hlock:
+            self.history[:] = rows
 
     def cancel_all(self) -> None:
         """"Stop" / "wait" / "never mind": abandon every request in flight (the model call is cut off; a tool already running finishes)."""
@@ -367,7 +397,7 @@ class Orchestrator:
             self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
             res = self.registry.call(tool, args, ctx)
             self._verify(tool, args, res)
-            steps.append({"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args if isinstance(args, dict) else {},
+            steps.append({"tool": tool, "ok": res.ok, "summary": _step_summary(res.output), "args": args if isinstance(args, dict) else {},
                           "untrusted": res.untrusted})
             self.router.feedback(comp, res.ok)
             if (res.ok and not res.untrusted and self.cfg.get("brain.direct_answer", True)
@@ -406,14 +436,16 @@ class Orchestrator:
                                  {"role": "assistant", "content": truncate(answer, 1500)}]
                 self.history[:] = self.history[-24:]
         try:
-            self.memory.add_episode(source, prompt, answer, [s["tool"] for s in steps], ok)
-            if self.traces and ok and answer:
-                self.traces.record(source, prompt, system, messages[convo_start:] + [{"role": "assistant", "content": json.dumps({"final": answer})}], steps, ok)
-            if self.skills:
-                if skill_ids and steps:
-                    self.skills.record_outcome(skill_ids, ok)
-                self.skills.learn(prompt, steps, ok, source)
-            if ok and len(steps) >= int(self.cfg.get("learning.reflect_min_steps", 2)):
+            trusted_learning = source in LEARNING_SOURCES
+            if trusted_learning:
+                self.memory.add_episode(source, prompt, answer, [s["tool"] for s in steps], ok)
+                if self.traces and ok and answer:
+                    self.traces.record(source, prompt, system, messages[convo_start:] + [{"role": "assistant", "content": json.dumps({"final": answer})}], steps, ok)
+                if self.skills:
+                    if skill_ids and steps:
+                        self.skills.record_outcome(skill_ids, ok)
+                    self.skills.learn(prompt, steps, ok, source)
+            if trusted_learning and ok and len(steps) >= int(self.cfg.get("learning.reflect_min_steps", 2)):
                 threading.Thread(target=self._reflect_quietly, args=(prompt, answer, list(steps)), name="reflect", daemon=True).start()
         except Exception:
             pass
@@ -522,7 +554,8 @@ class Orchestrator:
                 self.history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": truncate(answer, 1500)}]
                 self.history[:] = self.history[-24:]
         try:
-            self.memory.add_episode(source, prompt, answer, [s_["tool"] for s_ in steps] or [tool], res.ok)
+            if source in LEARNING_SOURCES:
+                self.memory.add_episode(source, prompt, answer, [s_["tool"] for s_ in steps] or [tool], res.ok)
         except Exception:  # noqa: BLE001
             pass
         total = time.time() - t0

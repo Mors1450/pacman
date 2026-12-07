@@ -11,6 +11,7 @@ import tempfile
 import threading
 import types
 import unittest
+import http.cookiejar
 import urllib.request
 from pathlib import Path
 from unittest import mock
@@ -21,6 +22,17 @@ from pacman_ai.winapp import audio, migrate, platform as P, updater, selfcheck
 from pacman_ai.winapp.gui import coerce, GuiApi
 from pacman_ai.security.wincmd import classify_windows as cw
 from pacman_ai.security import monitor_win
+
+
+class PythonLauncherTests(unittest.TestCase):
+    def test_windows_store_python_alias_uses_the_running_interpreter(self):
+        running = str(Path(sys.executable).resolve())
+        with mock.patch.object(compat, "IS_WIN", True), \
+             mock.patch.object(compat.shutil, "which", side_effect=lambda name: {
+                 "python": r"C:\Users\caleb\AppData\Local\Microsoft\WindowsApps\python.exe",
+                 "py": r"C:\Users\caleb\AppData\Local\Microsoft\WindowsApps\py.exe",
+             }.get(name)):
+            self.assertEqual(compat.python_cmd(), running)
 
 
 # ------------------------------------------------------------------------------------------------- fake PortAudio
@@ -428,7 +440,7 @@ class GuiServer(PMCase):
         self.quit = []
         self.gui = GuiApi(self.app, self.hud, on_quit=lambda: self.quit.append(1))
         self.base = f"http://127.0.0.1:{self.hud.port}"
-        op = urllib.request.build_opener()
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # local integration requests must bypass the machine proxy
         op.addheaders = [("Cookie", f"pacman_hud={self.hud.token}")]
         self.op = op
 
@@ -790,6 +802,8 @@ class RuntimeStartup(PMCase):
     def _voice_app(self):
         app = self.make_app()
         app.cfg.set("voice.enabled", True)                              # the Windows default
+        app.cfg.set("hud.port", 0)                                      # avoid collision with a user's running HUD
+        app.cfg.set("security.scan_paths", [self.home])                  # runtime startup must never scan the real user's Downloads
         return app
 
     def test_runtime_brings_everything_up_and_serves_the_gui(self):
@@ -811,9 +825,11 @@ class RuntimeStartup(PMCase):
             self.assertEqual(started, ["voice"])                           # always-on listening starts by itself
             self.assertEqual(len(opened), 1)                               # the window opened
             self.assertIn("/app?token=", opened[0])
-            op = urllib.request.build_opener()
-            op.addheaders = [("Cookie", f"pacman_hud={rt.hud.token}")]
-            with op.open(f"http://127.0.0.1:{rt.hud.port}/app", timeout=10) as r:
+            # Exercise the same one-time token exchange the desktop webview uses.
+            # A manually injected Cookie here masked regressions in the exchange flow.
+            jar = http.cookiejar.CookieJar()
+            op = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(jar))
+            with op.open(f"http://127.0.0.1:{rt.hud.port}/app?token={rt.hud.token}", timeout=10) as r:
                 self.assertEqual(r.status, 200)
             with op.open(f"http://127.0.0.1:{rt.hud.port}/api/app/state", timeout=10) as r:
                 self.assertEqual(json.loads(r.read())["voice"]["enabled"], True)
@@ -831,7 +847,7 @@ class RuntimeStartup(PMCase):
                 mock.patch("pacman_ai.winapp.tray.Tray.start", lambda self: True), \
                 mock.patch.object(P, "start_ollama", lambda cfg, wait=0: (False, "no")), \
                 mock.patch("pacman_ai.app.PacMan.start_voice", lambda self: "ok"), \
-                mock.patch("pacman_ai.cli.make_app", lambda prompt_vault=False: self.make_app()):
+                mock.patch("pacman_ai.cli.make_app", lambda prompt_vault=False: self._voice_app()):
             rt.start()
             self.addCleanup(rt.hud.stop)
         self.assertEqual(opened, [])

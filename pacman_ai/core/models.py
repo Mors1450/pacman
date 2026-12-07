@@ -1,4 +1,4 @@
-"""Model capability profiles: what each installed model can do, so PacMan picks the right one instead of "the first".
+"""Model capability profiles: what each installed model can do, so Pakman picks the right one instead of "the first".
 
 Works from the model NAME only (no downloads, no guessing at hardware): parameter size, vision, native tool calling,
 reasoning/coder specialisation and a rough quality tier. Unknown models get conservative defaults."""

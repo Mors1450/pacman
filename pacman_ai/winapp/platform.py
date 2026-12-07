@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ..compat import CREATE_NO_WINDOW, IS_WIN, frozen
 
-APP_NAME = "PacMan"
+APP_NAME = "PacMan"  # legacy Windows data-folder and Run-key name; preserve existing installs
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -33,7 +33,7 @@ def bundled(*parts: str) -> Path:
 
 
 def data_dir() -> Path:
-    """%APPDATA%\\PacMan on Windows. Settings, memory, conversations and projects live here and are never touched by updates/uninstall."""
+    """%APPDATA%\\Pakman on Windows. Settings, memory, conversations and projects live here and are never touched by updates/uninstall."""
     if os.environ.get("PACMAN_HOME"):
         return Path(os.environ["PACMAN_HOME"])
     if IS_WIN:
@@ -42,7 +42,7 @@ def data_dir() -> Path:
 
 
 def helper_cmd(*args: str) -> list[str]:
-    """Command that runs one of PacMan's own helpers (audio recorder/player). Works from source and from the packaged exe."""
+    """Command that runs one of Pakman's own helpers (audio recorder/player). Works from source and from the packaged exe."""
     if frozen():
         return [sys.executable, "--pm-helper", *args]
     return [sys.executable, "-m", "pacman_ai.winapp.audio", *args]
@@ -89,7 +89,7 @@ def start_ollama(cfg=None, wait: float = 20.0) -> tuple[bool, str]:
         return True, "Ollama is running"
     exe = find_ollama_exe()
     if not exe:
-        return False, "Ollama isn't installed. Install it from ollama.com, then reopen PacMan."
+        return False, "Ollama isn't installed. Install it from ollama.com, then reopen Pakman."
     try:
         subprocess.Popen([exe, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=CREATE_NO_WINDOW if IS_WIN else 0)

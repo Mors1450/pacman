@@ -1,4 +1,4 @@
-"""Skill learning: PacMan gets better at *your* recurring jobs.
+"""Skill learning: Pakman gets better at *your* recurring jobs.
 
 After a task succeeds with several tool calls, the working sequence is saved as a 'recipe'. When a similar request comes
 in later, the best matching recipes are shown to the model as proven examples, so it plans faster and makes fewer mistakes.
@@ -131,6 +131,6 @@ class Skills:
     def describe(self, n: int = 20) -> str:
         rows = self.list(n)
         if not rows:
-            return "No learned skills yet - they appear after PacMan completes multi-step tasks for you."
+            return "No learned skills yet - they appear after Pakman completes multi-step tasks for you."
         return "\n".join(f"#{r['id']} [{r['wins']}/{r['uses']} {'on' if r['enabled'] else 'retired'}] {short(r['request'], 70)} -> "
                          + " > ".join(s['tool'] for s in json.loads(r['steps'])) for r in rows)

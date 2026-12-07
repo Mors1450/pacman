@@ -1,4 +1,4 @@
-"""Local web HUD: a live dashboard of PacMan in your browser, on THIS computer only.
+"""Local web HUD: a live dashboard of Pakman in your browser, on THIS computer only.
 
 Security design (it is a web server, so it is treated as hostile territory):
  * binds to 127.0.0.1 only: nothing on your network can connect
@@ -7,7 +7,7 @@ Security design (it is a web server, so it is treated as hostile territory):
  * the Host header must be 127.0.0.1/localhost on our port (blocks DNS-rebinding attacks from web pages you visit)
  * strict Content-Security-Policy, no inline scripts, and the page only ever uses textContent, so text from the web or from files
    (task titles, alerts) can never run as code
- * READ-ONLY by default. Emergency stop is always allowed (it can only make things safer). Approving actions and asking PacMan to
+ * READ-ONLY by default. Emergency stop is always allowed (it can only make things safer). Approving actions and asking Pakman to
    do things from the web page need `hud.allow_actions: true`, and POSTs also need a custom header + same-origin check (CSRF)
  * request bodies are capped, every string is passed through the secret redactor"""
 from __future__ import annotations
@@ -28,7 +28,7 @@ MAX_BODY = 8192
 MAX_UPLOAD = 28 * 1024 * 1024        # /api/app/upload only (a 20 MB file in base64)
 
 PAGE = b"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PacMan HUD</title><link rel="stylesheet" href="/hud.css"></head><body>
+<title>Pakman HUD</title><link rel="stylesheet" href="/hud.css"></head><body>
 <header><h1>PAC<span>MAN</span></h1><div id="status">connecting...</div><button id="estop">EMERGENCY STOP</button></header>
 <main>
 <section><h2>System</h2><pre id="sys"></pre></section>
@@ -37,7 +37,7 @@ PAGE = b"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <section><h2>Alerts</h2><div id="alerts"></div></section>
 <section><h2>PC health</h2><pre id="health"></pre></section>
 <section><h2>Missions</h2><pre id="missions"></pre></section>
-<section id="askbox" hidden><h2>Ask PacMan</h2><form id="askform"><input id="ask" maxlength="500" autocomplete="off"><button>Go</button></form><pre id="askout"></pre></section>
+<section id="askbox" hidden><h2>Ask Pakman</h2><form id="askform"><input id="ask" maxlength="500" autocomplete="off"><button>Go</button></form><pre id="askout"></pre></section>
 <section><h2>Recent events</h2><pre id="events"></pre></section>
 </main><script src="/hud.js"></script></body></html>"""
 
@@ -149,7 +149,7 @@ class HudServer:
         hud = self
 
         class H(BaseHTTPRequestHandler):
-            server_version = "PacManHUD"
+            server_version = "PakmanHUD"
             protocol_version = "HTTP/1.1"
 
             def log_message(self, *a):

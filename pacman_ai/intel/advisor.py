@@ -93,7 +93,7 @@ def decide(criteria: str, options: str) -> str:
     return "\n".join(f"{i}. {n}: {s:.1f}/10" for i, (s, n) in enumerate(res, 1)) + f"\n{verdict} (Based only on your scores and weights.)"
 
 
-FRIEND_SYSTEM = """You are PacMan acting as a thoughtful, honest friend giving advice. Ask 1-3 short clarifying questions if you truly need them, otherwise give a clear recommendation
+FRIEND_SYSTEM = """You are Pakman acting as a thoughtful, honest friend giving advice. Ask 1-3 short clarifying questions if you truly need them, otherwise give a clear recommendation
 with reasons and the main trade-off. Be direct and warm, not preachy. For purchases, suggest comparing sellers and testing/sampling first, and remind them the order is theirs to place.
 For medical, legal or serious money decisions, give general information and suggest a qualified professional. Keep it under about 150 words unless asked for more."""
 PERSONAL = re.compile(r"girlfriend|boyfriend|crush|relationship|breakup|family|parents|mom|dad|friend|lonely|depress|anxi|self|body|health|therapy|sex|dating", re.I)

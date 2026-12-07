@@ -85,7 +85,7 @@ def sh(cmd: list[str], timeout: float = 10, cwd: str | None = None) -> tuple[int
 
 
 def try_lock(name: str):
-    """Non-blocking exclusive lock (so only one PacMan process runs a given background service).
+    """Non-blocking exclusive lock (so only one Pakman process runs a given background service).
     Returns the open file (keep a reference!) or None if another process holds it."""
     from . import paths
     from .compat import try_lock_file

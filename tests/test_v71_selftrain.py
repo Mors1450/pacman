@@ -279,9 +279,9 @@ class Wired(PMCase):
         self.assertIn("OFF", app.registry.get("selftrain.enable").fn("false"))
         self.assertFalse(app.cfg.get("selftrain.enabled"))
 
-    def test_default_off_and_scheduled(self):
+    def test_enabled_by_default_but_waits_for_readiness_and_scheduled(self):
         app = self.make_app()
-        self.assertFalse(app.cfg.get("selftrain.enabled"))
+        self.assertTrue(app.cfg.get("selftrain.enabled"))
         kinds = {j["kind"] for j in app.scheduler.list()} if hasattr(app.scheduler, "list") else set()
         self.assertTrue({"selftrain", "learnreport"} <= kinds or not kinds)
         self.assertIsNone(app.selftrain.tick())

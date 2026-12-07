@@ -59,6 +59,48 @@ class CodeAgent:
     def __init__(self, router, sandbox, backups, audit=None, bus=None):
         self.router, self.sandbox, self.backups, self.audit, self.bus = router, sandbox, backups, audit, bus
 
+    @staticmethod
+    def project_path(path: str | None = "") -> Path:
+        """Resolve relative builds under Documents\\PakmanProjects and reject another Windows profile."""
+        home = Path.home().resolve()
+        raw = os.path.expandvars(os.path.expanduser(str(path or "").strip()))
+        if not raw:
+            parent = home / "Documents" / "PakmanProjects"
+            root = parent / "new_project"
+            n = 2
+            while root.exists():
+                root = parent / f"new_project_{n}"
+                n += 1
+        else:
+            given = Path(raw)
+            if given.is_absolute():
+                root = given.resolve()
+            else:
+                if ".." in given.parts:
+                    raise ValueError("relative project paths may not use '..'; choose a folder under Documents\\PakmanProjects")
+                root = (home / "Documents" / "PakmanProjects" / given).resolve()
+        if root == home or root == Path("/") or len(root.parts) < 3:
+            raise ValueError("choose a specific project folder, not your home or a system directory")
+        if os.name == "nt":
+            users = home.parent
+            try:
+                under_users = root.relative_to(users)
+            except ValueError:
+                under_users = None
+            if under_users is not None and (not under_users.parts or os.path.normcase(under_users.parts[0]) != os.path.normcase(home.name)):
+                raise PermissionError("that folder belongs to a different Windows user; choose a folder under your own Documents")
+            windows_dir = Path(os.environ.get("WINDIR", r"C:\Windows")).resolve()
+            if root == windows_dir or windows_dir in root.parents:
+                raise PermissionError("Pakman will not create projects inside the Windows system folder")
+        return root
+
+    @classmethod
+    def describe_project_path(cls, path: str | None = "") -> str:
+        try:
+            return str(cls.project_path(path))
+        except (OSError, ValueError) as e:
+            return f"rejected ({e})"
+
     def _ask(self, system: str, msg: str) -> dict:
         comp = self.router.complete([{"role": "user", "content": msg}], system, hint="hard", max_tokens=6000, temperature=0.2, json_mode=True)
         if comp.backend == "offline":
@@ -94,15 +136,17 @@ class CodeAgent:
             if not found:
                 return None, "no tests were detected in the project"
             argv = found[1]
+        pythonpath = os.pathsep.join(x for x in (str(root), os.environ.get("PYTHONPATH", "")) if x)
         res = self.sandbox.run(argv, timeout=timeout, network=False, cwd=root, rw=[str(root)], mem_mb=None,
-                               env={"PYTHONPATH": str(root), "PYTHONDONTWRITEBYTECODE": "1"})
+                               env={"PYTHONPATH": pythonpath, "PYTHONDONTWRITEBYTECODE": "1"})
         return res.ok, (res.stdout + "\n" + res.stderr).strip()
 
-    def run(self, spec: str, path: str, test_cmd: str | None = None, rounds: int = 5, lang: str = "python", timeout: float = 90) -> str:
-        root = Path(os.path.expanduser(path)).resolve()
-        if root == Path.home() or root == Path("/") or len(root.parts) < 3:
-            raise ValueError("choose a specific project folder, not your home or a system directory")
-        root.mkdir(parents=True, exist_ok=True)
+    def run(self, spec: str, path: str = "", test_cmd: str | None = None, rounds: int = 5, lang: str = "python", timeout: float = 90) -> str:
+        root = self.project_path(path)
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise PermissionError(f"Pakman can't create project folder {root}: {e}. Choose a writable folder under Documents\\PakmanProjects.") from e
         rounds = max(1, min(int(rounds), 8))
         system = SYSTEM.format(lang=lang)
         data = self._ask(system, f"REQUEST: {spec}\n\nEXISTING PROJECT FILES (data):\n{snapshot(root)}")

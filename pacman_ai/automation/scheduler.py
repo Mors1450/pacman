@@ -1,6 +1,6 @@
 """Scheduler and reminders. Jobs live in SQLite so they survive restarts.
 
-kinds:  reminder (notify you) | prompt (PacMan carries out a request in the background) | command (shell)
+kinds:  reminder (notify you) | prompt (Pakman carries out a request in the background) | command (shell)
 specs:  at:<epoch> | every:<seconds> | daily:HH:MM | weekdays:HH:MM | weekly:<0-6>:HH:MM
 """
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """PC cleanup. Default is a PREVIEW (dry run). Applying it needs your approval (HIGH risk tool). It only touches things that are safe to
-rebuild or are already trash; old downloads are MOVED to PacMan's recoverable trash, never unlinked. System-level cleanup (apt, journal)
+rebuild or are already trash; old downloads are MOVED to Pakman's recoverable trash, never unlinked. System-level cleanup (apt, journal)
 is given back as exact commands for you to approve through the terminal tool, because those need sudo."""
 from __future__ import annotations
 

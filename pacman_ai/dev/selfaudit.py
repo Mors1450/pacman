@@ -1,4 +1,4 @@
-"""Self-audit: PacMan looks at itself and tells you, in priority order, what is weak. READ-ONLY - it changes nothing.
+"""Self-audit: Pakman looks at itself and tells you, in priority order, what is weak. READ-ONLY - it changes nothing.
 
 It combines what already exists (the security code scan, how fast it has been answering, whether its model fits your hardware, what
 recently failed, which helper programs are missing) into one ranked list with a concrete next step for each. Fixing is a separate,
@@ -22,7 +22,7 @@ class Finding:
 
 def audit(app, which=shutil.which) -> list[Finding]:
     out: list[Finding] = []
-    # 1. security scan of PacMan's own code
+    # 1. security scan of Pakman's own code
     try:
         from ..security.hardening import CodeScan
         import tempfile
@@ -65,7 +65,7 @@ def audit(app, which=shutil.which) -> list[Finding]:
             if not ob._fast_model(ob._models(), ob._pick_main()) and not app.cfg.get("brain.fast_model"):
                 from ..core import models as _m
                 if _m.profile(ob._pick_main()).size_b > 4.0:
-                    out.append(Finding(2, "speed", "no small fast model installed: plain chat is answered by the big model", "ollama pull llama3.2:3b (PacMan then uses it automatically for simple questions)"))
+                    out.append(Finding(2, "speed", "no small fast model installed: plain chat is answered by the big model", "ollama pull llama3.2:3b (Pakman then uses it automatically for simple questions)"))
     except Exception:  # noqa: BLE001
         pass
     # 5. recent failures

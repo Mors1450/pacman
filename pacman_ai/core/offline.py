@@ -1,5 +1,5 @@
 """Offline brain: a rule-based intent parser that speaks the same JSON tool protocol as the real models.
-It means PacMan is useful the moment it's installed - even with no Ollama and no API key - and it is the
+It means Pakman is useful the moment it's installed - even with no Ollama and no API key - and it is the
 last-resort fallback whenever every model is unreachable."""
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ HELP = ("I'm in offline mode (no AI model reachable), so I understand simple com
         "  research <topic> · search <query> · run <command> · read <file> · list <folder>\n"
         "  play <song> · pause/next music · backup · git status · scan project <path> · what time is it\n"
         "Connect a brain for full conversation: install Ollama, or store an API key "
-        "(`pacman-ai vault set anthropic_api_key`).")
+        "(`pacman-ai vault set anthropic_api_key`, the current CLI name).")
 
 
 def _svc_action(verb: str) -> str:
@@ -205,6 +205,8 @@ def intent(text: str) -> dict | None:
         (r"^(?:call|phone|ring) (?!me\b)(.+?) (?:at|on) (\+?[\d][\d\s().-]{6,}\d)(?:,)? (?:and |to )(.+)$", lambda m: _tool("calls.ai_call", {"number": m.group(2), "goal": f"(calling {m.group(1).strip()}) {m.group(3).strip()}"})),
         (r"^(?:what happened (?:on|with) (?:the|that|my) (?:ai )?call|how did the call go|(?:show|check) (?:my |the )?(?:ai )?calls?)\??$", lambda m: _tool("calls.status", {})),
         (r"^(?:stop|pause|kill|turn off|shut off|end)(?: the| this| that)? (?:music|song|track|spotify|playback|audio)(?: on spotify| please)?$", lambda m: _tool("media.control", {"action": "pause"}, "Stopped the music.")),
+        (r"^(?:it'?s|its|this is) just playing the same song(?: again)?(?:,? (?:pick|play|find) (?:me )?something (?:else|different))?$|^(?:it'?s|its) the same song again$",
+         lambda m: _tool("media.control", {"action": "next"}, "Skipping this track.")),
         (r"^(?:(?:stop|pause|skip)(?: the| this)? (?:music|song|track)(?: on spotify)? and )?(?:find|play|put on|pick|give me) (?:me )?something (?:else|different)(?: on spotify)?$|^(?:skip|next)(?: this)?(?: song| track)?$|^(?:skip|change) (?:the |this )?(?:song|track)$",
          lambda m: _tool("media.control", {"action": "next"}, "Skipping to the next song.")),
         (r"^(?:find|play|put on|pick|choose|get)(?: me)? (?:a |some |any )?(?:new |random |good |different )?(?:so+ngs?|music|track|tunes)(?: (?:and|then) play (?:it|them))?(?: on spotify)?(?: not this| instead)?$|^you didn'?t play anything$",
@@ -250,6 +252,8 @@ def intent(text: str) -> dict | None:
         (r"^what(?:'s| is) (?:using|eating|hogging|taking) (?:up )?(?:all )?(?:my )?(?:cpu|processor|ram|memory|resources)\??$|^what(?:'s| is) (?:slowing|lagging) (?:down )?my (?:pc|computer)\??$|^(?:top|running) processes$|^why is my (?:pc|computer) (?:so )?(?:slow|laggy|lagging)\??$", lambda m: _tool("system.processes", {"sort": "cpu"})),
         (r"^(?:add|make|save|write)(?: me)? a note(?: that| to self| saying|:)?\s+(.+)$", lambda m: _tool("note.add", {"text": m.group(1).strip()})),
         (r"^(?:check|scan|review|how(?:'s| is)|is) (?:my )?(?:pc|computer|system)?\s*(?:security|safe|secure|ok|ok\?|infected)\??$|^check my security$|^(?:any|are there any) (?:threats?|viruses|malware|alerts?|problems?)(?: on (?:my )?(?:pc|computer))?\??$|^(?:am i|is my pc) (?:safe|secure|hacked|infected)\??$", lambda m: _tool("security.status", {})),
+        (r"^(?:find|look for|check for|scan for) (?:any )?(?:viruses|malware|threats?)(?: or (?:viruses|malware|threats?))?(?: on (?:my )?(?:device|computer|pc|machine|system))?\??$|^(?:scan|check) (?:my )?(?:device|computer|pc|machine|system) for (?:any )?(?:viruses|malware|threats?)(?: or (?:viruses|malware|threats?))?\??$",
+         lambda m: _tool("security.scan_files", {}, "I'll check configured folders for suspicious files; this is a heuristic scan, not a full antivirus scan.")),
         (r"^(?:fix|find|set ?up|config(?:ure)?|check|test) (?:my |the )?(?:mic|microphone)$|^(?:my )?(?:mic|microphone) (?:isn'?t|is not|doesn'?t|does not|not) (?:working|work|picking up)|^(?:you )?(?:can(?:'|no)?t|cannot|can not|don'?t|do not|aren'?t|are not) (?:hear|hearing|picking up) me(?: at all| well| properly)?$|^(?:why )?(?:can'?t|can not) you hear me\??$|^(?:i )?(?:can'?t|cannot) get you to hear me$", lambda m: _tool("mic.autoconfig", {}, "Say something for three seconds")),
         (r"^(?:say|read|tell me) (?:the rest|that all|it all|all of (?:that|it)|that out|it out|that to me|that out loud)$|^(?:read|say) (?:that|it)(?: (?:out loud|aloud|to me|again|all))?$|^(?:go on|continue reading|keep reading)$", lambda m: _tool("voice.read_last", {})),
         (r"^(?:free up|clear up|make) (?:some )?(?:storage|space|disk space|room)(?: on my (?:pc|computer|drive|disk))?$|^(?:clean|clear)(?: out| up)? my (?:pc|computer|disk|drive|storage)$|^clean ?up(?: my (?:pc|computer))?$|^what(?:'s| is) (?:taking|using) (?:up )?(?:all )?(?:my )?(?:space|storage)\??$", lambda m: _tool("cleanup.run", {})),
@@ -581,7 +585,7 @@ def intent(text: str) -> dict | None:
     if re.match(r"^(thanks|thank you|cheers|nice|good job|well done)", low):
         return {"final": f"My pleasure, {ADDRESS}."}
     if re.match(r"^(who are you|what are you|what is your name|introduce yourself)", low):
-        return {"final": f"I'm PacMan, {ADDRESS} - your personal assistant. I run on this machine and can operate it for you."}
+        return {"final": f"I'm Pakman, {ADDRESS} - your personal assistant. I run on this machine and can operate it for you."}
     if re.match(r"^how are you|^how(?:'s| is) it going", low):
         return {"final": f"Fully operational, {ADDRESS}."}
     if re.match(r"^(?:tell me )?(?:a )?joke", low):

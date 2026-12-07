@@ -1,4 +1,4 @@
-"""Tool registry: every ability PacMan has is a Tool. Calls are routed through the Guardian,
+"""Tool registry: every ability Pakman has is a Tool. Calls are routed through the Guardian,
 logged to the audit trail, timed for the strategy optimizer and fed to the mistake analyzer."""
 from __future__ import annotations
 
@@ -51,11 +51,16 @@ class CallContext:
 
 CORE_TOOLS = ("fs.read", "fs.list", "browser.search", "browser.fetch", "memory.add",
               "memory.search", "goal.add", "tools.find", "system.info", "app.open")
+MEMORY_WRITE_SOURCES = frozenset({"user", "voice", "chat", "desktop", "phone", "bench"})
 
 # Tools a model may only use when YOUR request clearly asks for that kind of thing. From a real log: a misheard "An air drops."
 # led a small model to run sfc, net user and winget, and to write a file into the Python folder. These are never offered, and
 # never run, unless the request itself mentions what they do.
 EXPLICIT_ONLY = {
+    # From the user's Windows transcript: a statement like "I don't have Firefox" is
+    # context, not a request to launch a browser or other apps.
+    "app.open": re.compile(r"\b(?:open|launch|start|run)\b", re.I),
+    "app.open_many": re.compile(r"\b(?:open|launch|start)\b", re.I),
     "terminal.run": re.compile(r"\b(?:command|terminal|powershell|cmd|shell|run|exec|echo|ipconfig|ping|netstat|tasklist|install|pip|winget|choco|script|execute|npm|python)\b", re.I),
     "fs.write": re.compile(r"\b(?:write|save|create|make|file|note|document|draft|edit|change|update|fix|add)\b", re.I),
     "fs.append": re.compile(r"\b(?:write|save|add|append|log|note|file)\b", re.I),
@@ -174,6 +179,8 @@ class ToolRegistry:
         tool = self.get(name)
         if tool is None:
             return ToolResult(False, f"unknown tool '{name}'. Use tools.find to search the catalog.")
+        if name == "memory.add" and ctx.source not in MEMORY_WRITE_SOURCES:
+            return ToolResult(False, "DENIED: only the user's direct conversation can add personal memories.", denied=True)
         missing = [r for r in tool.required() if r not in args]
         if missing:
             return ToolResult(False, f"missing arguments for {name}: {', '.join(missing)}. Expected: {tool.params}")

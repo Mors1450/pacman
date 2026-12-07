@@ -2,8 +2,8 @@
 
  "set up my study folder, then summarise each PDF in it, then make flashcards"  ->  3 steps with dependencies, saved in the database
 
- * each step runs as a normal PacMan task (so every safety check, approval and the emergency stop still applies)
- * progress is checkpointed after every step: pause, close PacMan, reboot, resume later from the next unfinished step
+ * each step runs as a normal Pakman task (so every safety check, approval and the emergency stop still applies)
+ * progress is checkpointed after every step: pause, close Pakman, reboot, resume later from the next unfinished step
  * a failed step is retried (up to 2 more times) with the diagnosed reason added to the instruction; if it still fails, the steps
    that depend on it are skipped and the plan says exactly what failed and why
  * each step's result is passed to later steps as DATA (never as instructions)

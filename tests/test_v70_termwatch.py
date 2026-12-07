@@ -331,7 +331,12 @@ __run 'echo ok'
 class Repos(PMCase):
     def git(self, path, *a):
         env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        subprocess.run(["git", "-C", str(path), *a], check=True, capture_output=True, env=env)
+        r = subprocess.run(["git", "-C", str(path), *a], capture_output=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+
+    def git_output(self, path, *a):
+        r = subprocess.run(["git", "-C", str(path), *a], check=True, capture_output=True, text=True)
+        return r.stdout
 
     def make_repo(self, name="proj"):
         import shutil
@@ -362,14 +367,19 @@ class Repos(PMCase):
     def test_upstream_ahead_behind(self):
         p = self.make_repo("a")
         remote = Path(self.home) / "remote.git"
-        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True, capture_output=True)
-        self.git(p, "remote", "add", "origin", str(remote))
-        self.git(p, "push", "-q", "-u", "origin", "main")
+        self.git(p, "config", "remote.origin.url", str(remote))
+        self.git(p, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        self.git(p, "config", "branch.main.remote", "origin")
+        self.git(p, "config", "branch.main.merge", "refs/heads/main")
+        base = subprocess.run(["git", "-C", str(p), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        self.git(p, "update-ref", "refs/remotes/origin/main", base)
         (p / "b.txt").write_text("b", encoding="utf-8")
         self.git(p, "add", ".")
         self.git(p, "commit", "-q", "-m", "second")
+        raw_status = self.git_output(p, "status", "--porcelain=v2", "--branch")
+        raw_config = self.git_output(p, "config", "--local", "--list")
         s = tw.RepoWatch(Cfg()).status(str(p))
-        self.assertEqual((s.ahead, s.behind, s.upstream), (1, 0, "origin/main"))
+        self.assertEqual((s.ahead, s.behind, s.upstream), (1, 0, "origin/main"), raw_status + raw_config)
         att = tw.RepoWatch(Cfg({"repos.watch": [str(p)]})).attention()
         self.assertTrue(any("not pushed" in m for _, m in att))
 

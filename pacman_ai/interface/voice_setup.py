@@ -69,7 +69,7 @@ def _download(url: str, dest: Path, say) -> None:
 
 
 def run(say=print, ask=input, do_pip: bool = True) -> int:
-    say("\n  PacMan voice setup\n  " + "-" * 40)
+    say("\n  Pakman voice setup\n  " + "-" * 40)
     if do_pip:
         if ask("  Install the Python packages vosk + piper-tts (pip, user install)? [Y/n] ").strip().lower() != "n":
             r = subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--break-system-packages", "vosk", "piper-tts"])

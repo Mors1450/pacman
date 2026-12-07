@@ -1,7 +1,7 @@
-"""How PacMan sounds: personality sliders (formality, humor, verbosity) you can change by voice, plus automatic tuning
+"""How Pakman sounds: personality sliders (formality, humor, verbosity) you can change by voice, plus automatic tuning
 for the time of day and for how you sound right now.
 
-Three layers, each one nudges the one before and none of them touches what PacMan is ALLOWED to do:
+Three layers, each one nudges the one before and none of them touches what Pakman is ALLOWED to do:
   1. your sliders (config `style.*`, 0-10)                      - "be more formal", "fewer jokes", "keep it short"
   2. time of day (`style.auto_time`)                           - quieter and slower at night, snappier in the morning
   3. your mood hint (`style.auto_mood`, from core/mood.py)     - shorter and calmer when you sound tense, gentler when you sound low

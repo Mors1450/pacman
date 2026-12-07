@@ -1,4 +1,4 @@
-"""Speaker verification: PacMan can tell YOUR voice from other voices in the room.
+"""Speaker verification: Pakman can tell YOUR voice from other voices in the room.
 
     off     - anyone's voice is treated as yours (the default; nothing changes)
     soft    - your voice does everything; other voices are "guests" who can only do a few harmless things
