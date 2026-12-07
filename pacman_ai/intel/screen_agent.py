@@ -75,12 +75,13 @@ def parse_action(text: str) -> dict | None:
 
 class ScreenAgent:
     def __init__(self, cfg, router, capture, screen_size, window_title, execute, estopped, audit=None, bus=None, sleep=time.sleep,
-                 tree=None, layouts=None, changed=screendiff.changed, authorize_action=None, coordinate_origin=None):
+                 tree=None, layouts=None, changed=screendiff.changed, authorize_action=None, coordinate_origin=None, cancel_generation=None):
         self.cfg, self.router, self.capture, self.screen_size = cfg, router, capture, screen_size
         self.window_title, self.execute, self.estopped, self.audit, self.bus, self.sleep = window_title, execute, estopped, audit, bus, sleep
         self.tree, self.layouts, self.changed = tree, layouts, changed          # optional: accessibility tree, layout memory
         self.authorize_action = authorize_action
         self.coordinate_origin = coordinate_origin
+        self.cancel_generation = cancel_generation or (lambda: 0)
 
     def _scale(self, a: dict, k: float) -> dict:
         a = dict(a)
@@ -120,7 +121,10 @@ class ScreenAgent:
         sw, sh = self.screen_size()
         history: list[str] = []
         prev_shot, prev_title, last_acted, nochange = None, "", None, 0
+        cancel_token = self.cancel_generation()
         for step in range(1, limit + 1):
+            if self.cancel_generation() != cancel_token:
+                return f"Stopped by user after {step - 1} desktop action(s)."
             if self.estopped():
                 return f"Stopped by emergency stop after {step - 1} steps."
             shot = self.capture()
