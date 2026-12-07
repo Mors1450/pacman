@@ -102,11 +102,23 @@ class PakmanVoiceDefault(PMCase):
         self.assertEqual(voice_setup.PIPER_FILES, ("en_US-ryan-high.onnx", "en_US-ryan-high.onnx.json"))
         self.assertEqual(voice_setup.VOICES["ryan"][1], "en_US-ryan-high")
 
+class VoiceConfigUpgrade(PMCase):
+    def test_old_saved_voice_defaults_migrate_to_low_latency_and_no_filler(self):
+        import json
+        from pacman_ai.config import Config
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "config.json"
+            path.write_text(json.dumps({"voice": {"chunk_bytes": 3200, "ack_after_secs": 1.4}}), encoding="utf-8")
+            cfg = Config(path)
+            self.assertEqual(cfg.get("voice.chunk_bytes"), 1600)
+            self.assertEqual(cfg.get("voice.ack_after_secs"), 0.0)
+
+
 class PakmanIdentity(PMCase):
     def test_system_prompt_uses_pakman_identity_not_jarvis_identity(self):
         app = self.make_app()
         system, _messages = app.context.build("hello", [], lean=True)
-        self.assertIn("personal AI assistant, Pakman", system)
+        self.assertIn("personal AI assistant (Pakman)", system)
         self.assertIn("Never call yourself Jarvis", system)
 
     def test_home_tab_and_visible_self_test_are_named_pakman(self):
