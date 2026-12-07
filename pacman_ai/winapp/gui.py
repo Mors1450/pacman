@@ -37,7 +37,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "voice.piper_voice": ("str", 80), "voice.sapi_voice": ("str", 80), "voice.barge_in": ("bool", None), "voice.wake_confidence": ("float", (0.0, 1.0)),
     "voice.stop_word": ("bool", None), "voice.wake_free": ("bool", None), "voice.quiet_hours": ("str", 20), "voice.speech_peak": ("int", (200, 20000)),
     "voice.volume": ("float", (0.05, 1.0)), "voice.vad_sensitivity": ("int", (1, 10)), "voice.interrupt_sensitivity": ("int", (1, 10)), "voice.vosk_model": ("str", 260),
-    "voice.follow_up_secs": ("int", (0, 60)), "voice.silence_secs": ("float", (0.4, 5.0)), "voice.speaker_mode": ("enum", ("off", "soft", "strict")),
+    "voice.follow_up_secs": ("int", (0, 60)), "voice.ack_after_secs": ("float", (0.0, 10.0)), "voice.silence_secs": ("float", (0.4, 5.0)), "voice.speaker_mode": ("enum", ("off", "soft", "strict")),
     "evolve.enabled": ("bool", None), "evolve.auto_apply": ("bool", None), "evolve.study": ("bool", None), "evolve.tune": ("bool", None),
     "evolve.code": ("bool", None), "voice.second_opinion": ("bool", None), "voice.confirm_unsure": ("bool", None),
     "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
