@@ -2,12 +2,14 @@
 The barge-in tests run the REAL listening loop with a REAL (subprocess) speaker and a recorder that emits audio in real time, and measure
 how long the interruption takes. What cannot be tested here (a real microphone, real Vosk accuracy) is covered by `Pakman.exe --selftest`
 on Windows, which synthesises these same sentences, recognises them with the real model and pushes them through this same pipeline."""
+import io
 import json
 import sys
 import threading
 import time
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from base import PMCase
