@@ -3,6 +3,7 @@
 `parse` is pure (JSON text -> node dicts) so it is tested without Windows."""
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 
@@ -67,3 +68,59 @@ def nodes(max_nodes: int = 400, seconds: float = 8.0) -> list[dict]:
     except (OSError, subprocess.SubprocessError):
         return []
     return parse(r.stdout) if r.returncode == 0 else []
+
+
+def invoke(name: str, role: str = "") -> str:
+    """Invoke a visible Windows UI Automation control by exact name, without guessing its pixel position."""
+    import os
+    if os.name != "nt":
+        raise RuntimeError("direct UI Automation patterns are only available on Windows")
+    name = str(name or "").strip()[:200]
+    role = str(role or "").strip().lower()[:60]
+    if not name:
+        raise ValueError("a control name is required")
+    name64 = base64.b64encode(name.encode("utf-8")).decode("ascii")
+    role64 = base64.b64encode(role.encode("utf-8")).decode("ascii")
+    script = r"""
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$name = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%NAME%'))
+$role = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%ROLE%'))
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PM
+$A = [System.Windows.Automation.AutomationElement]
+$root = $A::FromHandle([PM.W]::GetForegroundWindow())
+if (-not $root) { throw 'No active window.' }
+$map = @{
+  'push button'='Button'; 'button'='Button'; 'link'='Hyperlink'; 'menu item'='MenuItem';
+  'tool bar button'='ToolBar'; 'check box'='CheckBox'; 'toggle button'='Button';
+  'radio button'='RadioButton'; 'combo box'='ComboBox'; 'page tab'='TabItem'
+}
+$want = $map[$role]
+$all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$hits = @()
+for ($i=0; $i -lt $all.Count; $i++) {
+  $e = $all.Item($i); $c = $e.Current
+  if ($c.Name -ceq $name -and $c.IsEnabled -and (-not $want -or $c.ControlType.ProgrammaticName -match ('\.' + $want + '$'))) { $hits += $e }
+}
+if ($hits.Count -eq 0) { throw "No enabled '$role' control named '$name' in the active window." }
+if ($hits.Count -gt 1) { throw "More than one '$name' control is visible. Use the screen coordinates." }
+$e = $hits[0]
+try { $p = $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $p.Invoke(); 'PAKMAN_OK: invoked'; exit 0 } catch {}
+try { $p = $e.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); $p.Toggle(); 'PAKMAN_OK: toggled'; exit 0 } catch {}
+try { $p = $e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern); $p.Select(); 'PAKMAN_OK: selected'; exit 0 } catch {}
+try { $p = $e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern); if ($p.Current.ExpandCollapseState -eq 'Collapsed') { $p.Expand() } else { $p.Collapse() }; 'PAKMAN_OK: expanded/collapsed'; exit 0 } catch {}
+throw "The '$name' control doesn't expose an invokable UI Automation pattern."
+"""
+    script = script.replace("%NAME%", name64).replace("%ROLE%", role64)
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    try:
+        r = subprocess.run(
+            ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, creationflags=CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"Windows UI Automation failed: {e}") from None
+    out = (r.stdout or "").strip()
+    if r.returncode or "PAKMAN_OK:" not in out:
+        why = (r.stderr or out or "UI Automation couldn't invoke that control.").strip()
+        raise RuntimeError(why[-260:])
+    return out.split("PAKMAN_OK:", 1)[1].strip()
