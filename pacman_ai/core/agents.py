@@ -21,6 +21,7 @@ _RESEARCH = re.compile(r"\b(research|investigate|look up|find sources|latest|cur
 _CODE = re.compile(r"\b(code|coding|program|script|function|class|debug|refactor|repository|repo|pull request|unit test|build the exe)\b", re.I)
 _PLANNING = re.compile(r"\b(plan|multi.?step|step by step|organize|organise|workflow|project roadmap|break this down)\b", re.I)
 _SYSTEM = re.compile(r"\b(my pc|my computer|windows|desktop|file explorer|downloads folder|install|uninstall|settings|application|app)\b", re.I)
+_MUSIC = re.compile(r"\b(play|put on|listen to|queue|find)\b.{0,80}\b(song|music|artist|album|playlist|spotify|youtube music|track)\b|\b(play|put on|listen to)\s+.{2,80}", re.I)
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,20 @@ class AgentDirector:
 
     def select(self, prompt: str, profile: Any = None, has_images: bool = False) -> AgentChoice:
         text = str(prompt or "").strip()
+        if _MUSIC.search(text):
+            return AgentChoice(
+                "music_operator",
+                "Music Operator",
+                "The request is to find or control music playback.",
+                (
+                    "SPECIALIST: MUSIC OPERATOR. Use the user's installed Spotify app or a music website such as "
+                    "YouTube Music. Search by the exact requested song/artist, choose the closest exact match, "
+                    "start playback, then verify the active track with media.now. Use media.control for play, "
+                    "pause, next and previous. Never buy music, start a paid subscription, or enter account "
+                    "credentials or payment information. Ask the user to complete sign-in if required."
+                ),
+                force_model=True,
+            )
         if _SCREEN_CONTROL.search(text):
             return AgentChoice(
                 "screen_operator",
