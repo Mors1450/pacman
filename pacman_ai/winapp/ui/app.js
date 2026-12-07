@@ -48,6 +48,13 @@ if($('provider-check')) $('provider-check').onclick = async()=>{
   const out=$('provider-status'); out.textContent='Checking configured providers…'; out.className='small';
   try{ const p=await api('/api/app/providers'); const models=await api('/api/app/models'); const rows=Object.entries(p).filter(([k])=>k!=='offline').map(([k,v])=>k+': '+(v.ok?(v.checked?'connected':'configured; connection not checked'):'not connected'+(v.error?' — '+v.error:'')));
     const catalog=models.map(m=>m.provider+': '+m.id+(m.local?' (local)':' (cloud)'));
+    const lists={openai:$('openai-model-options'),gemini:$('gemini-model-options'),openai_compatible:$('compatible-model-options')};
+    for(const [provider,list] of Object.entries(lists)){
+      clear(list);
+      for(const model of models.filter(m=>m.provider===provider)){
+        const option=el('option'); option.value=model.id; list.append(option);
+      }
+    }
     out.textContent=(rows.join(' · ')||'No providers configured')+(catalog.length?' | Models: '+catalog.join(', '):''); out.className='small '+(Object.values(p).some(v=>v.ok)?'ok':'');
   }catch(e){out.textContent=e.message;out.className='small bad'}
 };
