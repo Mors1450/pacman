@@ -123,7 +123,7 @@ class PakmanPerformance(PMCase):
         latency.add(path="model", total=3.0, build=0.25, llm=2.4, calls=2, slowest_call=1.6,
                     prompt_chars=5000, backend="ollama")
         api = GuiApi.__new__(GuiApi)
-        api.app = SimpleNamespace(latency=latency)
+        api.app = SimpleNamespace(orchestrator=SimpleNamespace(latency=latency))
         result = api.performance()
         self.assertEqual(result["summary"]["requests"], 1)
         self.assertEqual(result["summary"]["p50"], 3.0)
