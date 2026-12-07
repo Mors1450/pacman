@@ -830,4 +830,37 @@ $('screen-stop').onclick=async()=>{
   try{ await post('/api/app/stop',{}); $('screen-task-status').textContent='Stop requested. Pakman is cancelling active work.' }
   catch(e){ $('screen-task-status').textContent=e.message }
 };
+
+/* Quick controls use the same tool registry, Guardian and approval broker as Pakman's chat. */
+async function screenQuick(tool,args={}){
+  const out=$('screen-quick-status');
+  out.textContent='Running '+tool+'…';
+  try{
+    const r=await post('/api/app/tool',{tool,args});
+    out.textContent=(r.ok?'Done: ':'Blocked or failed: ')+(r.output||'');
+  }catch(e){ out.textContent=e.message }
+}
+$('screen-open-app').onclick=()=>{
+  const name=$('screen-app-name').value.trim(); if(name) screenQuick('app.open',{name});
+};
+$('screen-app-name').addEventListener('keydown',e=>{ if(e.key==='Enter') $('screen-open-app').click() });
+$('screen-open-url').onclick=()=>{
+  let url=$('screen-url').value.trim(); if(!url) return;
+  if(!/^https?:\/\//i.test(url)) url='https://'+url;
+  screenQuick('browser.open',{url});
+};
+$('screen-url').addEventListener('keydown',e=>{ if(e.key==='Enter') $('screen-open-url').click() });
+$('screen-settings-open').onclick=()=>screenQuick('system.settings',{page:$('screen-settings-page').value});
+$('screen-window-apply').onclick=()=>screenQuick('window.arrange',{action:$('screen-window-action').value,title:$('screen-window-title').value.trim()});
+document.querySelectorAll('[data-screen-media]').forEach(b=>b.onclick=()=>screenQuick('media.control',{action:b.dataset.screenMedia}));
+document.querySelectorAll('[data-screen-volume]').forEach(b=>b.onclick=()=>screenQuick('system.volume',{action:b.dataset.screenVolume}));
+$('screen-now-playing').onclick=()=>screenQuick('media.now',{});
+$('screen-music-play').onclick=async()=>{
+  const q=$('screen-music-query').value.trim(); if(!q) return;
+  $('screen-quick-status').textContent='Asking Pakman to find and play '+q+'…';
+  try{
+    await post('/api/app/send',{text:'Find and play the song "'+q+'". Use Spotify if available, otherwise YouTube Music. Verify the artist and track before starting playback.'});
+    $('screen-quick-status').textContent='Music task sent to Pakman. Approve desktop control when requested.';
+  }catch(e){ $('screen-quick-status').textContent=e.message }
+};
 showTab('pakman'); $('jv-ask').focus();
