@@ -291,6 +291,29 @@ class Orchestrator:
                 music_schemas = self.registry.schemas(music_names)
                 have_music = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
                 native_tools = list(native_tools or []) + [t_ for t_ in music_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_music]
+        if agent_choice.id == "mission_operator":
+            system += (
+                "\\nMISSION EXECUTION: Treat the user's requested outcome as the finish line. Keep a compact "
+                "internal checklist, take the next safe action instead of asking the user to do it, and continue "
+                "across tools until each requested item is verified. Do not end with a plan when you can act. "
+                "If blocked, state the exact permission, credential, capability or dependency needed.\\n"
+            )
+            if self.cfg.get("brain.native_tools", True):
+                mission_names = [
+                    "screen.agent", "app.open", "app.windows", "app.focus", "app.close", "app.open_path",
+                    "fs.list", "fs.search", "fs.read", "fs.copy", "fs.move", "fs.mkdir",
+                    "browser.search", "browser.open", "browser.go", "browser.page", "browser.controls",
+                    "browser.click", "browser.type", "browser.enter", "browser.back",
+                    "system.info", "system.settings", "system.volume", "media.now", "media.control",
+                    "dev.scan_project", "dev.test", "code.build", "mission.status", "autopilot.status", "bg.list",
+                ]
+                available_names = set(self.registry.names())
+                mission_schemas = self.registry.schemas([name for name in mission_names if name in available_names])
+                have_mission = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
+                native_tools = list(native_tools or []) + [
+                    t_ for t_ in mission_schemas
+                    if t_.get("function", {}).get("name", t_.get("name")) not in have_mission
+                ]
         if agent_choice.required_tool:
             system += "\nREQUIRED SPECIALIST TOOL: " + agent_choice.required_tool + ". Use this tool for the requested specialist work.\n"
             if self.cfg.get("brain.native_tools", True) and not profile.chitchat and not lean:
@@ -309,6 +332,14 @@ class Orchestrator:
         self.audit.log("agent_selected", task=task.id, agent=agent_choice.id, label=agent_choice.label, reason=agent_choice.reason)
         self.bus.publish("agent_selected", task_id=task.id, agent=agent_choice.id, label=agent_choice.label)
         limit = max_steps or mode.max_steps or int(self.cfg.get("brain.max_steps", 14))
+        if agent_choice.id == "mission_operator" and max_steps is None:
+            # Explicitly delegated missions get a larger bounded action budget so Pakman
+            # can finish multi-app workflows instead of stopping after a handful of steps.
+            try:
+                mission_budget = int(self.cfg.get("autopilot.max_steps", 30))
+            except (TypeError, ValueError):
+                mission_budget = 30
+            limit = max(limit, max(5, min(mission_budget, 50)))
         steps: list[dict] = []
         seen: dict[str, int] = {}
         answer, ok, bad_format, backend = "", True, 0, ""
