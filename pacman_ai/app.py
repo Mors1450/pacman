@@ -275,7 +275,8 @@ class PacMan:
         from .intel.screen_agent import ScreenAgent
         self.screen_agent = ScreenAgent(self.cfg, self.router, _shot.capture, _mouse.screen_size, _mouse.active_window_title,
                                         self._screen_exec, lambda: self.guardian.estopped, self.audit, self.bus,
-                                        tree=self._ui_tree, layouts=self._layouts(), authorize_action=self._screen_confirm_action)
+                                        tree=self._ui_tree, layouts=self._layouts(), authorize_action=self._screen_confirm_action,
+                                        coordinate_origin=_mouse.screen_origin)
         self.improver = SelfImprover(self.cfg, self.router, self.backups, self.sandbox, self.audit, self.bus)
         from .intel.evolve import Evolve
         self.evolve = Evolve(self)
@@ -339,7 +340,9 @@ class PacMan:
         if not self.cfg.get("screen_agent.use_accessibility", True):
             return []
         from .computer import uitree
-        return uitree.snapshot(screen)
+        # Windows screenshots cover the virtual desktop (all monitors). UIA already reports
+        # absolute desktop coordinates, so do not clip controls to a zero-origin primary screen.
+        return uitree.snapshot(None if os.name == "nt" else screen)
 
     def _embed(self, text: str):
         """Embedding via a local Ollama embedding model when one is installed (fast no-op otherwise)."""
