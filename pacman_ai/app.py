@@ -707,6 +707,10 @@ class PacMan:
             except Exception:  # noqa: BLE001
                 pass
         self.orchestrator.cancel_all()
+        try:
+            self.broker.cancel_all()
+        except Exception:  # noqa: BLE001
+            pass
         if self.voice:
             self.voice.shut_up()
 
@@ -719,20 +723,23 @@ class PacMan:
             reason="This screen control can submit, send, publish, purchase, delete, transfer, book or commit a consequential change.",
             source="screen_agent",
         )
-        return self.broker.request(req)
+        token = self.orchestrator._cancel_gen
+        approved = self.broker.request(req)
+        return approved and token == self.orchestrator._cancel_gen and not self.guardian.estopped
 
     def _screen_exec(self, tool: str, args: dict) -> tuple[bool, str]:
         """Run one screen-agent action through the normal registry. The user already approved the whole goal, so
         low/medium-risk input actions are auto-approved here; anything HIGH is refused."""
         from .security.approvals import Approver
 
+        owner = self
         class _Inner(Approver):
             def request(self, req):
                 if req.level <= 2:
                     return True
                 if req.level == 3:
                     # Step-up approval for consequential browser/app actions.
-                    return self.broker.request(req)
+                    return owner.broker.request(req)
                 return False
         res = self.registry.call(tool, args, CallContext(approver=_Inner(), source="screen_agent", tainted=True))
         return res.ok, res.output
