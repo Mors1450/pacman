@@ -803,7 +803,7 @@ class GuiApi:
 
     def performance(self) -> dict:
         """Expose measured request latency and diagnostics; never guess at speed."""
-        latency = getattr(self.app, "latency", None)
+        latency = getattr(getattr(self.app, "orchestrator", None), "latency", None) or getattr(self.app, "latency", None)
         if latency is None:
             return {"summary": {"requests": 0}, "advice": ["Performance telemetry is not available in this runtime."],
                     "text": "Performance telemetry is not available in this runtime."}
