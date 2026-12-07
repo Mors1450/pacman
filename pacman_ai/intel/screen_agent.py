@@ -60,11 +60,12 @@ def parse_action(text: str) -> dict | None:
 
 class ScreenAgent:
     def __init__(self, cfg, router, capture, screen_size, window_title, execute, estopped, audit=None, bus=None, sleep=time.sleep,
-                 tree=None, layouts=None, changed=screendiff.changed, authorize_action=None):
+                 tree=None, layouts=None, changed=screendiff.changed, authorize_action=None, coordinate_origin=None):
         self.cfg, self.router, self.capture, self.screen_size = cfg, router, capture, screen_size
         self.window_title, self.execute, self.estopped, self.audit, self.bus, self.sleep = window_title, execute, estopped, audit, bus, sleep
         self.tree, self.layouts, self.changed = tree, layouts, changed          # optional: accessibility tree, layout memory
         self.authorize_action = authorize_action
+        self.coordinate_origin = coordinate_origin
 
     def _scale(self, a: dict, k: float) -> dict:
         a = dict(a)
@@ -178,6 +179,16 @@ class ScreenAgent:
                 kclick = (cx, cy)
             else:
                 a = self._scale(a, k)
+                # The screenshot is drawn from the virtual desktop's top-left, which can be
+                # negative when a Windows monitor sits left/above the primary display.
+                if self.coordinate_origin is not None:
+                    ox, oy = self.coordinate_origin()
+                    for key in ("x", "x1", "x2"):
+                        if key in a:
+                            a[key] += int(ox)
+                    for key in ("y", "y1", "y2"):
+                        if key in a:
+                            a[key] += int(oy)
                 kclick = (a.get("x", 0), a.get("y", 0))
                 if act == "click":
                     tool, args = "mouse.click", {"x": a["x"], "y": a["y"], "button": a.get("button", 1), "double": bool(a.get("double", False))}
