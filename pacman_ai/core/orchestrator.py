@@ -293,10 +293,10 @@ class Orchestrator:
                 native_tools = list(native_tools or []) + [t_ for t_ in music_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_music]
         if agent_choice.id == "mission_operator":
             system += (
-                "\\nMISSION EXECUTION: Treat the user's requested outcome as the finish line. Keep a compact "
+                "\nMISSION EXECUTION: Treat the user's requested outcome as the finish line. Keep a compact "
                 "internal checklist, take the next safe action instead of asking the user to do it, and continue "
                 "across tools until each requested item is verified. Do not end with a plan when you can act. "
-                "If blocked, state the exact permission, credential, capability or dependency needed.\\n"
+                "If blocked, state the exact permission, credential, capability or dependency needed.\n"
             )
             if self.cfg.get("brain.native_tools", True):
                 mission_names = [
