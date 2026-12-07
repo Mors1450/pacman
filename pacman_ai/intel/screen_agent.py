@@ -207,7 +207,11 @@ class ScreenAgent:
                 tool, args = "media.control", {"action": str(a.get("command", "play-pause"))}
                 label = "Media " + args["action"]
             elif act == "volume":
-                tool, args = "system.volume", {"action": str(a.get("command", "up")), "level": max(0, min(100, int(a.get("level", 50))))}
+                try:
+                    level = int(a.get("level", 50))
+                except (TypeError, ValueError):
+                    level = 50
+                tool, args = "system.volume", {"action": str(a.get("command", "up")), "level": max(0, min(100, level))}
                 label = "Volume " + args["action"]
             elif act == "browser_go":
                 tool, args = "browser.go", {"url": str(a.get("url", ""))[:500]}
