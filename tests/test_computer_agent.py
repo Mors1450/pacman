@@ -139,6 +139,7 @@ class AdvancedScreenAgent(PMCase):
         director = AgentDirector()
         self.assertEqual(director.select("Take control of my desktop and open Chrome").id, "screen_operator")
         self.assertEqual(director.select("play Blinding Lights by The Weeknd").id, "music_operator")
+        self.assertNotEqual(director.select("play Minecraft").id, "music_operator")
 
     def test_advanced_screen_actions_route_to_the_real_tool_catalog(self):
         cases = [
