@@ -76,3 +76,20 @@ class PakmanVoiceDefault(PMCase):
         from pacman_ai.interface import voice_setup
         self.assertEqual(voice_setup.PIPER_FILES, ("en_US-ryan-high.onnx", "en_US-ryan-high.onnx.json"))
         self.assertEqual(voice_setup.VOICES["ryan"][1], "en_US-ryan-high")
+
+class PakmanIdentity(PMCase):
+    def test_system_prompt_uses_pakman_identity_not_jarvis_identity(self):
+        app = self.make_app()
+        system, _messages = app.context.build("hello", [], lean=True)
+        self.assertIn("personal AI assistant, Pakman", system)
+        self.assertIn("Never call yourself Jarvis", system)
+
+    def test_home_tab_and_visible_self_test_are_named_pakman(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "pacman_ai" / "winapp" / "ui" / "index.html").read_text(encoding="utf-8")
+        js = (root / "pacman_ai" / "winapp" / "ui" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('data-tab="pakman"', html)
+        self.assertIn('id="tab-pakman"', html)
+        self.assertIn("Pakman self-test", html)
+        self.assertIn("name==='pakman'", js)
+        self.assertNotIn('data-tab="jarvis"', html)
