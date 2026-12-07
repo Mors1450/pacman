@@ -264,7 +264,7 @@ class ScreenAgent:
             except Exception as e:  # noqa: BLE001
                 ok, out = False, f"{type(e).__name__}: {e}"
             shown = f"click_element {short(label, 30)}" if act == "click" and a.get("id") is not None else act
-            detail = short(out, 1800 if act in ("browser.controls", "browser_page", "browser.page") else 160)
+            detail = short(out, 1800 if act in ("browser_controls", "browser_page") else 160)
             history.append(f"{shown} {short(json.dumps(args, default=str), 80)} -> {'ok: ' + detail if ok else 'FAILED: ' + detail}"
                            + (f" ({a['why']})" if a.get("why") else ""))
             if self.bus:
