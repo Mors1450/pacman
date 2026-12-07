@@ -168,6 +168,7 @@
           <label>Wake words (comma separated)<input id="s-voice.wake_words"></label>
           <label>Wake word confidence (0–1, higher = pickier)<input id="s-voice.wake_confidence" type="number" step="0.05" min="0" max="1"></label>
           <label>Keep listening after a reply (seconds)<input id="s-voice.follow_up_secs" type="number" min="0" max="60"></label>
+          <label>Spoken wait message delay (0 = no canned filler)<input id="s-voice.ack_after_secs" type="number" step="0.5" min="0" max="10"></label>
           <label class="check"><input id="s-voice.stop_word" type="checkbox"> Say “stop” to interrupt</label>
           <label class="check"><input id="s-voice.barge_in" type="checkbox"> Talk over Pakman to interrupt (best with headphones)</label>
           <label>Interruption sensitivity (1 = needs a loud, deliberate interruption, 10 = reacts to the slightest voice)<input id="s-voice.interrupt_sensitivity" type="number" min="1" max="10"></label>
