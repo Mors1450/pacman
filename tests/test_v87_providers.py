@@ -202,8 +202,9 @@ class FirstPartyAIProviders(PMCase):
             self.assertTrue(gemini.available())
             self.assertEqual(openai._headers()["Authorization"], "Bearer openai-secret")
             self.assertEqual(gemini._headers()["Authorization"], "Bearer gemini-secret")
-        self.assertEqual(openai.model_info()["id"], "openai-test-model")
-        self.assertEqual(gemini.model_info()["id"], "gemini-test-model")
+        with mock.patch.object(openai, "list_models", return_value=[]), mock.patch.object(gemini, "list_models", return_value=[]):
+            self.assertEqual(openai.model_info()["id"], "openai-test-model")
+            self.assertEqual(gemini.model_info()["id"], "gemini-test-model")
 
     def test_first_party_cloud_models_stay_out_of_auto_and_local_only_modes(self):
         app = self.make_app()
