@@ -299,3 +299,6 @@ input,select,textarea{background:#0f1213}
 .screen-tool-group .row{margin-top:7px}
 .screen-tool-group input,.screen-tool-group select{min-width:120px}
 .screen-tools #screen-quick-status{line-height:1.6;overflow-wrap:anywhere}
+
+.screen-tool-group button[data-screen-system]{min-width:92px}
+.screen-tool-group input[type=number]{max-width:120px}
