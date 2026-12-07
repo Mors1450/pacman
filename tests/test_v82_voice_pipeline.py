@@ -330,9 +330,16 @@ class Speed(PMCase):
         app.cfg.set("voice.volume", 0.5)
         v = Voice(app.cfg, lambda _text: None)
         v.style_fn = lambda: SimpleNamespace(speed=1.1, volume=0.8)
+        class FakeStdin:
+            def __init__(self):
+                self.data = b""
+            def write(self, data):
+                self.data += data
+            def close(self):
+                pass
         class FakeProc:
             def __init__(self):
-                self.stdin = io.BytesIO()
+                self.stdin = FakeStdin()
             def wait(self, timeout=None):
                 return 0
         fake = FakeProc()
@@ -342,7 +349,7 @@ class Speed(PMCase):
         speed, volume, _voice = command.call_args.args
         self.assertAlmostEqual(speed, 1.32)
         self.assertEqual(volume, 40)
-        self.assertEqual(fake.stdin.getvalue(), b"Pakman is ready.")
+        self.assertEqual(fake.stdin.data, b"Pakman is ready.")
 
     def test_default_speech_is_faster_than_before_and_adjustable(self):
         app = self.make_app()
