@@ -69,6 +69,7 @@ class ScreenAgentLoop(PMCase):
     def test_clicks_are_scaled_and_task_finishes(self):
         app = self.make_app()
         ag, router, done = make_agent(app, [{"action": "click", "x": 50, "y": 20}, {"action": "type", "text": "hello"}, {"action": "done", "summary": "opened it"}])
+        ag.authorize_action = lambda label: True
         out = ag.run("open the thing")
         self.assertEqual(done[0], ("mouse.click", {"x": 100, "y": 40, "button": 1, "double": False}))   # screenshot 200px -> screen 400px
         self.assertEqual(done[1][0], "app.type")
@@ -83,6 +84,7 @@ class ScreenAgentLoop(PMCase):
         self.assertEqual(done, [])
         self.assertIn("terminal", out.lower())
         ag2, _, done2 = make_agent(app, [{"action": "click", "x": 1, "y": 1}, {"action": "done", "summary": "ok"}], title="root@kali: ~ - Terminal")
+        ag2.authorize_action = lambda label: True
         ag2.run("click only")
         self.assertEqual(len(done2), 1)                                  # clicking is still fine
 
@@ -94,6 +96,7 @@ class ScreenAgentLoop(PMCase):
         self.assertIn("emergency stop", ag.run("x"))
         self.assertEqual(done, [])
         ag, _, done = make_agent(app, [{"action": "click", "x": 1, "y": 1}] * 50)
+        ag.authorize_action = lambda label: True
         self.assertIn("Stopped after 3 steps", ag.run("x", max_steps=3))
         self.assertEqual(len(done), 3)
 
@@ -236,6 +239,7 @@ class AdvancedScreenAgent(PMCase):
             [{"action": "click", "x": 15, "y": 15}] * 5,
             cancel_generation=lambda: generation[0],
         )
+        agent.authorize_action = lambda label: True
         original = agent.execute
         def execute(tool, args):
             result = original(tool, args)
