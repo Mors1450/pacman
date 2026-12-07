@@ -30,9 +30,16 @@ def _u32():
     return u
 
 
-def _win_size() -> tuple[int, int]:
+def _win_bounds() -> tuple[int, int, int, int]:
+    """Virtual desktop bounds across all monitors, including monitors left/above the primary."""
     u = _u32()
-    return int(u.GetSystemMetrics(0)), int(u.GetSystemMetrics(1))
+    return (int(u.GetSystemMetrics(76)), int(u.GetSystemMetrics(77)),
+            int(u.GetSystemMetrics(78)), int(u.GetSystemMetrics(79)))
+
+
+def _win_size() -> tuple[int, int]:
+    _, _, w, h = _win_bounds()
+    return w, h
 
 
 def _win_pos() -> tuple[int, int]:
@@ -94,9 +101,15 @@ def _xdo(*args: str, timeout: int = 15) -> str:
 
 def _xy(x, y) -> tuple[int, int]:
     x, y = int(float(x)), int(float(y))
-    w, h = screen_size()
-    if not (0 <= x < w and 0 <= y < h):
-        raise ValueError(f"({x},{y}) is off screen (screen is {w}x{h})")
+    if IS_WIN:
+        left, top, w, h = _win_bounds()
+        inside = left <= x < left + w and top <= y < top + h
+    else:
+        w, h = screen_size()
+        left = top = 0
+        inside = 0 <= x < w and 0 <= y < h
+    if not inside:
+        raise ValueError(f"({x},{y}) is off screen (desktop bounds: {left},{top} {w}x{h})")
     return x, y
 
 
@@ -106,6 +119,14 @@ def screen_size() -> tuple[int, int]:
     out = _xdo("getdisplaygeometry")
     w, h = out.split()
     return int(w), int(h)
+
+
+def screen_origin() -> tuple[int, int]:
+    """Top-left desktop coordinate represented by pixel (0, 0) in a full-desktop screenshot."""
+    if IS_WIN:
+        left, top, _, _ = _win_bounds()
+        return left, top
+    return 0, 0
 
 
 def position() -> str:
