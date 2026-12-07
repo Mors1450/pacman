@@ -15,7 +15,7 @@ function showTab(name){
   $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='voice') loadDevices(); if(name==='ai') loadPerformance(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
   if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
@@ -45,6 +45,32 @@ async function saveSetting(e){
   catch(err){ e.classList.add('bad'); toast(err.message); }
 }
 for(const e of settingEls()) e.onchange = () => saveSetting(e);
+async function loadPerformance(){
+  const summary=$('performance-summary'), advice=$('performance-advice');
+  if(!summary||!advice) return;
+  summary.textContent='Loading measured performance…';
+  advice.textContent='';
+  try{
+    const r=await api('/api/app/performance'), s=r.summary||{};
+    if(!s.requests){
+      summary.textContent='No requests recorded yet. Ask Pakman a few questions or give it a task, then refresh.';
+    } else {
+      const lines=[
+        s.requests+' recent requests',
+        'Typical response: '+Number(s.p50||0).toFixed(2)+'s median',
+        'Slower requests: '+Number(s.p95||0).toFixed(2)+'s at p95 · worst '+Number(s.worst||0).toFixed(2)+'s'
+      ];
+      if(s.avg_llm_secs!==undefined) lines.push('Model: '+Number(s.avg_llm_secs).toFixed(2)+'s average · '+Number(s.avg_calls||0).toFixed(1)+' model calls per request');
+      if(s.avg_build_secs!==undefined) lines.push('Prompt preparation: '+Number(s.avg_build_secs).toFixed(2)+'s average · '+Number(s.avg_prompt_chars||0).toLocaleString()+' characters');
+      if(s.slowest_call!==undefined) lines.push('Slowest single model call: '+Number(s.slowest_call).toFixed(2)+'s');
+      summary.textContent=lines.join('\n');
+    }
+    advice.textContent=(r.advice||[]).join(' ');
+  }catch(e){
+    summary.textContent='Performance data unavailable: '+e.message;
+  }
+}
+if($('performance-refresh')) $('performance-refresh').onclick=loadPerformance;
 if($('provider-check')) $('provider-check').onclick = async()=>{
   const out=$('provider-status'); out.textContent='Checking configured providers…'; out.className='small';
   try{ const p=await api('/api/app/providers'); const models=await api('/api/app/models'); const rows=Object.entries(p).filter(([k])=>k!=='offline').map(([k,v])=>k+': '+(v.ok?(v.checked?'connected':'configured; connection not checked'):'not connected'+(v.error?' — '+v.error:'')));
