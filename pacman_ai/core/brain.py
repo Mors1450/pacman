@@ -361,6 +361,7 @@ class OpenAICompatibleBackend(Backend):
         self._down_until = 0.0
         self._bad_key = False
         self._cache: tuple[float, list[dict]] | None = None
+        self.last_native = False
 
     @property
     def base_url(self) -> str:
@@ -459,9 +460,11 @@ class OpenAICompatibleBackend(Backend):
         return found or {"id": wanted, "provider": self.name, "local": self.kind == "local",
                          "capabilities": {"vision": self.supports_vision, "tools": False, "stream": True}}
 
-    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, stream=None) -> str:
+    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, tools=None, stream=None) -> str:
         if not self.available():
             raise BackendError("provider is not configured or is unavailable")
+        native = bool(tools) and not images
+        self.last_native = False
         msgs = [{"role": "system", "content": system}] + normalize(messages)
         if images:
             user = msgs[-1]
@@ -474,13 +477,17 @@ class OpenAICompatibleBackend(Backend):
             msgs[-1] = {"role": "user", "content": content}
         payload = {"model": str(self.cfg.get(self.model_key)), "messages": msgs,
                    "max_tokens": int(max_tokens), "temperature": float(temperature)}
-        if json_mode:
+        if native:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+        elif json_mode:
             payload["response_format"] = {"type": "json_object"}
         try:
             if stream is not None and stream.enabled and not images:
                 payload["stream"] = True
                 stream.begin_call("json")
                 parts: list[str] = []
+                tool_calls: dict[int, dict] = {}
 
                 def on_event(obj: dict) -> None:
                     choices = obj.get("choices") or []
@@ -489,10 +496,23 @@ class OpenAICompatibleBackend(Backend):
                     if piece:
                         parts.append(piece)
                         stream.token(piece)
+                    for call in delta.get("tool_calls") or []:
+                        index = int(call.get("index", 0))
+                        item = tool_calls.setdefault(index, {"id": "", "type": "function",
+                                                              "function": {"name": "", "arguments": ""}})
+                        if call.get("id"):
+                            item["id"] = call["id"]
+                        fn = call.get("function") or {}
+                        item["function"]["name"] += fn.get("name") or ""
+                        item["function"]["arguments"] += fn.get("arguments") or ""
 
                 _post_sse(self._url("chat/completions"), payload, self._headers(),
                           float(self.cfg.get("brain.timeout", 120)), on_event, stream.cancelled)
-                return "".join(parts)
+                content = "".join(parts)
+                if native and tool_calls:
+                    self.last_native = True
+                    return native_to_protocol({"content": content, "tool_calls": [tool_calls[i] for i in sorted(tool_calls)]}, content)
+                return content
             data = _post(self._url("chat/completions"), payload, self._headers(), float(self.cfg.get("brain.timeout", 120)))
         except BackendError as e:
             msg = str(e)
@@ -502,7 +522,11 @@ class OpenAICompatibleBackend(Backend):
                 self._down_until = time.time() + 60
             raise
         try:
-            content = data["choices"][0]["message"]["content"]
+            message = data["choices"][0]["message"]
+            content = message.get("content") or ""
+            if native and message.get("tool_calls"):
+                self.last_native = True
+                return native_to_protocol(message, str(content))
             if isinstance(content, list):
                 return "".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
             return str(content or "")
@@ -512,6 +536,8 @@ class OpenAICompatibleBackend(Backend):
 
 class OpenAIBackend(OpenAICompatibleBackend):
     """First-party OpenAI API provider, kept separate from arbitrary compatible endpoints."""
+    native_tools = True
+
     def __init__(self, cfg, vault=None):
         super().__init__(cfg, vault, name="openai", url_key="brain.openai_url", model_key="brain.openai_model",
                          key_name_key="brain.openai_key_name", env_key="OPENAI_API_KEY", vision_key="brain.openai_vision")
@@ -519,6 +545,8 @@ class OpenAIBackend(OpenAICompatibleBackend):
 
 class GeminiBackend(OpenAICompatibleBackend):
     """Google Gemini through its documented OpenAI-compatible Chat Completions endpoint."""
+    native_tools = True
+
     def __init__(self, cfg, vault=None):
         super().__init__(cfg, vault, name="gemini", url_key="brain.gemini_url", model_key="brain.gemini_model",
                          key_name_key="brain.gemini_key_name", env_key="GEMINI_API_KEY", vision_key="brain.gemini_vision")
