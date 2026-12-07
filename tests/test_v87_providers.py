@@ -234,9 +234,9 @@ class FirstPartyAIProviders(PMCase):
             def __enter__(self): return self
             def __exit__(self, *args): return False
             def __iter__(self):
-                yield b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"system__time","arguments":"{"}}]}}]}\\n'
-                yield b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]}}]}\\n'
-                yield b'data: [DONE]\\n'
+                yield b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"system__time","arguments":"{"}}]}}]}\n'
+                yield b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]}}]}\n'
+                yield b'data: [DONE]\n'
         class Stream:
             enabled = True
             def begin_call(self, mode): self.mode = mode
