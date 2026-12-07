@@ -351,24 +351,28 @@ class OpenAICompatibleBackend(Backend):
     """OpenAI Chat Completions-compatible provider (OpenAI, LM Studio, llama.cpp, and compatible gateways)."""
     streams = True
 
-    def __init__(self, cfg, vault=None):
+    def __init__(self, cfg, vault=None, *, name="openai_compatible", url_key="brain.openai_compatible_url",
+                 model_key="brain.openai_compatible_model", key_name_key="brain.openai_compatible_key_name",
+                 env_key="OPENAI_API_KEY", vision_key="brain.openai_compatible_vision"):
         self.cfg, self.vault = cfg, vault
-        self.name = "openai_compatible"
+        self.name = name
+        self.url_key, self.model_key = url_key, model_key
+        self.key_name_key, self.env_key, self.vision_key = key_name_key, env_key, vision_key
         self._down_until = 0.0
         self._bad_key = False
         self._cache: tuple[float, list[dict]] | None = None
 
     @property
     def base_url(self) -> str:
-        return str(self.cfg.get("brain.openai_compatible_url", "")).strip().rstrip("/")
+        return str(self.cfg.get(self.url_key, "")).strip().rstrip("/")
 
     @property
     def supports_vision(self) -> bool:
-        return bool(self.cfg.get("brain.openai_compatible_vision", False))
+        return bool(self.cfg.get(self.vision_key, False))
 
     @supports_vision.setter
     def supports_vision(self, enabled: bool) -> None:
-        self.cfg.set("brain.openai_compatible_vision", bool(enabled))
+        self.cfg.set(self.vision_key, bool(enabled))
 
     def _parsed_url(self):
         p = urlparse(self.base_url)
@@ -384,9 +388,9 @@ class OpenAICompatibleBackend(Backend):
             return "cloud"
 
     def _key(self) -> str | None:
-        key = os.environ.get("OPENAI_API_KEY")
+        key = os.environ.get(self.env_key)
         if not key and self.vault is not None:
-            key = self.vault.get(self.cfg.get("brain.openai_compatible_key_name", "openai_compatible_api_key"))
+            key = self.vault.get(self.cfg.get(self.key_name_key, "openai_compatible_api_key"))
         if key:
             register_secret(key)
         return key
@@ -396,7 +400,7 @@ class OpenAICompatibleBackend(Backend):
             self._parsed_url()
         except BackendError:
             return False
-        return bool(str(self.cfg.get("brain.openai_compatible_model", "")).strip()) and (self.kind == "local" or bool(self._key())) \
+        return bool(str(self.cfg.get(self.model_key, "")).strip()) and (self.kind == "local" or bool(self._key())) \
             and not self._bad_key and time.time() >= self._down_until
 
     def _url(self, endpoint: str) -> str:
@@ -442,7 +446,7 @@ class OpenAICompatibleBackend(Backend):
     def health(self) -> dict:
         try:
             models = self.list_models()
-            wanted = str(self.cfg.get("brain.openai_compatible_model", "")).strip()
+            wanted = str(self.cfg.get(self.model_key, "")).strip()
             return {"ok": bool(models), "checked": True, "provider": self.name, "kind": self.kind,
                     "model_configured": bool(wanted), "model_available": not models or wanted in {m["id"] for m in models},
                     "models": len(models)}
@@ -450,7 +454,7 @@ class OpenAICompatibleBackend(Backend):
             return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind, "error": str(e)}
 
     def model_info(self, model: str | None = None) -> dict:
-        wanted = model or str(self.cfg.get("brain.openai_compatible_model", ""))
+        wanted = model or str(self.cfg.get(self.model_key, ""))
         found = next((m for m in self.list_models() if m["id"] == wanted), None)
         return found or {"id": wanted, "provider": self.name, "local": self.kind == "local",
                          "capabilities": {"vision": self.supports_vision, "tools": False, "stream": True}}
@@ -468,7 +472,7 @@ class OpenAICompatibleBackend(Backend):
                 payload = base64.b64encode(open(p, "rb").read()).decode()
                 content.append({"type": "image_url", "image_url": {"url": f"data:{mt};base64,{payload}"}})
             msgs[-1] = {"role": "user", "content": content}
-        payload = {"model": str(self.cfg.get("brain.openai_compatible_model")), "messages": msgs,
+        payload = {"model": str(self.cfg.get(self.model_key)), "messages": msgs,
                    "max_tokens": int(max_tokens), "temperature": float(temperature)}
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
@@ -504,6 +508,20 @@ class OpenAICompatibleBackend(Backend):
             return str(content or "")
         except (KeyError, IndexError, TypeError) as e:
             raise BackendError(f"unexpected OpenAI-compatible response: {str(data)[:200]}") from e
+
+
+class OpenAIBackend(OpenAICompatibleBackend):
+    """First-party OpenAI API provider, kept separate from arbitrary compatible endpoints."""
+    def __init__(self, cfg, vault=None):
+        super().__init__(cfg, vault, name="openai", url_key="brain.openai_url", model_key="brain.openai_model",
+                         key_name_key="brain.openai_key_name", env_key="OPENAI_API_KEY", vision_key="brain.openai_vision")
+
+
+class GeminiBackend(OpenAICompatibleBackend):
+    """Google Gemini through its documented OpenAI-compatible Chat Completions endpoint."""
+    def __init__(self, cfg, vault=None):
+        super().__init__(cfg, vault, name="gemini", url_key="brain.gemini_url", model_key="brain.gemini_model",
+                         key_name_key="brain.gemini_key_name", env_key="GEMINI_API_KEY", vision_key="brain.gemini_vision")
 
 
 class AnthropicBackend(Backend):
