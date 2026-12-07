@@ -9,6 +9,7 @@
     <button class="tab on" data-tab="pakman">Pakman</button>
     <button class="tab" data-tab="home">Home</button>
     <button class="tab" data-tab="assistant">Assistant</button>
+    <button class="tab" data-tab="screen">Screen Control</button>
     <button class="tab" data-tab="agents">Agents</button>
     <button class="tab" data-tab="tasks">Tasks <span id="taskbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="projects">Projects</button>
@@ -80,6 +81,28 @@
           <form id="askform"><button id="attach" class="ghost" type="button" title="Attach an image, PDF, Word or text file (or drag and drop, or paste a picture)">+</button><input id="filepick" type="file" multiple hidden accept="image/*,.pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.json,.py,.js,.html,.log"><textarea id="ask" rows="1" maxlength="2000" placeholder="Message Pakman (Enter to send, Shift+Enter for a new line)"></textarea><button id="stopgen" class="danger" type="button" title="Stop what Pakman is doing" hidden>Stop</button><button id="sendbtn" class="primary">Send</button></form>
         </div>
       </div>
+    </section>
+
+    <section id="tab-screen" class="tabpane">
+      <h2>Screen Control</h2>
+      <p class="dim small">Let Pakman inspect the desktop and operate applications with the mouse and keyboard. The live preview is captured locally and only runs while you enable it on this page.</p>
+      <div class="grid screen-grid">
+        <div class="card screen-card">
+          <div class="row screen-head"><h3>Live desktop</h3><button id="screen-refresh" class="ghost">Refresh</button><button id="screen-live" class="primary">Start live view</button></div>
+          <img id="screen-preview" class="screen-preview" alt="Desktop preview. Press Refresh or Start live view to capture the screen.">
+          <div id="screen-view-status" class="small dim">Live view is off.</div>
+        </div>
+        <div class="card screen-card">
+          <h3>Give Pakman a desktop task</h3>
+          <label>What should Pakman do on the screen?
+            <input id="screen-goal" maxlength="900" placeholder="e.g. Open Notepad, write a short note, and save it to my desktop">
+          </label>
+          <div class="row"><button id="screen-start" class="primary">Take control</button><button id="screen-stop" class="danger">Stop current task</button></div>
+          <div id="screen-task-status" class="small dim">Pakman will ask before taking control. Some consequential actions need a second approval.</div>
+          <div class="small dim screen-note">Pakman can move and click the mouse, drag, scroll, type text, use keyboard shortcuts, inspect accessible controls, and verify each step. Passwords, payment details and one-time codes are blocked.</div>
+        </div>
+      </div>
+      <p class="small dim screen-privacy">Privacy: screenshots stay on this PC for the local preview. When Pakman needs visual AI reasoning, the screenshot is sent to the vision-capable model you have selected; a cloud model's provider receives that image. Choose a local vision model for local-only screen analysis.</p>
     </section>
     <section id="tab-agents" class="tabpane"><h2>Agents and background work</h2>
       <div class="dim small">What Pakman is doing without you, straight from its own status tools. Start things by asking in the Assistant, for example “research local ai agents overnight”, “run a mission to compare these three projects”, or “while I'm away, clean up my downloads”. Everything it does is in the Activity log and can be stopped here.</div>
