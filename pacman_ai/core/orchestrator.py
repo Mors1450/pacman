@@ -286,10 +286,11 @@ class Orchestrator:
             native_tools = self.registry.schemas(self.registry.relevant(prompt, 10, int(self.cfg.get("brain.max_tools", 16)), mode.boost)) or None
         if agent_choice.id == "music_operator":
             system += "\nMUSIC WORKFLOW: check media.now first, then use Spotify or a music website. Search exact title and artist, inspect results, start the closest exact match, then verify with media.now. Don't buy tracks or subscribe.\n"
-            music_names = ["media.now", "media.control", "app.open", "browser.open", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter"]
-            music_schemas = self.registry.schemas(music_names)
-            have_music = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
-            native_tools = list(native_tools or []) + [t_ for t_ in music_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_music]
+            if self.cfg.get("brain.native_tools", True):
+                music_names = ["media.now", "media.control", "app.open", "browser.open", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter"]
+                music_schemas = self.registry.schemas(music_names)
+                have_music = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
+                native_tools = list(native_tools or []) + [t_ for t_ in music_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_music]
         if agent_choice.required_tool:
             system += "\nREQUIRED SPECIALIST TOOL: " + agent_choice.required_tool + ". Use this tool for the requested specialist work.\n"
             if self.cfg.get("brain.native_tools", True) and not profile.chitchat and not lean:
