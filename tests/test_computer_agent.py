@@ -71,6 +71,7 @@ class ScreenAgentLoop(PMCase):
         ag, router, done = make_agent(app, [{"action": "click", "x": 50, "y": 20}, {"action": "type", "text": "hello"}, {"action": "done", "summary": "opened it"}])
         ag.authorize_action = lambda label: True
         out = ag.run("open the thing")
+        self.assertTrue(done[0][1].pop("_screen_approved", False))  # test executor simulates the app wrapper's approval hand-off
         self.assertEqual(done[0], ("mouse.click", {"x": 100, "y": 40, "button": 1, "double": False}))   # screenshot 200px -> screen 400px
         self.assertEqual(done[1][0], "app.type")
         self.assertIn("opened it", out)
