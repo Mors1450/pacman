@@ -15,6 +15,31 @@ class AgentProfiles(PMCase):
         self.assertIn("no feelings or consciousness", system)
         self.assertIn("don't claim to learn from a chat", system)
 
+    def test_prompt_is_natural_and_allows_multi_step_tool_execution(self):
+        app = self.make_app()
+        system, _messages = app.context.build("handle this whole task", [], lean=True)
+        self.assertIn("SOUND HUMAN, NOT SCRIPTED", system)
+        self.assertIn("one tool action at a time", system.lower())
+        self.assertIn("same run", system.lower())
+        self.assertNotIn("one tool call per turn", system.lower())
+        self.assertIn("do not stop after the first intermediate success", system.lower())
+
+    def test_smalltalk_does_not_repeat_honorifics_or_service_desk_phrases(self):
+        from pacman_ai.core.smalltalk import SmallTalk
+        app = self.make_app()
+        smalltalk = SmallTalk(app.cfg)
+        self.assertNotIn("sir", smalltalk.reply("how are you").lower())
+        self.assertNotIn("at your service", smalltalk.reply("hello").lower())
+        self.assertIn("personal assistant", smalltalk.reply("who are you").lower())
+
+    def test_default_style_is_confident_and_plainspoken(self):
+        from pacman_ai.core import style
+        app = self.make_app()
+        traits = style.get_traits(app.cfg)
+        self.assertEqual(traits["formality"], 4)
+        self.assertEqual(traits["verbosity"], 5)
+        self.assertIn("natural, confident and plainspoken", style.compute(app.cfg).note().lower())
+
     def test_profiles_are_distinct_and_unknown_values_fail_closed_to_balanced(self):
         self.assertEqual(set(AGENT_PROFILES), {"balanced", "research", "coding"})
         self.assertIn("cite", agent_profile_section("research").lower())
