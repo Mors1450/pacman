@@ -153,6 +153,10 @@ class ScreenAgent:
             recent = "\n".join(history[-6:]) or "(none yet)"
             comp = self.router.complete([{"role": "user", "content": f"Previous actions:\n{recent}\n\nWhat is the next action?"}],
                                         system, hint="hard", images=[shot], max_tokens=300, temperature=0.1, json_mode=True)
+            if self.cancel_generation() != cancel_token:
+                return f"Stopped by user after {step - 1} desktop action(s)."
+            if self.estopped():
+                return f"Stopped by emergency stop after {step - 1} desktop action(s)."
             if comp.backend == "offline":
                 return "The screen agent needs a vision-capable AI model (Claude API key, or Ollama with a vision model like llava). None is connected."
             a = parse_action(comp.text)
