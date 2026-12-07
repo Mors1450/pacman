@@ -94,6 +94,12 @@ class ApprovalBroker(Approver):
         with self._lock:
             return [r for r, _ in self._pending.values()]
 
+    def cancel_all(self) -> int:
+        """Deny every pending approval when the user presses Stop; no deferred action can run afterward."""
+        with self._lock:
+            ids = list(self._pending)
+        return sum(1 for req_id in ids if self.resolve(req_id, False))
+
     def resolve(self, req_id: int, approve: bool, remember: bool = False) -> bool:
         with self._lock:
             item = self._pending.get(req_id)
