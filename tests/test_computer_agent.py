@@ -158,6 +158,8 @@ class AdvancedScreenAgent(PMCase):
         self.assertEqual(director.select("plan a project roadmap").id, "planner")
         self.assertEqual(director.select("handle everything and build a website with music").id, "mission_operator")
         self.assertEqual(director.select("debug this Python function").id, "software_engineer")
+        self.assertEqual(director.select("handle everything and build a website with music").id, "mission_operator")
+        self.assertEqual(director.select("debug this Python function").id, "software_engineer")
 
     def test_advanced_screen_actions_route_to_the_real_tool_catalog(self):
         cases = [
