@@ -58,7 +58,7 @@ class BundledSpeechModel(PMCase):
                 self.assertEqual(Path(stt.model_dir(app.cfg)).name, "base.en")
 
 
-class JarvisVoiceDefault(PMCase):
+class PakmanVoiceDefault(PMCase):
     def test_auto_voice_prefers_ryan_high_but_respects_explicit_choice(self):
         app = self.make_app()
         with tempfile.TemporaryDirectory() as root:
