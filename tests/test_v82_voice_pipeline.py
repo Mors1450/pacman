@@ -382,7 +382,7 @@ class Settings(PMCase):
         from pacman_ai.winapp.gui import SETTINGS
         html = (Path(__file__).resolve().parent.parent / "pacman_ai/winapp/ui/index.html").read_text(encoding="utf-8")
         for key in ("audio.input_device", "audio.output_device", "voice.vosk_model", "voice.speed", "voice.volume", "voice.piper_voice",
-                    "voice.wake_confidence", "voice.vad_sensitivity", "voice.interrupt_sensitivity"):
+                    "voice.wake_confidence", "voice.vad_sensitivity", "voice.interrupt_sensitivity", "voice.ack_after_secs"):
             self.assertIn(key, SETTINGS, key)
             self.assertIn(f'id="s-{key}"', html, key)
 
