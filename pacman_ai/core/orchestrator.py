@@ -285,9 +285,9 @@ class Orchestrator:
         if self.cfg.get("brain.native_tools", True) and not profile.chitchat and not lean:
             native_tools = self.registry.schemas(self.registry.relevant(prompt, 10, int(self.cfg.get("brain.max_tools", 16)), mode.boost)) or None
         if agent_choice.id == "music_operator":
-            system += "\nMUSIC WORKFLOW: check media.now first, then use Spotify or a music website. Search exact title and artist, inspect results, start the closest exact match, then verify with media.now. Don't buy tracks or subscribe.\n"
+            system += "\nMUSIC WORKFLOW: check media.now first. Prefer the Spotify app if installed; otherwise use Pakman's browser on Spotify or YouTube Music. Search exact title and artist, inspect the result before playing, start the closest exact match, then verify with media.now. Use screen.agent if the app requires visual navigation. Don't buy tracks or subscribe.\n"
             if self.cfg.get("brain.native_tools", True):
-                music_names = ["media.now", "media.control", "app.open", "browser.open", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter"]
+                music_names = ["media.now", "media.control", "app.open", "app.windows", "app.focus", "browser.open", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "screen.agent"]
                 music_schemas = self.registry.schemas(music_names)
                 have_music = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
                 native_tools = list(native_tools or []) + [t_ for t_ in music_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_music]
