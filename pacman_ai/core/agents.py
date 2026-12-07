@@ -39,7 +39,7 @@ class AgentDirector:
 
     def select(self, prompt: str, profile: Any = None, has_images: bool = False) -> AgentChoice:
         text = str(prompt or "").strip()
-        if _MUSIC.search(text):
+        if _MUSIC.search(text) and not re.search(r"\b(game|gaming|video game|movie|video)\b", text, re.I):
             return AgentChoice(
                 "music_operator",
                 "Music Operator",
