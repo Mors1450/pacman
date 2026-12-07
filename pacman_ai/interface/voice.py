@@ -468,9 +468,16 @@ class Voice:
         return self._killed or self._stop.is_set()
 
     def _say_sapi(self, text: str) -> None:
+        # Keep the Windows fallback consistent with Piper: honour the user's speed,
+        # voice-volume setting and the current time/mood style multiplier.
         try:
-            p = subprocess.Popen(sapi_command(float(self.cfg.get("voice.speed", 1.0) or 1.0), 100, str(self.cfg.get("voice.sapi_voice", "") or "")),
-                                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            st = self._style()
+            speed = float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)
+            volume = float(self.cfg.get("voice.volume", 1.0) or 1.0) * (st.volume if st else 1.0)
+            speed = max(0.5, min(2.0, speed))
+            volume = max(0.05, min(1.0, volume))
+            cmd = sapi_command(speed, int(100 * volume), str(self.cfg.get("voice.sapi_voice", "") or ""))
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self._procs = [p]
             p.stdin.write(text.encode("utf-8"))
             p.stdin.close()
