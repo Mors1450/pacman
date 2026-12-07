@@ -855,6 +855,15 @@ $('screen-window-apply').onclick=()=>screenQuick('window.arrange',{action:$('scr
 document.querySelectorAll('[data-screen-media]').forEach(b=>b.onclick=()=>screenQuick('media.control',{action:b.dataset.screenMedia}));
 document.querySelectorAll('[data-screen-volume]').forEach(b=>b.onclick=()=>screenQuick('system.volume',{action:b.dataset.screenVolume}));
 $('screen-now-playing').onclick=()=>screenQuick('media.now',{});
+
+document.querySelectorAll('[data-screen-system]').forEach(b=>b.onclick=()=>screenQuick('system.'+b.dataset.screenSystem,{state:b.dataset.screenValue}));
+$('screen-theme-toggle').onclick=()=>screenQuick('system.theme',{mode:'toggle'});
+$('screen-brightness-set').onclick=()=>{
+  const level=Math.max(1,Math.min(100,Number($('screen-brightness-level').value)||60));
+  screenQuick('system.brightness',{action:'set',level});
+};
+$('screen-windows-list').onclick=()=>screenQuick('app.windows',{});
+
 $('screen-music-play').onclick=async()=>{
   const q=$('screen-music-query').value.trim(); if(!q) return;
   $('screen-quick-status').textContent='Asking Pakman to find and play '+q+'…';
