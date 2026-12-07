@@ -11,7 +11,7 @@ from typing import Any
 
 _SCREEN_CONTROL = re.compile(
     r"\b(take over|control|operate|drive|interact with|work on)\b.{0,45}\b"
-    r"(?:my )?(?:screen|desktop|computer|pc|window|browser)\b|"
+    r"(?:(?:of|for)\s+)?(?:my )?(?:screen|desktop|computer|pc|window|browser)\b|"
     r"\b(?:move|click|right.?click|double.?click|drag|scroll|type|press)\b.{0,45}\b"
     r"(?:mouse|cursor|keyboard|button|field|screen|window|desktop)\b|"
     r"\b(?:on|using) my (?:screen|desktop)\b",
