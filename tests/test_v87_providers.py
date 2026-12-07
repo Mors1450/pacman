@@ -206,6 +206,50 @@ class FirstPartyAIProviders(PMCase):
             self.assertEqual(openai.model_info()["id"], "openai-test-model")
             self.assertEqual(gemini.model_info()["id"], "gemini-test-model")
 
+    def test_openai_and_gemini_convert_function_calls_to_pakman_tool_protocol(self):
+        from pacman_ai.core.brain import OpenAIBackend, GeminiBackend
+        app = self.make_app()
+        app.cfg.set("brain.openai_model", "openai-test-model")
+        app.cfg.set("brain.gemini_model", "gemini-test-model")
+        tools = [{"type": "function", "function": {"name": "system__time", "parameters": {"type": "object"}}}]
+        reply = {"choices": [{"message": {"content": "", "tool_calls": [
+            {"id": "call_1", "type": "function", "function": {"name": "system__time", "arguments": "{}"}}
+        ]}}]}
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key", "GEMINI_API_KEY": "key"}), \
+                mock.patch("pacman_ai.core.brain._post", return_value=reply) as post:
+            for backend in (OpenAIBackend(app.cfg), GeminiBackend(app.cfg)):
+                out = json.loads(backend.complete([{"role": "user", "content": "What time is it?"}],
+                                                  "system", tools=tools))
+                self.assertEqual(out["tool"], "system.time")
+                self.assertTrue(backend.last_native)
+            self.assertEqual(post.call_args.args[1]["tool_choice"], "auto")
+            self.assertEqual(post.call_args.args[1]["tools"], tools)
+
+    def test_openai_streaming_collects_incremental_function_arguments(self):
+        from pacman_ai.core.brain import OpenAIBackend
+        app = self.make_app()
+        app.cfg.set("brain.openai_model", "openai-test-model")
+        backend = OpenAIBackend(app.cfg)
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def __iter__(self):
+                yield b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"system__time","arguments":"{"}}]}}]}\\n'
+                yield b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]}}]}\\n'
+                yield b'data: [DONE]\\n'
+        class Stream:
+            enabled = True
+            def begin_call(self, mode): self.mode = mode
+            def token(self, value): pass
+            def cancelled(self): return False
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key"}), \
+                mock.patch("pacman_ai.core.brain.urllib.request.urlopen", return_value=Response()):
+            out = json.loads(backend.complete([{"role": "user", "content": "time"}], "system",
+                                              tools=[{"type": "function"}], stream=Stream()))
+        self.assertEqual(out["tool"], "system.time")
+        self.assertEqual(out["args"], {})
+        self.assertTrue(backend.last_native)
+
     def test_first_party_cloud_models_stay_out_of_auto_and_local_only_modes(self):
         app = self.make_app()
         app.cfg.set("brain.openai_model", "test-openai")
