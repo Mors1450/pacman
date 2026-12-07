@@ -114,6 +114,33 @@ class VoiceConfigUpgrade(PMCase):
             self.assertEqual(cfg.get("voice.ack_after_secs"), 0.0)
 
 
+class PakmanPerformance(PMCase):
+    def test_performance_endpoint_returns_measured_latency_not_guesses(self):
+        from types import SimpleNamespace
+        from pacman_ai.core.latency import Latency
+        from pacman_ai.winapp.gui import GuiApi
+        latency = Latency()
+        latency.add(path="model", total=3.0, build=0.25, llm=2.4, calls=2, slowest_call=1.6,
+                    prompt_chars=5000, backend="ollama")
+        api = GuiApi.__new__(GuiApi)
+        api.app = SimpleNamespace(latency=latency)
+        result = api.performance()
+        self.assertEqual(result["summary"]["requests"], 1)
+        self.assertEqual(result["summary"]["p50"], 3.0)
+        self.assertEqual(result["summary"]["avg_calls"], 2.0)
+        self.assertTrue(result["advice"])
+        self.assertIn("1 requests", result["text"])
+
+    def test_performance_diagnostics_are_reachable_from_the_ai_page(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "pacman_ai" / "winapp" / "ui" / "index.html").read_text(encoding="utf-8")
+        js = (root / "pacman_ai" / "winapp" / "ui" / "app.js").read_text(encoding="utf-8")
+        gui = (root / "pacman_ai" / "winapp" / "gui.py").read_text(encoding="utf-8")
+        self.assertIn('id="performance-summary"', html)
+        self.assertIn("loadPerformance()", js)
+        self.assertIn("/api/app/performance", js + gui)
+
+
 class PakmanIdentity(PMCase):
     def test_system_prompt_uses_pakman_identity_not_jarvis_identity(self):
         app = self.make_app()
