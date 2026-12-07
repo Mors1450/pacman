@@ -11,8 +11,8 @@ function Download($url, $out) {
 
 # ---- where the bundled speech parts come from (change a URL here if a download ever moves)
 $PiperUrl = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
-$VoiceName = "en_GB-alan-medium"
-$VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium"
+$VoiceName = "en_US-ryan-high"
+$VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high"
 $VoskUrl = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
 $WhisperBase = "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/main"
 $WhisperModelName = "distil-small.en"
