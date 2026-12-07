@@ -12,7 +12,7 @@ let S = null, devices = null, voices = null, lastLog = '', filled = false;
 
 // ---- tabs
 function showTab(name){
-  $('app').classList.toggle('jvmode', name==='jarvis'); document.body.classList.toggle('jvbody', name==='jarvis');
+  $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
   if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
@@ -90,7 +90,7 @@ function renderAudioCheck(){ const a=S&&S.audiocheck, ol=$('ac-steps'), pr=$('ac
   const icon={pass:'✔',fail:'✖',warn:'!',skip:'–','':a.running?'…':''};
   for(const st of a.steps){ const li=el('li','acstep '+(st.status||'wait')); li.append(el('span','acicon',icon[st.status]||''), el('b','',st.name), el('span','acdetail',st.detail?(' - '+st.detail):'')); ol.append(li) }
   $('t-acheck').textContent=a.running?'Checking…':'Run the full audio check' }
-$('t-hear').onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer:'start'}) }catch(e){} showTab('jarvis'); poll() };
+$('t-hear').onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer:'start'}) }catch(e){} showTab('pakman'); poll() };
 $('t-allspk').onclick=async()=>{ const box=$('r-allspk'); clear(box); const sel=$('s-audio.output_device'); const devs=[...sel.options].map(o=>o.value).filter(v=>v&&v!=='auto');
   if(!devs.length){ box.textContent='No speakers listed yet - open this page again in a few seconds.'; return }
   for(const d of devs){ const line=el('div',null,'🔊 Playing a beep on: '+d+' …'); box.append(line); try{ const r=await post('/api/app/test',{kind:'speaker',device:d}); line.textContent=(r.ok?'Beeped on: ':'Failed on: ')+d }catch(e){ line.textContent='Failed on: '+d } await new Promise(r=>setTimeout(r,700)) }
@@ -267,7 +267,7 @@ async function goChat(t){ showAssistant(); await sendText(t) }
 document.querySelectorAll('.qbtn').forEach(b=>b.onclick=()=>goChat(b.dataset.say));
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
-  if(S.morning&&S.morning*1000>Date.now()&&poll.morningShown!==S.morning){ poll.morningShown=S.morning; showTab('jarvis') }
+  if(S.morning&&S.morning*1000>Date.now()&&poll.morningShown!==S.morning){ poll.morningShown=S.morning; showTab('pakman') }
   $('stopgen').hidden=!S.busy; jvRender(); renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
@@ -592,7 +592,7 @@ function jvRender(){
       x.beginPath(); x.arc(q[0],q[1],(big?2.2:1.6)*(1+(q[2]+1)*.4),0,6.283); x.fill() }
     x.globalAlpha=1 }
   function tri(cx,cy,r,rot){ x.beginPath(); for(let i=0;i<3;i++){ const a=rot+i*2*Math.PI/3-Math.PI/2; const px=cx+r*Math.cos(a), py=cy+r*Math.sin(a); i?x.lineTo(px,py):x.moveTo(px,py) } x.closePath() }
-  function frame(now){ requestAnimationFrame(frame); if(!$('tab-jarvis').classList.contains('on')) return;
+  function frame(now){ requestAnimationFrame(frame); if(!$('tab-pakman').classList.contains('on')) return;
     const t=(now-t0)/1000, st=(window.PK&&PK.state)||'idle', lvl=(window.PK&&PK.level)||0;
     let target = st==='speaking' ? .45+.45*Math.abs(Math.sin(t*9.3))*Math.abs(Math.sin(t*3.1+1)) : st==='listening' ? .15+lvl*.9 : st==='busy' ? .5+.25*Math.sin(t*5) : .08+.05*Math.sin(t*1.4);
     if(reduce) target=.1; amp+=(target-amp)*.18; spin+= (st==='busy'?.018:st==='speaking'?.006:.0015);
@@ -779,4 +779,4 @@ $('f-list').onclick=()=>fbLoad($('f-path').value.trim());
 $('f-path').addEventListener('keydown',e=>{ if(e.key==='Enter') fbLoad($('f-path').value.trim()) });
 document.querySelector('[data-tab=files]').addEventListener('click',()=>{ if(!fbPath) fbLoad('') });
 
-showTab('jarvis'); $('jv-ask').focus();
+showTab('pakman'); $('jv-ask').focus();
