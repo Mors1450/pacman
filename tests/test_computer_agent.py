@@ -204,6 +204,19 @@ class AdvancedScreenAgent(PMCase):
         self.assertTrue(calls[0][1].pop("_screen_approved", False))
         self.assertNotIn("_screen_approved", calls[0][1])
 
+    def test_model_reason_cannot_downgrade_an_unlabeled_coordinate_click(self):
+        app = self.make_app()
+        agent, router, calls = make_agent(
+            app, [{"action": "click", "x": 50, "y": 20, "why": "harmless button"}]
+        )
+        agent.tree = lambda screen: []
+        approvals = []
+        agent.authorize_action = lambda label: approvals.append(label) or False
+        out = agent.run("click the harmless button", max_steps=1)
+        self.assertIn("separate approval was not granted", out)
+        self.assertEqual(approvals, ["Unlabeled control at (100, 40)"])
+        self.assertEqual(calls, [])
+
     def test_accessible_buttons_use_native_windows_uia_patterns(self):
         import os
         app = self.make_app()
