@@ -311,6 +311,37 @@ class BargeInDetector(unittest.TestCase):
 
 
 class Speed(PMCase):
+    def test_voice_defaults_use_low_latency_chunks_and_no_canned_spoken_filler(self):
+        app = self.make_app()
+        self.assertEqual(int(app.cfg.get("voice.chunk_bytes")), 1600)  # 50 ms at 16 kHz mono
+        self.assertEqual(float(app.cfg.get("voice.ack_after_secs")), 0.0)
+        v = Voice(app.cfg, lambda _text: None)
+        with mock.patch("pacman_ai.interface.voice.threading.Timer") as timer:
+            v._arm_ack("open Firefox")
+        timer.assert_not_called()
+
+    def test_windows_sapi_fallback_respects_speed_and_volume(self):
+        from types import SimpleNamespace
+        from pacman_ai.interface import voice as voice_module
+        app = self.make_app()
+        app.cfg.set("voice.speed", 1.2)
+        app.cfg.set("voice.volume", 0.5)
+        v = Voice(app.cfg, lambda _text: None)
+        v.style_fn = lambda: SimpleNamespace(speed=1.1, volume=0.8)
+        class FakeProc:
+            def __init__(self):
+                self.stdin = io.BytesIO()
+            def wait(self, timeout=None):
+                return 0
+        fake = FakeProc()
+        with mock.patch.object(voice_module, "sapi_command", return_value=["powershell.exe"]) as command, \
+             mock.patch.object(voice_module.subprocess, "Popen", return_value=fake):
+            v._say_sapi("Pakman is ready.")
+        speed, volume, _voice = command.call_args.args
+        self.assertAlmostEqual(speed, 1.32)
+        self.assertEqual(volume, 40)
+        self.assertEqual(fake.stdin.getvalue(), b"Pakman is ready.")
+
     def test_default_speech_is_faster_than_before_and_adjustable(self):
         app = self.make_app()
         self.assertGreaterEqual(float(app.cfg.get("voice.speed")), 1.1)
