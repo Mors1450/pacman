@@ -92,6 +92,26 @@ class Running(PMCase):
         self.assertEqual(offline.intent("mission 3")["args"]["id"], "3")
         self.assertEqual(offline.intent("cancel mission 2")["tool"], "mission.cancel")
 
+
+    def test_literal_status_tool_names_route_to_the_read_only_tools_instantly(self):
+        from pacman_ai.core import fastpath
+        cases = (
+            ("autopilot.status", "autopilot.status", {}),
+            ("mission.status", "mission.status", {"id": ""}),
+            ("mission.status #3", "mission.status", {"id": "3"}),
+            ("autopilot status", "autopilot.status", {}),
+            ("mission status", "mission.status", {"id": ""}),
+        )
+        for phrase, expected_tool, expected_args in cases:
+            parsed = offline.intent(phrase)
+            self.assertIsNotNone(parsed, phrase)
+            self.assertEqual(parsed["tool"], expected_tool, phrase)
+            self.assertEqual(parsed["args"], expected_args, phrase)
+            plan = fastpath.plan(phrase, offline.intent)
+            self.assertIsNotNone(plan, phrase)
+            self.assertEqual(plan["tool"], expected_tool, phrase)
+            self.assertEqual(plan["args"], expected_args, phrase)
+
     def test_empty_goal_rejected(self):
         app = self.make_app()
         with self.assertRaises(ValueError):
