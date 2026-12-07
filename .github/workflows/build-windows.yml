@@ -10,9 +10,10 @@ on:
     tags: ["v*"]
 permissions:
   contents: write
-concurrency:                  # one build at a time; a newer push replaces any build still WAITING (a running one finishes)
-  group: windows-installer
-  cancel-in-progress: false
+concurrency:
+  # Keep release publishing serialized; cancel stale builds when a PR receives a newer commit.
+  group: ${{ github.event.pull_request.number && format('windows-installer-pr-{0}', github.event.pull_request.number) || 'windows-installer-release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
     runs-on: windows-latest
