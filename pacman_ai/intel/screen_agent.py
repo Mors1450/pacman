@@ -285,7 +285,7 @@ class ScreenAgent:
             if act in ("click", "click_element") and CONSEQUENTIAL_CONTROL.search(label):
                 if self.authorize_action is None or not self.authorize_action(label):
                     return f"Stopped before clicking '{short(label, 70)}' because separate approval was not granted."
-            if act == "key" and TERMINAL_WORDS.search(title) is False and re.search(r"\b(enter|return)\b", str(a.get("combo", "")), re.I):
+            if act == "key" and not TERMINAL_WORDS.search(title) and re.search(r"\b(enter|return)\b", str(a.get("combo", "")), re.I):
                 if re.search(r"chrome|firefox|edge|browser|opera|brave", title, re.I):
                     summary = "Press Enter in the active browser; this could submit the current form"
                     if self.authorize_action is None or not self.authorize_action(summary):
