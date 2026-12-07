@@ -126,6 +126,13 @@ def _theme_mode(m) -> str:
 def intent(text: str) -> dict | None:
     t = _tidy(_WAKE.sub("", text.strip()).strip())
     low = t.lower().rstrip("?!. ")
+    # Accept explicit tool identifiers shown in Pakman's event log as user commands too.
+    # These are read-only status actions and safe to execute on the instant path.
+    if low == "autopilot.status":
+        return _tool("autopilot.status", {})
+    mission_status = re.fullmatch(r"mission\.status(?:\s+#?(\d+))?", low)
+    if mission_status:
+        return _tool("mission.status", {"id": mission_status.group(1) or ""})
     if _URL.match(low.replace("open ", "", 1).strip()) and low.startswith(("open ", "go to ", "visit ")) or _URL.match(low):
         url = re.sub(r"^(?:open|go to|visit)\s+", "", t.strip(), flags=re.I)
         return _tool("browser.open", {"url": url if url.startswith("http") else "https://" + url}, f"Opening {url}")
