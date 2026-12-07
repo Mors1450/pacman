@@ -733,14 +733,22 @@ class PacMan:
         from .security.approvals import Approver
 
         owner = self
+        cancel_token = self.orchestrator._cancel_gen
+
         class _Inner(Approver):
             def request(self, req):
+                if owner.orchestrator._cancel_gen != cancel_token or owner.guardian.estopped:
+                    return False
                 if req.level <= 2:
                     return True
                 if req.level == 3:
                     # Step-up approval for consequential browser/app actions.
-                    return owner.broker.request(req)
+                    approved = owner.broker.request(req)
+                    return approved and owner.orchestrator._cancel_gen == cancel_token and not owner.guardian.estopped
                 return False
+
+        if self.orchestrator._cancel_gen != cancel_token or self.guardian.estopped:
+            return False, "Stopped before the next desktop action."
         res = self.registry.call(tool, args, CallContext(approver=_Inner(), source="screen_agent", tainted=True))
         return res.ok, res.output
 
