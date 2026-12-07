@@ -180,6 +180,16 @@ class AdvancedScreenAgent(PMCase):
         self.assertIn("[2] button: Continue", router.calls[1][0])
 
 
+
+    def test_coordinate_click_uses_the_accessible_label_for_step_up_approval(self):
+        app = self.make_app()
+        agent, router, calls = make_agent(app, [{"action": "click", "x": 50, "y": 20}])
+        submit = Element(8, "push button", "Submit", 80, 25, 40, 30)
+        agent.tree = lambda screen: [submit]
+        out = agent.run("click the button", max_steps=2)
+        self.assertIn("separate approval was not granted", out)
+        self.assertEqual(calls, [])
+
     def test_accessible_buttons_use_native_windows_uia_patterns(self):
         import os
         app = self.make_app()
