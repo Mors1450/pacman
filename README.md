@@ -3,6 +3,15 @@
 Pakman runs on your Windows PC with local Ollama models or an optional configured cloud provider. Paid cloud inference is disabled unless you choose Cloud mode and explicitly allow it. The `pacman-ai` command remains the legacy CLI name for compatibility; the desktop app and installer are branded Pakman.
 
 ## Install
+
+### Windows 10/11
+Download the latest tested installer: [Pakman-Setup.exe](https://github.com/Mors1450/pacman/releases/latest/download/Pakman-Setup.exe). The release also includes a SHA-256 checksum. The Windows installer bundles the desktop app and offline voice assets; the build is published only after the Windows test and installer end-to-end workflow succeeds.
+
+On first launch, connect a local Ollama model or configure a cloud provider in **AI model** settings. Cloud inference is opt-in and paid calls remain disabled unless you explicitly enable them.
+
+For visual desktop control, configure a vision-capable model in **AI model** settings. A local vision model keeps screenshots on your PC; screenshots sent to a cloud vision provider are received by that provider. Pakman asks before starting a desktop task and requires separate approval for consequential on-screen actions.
+
+### Linux / source install
     bash install.sh
     pacman-ai setup        # pick a brain (Ollama local / Claude API key into the encrypted vault)
     pacman-ai dashboard    # the HUD: chat, system, security, live tasks, approvals
