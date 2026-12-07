@@ -31,7 +31,9 @@ for ($i = 0; $i -lt [Math]::Min($found.Count, %MAX%); $i++) {
   $e = $found.Item($i); $c = $e.Current; $r = $c.BoundingRectangle
   if ($c.IsOffscreen -or $r.IsEmpty -or [double]::IsInfinity($r.X)) { continue }
   $st = @('showing'); if ($c.IsEnabled) { $st += 'enabled' }; if ($c.HasKeyboardFocus) { $st += 'focused' }
-  [void]$out.Add(@{ role = $c.ControlType.ProgrammaticName.Replace('ControlType.', '').ToLower(); name = $c.Name; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height; app = $app; states = $st })
+  $role = $c.ControlType.ProgrammaticName.Replace('ControlType.', '').ToLower()
+  if ($c.IsPassword) { $role = 'password text' }
+  [void]$out.Add(@{ role = $role; name = $c.Name; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height; app = $app; states = $st })
 }
 $out | ConvertTo-Json -Compress -Depth 4
 """
