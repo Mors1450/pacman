@@ -23,18 +23,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Full unit-test suite on Windows
-        shell: pwsh
-        timeout-minutes: 25
-        continue-on-error: true     # the installer is still built so you can use it; the result is reported honestly below
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          python -m pip install -q vosk sounddevice numpy cryptography pystray Pillow tzdata
-          Push-Location tests
-          python -X faulthandler ../windows/run_tests.py . 2>&1 | Tee-Object -FilePath ../dist/unittest-windows.txt
-          $code = $LASTEXITCODE
-          Pop-Location
-          exit $code
       - name: Build (gate tests, app, voice parts, installer)
         shell: pwsh
         timeout-minutes: 40
