@@ -100,6 +100,22 @@
           <div class="row"><button id="screen-start" class="primary">Take control</button><button id="screen-stop" class="danger">Stop current task</button></div>
           <div id="screen-task-status" class="small dim">Pakman will ask before taking control. Some consequential actions need a second approval.</div>
           <div class="small dim screen-note">Pakman can move and click the mouse, drag, scroll, type text, use keyboard shortcuts, inspect accessible controls, and verify each step. Passwords, payment details and one-time codes are blocked.</div>
+          <div class="screen-tools">
+            <div class="screen-tool-group"><h3>Apps &amp; websites</h3>
+              <div class="row"><input id="screen-app-name" placeholder="App name, e.g. Spotify or Notepad"><button id="screen-open-app">Open app</button></div>
+              <div class="row"><input id="screen-url" placeholder="Website address, e.g. youtube.com"><button id="screen-open-url">Open website</button></div>
+            </div>
+            <div class="screen-tool-group"><h3>Windows &amp; Settings</h3>
+              <div class="row"><select id="screen-settings-page"><option value="system">System Settings</option><option value="display">Display</option><option value="sound">Sound</option><option value="bluetooth">Bluetooth</option><option value="wifi">Wi-Fi</option><option value="personalization">Personalization</option><option value="apps">Installed apps</option><option value="updates">Windows Update</option><option value="privacy">Privacy</option><option value="storage">Storage</option><option value="notifications">Notifications</option><option value="keyboard">Keyboard</option><option value="mouse">Mouse</option></select><button id="screen-settings-open">Open Settings</button></div>
+              <div class="row"><input id="screen-window-title" placeholder="Window title (blank = active window)"><select id="screen-window-action"><option value="maximize">Maximize</option><option value="restore">Restore</option><option value="minimize">Minimize</option><option value="fullscreen">Fullscreen</option><option value="left">Snap left</option><option value="right">Snap right</option><option value="center">Center</option><option value="monitor">Move to other monitor</option></select><button id="screen-window-apply">Apply</button></div>
+            </div>
+            <div class="screen-tool-group"><h3>Music &amp; volume</h3>
+              <div class="row"><button data-screen-media="play">Play</button><button data-screen-media="pause">Pause</button><button data-screen-media="next">Next</button><button data-screen-media="previous">Previous</button><button data-screen-media="stop">Stop</button><button id="screen-now-playing">What's playing?</button></div>
+              <div class="row"><button data-screen-volume="down">Volume −</button><button data-screen-volume="up">Volume +</button><button data-screen-volume="mute">Mute</button><button data-screen-volume="unmute">Unmute</button></div>
+              <div class="row"><input id="screen-music-query" placeholder="Song or artist to find"><button id="screen-music-play" class="primary">Find &amp; play</button></div>
+            </div>
+            <div id="screen-quick-status" class="small dim">Quick controls use Pakman's normal security checks. Music search asks Pakman to find the track and verify playback.</div>
+          </div>
         </div>
       </div>
       <p class="small dim screen-privacy">Privacy: screenshots stay on this PC for the local preview. When Pakman needs visual AI reasoning, the screenshot is sent to the vision-capable model you have selected; a cloud model's provider receives that image. Choose a local vision model for local-only screen analysis.</p>
