@@ -262,6 +262,7 @@ class GuiApi:
             self._save_chat()
         try:
             self.app.orchestrator.cancel_all()
+            self.app.broker.cancel_all()
             self.app.orchestrator.reset()
             self._restore_context()
         except Exception:  # noqa: BLE001
