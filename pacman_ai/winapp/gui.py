@@ -1303,6 +1303,7 @@ class GuiApi:
             self._live.clear()
         try:
             self.app.orchestrator.cancel_all()
+            self.app.broker.cancel_all()
         except Exception:  # noqa: BLE001
             pass
         for v in (self.app.voice, getattr(self.app, "_tts", None)):
