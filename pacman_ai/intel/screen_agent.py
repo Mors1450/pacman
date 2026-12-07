@@ -186,7 +186,8 @@ class ScreenAgent:
                     if sum(1 for h in history if h.startswith("BLOCKED")) >= 2:
                         return "Stopped: the task needs typing into a terminal window, which the screen agent is not allowed to do. Use the normal terminal tools instead."
                     continue
-            label = str(a.get("why", ""))
+            label = ""
+            needs_step_up = False
             kclick = (0, 0)
             if act == "click_element":
                 el = next((e for e in elements if str(e.id) == str(a.get("id"))), None)
@@ -281,6 +282,12 @@ class ScreenAgent:
                     if under_cursor:
                         under_cursor.sort(key=lambda e: e.w * e.h)
                         label = under_cursor[0].name
+                        needs_step_up = bool(CONSEQUENTIAL_CONTROL.search(label))
+                    else:
+                        # The model's free-form "why" is not a trustworthy control label.
+                        # Ask before clicking an unlabeled coordinate target.
+                        label = f"Unlabeled control at ({a['x']}, {a['y']})"
+                        needs_step_up = True
                 elif act == "move":
                     tool, args = "mouse.move", {"x": a["x"], "y": a["y"]}
                 elif act == "drag":
@@ -292,7 +299,7 @@ class ScreenAgent:
                 else:
                     tool, args = "app.key", {"combo": str(a.get("combo", ""))}
             step_up_approved = False
-            if act in ("click", "click_element") and CONSEQUENTIAL_CONTROL.search(label):
+            if act in ("click", "click_element") and (needs_step_up or CONSEQUENTIAL_CONTROL.search(label)):
                 if self.authorize_action is None or not self.authorize_action(label):
                     return f"Stopped before clicking '{short(label, 70)}' because separate approval was not granted."
                 step_up_approved = True
