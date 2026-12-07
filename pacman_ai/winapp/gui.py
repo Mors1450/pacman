@@ -27,6 +27,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "brain.openai_compatible_model": ("str", 120), "brain.openai_compatible_vision": ("bool", None),
     "brain.cloud_model": ("str", 120), "brain.cloud_fast_model": ("str", 120),
     "brain.allow_paid_calls": ("bool", None), "brain.preferred_provider": ("enum", ("auto", "ollama", "openai_compatible", "anthropic_fast", "anthropic")),
+    "brain.agent_profile": ("enum", ("balanced", "research", "coding")),
     "brain.temperature": ("float", (0.0, 1.5)),
     "notify.enabled": ("bool", None), "security.notify_min_severity": ("enum", ("low", "medium", "high")), "brain.mode": ("enum", ("auto", "local", "cloud")), "brain.num_ctx": ("int", (2048, 65536)),
     "voice.enabled": ("bool", None), "voice.wake_words": ("list", 8), "voice.speak_replies": ("bool", None), "voice.speed": ("float", (0.5, 2.0)),

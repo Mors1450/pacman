@@ -110,6 +110,25 @@ class AudioDevices(unittest.TestCase):
         self.assertEqual(audio.candidates("in", "usb", d)[0], 3)         # your choice first (partial name)
         self.assertEqual(audio.candidates("in", "gone", d)[0], None)     # unplugged choice falls back to the default
 
+    def test_selected_device_is_strict_and_never_silently_routes_elsewhere(self):
+        d = audio.list_devices(FakeSD(DEVS))
+        self.assertEqual(audio.candidates("out", "Headphones (USB)", d, strict=True), [4])
+        self.assertEqual(audio.candidates("out", "unplugged headphones", d, strict=True), [])
+
+    def test_enumerates_devices_from_nondefault_host_apis_and_labels_duplicates(self):
+        class MultiAPI(FakeSD):
+            def __init__(self):
+                devs = [dict(DEVS[0], hostapi=0), dict(DEVS[0], hostapi=1), dict(DEVS[1], hostapi=1)]
+                super().__init__(devs, default=(0, 2))
+            def query_hostapis(self, i=None):
+                hosts = [{"name": "Windows WASAPI", "devices": [0], "default_input_device": 0, "default_output_device": -1},
+                         {"name": "Windows DirectSound", "devices": [1, 2], "default_input_device": 1, "default_output_device": 2}]
+                return hosts if i is None else hosts[i]
+        d = audio.list_devices(MultiAPI())
+        self.assertEqual(len(d["inputs"]), 2)
+        self.assertEqual({x["hostapi"] for x in d["inputs"]}, {"Windows WASAPI", "Windows DirectSound"})
+        self.assertNotEqual(d["inputs"][0]["name"], d["inputs"][1]["name"])
+
     def test_recording_falls_back_when_the_default_mic_fails(self):
         sd = FakeSD(DEVS, fail=("default",))
         out = io.BytesIO()
@@ -117,6 +136,12 @@ class AudioDevices(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertGreater(len(out.getvalue()), 0)
         self.assertTrue(any(o[0] == 0 for o in sd.opened))               # went on to the first real device
+
+    def test_selected_microphone_does_not_silently_fall_back(self):
+        sd = FakeSD(DEVS, fail=(0,))
+        rc = audio.record_main(["--device", "Microphone (Realtek)"], sd=sd, out=io.BytesIO(), max_seconds=None)
+        self.assertEqual(rc, 3)
+        self.assertEqual({o[0] for o in sd.opened}, {0})
 
     def test_resamples_when_the_mic_only_opens_at_its_own_rate(self):
         sd = FakeSD(DEVS)
@@ -182,9 +207,18 @@ class AudioDevices(unittest.TestCase):
             self.assertEqual(audio.play_main([], sd=sd, inp=io.BytesIO(b"\0\0" * 100)), 2)
             self.assertIn("no working speaker", Path(d, "audio_error.log").read_text(encoding="utf-8"))
 
+    def test_selected_speaker_failure_does_not_play_on_a_different_device(self):
+        sd = FakeSD(DEVS, fail=(4,))
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"PACMAN_HOME": d}):
+            rc = audio.play_main(["--device", "Headphones (USB)"], sd=sd, inp=io.BytesIO(b"\0\0" * 100))
+            self.assertEqual(rc, 2)
+            self.assertEqual({dev for dev, _rate, _channels in sd.opened}, {4})
+
     def test_probe_reports_loudness_verdicts(self):
         self.assertEqual(audio.probe_main([], sd=FakeSD(DEVS, level=5000))["verdict"], "good")
-        self.assertEqual(audio.probe_main([], sd=FakeSD(DEVS, level=10))["verdict"], "silent")
+        silent = audio.probe_main([], sd=FakeSD(DEVS, level=10))
+        self.assertEqual(silent["verdict"], "silent")
+        self.assertFalse(silent["ok"])                 # opening a device is not proof it captured microphone audio
         self.assertEqual(audio.probe_main([], sd=FakeSD(DEVS, level=300))["verdict"], "very quiet")
 
     def test_resampler_preserves_a_tone_frequency(self):

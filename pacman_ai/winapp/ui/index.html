@@ -144,6 +144,7 @@
         <div class="card"><h3>Model</h3>
           <label>Model Pakman uses<select id="s-brain.ollama_model"></select></label>
           <label>Mode<select id="s-brain.mode"><option value="auto">Automatic local models</option><option value="local">Local only</option><option value="cloud">Cloud only</option></select></label>
+          <label>Agent profile<select id="s-brain.agent_profile"><option value="balanced">Everyday assistant</option><option value="research">Research (compare sources and cite)</option><option value="coding">Code builder (inspect, edit, verify)</option></select></label>
           <label>Preferred provider<select id="s-brain.preferred_provider"><option value="auto">Automatic</option><option value="ollama">Ollama</option><option value="openai_compatible">OpenAI-compatible endpoint</option><option value="anthropic_fast">Anthropic fast</option><option value="anthropic">Anthropic main</option></select></label>
           <label>Memory window (tokens)<input id="s-brain.num_ctx" type="number" min="2048" max="65536" step="1024"></label>
           <div class="dim small">Pakman tries your preferred provider first, then eligible providers if it is unavailable. Cloud providers require Cloud only mode and paid-call permission. Bigger windows remember more of the conversation but use more graphics memory.</div></div>

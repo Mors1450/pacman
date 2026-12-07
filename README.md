@@ -49,7 +49,7 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
 ## v2.1 - more Jarvis
 - **Personality:** calm, dry-witted chief-of-staff tone; it calls you whatever you set (`persona.address`, default "sir") and keeps spoken replies short.
 - **Briefing:** greets you on start-up (time, optional weather via `briefing.weather_location`, system health, security, reminders, goals) and speaks it. Also `pacman-ai briefing --speak`, `/briefing`, or just say "good morning".
-- **Voice:** `pacman-ai voice-setup` installs offline speech recognition and a natural British Piper voice. Hands-free conversation: after it answers you can reply for 8 seconds without the wake word; "that's all" ends it; `/shutup` silences it. `pacman-ai say "..."` tests the voice.
+- **Voice:** `pacman-ai voice-setup` installs offline speech recognition and a natural British Piper voice. The Windows installer bundles distilled Whisper small.en for higher-accuracy offline recognition. Hands-free conversation: after it answers you can reply for 8 seconds without the wake word; "that's all" ends it; `/shutup` silences it. `pacman-ai say "..."` tests the voice.
 - **Brain:** `pacman-ai brain` recommends an Ollama model for your RAM, pulls it and sets it.
 - **Offline brain:** also understands volume, timers, weather, typing, key presses, window focus/close, alerts, reminders, IP, lock screen, websites.
 

@@ -4,7 +4,7 @@ Vosk stays the always-on listener: it's tiny and fast, so it does the wake word 
 But Vosk's small vocabulary turns real sentences into things like "An air drops." So the moment a request ends, the same
 audio goes through Whisper, which is far better at real speech, names and accents, and Pakman acts on Whisper's words.
 
-Model: bundled `whisper/base.en` (about 140 MB, ~0.5-1 s per sentence on a normal CPU), or `voice.whisper_model` (a folder
+Model: bundled `whisper/distil-small.en` (about 332 MB; distilled for fast CPU inference), with `base.en` / `small.en` as fallbacks, or `voice.whisper_model` (a folder
 or a size name), or a folder in the data dir. Turn it off with voice.stt_engine = "vosk"."""
 from __future__ import annotations
 
@@ -34,12 +34,12 @@ def model_dir(cfg) -> str | None:
         cands.append(Path(os.path.expanduser(want)))
     try:
         from ..winapp.platform import bundled
-        cands += [bundled("whisper", "base.en"), bundled("whisper", "small.en")]
+        cands += [bundled("whisper", "distil-small.en"), bundled("whisper", "base.en"), bundled("whisper", "small.en")]
     except Exception:  # noqa: BLE001
         pass
     try:
         from .. import paths
-        cands += [paths.home() / "whisper" / "base.en", paths.home() / "whisper" / "small.en"]
+        cands += [paths.home() / "whisper" / "distil-small.en", paths.home() / "whisper" / "base.en", paths.home() / "whisper" / "small.en"]
     except Exception:  # noqa: BLE001
         pass
     for c in cands:

@@ -15,6 +15,7 @@ DEFAULTS: dict = {
     "brain": {
         "mode": "auto",                      # auto | local | cloud
         "preferred_provider": "auto",       # auto | ollama | openai_compatible | anthropic_fast | anthropic
+        "agent_profile": "balanced",       # balanced | research | coding; inspired by OpenJarvis's named agent presets
         "allow_paid_calls": False,            # remote providers need a deliberate cloud-mode selection and this explicit opt-in
         "ollama_url": "http://127.0.0.1:11434",
         "ollama_model": "llama3.1:8b",
@@ -127,7 +128,7 @@ DEFAULTS: dict = {
         "speaker_strictness": 1.0,           # >1 = pickier about whose voice it is
         "speaker_adapt": False,              # slowly follow your voice as it changes (only from sentences that match you confidently)
         "stt_engine": "auto",                # auto = Whisper re-hears each request when it is installed (the Windows app bundles it), else Vosk | vosk | whisper
-        "whisper_model": "",                 # a faster-whisper model folder; blank = the bundled base.en
+        "whisper_model": "",                 # a faster-whisper model folder; blank = bundled distilled small.en
         "whisper_gpu": True,                 # use the graphics card for Whisper when CUDA is available (falls back to the CPU)
         "speech_peak": 1500,                 # how loud counts as speech: `pacman-ai voice-tune` sets this for your mic and room
         "silence_secs": 1.2,                 # how long a pause ends a push-to-talk sentence

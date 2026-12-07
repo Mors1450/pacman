@@ -14,7 +14,8 @@ $PiperUrl = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/pip
 $VoiceName = "en_GB-alan-medium"
 $VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium"
 $VoskUrl = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
-$WhisperBase = "https://huggingface.co/Systran/faster-whisper-base.en/resolve/main"
+$WhisperBase = "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/main"
+$WhisperModelName = "distil-small.en"
 
 Step "Python"
 # Use a Python the packaging tools support (3.10-3.13). Never "the newest one": a preview Python breaks PyInstaller/numpy/vosk wheels.
@@ -46,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw "installing the build requirements failed" }
 Step "Tests"
 # A failing test stops the build: nothing gets packaged from code that doesn't pass.
 Push-Location "$Root\tests"
-& $vpy -X faulthandler "$Root\windows\run_tests.py" test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline
+& $vpy -X faulthandler "$Root\windows\run_tests.py" test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline test_v88_profiles_and_voice_model
 $testExit = $LASTEXITCODE
 Pop-Location
 if ($testExit -ne 0) { throw "Tests failed - not building. Fix the failures above (or send them to PacMan's author)." }
@@ -75,11 +76,16 @@ New-Item -ItemType Directory -Force "$App\models" | Out-Null
 Download $VoskUrl "$tmp\vosk.zip"
 Expand-Archive "$tmp\vosk.zip" -DestinationPath "$App\models" -Force
 
-Step "Whisper (accurate speech recognition)"
-New-Item -ItemType Directory -Force "$App\whisper\base.en" | Out-Null
-foreach ($f in "model.bin", "tokenizer.json", "vocabulary.txt") { Download "$WhisperBase/$f" "$App\whisper\base.en\$f" }
-Invoke-WebRequest -Uri "$WhisperBase/config.json" -OutFile "$App\whisper\base.en\config.json" -UseBasicParsing
-if ((Get-Item "$App\whisper\base.en\config.json").Length -lt 50) { throw "download failed: whisper config.json" }
+Step "Distilled Whisper small (more accurate offline speech recognition)"
+$WhisperDir = "$App\whisper\$WhisperModelName"
+New-Item -ItemType Directory -Force $WhisperDir | Out-Null
+foreach ($f in "model.bin", "tokenizer.json", "vocabulary.json", "config.json") { Download "$WhisperBase/$f" "$WhisperDir\$f" }
+if ((Get-Item "$WhisperDir\config.json").Length -lt 50) { throw "download failed: Whisper config.json" }
+if ((Get-Item "$WhisperDir\model.bin").Length -lt 300MB) { throw "distilled Whisper model download is incomplete or is the wrong model" }
+Invoke-WebRequest -Uri "$WhisperBase/preprocessor_config.json" -OutFile "$WhisperDir\preprocessor_config.json" -UseBasicParsing
+if ((Get-Item "$WhisperDir\preprocessor_config.json").Length -lt 100) { throw "download failed: Whisper preprocessor config" }
+New-Item -ItemType Directory -Force "$App\licenses" | Out-Null
+Copy-Item "$Root\licenses\Whisper-MIT.txt" "$App\licenses\Whisper-MIT.txt" -Force
 
 Step "Smoke test the packaged app"
 function Run-Exe([string]$exe, [string[]]$exeArgs) {
@@ -135,5 +141,7 @@ if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
 
 $setup = "$Root\dist\Pakman-Setup.exe"
 $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+$size = (Get-Item $setup).Length
+if ($size -lt 550000000 -or $size -gt 700000000) { throw "Installer size is $([math]::Round($size / 1000000)) MB; expected about 600 MB with the bundled offline speech model." }
 Write-Host "`nDONE: $setup" -ForegroundColor Green
-Write-Host "sha256 $hash"
+Write-Host "size $([math]::Round($size / 1000000)) MB; sha256 $hash"

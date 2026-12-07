@@ -28,16 +28,35 @@ def _sd():
 
 
 def list_devices(sd=None) -> dict:
-    """{"inputs": [...], "outputs": [...], "default_input": idx|None, "default_output": idx|None} for the default host API (what Windows
-    itself treats as your devices). Each entry: index, name, channels, rate, default, virtual."""
+    """List endpoints from every PortAudio host API, including WASAPI, DirectSound and MME when available.
+
+    Each entry includes its host API so duplicate endpoint names remain distinguishable. Defaults still follow Windows' selected device.
+    """
     sd = sd or _sd()
     try:
-        host = sd.query_hostapis(sd.default.hostapi) if hasattr(sd.default, "hostapi") else sd.query_hostapis(0)
+        hosts = sd.query_hostapis()
+        if isinstance(hosts, dict):
+            hosts = [hosts]
     except Exception:  # noqa: BLE001
-        host = {"devices": None, "default_input_device": -1, "default_output_device": -1}
+        try:
+            host = sd.query_hostapis(sd.default.hostapi) if hasattr(sd.default, "hostapi") else sd.query_hostapis(0)
+            hosts = [host]
+        except Exception:  # noqa: BLE001
+            hosts = []
     devs = sd.query_devices()
-    allowed = set(host.get("devices") or range(len(devs)))
-    din, dout = host.get("default_input_device", -1), host.get("default_output_device", -1)
+    allowed = set()
+    api_names = {}
+    for api_index, host in enumerate(hosts):
+        api_names[api_index] = str(host.get("name") or f"Host API {api_index}")
+        allowed.update(host.get("devices") or ())
+    if not allowed:
+        allowed = set(range(len(devs)))
+    try:
+        default_api = int(getattr(sd.default, "hostapi", 0))
+    except (TypeError, ValueError):
+        default_api = 0
+    host_default = next((h for i, h in enumerate(hosts) if i == default_api), {})
+    din, dout = host_default.get("default_input_device", -1), host_default.get("default_output_device", -1)
     try:
         d = sd.default.device
         din = d[0] if d and d[0] is not None and d[0] >= 0 else din
@@ -48,23 +67,36 @@ def list_devices(sd=None) -> dict:
     for i, d in enumerate(devs):
         if i not in allowed:
             continue
-        item = {"index": i, "name": str(d["name"]).strip(), "rate": int(d.get("default_samplerate") or 0)}
+        api_index = int(d.get("hostapi", default_api) or 0)
+        api_name = api_names.get(api_index, "Windows audio")
+        item = {"index": i, "name": str(d["name"]).strip(), "hostapi": api_name, "rate": int(d.get("default_samplerate") or 0)}
         item["virtual"] = any(v in item["name"].lower() for v in VIRTUAL)
         if d.get("max_input_channels", 0) > 0:
             out["inputs"].append({**item, "channels": int(d["max_input_channels"]), "default": i == din})
         if d.get("max_output_channels", 0) > 0:
             out["outputs"].append({**item, "channels": int(d["max_output_channels"]), "default": i == dout})
+    # The same Windows endpoint can appear once for WASAPI, DirectSound and MME. Label duplicate names clearly so
+    # the settings page can expose every backend without silently selecting the wrong one.
+    for key in ("inputs", "outputs"):
+        counts = {}
+        for d in out[key]:
+            counts[d["name"].casefold()] = counts.get(d["name"].casefold(), 0) + 1
+        for d in out[key]:
+            if counts[d["name"].casefold()] > 1:
+                d["name"] = f"{d['name']} [{d['hostapi']}]"
     return out
 
 
-def candidates(kind: str, wanted: str, devices: dict) -> list:
+def candidates(kind: str, wanted: str, devices: dict, strict: bool = False) -> list:
     """Ordered devices to try. `wanted` is "auto"/"" or part of a device name. None means "Windows default" (follows the user's Sound settings).
     Order: your choice -> Windows default -> every real (non-virtual) device -> virtual ones last."""
     items = devices["inputs" if kind == "in" else "outputs"]
     order: list = []
     w = (wanted or "").strip().lower()
     if w and w not in ("auto", "default"):
-        order += [d["index"] for d in items if w in d["name"].lower()]
+        order += [d["index"] for d in items if w == d["name"].lower() or w in d["name"].lower()]
+        if strict:
+            return list(dict.fromkeys(order))
     order.append(None)
     order += [d["index"] for d in items if not d["virtual"]]
     order += [d["index"] for d in items if d["virtual"]]
@@ -165,7 +197,8 @@ def _open_input(sd, wanted: str, rate: int):
     """Open the first microphone that works. Returns (stream, device_index, device_name, native_rate, channels)."""
     devs = list_devices(sd)
     names = {d["index"]: d["name"] for d in devs["inputs"]}
-    for dev in candidates("in", wanted, devs):
+    selected = bool((wanted or "").strip() and wanted.strip().lower() not in ("auto", "default"))
+    for dev in candidates("in", wanted, devs, strict=selected):
         info = None
         try:
             info = sd.query_devices(dev, "input")
@@ -179,6 +212,8 @@ def _open_input(sd, wanted: str, rate: int):
                 return st, idx, names.get(idx, str(info.get("name", "default"))), sr, ch
             except Exception as e:  # noqa: BLE001
                 _log(f"input {dev!r} at {sr} Hz x{ch} failed: {e}")
+    if selected:
+        raise RuntimeError(f"selected microphone '{wanted}' is unavailable or cannot be opened; choose another mic or set it to Automatic")
     raise RuntimeError("no working microphone found")
 
 
@@ -198,7 +233,7 @@ def record_main(argv: list[str], sd=None, out=None, max_seconds: float | None = 
         except RuntimeError as e:
             _log(str(e))
             fails += 1
-            if max_seconds is not None or fails > 5:
+            if max_seconds is not None or "selected microphone" in str(e) or fails > 5:
                 return 3
             time.sleep(min(10, 1 + fails * 2))                 # no mic right now (unplugged / privacy switch): keep trying
             continue
@@ -282,9 +317,11 @@ def play_main(argv: list[str], sd=None, inp=None) -> int:
     inp = inp or sys.stdin.buffer
     rate = int(opt.get("rate", 22050))
     vol = max(0.0, min(1.0, float(opt.get("volume", 1.0))))
+    wanted = str(opt.get("device", "auto") or "auto")
+    selected = wanted.strip().lower() not in ("", "auto", "default")
     devs = list_devices(sd)
     stream, sr = None, rate
-    for dev in candidates("out", opt.get("device", "auto"), devs):
+    for dev in candidates("out", wanted, devs, strict=selected):
         try:
             native = int(sd.query_devices(dev, "output").get("default_samplerate") or 48000)
         except Exception:  # noqa: BLE001
@@ -300,7 +337,7 @@ def play_main(argv: list[str], sd=None, inp=None) -> int:
         if stream:
             break
     if not stream:
-        _log("no working speaker found")
+        _log(f"selected speaker '{wanted}' is unavailable or cannot be opened" if selected else "no working speaker found")
         return 2
     rs = Resampler(rate, sr) if sr != rate else None
     got, peak, t0 = 0, 0, time.time()
@@ -365,8 +402,11 @@ def probe_main(argv: list[str], sd=None) -> dict:
             peak = max(peak, peak_rms(to_mono(bytes(data), ch))[0])
     finally:
         st.close()
-    return {"ok": True, "device": name, "index": idx, "rate": sr, "peak": peak,
-            "verdict": "silent" if peak < 60 else "very quiet" if peak < 600 else "good"}
+    verdict = "silent" if peak < 60 else "very quiet" if peak < 600 else "good"
+    result = {"ok": peak >= 60, "device": name, "index": idx, "rate": sr, "peak": peak, "verdict": verdict}
+    if peak < 60:
+        result["error"] = "the microphone opened but captured silence; check its mute switch, Windows input level, and selected device"
+    return result
 
 
 def scan_main(argv: list[str], sd=None) -> dict:
