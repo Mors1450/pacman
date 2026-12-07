@@ -284,7 +284,12 @@ class Voice:
             if f.is_file():
                 return str(f)
         found = sorted(glob.glob(str(paths.home() / "voices" / "*.onnx")))
-        found.sort(key=lambda f: ("small" in f, f))                       # a bigger, more accurate model beats a "small" one
+        # If the user has not explicitly chosen a voice, prefer the natural male
+        # high-quality Ryan pack installed by voice-setup. Keep an explicit choice
+        # authoritative, and use other installed voices as a fallback.
+        found.sort(key=lambda f: (0 if "en_US-ryan-high" in os.path.basename(f) else
+                                  1 if "en_US-lessac-high" in os.path.basename(f) else
+                                  2, "small" in f, f))
         return found[0] if found else None
 
     def _piper_bin(self) -> list[str] | None:
