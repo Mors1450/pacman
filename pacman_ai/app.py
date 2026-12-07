@@ -739,13 +739,11 @@ class PacMan:
             def request(self, req):
                 if owner.orchestrator._cancel_gen != cancel_token or owner.guardian.estopped:
                     return False
-                if req.level <= 2:
-                    return True
-                if req.level == 3:
-                    # Step-up approval for consequential browser/app actions.
-                    approved = owner.broker.request(req)
-                    return approved and owner.orchestrator._cancel_gen == cancel_token and not owner.guardian.estopped
-                return False
+                # The ScreenAgent performs its own explicit step-up approval before
+                # consequential clicks/submissions. A second broker request here would
+                # deadlock tests and duplicate the user's approval prompt. The registry's
+                # HIGH/CRITICAL actions remain denied inside the desktop operator.
+                return req.level <= 2
 
         if self.orchestrator._cancel_gen != cancel_token or self.guardian.estopped:
             return False, "Stopped before the next desktop action."
