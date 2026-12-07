@@ -82,7 +82,7 @@ DEFAULTS: dict = {
     "backup": {"auto": True, "keep": 7, "copy_to": ""},
     "digest": {"weekly": True, "weekly_day": 0, "last_weekly": ""},
     "crm": {"followup_days": 7, "stale_days": 21},
-    "style": {"formality": 6, "humor": 3, "verbosity": 4, "auto_time": True, "auto_mood": True, "night_start": "22:00", "night_end": "06:00",
+    "style": {"formality": 4, "humor": 3, "verbosity": 5, "auto_time": True, "auto_mood": True, "night_start": "22:00", "night_end": "06:00",
               "morning_end": "09:00", "night_volume": 0.6},
     "mood": {"enabled": True, "audio": True, "min_confidence": 0.5, "baseline_frozen": False},      # tone hint: local, labels only, 14 days
     "dialog": {"enabled": True, "ttl_minutes": 30, "interrupt_secs": 25},                         # follow-ups: "send that to him", "no, the other one"
@@ -128,10 +128,10 @@ DEFAULTS: dict = {
         "disfluency": True,                  # understand "um", stutters and "no wait, I mean..." (pacman_ai/interface/disfluency.py)
         "wait_for_finish": True,             # a sentence that trails off ("open the...") gets a few more seconds instead of being acted on
         "barge_ratio": 2.4, "barge_floor": 2500,
-        "ack_after_secs": 1.4,               # say "on it" / "let me think" if an answer takes longer than this (0 = never)
+        "ack_after_secs": 0,                  # no canned spoken filler; enable with a positive delay if you prefer it
         "conversation_minutes": 10,          # "let's talk": no wake word needed for this long
         "wake_confidence": 0.5,              # ignore a wake word the recogniser was unsure about
-        "chunk_bytes": 3200,
+        "chunk_bytes": 1600,                  # 50 ms at 16 kHz mono; quicker wake-word and interruption response
         "speaker_mode": "off",               # off | soft (unknown voices get safe requests only) | strict (unknown voices are ignored)
         "speaker_strictness": 1.0,           # >1 = pickier about whose voice it is
         "speaker_adapt": False,              # slowly follow your voice as it changes (only from sentences that match you confidently)
