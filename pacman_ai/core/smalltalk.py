@@ -57,7 +57,7 @@ class SmallTalk:
 
     # ---- helpers
     def _address(self) -> str:
-        return str(self.cfg.get("persona.address") or "sir")
+        return str(self.cfg.get("persona.address") or "")
 
     def _pick(self, key: str, options: list[str]) -> str:
         """A different one each time (never the same twice in a row)."""
