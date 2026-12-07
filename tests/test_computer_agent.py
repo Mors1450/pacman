@@ -144,6 +144,9 @@ class AdvancedScreenAgent(PMCase):
         cases = [
             ({"action": "open_app", "name": "Spotify"}, "app.open"),
             ({"action": "open_url", "url": "https://example.com"}, "browser.open"),
+            ({"action": "open_path", "path": "Documents"}, "app.open_path"),
+            ({"action": "close_window", "title": "Notepad"}, "app.close"),
+            ({"action": "run_command", "command": "python --version"}, "terminal.run"),
             ({"action": "focus_window", "title": "Chrome"}, "app.focus"),
             ({"action": "arrange_window", "window_action": "left", "title": "Chrome"}, "window.arrange"),
             ({"action": "open_settings", "page": "sound"}, "system.settings"),
