@@ -276,7 +276,7 @@ class PacMan:
         self.screen_agent = ScreenAgent(self.cfg, self.router, _shot.capture, _mouse.screen_size, _mouse.active_window_title,
                                         self._screen_exec, lambda: self.guardian.estopped, self.audit, self.bus,
                                         tree=self._ui_tree, layouts=self._layouts(), authorize_action=self._screen_confirm_action,
-                                        coordinate_origin=_mouse.screen_origin)
+                                        coordinate_origin=_mouse.screen_origin, cancel_generation=lambda: self.orchestrator._cancel_gen)
         self.improver = SelfImprover(self.cfg, self.router, self.backups, self.sandbox, self.audit, self.bus)
         from .intel.evolve import Evolve
         self.evolve = Evolve(self)
