@@ -58,9 +58,9 @@ def daypart(cfg, now: float | None = None) -> str:
 
 @dataclass
 class Style:
-    formality: int = 6
+    formality: int = 4
     humor: int = 3
-    verbosity: int = 4
+    verbosity: int = 5
     daypart: str = "day"
     mood: str = "neutral"
     speed: float = 1.0                 # speech speed multiplier
