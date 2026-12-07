@@ -16,6 +16,7 @@ function showTab(name){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
   if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -786,4 +787,47 @@ $('f-list').onclick=()=>fbLoad($('f-path').value.trim());
 $('f-path').addEventListener('keydown',e=>{ if(e.key==='Enter') fbLoad($('f-path').value.trim()) });
 document.querySelector('[data-tab=files]').addEventListener('click',()=>{ if(!fbPath) fbLoad('') });
 
+
+/* Pakman desktop control: live screenshots are explicitly enabled and only polled while the Screen Control tab is visible. */
+let screenLive=false, screenTimer=null;
+function refreshScreenPreview(){
+  const img=$('screen-preview'), status=$('screen-view-status');
+  if(!img) return;
+  img.onload=()=>{ if(status) status.textContent='Desktop captured locally · '+new Date().toLocaleTimeString() };
+  img.onerror=()=>{ if(status) status.textContent='Could not capture the desktop. Check the Windows desktop session.' };
+  img.src='/api/app/screen.png?t='+Date.now();
+}
+$('screen-refresh').onclick=refreshScreenPreview;
+$('screen-live').onclick=()=>{
+  screenLive=!screenLive;
+  $('screen-live').textContent=screenLive?'Pause live view':'Start live view';
+  $('screen-view-status').textContent=screenLive?'Live preview enabled; captures pause when you leave this page.':'Live view is off.';
+  if(screenLive){
+    refreshScreenPreview();
+    if(screenTimer) clearInterval(screenTimer);
+    screenTimer=setInterval(()=>{
+      if(screenLive && $('tab-screen').classList.contains('on')) refreshScreenPreview();
+    },1800);
+  }else if(screenTimer){
+    clearInterval(screenTimer); screenTimer=null;
+  }
+};
+$('screen-start').onclick=async()=>{
+  const goal=$('screen-goal').value.trim();
+  if(!goal){ $('screen-task-status').textContent='Describe the desktop task first.'; return }
+  $('screen-start').disabled=true;
+  $('screen-task-status').textContent='Sending the task to Pakman…';
+  try{
+    await post('/api/app/screen-control',{goal});
+    $('screen-task-status').textContent='Task started. Approve the Screen Operator request in Pakman when it appears.';
+  }catch(e){ $('screen-task-status').textContent=e.message }
+  finally{ $('screen-start').disabled=false }
+};
+$('screen-goal').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('screen-start').click() }
+});
+$('screen-stop').onclick=async()=>{
+  try{ await post('/api/app/stop',{}); $('screen-task-status').textContent='Stop requested. Pakman is cancelling active work.' }
+  catch(e){ $('screen-task-status').textContent=e.message }
+};
 showTab('pakman'); $('jv-ask').focus();
