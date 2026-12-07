@@ -150,13 +150,13 @@
           <div class="dim small">Pakman tries your preferred provider first, then eligible providers if it is unavailable. Cloud providers require Cloud only mode and paid-call permission. Bigger windows remember more of the conversation but use more graphics memory.</div></div>
         <div class="card"><h3>AI providers</h3>
           <label>OpenAI API URL<input id="s-brain.openai_url" type="url" maxlength="240"></label>
-          <label>OpenAI model ID<input id="s-brain.openai_model" maxlength="120" placeholder="Your enabled model ID"></label>
+          <label>OpenAI model ID<input id="s-brain.openai_model" list="openai-model-options" maxlength="120" placeholder="Check connections to load available models"></label><datalist id="openai-model-options"></datalist>
           <label class="check"><input id="s-brain.openai_vision" type="checkbox"> OpenAI model supports image input</label>
           <label>Gemini API URL<input id="s-brain.gemini_url" type="url" maxlength="240"></label>
-          <label>Gemini model ID<input id="s-brain.gemini_model" maxlength="120" placeholder="Your enabled Gemini model ID"></label>
+          <label>Gemini model ID<input id="s-brain.gemini_model" list="gemini-model-options" maxlength="120" placeholder="Check connections to load available models"></label><datalist id="gemini-model-options"></datalist>
           <label class="check"><input id="s-brain.gemini_vision" type="checkbox"> Gemini model supports image input</label>
           <label>OpenAI-compatible API URL<input id="s-brain.openai_compatible_url" type="url" maxlength="240" placeholder="http://127.0.0.1:1234/v1"></label>
-          <label>Model ID<input id="s-brain.openai_compatible_model" maxlength="120" placeholder="model name from the provider"></label>
+          <label>Model ID<input id="s-brain.openai_compatible_model" list="compatible-model-options" maxlength="120" placeholder="model name from the provider"></label><datalist id="compatible-model-options"></datalist>
           <label class="check"><input id="s-brain.openai_compatible_vision" type="checkbox"> This model supports image input</label>
           <label>Anthropic main model ID<input id="s-brain.cloud_model" maxlength="120"></label>
           <label>Anthropic fast model ID<input id="s-brain.cloud_fast_model" maxlength="120"></label>
