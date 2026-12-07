@@ -142,7 +142,9 @@ class Orchestrator:
         self._hlock = threading.Lock()
         from .latency import Latency
         from .verifyact import Verifier
+        from .agents import AgentDirector
         self.latency = Latency()
+        self.agent_director = AgentDirector()
         self.verifier = Verifier()
         self._active = 0
         self.phrases = None                        # set by the app: learned shortcuts + request history
@@ -215,7 +217,10 @@ class Orchestrator:
             chat = self.smalltalk.reply(prompt)
             if chat:                                                       # "hello" must not cost a model call
                 return self._answer_only(original, chat, task, source, use_history, t0, "smalltalk", path="chat")
-        if self.cfg.get("brain.fast_path", True) and not images and not self.guardian.estopped and source in ("user", "voice", "api", "phone", "desktop"):
+        profile = self.router.profile(prompt, bool(images), len(hist))
+        agent_choice = self.agent_director.select(prompt, profile, bool(images))
+        if (self.cfg.get("brain.fast_path", True) and not agent_choice.force_model and not images
+                and not self.guardian.estopped and source in ("user", "voice", "api", "phone", "desktop")):
             from . import offline
             have = set(self.registry.names())
             plan, path = None, "fast"
@@ -248,10 +253,13 @@ class Orchestrator:
                 tool_hint = ""
         tb = time.time()
         profile = self.router.profile(prompt, bool(images), len(hist))
+        agent_choice = self.agent_director.select(prompt, profile, bool(images))
         lean = (self.cfg.get("brain.lean_prompt", True) and not images and not notes and profile.complexity == "simple"
                 and not profile.needs_tools and not profile.multi_step and not profile.risky)
         profile.lean = lean
         system, messages = self.context.build(prompt, hist, lean=lean)
+        system += ("\n\nACTIVE SPECIALIST: " + agent_choice.label + " (" + agent_choice.id + "). "
+                   + agent_choice.reason + "\n" + agent_choice.instructions + "\n")
         from . import modes as _modes
         mode = _modes.current(self.cfg)
         if mode.note:
@@ -274,6 +282,14 @@ class Orchestrator:
         native_tools = None
         if self.cfg.get("brain.native_tools", True) and not profile.chitchat and not lean:
             native_tools = self.registry.schemas(self.registry.relevant(prompt, 10, int(self.cfg.get("brain.max_tools", 16)), mode.boost)) or None
+        if agent_choice.required_tool:
+            system += "\nREQUIRED SPECIALIST TOOL: " + agent_choice.required_tool + ". Use this tool for the requested specialist work.\n"
+            if self.cfg.get("brain.native_tools", True) and not profile.chitchat and not lean:
+                required_schemas = self.registry.schemas([agent_choice.required_tool])
+                have_tools = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
+                missing_tools = [t_ for t_ in required_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_tools]
+                if missing_tools:
+                    native_tools = list(native_tools or []) + missing_tools
         if hinted and native_tools is not None:
             have_n = {t_.get("function", {}).get("name", t_.get("name")) for t_ in native_tools}
             if hinted not in have_n:
@@ -281,6 +297,8 @@ class Orchestrator:
         skill_ids = self.context.last_skill_ids()
         convo_start = len(messages) - 1                       # this turn's conversation starts at the user's message
         self.audit.log("task_start", task=task.id, source=source, prompt=short(prompt, 300))
+        self.audit.log("agent_selected", task=task.id, agent=agent_choice.id, label=agent_choice.label, reason=agent_choice.reason)
+        self.bus.publish("agent_selected", task_id=task.id, agent=agent_choice.id, label=agent_choice.label)
         limit = max_steps or mode.max_steps or int(self.cfg.get("brain.max_steps", 14))
         steps: list[dict] = []
         seen: dict[str, int] = {}
@@ -440,7 +458,8 @@ class Orchestrator:
             if trusted_learning:
                 self.memory.add_episode(source, prompt, answer, [s["tool"] for s in steps], ok)
                 if self.traces and ok and answer:
-                    self.traces.record(source, prompt, system, messages[convo_start:] + [{"role": "assistant", "content": json.dumps({"final": answer})}], steps, ok)
+                    self.traces.record(source, prompt, system, messages[convo_start:] + [{"role": "assistant", "content": json.dumps({"final": answer})}], steps, ok,
+                                       agent=agent_choice.id, provider=backend, elapsed=time.time() - t0)
                 if self.skills:
                     if skill_ids and steps:
                         self.skills.record_outcome(skill_ids, ok)
