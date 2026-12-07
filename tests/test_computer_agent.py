@@ -220,6 +220,25 @@ class AdvancedScreenAgent(PMCase):
         self.assertIn("Stopped by user", out)
         self.assertEqual(len(calls), 1)
 
+
+    def test_user_stop_while_model_is_thinking_prevents_the_next_action(self):
+        app = self.make_app()
+        generation = [0]
+        agent, router, calls = make_agent(
+            app,
+            [{"action": "click", "x": 15, "y": 15}],
+            cancel_generation=lambda: generation[0],
+        )
+        original_complete = router.complete
+        def complete(*args, **kwargs):
+            result = original_complete(*args, **kwargs)
+            generation[0] += 1
+            return result
+        router.complete = complete
+        out = agent.run("click a button", max_steps=5)
+        self.assertIn("Stopped by user", out)
+        self.assertEqual(calls, [])
+
     def test_screen_agent_refuses_to_type_into_sensitive_accessibility_fields(self):
         app = self.make_app()
         agent, router, calls = make_agent(app, [{"action": "type", "text": "not-a-real-password"}])
