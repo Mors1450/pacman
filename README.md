@@ -26,6 +26,14 @@ Pakman has an execution-first **Mission Operator** for requests such as "do ever
 
 Mission requests receive a larger but bounded action budget (up to the configured `autopilot.max_steps`, capped at 50). Pakman still uses the normal Guardian, permissions, audit log and Emergency Stop. Broad permission to help does not bypass step-up approval for messages, publishing, purchases, transfers, irreversible deletion, sign-in or other consequential actions. When a task is blocked by credentials or an unavailable capability, Pakman reports the precise blocker instead of pretending it finished.
 
+## Conversation quality and speed
+
+Pakman's default conversation style is calm, plainspoken and confident rather than formal or scripted. It avoids repeated honorifics and canned spoken acknowledgements. The Voice page lets you tune speech speed, volume, interruption sensitivity and the optional spoken wait-message delay.
+
+The Windows voice loop uses 50 ms microphone chunks by default for quicker wake-word and talk-over response. Existing configs that still contain the old shipped 100 ms chunk and 1.4-second acknowledgement defaults are migrated, while custom values are kept. The Windows SAPI fallback honours the same speed and volume settings as Piper.
+
+Open **AI model → Performance & speed** to see measured response median/p95, model time, prompt-build time, model round-trips and advice based on Pakman's recent requests. It reports measured timings; it does not promise a fixed response speed. Model size, GPU memory, context size and provider latency still matter.
+
 ## AI providers
 
 Pakman uses local Ollama by default. You can also configure separate OpenAI, Google Gemini, and Anthropic providers, or any OpenAI-compatible endpoint such as a local LM Studio server or a compatible gateway.
