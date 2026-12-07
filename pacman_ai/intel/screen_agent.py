@@ -51,7 +51,7 @@ ALLOWED = {"click", "click_element", "move", "drag", "scroll", "type", "key", "w
            "browser_controls", "browser_click", "browser_type", "browser_enter", "browser_back", "done", "fail"}
 TERMINAL_WORDS = re.compile(r"terminal|konsole|xterm|tilix|alacritty|kitty|\bsh\b|bash|zsh|root@|sudo|powershell|cmd\.exe", re.I)
 SENSITIVE_FIELD = re.compile(r"password|passcode|card number|credit card|cvv|cvc|security code|one.?time code|otp|recovery code|secret key", re.I)
-CONSEQUENTIAL_CONTROL = re.compile(r"\b(submit|send|publish|post|buy|purchase|order|pay|checkout|delete|remove|erase|transfer|donate|apply|book|reserve|subscribe|sign.?up|register|confirm|accept|agree|save changes|update account|close account)\b", re.I)
+CONSEQUENTIAL_CONTROL = re.compile(r"\b(submit|send|publish|post|buy|purchase|order|pay|checkout|delete|remove|erase|transfer|donate|apply|book|reserve|subscribe|sign.?up|register|confirm|accept|agree|save|overwrite|update account|close account)\b", re.I)
 
 
 def png_size(path: str) -> tuple[int, int]:
@@ -266,6 +266,12 @@ class ScreenAgent:
                 kclick = (a.get("x", 0), a.get("y", 0))
                 if act == "click":
                     tool, args = "mouse.click", {"x": a["x"], "y": a["y"], "button": a.get("button", 1), "double": bool(a.get("double", False))}
+                    # Coordinates can be guessed imprecisely; when UIA exposes the control
+                    # under the cursor, use its real label for consequential-action checks.
+                    under_cursor = [e for e in elements if e.x <= a["x"] <= e.x + e.w and e.y <= a["y"] <= e.y + e.h and e.name]
+                    if under_cursor:
+                        under_cursor.sort(key=lambda e: e.w * e.h)
+                        label = under_cursor[0].name
                 elif act == "move":
                     tool, args = "mouse.move", {"x": a["x"], "y": a["y"]}
                 elif act == "drag":
@@ -279,6 +285,11 @@ class ScreenAgent:
             if act in ("click", "click_element") and CONSEQUENTIAL_CONTROL.search(label):
                 if self.authorize_action is None or not self.authorize_action(label):
                     return f"Stopped before clicking '{short(label, 70)}' because separate approval was not granted."
+            if act == "key" and TERMINAL_WORDS.search(title) is False and re.search(r"\b(enter|return)\b", str(a.get("combo", "")), re.I):
+                if re.search(r"chrome|firefox|edge|browser|opera|brave", title, re.I):
+                    summary = "Press Enter in the active browser; this could submit the current form"
+                    if self.authorize_action is None or not self.authorize_action(summary):
+                        return "Stopped before pressing Enter in the browser because separate approval was not granted."
             try:
                 ok, out = self.execute(tool, args)
                 if not ok and tool == "ui.invoke":
