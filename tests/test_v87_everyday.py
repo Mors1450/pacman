@@ -79,9 +79,12 @@ class Everyday(PMCase):
         self.assertEqual(i("pull up my last download")["tool"], "files.latest_download")
         self.assertEqual(i("show me the news")["tool"], "news.headlines")
         self.assertEqual(i("what song is this")["tool"], "media.now")
-        for phrase in ("press play", "press play for me", "click play on the song", "now play it", "play the result"):
+        for phrase in ("press play", "press play for me", "now play it", "play the result"):
             self.assertEqual(i(phrase)["tool"], "media.control", phrase)
             self.assertEqual(i(phrase)["args"], {"action": "play"}, phrase)
+        for phrase in ("click play", "click play for me", "click play on the song in Spotify"):
+            self.assertEqual(i(phrase)["tool"], "ui.click", phrase)
+            self.assertEqual(i(phrase)["args"], {"name": "Play"}, phrase)
         self.assertEqual(i("how do i get to union station")["args"], {"place": "union station", "how": "directions"})
         self.assertEqual(i("is my pc running hot")["tool"], "system.info")
         self.assertEqual(i("pull up the weather")["tool"], "weather.get")

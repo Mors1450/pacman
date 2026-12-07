@@ -8,6 +8,12 @@ from pacman_ai.core.context import AGENT_PROFILES, agent_profile_section
 
 
 class AgentProfiles(PMCase):
+    def test_prompt_avoids_canned_empathy_and_false_self_learning_claims(self):
+        app = self.make_app()
+        system, _messages = app.context.build("Do you have feelings?", [], lean=True)
+        self.assertIn("no feelings or consciousness", system)
+        self.assertIn("don't claim to learn from a chat", system)
+
     def test_profiles_are_distinct_and_unknown_values_fail_closed_to_balanced(self):
         self.assertEqual(set(AGENT_PROFILES), {"balanced", "research", "coding"})
         self.assertIn("cite", agent_profile_section("research").lower())
