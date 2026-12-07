@@ -10,6 +10,7 @@ Needs a vision-capable model (Claude is best; local llava is weak at coordinates
 from __future__ import annotations
 
 import json
+import os
 import re
 import struct
 import time
