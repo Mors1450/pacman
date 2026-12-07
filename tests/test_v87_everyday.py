@@ -85,6 +85,9 @@ class Everyday(PMCase):
         for phrase in ("click play", "click play for me", "click play on the song in Spotify"):
             self.assertEqual(i(phrase)["tool"], "ui.click", phrase)
             self.assertEqual(i(phrase)["args"], {"name": "Play"}, phrase)
+        combo = i("yeah try to play man i need on Spotify but also clicking play for me")
+        self.assertEqual(combo["tool"], "service.go")
+        self.assertEqual(combo["args"], {"action": "play", "query": "man i need", "service": "spotify"})
         self.assertEqual(i("how do i get to union station")["args"], {"place": "union station", "how": "directions"})
         self.assertEqual(i("is my pc running hot")["tool"], "system.info")
         self.assertEqual(i("pull up the weather")["tool"], "weather.get")
