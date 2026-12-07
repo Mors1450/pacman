@@ -95,6 +95,61 @@ class SmallTalk:
         t = (text or "").strip()
         if not t or len(t) > 60 or not self.cfg.get("brain.smalltalk", True):
             return None
+        address = self._address()
+        suffix = f", {address}" if address else ""
+        casual, brief = self._formal() <= 4, self._brief()
+        m = TIMED.match(t)
+        if m:
+            part = m.group(1).lower()
+            if part in ("night", "morning"):
+                return None                                      # briefing intent is handled by the instant command path
+            return f"Good {part}{suffix}." if brief else f"Good {part}{suffix}. What can I do?"
+
+        if GREET.match(t):
+            dp = self._daypart(now)
+            hello = "Hey" if casual else "Hello"
+            if brief:
+                return self._pick("g1", [f"{hello}{suffix}.", f"Ready when you are{suffix}."])
+            return self._pick("greet", [
+                f"{hello}{suffix}. What are we doing?",
+                f"Hey. What can I help with?",
+                f"Ready when you are{suffix}.",
+                f"Hello. Good {dp}. What's on your mind?",
+            ])
+
+        if HOWARE.match(t):
+            return self._pick("how", [
+                "All systems running smoothly. What's up?",
+                "Running smoothly. What can I do?",
+                "All good here. How are you?",
+            ] if not brief else ["All systems running smoothly.", "All good here."])
+
+        if THANKS.match(t):
+            return self._pick("thx", ["Anytime.", "No problem.", "Glad it helped.", "You got it."])
+        if PRAISE.match(t):
+            return self._pick("praise", ["Good. What's next?", "Nice. What's next?", "Glad that worked."])
+        if WELCOME.match(t):
+            return self._pick("wel", ["No problem.", "Right.", "Anytime."])
+        if SORRY.match(t):
+            return self._pick("sorry", ["No worries.", "It's fine. What happened?", "No problem."])
+        if BYE.match(t):
+            return self._pick("bye", ["See you later.", f"Until next time{suffix}.", "Later."])
+        if NIGHT.match(t) and not re.search(r"going to|gonna|off to|good ?night", t, re.I):
+            return self._pick("night2", ["Good night.", "Sleep well."])
+        if WHO.match(t):
+            name = self.cfg.get("name", "Pakman")
+            return (f"I'm {name}, your personal assistant on this PC. I can work with your apps, files, "
+                    "browser, music, research, code and multi-step tasks.")
+        if THERE.match(t):
+            return self._pick("there", ["I'm here and listening.", "I'm here. Audio's coming through.", "Ready."])
+        if JOKE.match(t):
+            return self._joke()
+        if CAN.match(t):
+            from .abilities import HIGHLIGHTS
+            return ("I can control apps and windows, work with files and websites, play music, research topics, "
+                    "write and test code, remember useful context, and run multi-step jobs. Tell me the outcome "
+                    "you want; you don't need special commands. Say \"list every ability\" for the full catalogue.")
+        return None
         a, casual, brief = self._address(), self._formal() <= 2, self._brief()
         m = TIMED.match(t)
         if m:
