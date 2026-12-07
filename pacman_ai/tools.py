@@ -185,6 +185,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         mouse.click(x, y, 1, bool(double))
         return f"clicked {hits[0].role} '{hits[0].name}' at ({x},{y})"
 
+    T("ui.invoke", "Activate a visible Windows button, link, checkbox, menu item or other control by its exact accessibility name using the native UI Automation pattern", {"name": "exact visible control name", "role?": "button|link|menu item|check box|radio button"}, 
+      lambda name, role="": __import__("pacman_ai.winapp.uia", fromlist=["invoke"]).invoke(name, role), 2)
     T("ui.elements", "List the buttons, links and fields in the active window with exact positions (accessibility tree; needs python3-pyatspi)", {}, _ui_elements, 0, untrusted=True)
     T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; needs python3-pyatspi)", {"name": "label, e.g. Save", "double?": "true to double-click"},
       lambda name, double=False: _ui_click(name, _truthy(double)), 2)
