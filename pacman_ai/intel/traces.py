@@ -15,17 +15,25 @@ class Traces:
         self.db, self.cfg = db, cfg
         db.script("""
         CREATE TABLE IF NOT EXISTS traces(id INTEGER PRIMARY KEY, ts REAL, source TEXT, prompt TEXT, system TEXT, convo TEXT,
-                                          steps INTEGER, rating INTEGER DEFAULT 0);
+                                          steps INTEGER, rating INTEGER DEFAULT 0, agent TEXT DEFAULT 'generalist',
+                                          provider TEXT DEFAULT '', elapsed REAL DEFAULT 0);
         """)
+        # Existing installs are upgraded in place; no trace history is discarded.
+        columns = {r["name"] for r in db.query("PRAGMA table_info(traces)")}
+        for name, declaration in (("agent", "TEXT DEFAULT 'generalist'"), ("provider", "TEXT DEFAULT ''"), ("elapsed", "REAL DEFAULT 0")):
+            if name not in columns:
+                db.script(f"ALTER TABLE traces ADD COLUMN {name} {declaration}")
 
-    def record(self, source: str, prompt: str, system: str, convo: list[dict], steps: list[dict], ok: bool) -> int | None:
+    def record(self, source: str, prompt: str, system: str, convo: list[dict], steps: list[dict], ok: bool,
+               agent: str = "generalist", provider: str = "", elapsed: float = 0.0) -> int | None:
         if not self.cfg.get("learning.record_traces", True) or not ok or source not in ("user", "voice", "chat", "api"):
             return None
         if any(s.get("untrusted") or not s.get("ok") for s in steps) or len(steps) > 8 or len(prompt) < 4:
             return None
         clean = [{"role": m["role"], "content": redact(m["content"])[:1500]} for m in convo]
-        tid = self.db.run("INSERT INTO traces(ts,source,prompt,system,convo,steps) VALUES(?,?,?,?,?,?)",
-                          (time.time(), source, redact(prompt)[:400], redact(system), json.dumps(clean), len(steps)))
+        tid = self.db.run("INSERT INTO traces(ts,source,prompt,system,convo,steps,agent,provider,elapsed) VALUES(?,?,?,?,?,?,?,?,?)",
+                          (time.time(), source, redact(prompt)[:400], redact(system), json.dumps(clean), len(steps),
+                           str(agent)[:40], str(provider)[:40], max(0.0, float(elapsed))))
         self.db.run("DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY id DESC LIMIT 5000)")
         return tid
 
