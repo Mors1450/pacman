@@ -728,7 +728,12 @@ class PacMan:
 
         class _Inner(Approver):
             def request(self, req):
-                return req.level <= 2
+                if req.level <= 2:
+                    return True
+                if req.level == 3:
+                    # Step-up approval for consequential browser/app actions.
+                    return app.broker.request(req)
+                return False
         res = self.registry.call(tool, args, CallContext(approver=_Inner(), source="screen_agent", tainted=True))
         return res.ok, res.output
 
