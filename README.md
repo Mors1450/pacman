@@ -494,3 +494,14 @@ Self-improvement can never edit the security core; changes are tested, need your
   (`brain.auto_download`, off with `PACMAN_NO_AUTODOWNLOAD=1`).
 - **Voice:** understands "um", stutters and "no wait, I mean..." (`voice.disfluency`) and waits when a sentence trails off (`voice.wait_for_finish`).
 - **Screen control on Windows:** mouse move/click/drag/scroll and the real clickable-element list (UI Automation) now work, so "click Save" and the screen agent work by name.
+
+
+## Full desktop control
+
+The Windows app includes a **Screen Control** page. It can inspect the virtual desktop across monitors, read the active window's Windows UI Automation controls, open and focus apps, open websites, move/resize windows, click, drag, scroll, type and use shortcuts. For accessible buttons, links, menus and toggles it tries native UI Automation patterns first, then falls back to coordinates. It can also use Pakman's browser session to inspect links and forms.
+
+To use visual desktop reasoning, configure a **vision-capable model** in Settings → AI model (either a local vision model or a cloud provider with image input enabled). Screen screenshots stay on the PC for the local preview; screenshots sent to a cloud vision provider are received by that provider. Use a local vision model for local-only screen analysis.
+
+Every screen-control task asks before it starts. Consequential buttons and browser form submissions can require a second approval. Password, payment, recovery-code and one-time-code fields are not typed by the screen agent. Shell commands are routed through the normal Guardian command-risk checks rather than typed into an arbitrary terminal. The Emergency Stop button cancels Pakman's current work. Use **Stop current task** on the Screen Control page to stop the task.
+
+The page also has quick controls for app launch, website opening, Windows Settings, window arrangement, media playback and volume. For music requests, Pakman can search Spotify or YouTube Music, start the closest exact match and verify the current track.
