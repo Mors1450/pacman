@@ -812,6 +812,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("window.workspace", "Switch to virtual desktop number N", {"n": "1-20"}, lambda n: desk.workspace(_num(n, 1, int)), 1)
     T("window.show_desktop", "Minimize everything and show the desktop", {}, lambda: desk.show_desktop(), 1)
     T("system.brightness", "Screen brightness", {"action": "up|down|set", "level?": "1-100 for set"}, lambda action, level=50: desk.brightness(action, _num(level, 50, int)), 1)
+    T("system.volume", "Control the default speaker volume: increase, decrease, mute, unmute or set an exact level", {"action": "up|down|mute|unmute|set", "level?": "0-100 for set"}, lambda action, level=50: desk.volume(action, _num(level, 50, int)), 1)
+    T("system.settings", "Open a specific Windows Settings page or the system settings center", {"page?": "system|display|sound|bluetooth|wifi|personalization|apps|updates|privacy|storage|notifications|keyboard|mouse"}, lambda page="system": desk.settings(page), 1)
     T("system.wifi", "Turn Wi-Fi on or off", {"state": "on|off"}, lambda state: desk.wifi(state), lambda a: (3, "turning Wi-Fi off cuts Pakman's internet") if str(a.get("state", "")).lower() in ("off", "false", "0", "no", "disable") else (2, "turn Wi-Fi on"))
     T("system.bluetooth", "Turn Bluetooth on or off", {"state": "on|off"}, lambda state: desk.bluetooth(state), 2)
     def _theme(mode):
