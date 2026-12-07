@@ -64,9 +64,9 @@ class ModelRouter:
                 continue
             names.append(n)
         priors = {
-            "simple": {"ollama": 0.4, "openai_compatible": 0.2, "anthropic_fast": 0.3, "anthropic": 0.0},
-            "normal": {"anthropic": 0.3, "anthropic_fast": 0.15, "ollama": 0.1, "openai_compatible": 0.1},
-            "hard": {"anthropic": 0.5, "anthropic_fast": -0.2, "ollama": 0.0, "openai_compatible": 0.0},
+            "simple": {"ollama": 0.4, "openai_compatible": 0.2, "openai": 0.15, "gemini": 0.2, "anthropic_fast": 0.3, "anthropic": 0.0},
+            "normal": {"anthropic": 0.3, "anthropic_fast": 0.15, "openai": 0.25, "gemini": 0.25, "ollama": 0.1, "openai_compatible": 0.1},
+            "hard": {"anthropic": 0.5, "openai": 0.35, "gemini": 0.25, "anthropic_fast": -0.2, "ollama": 0.0, "openai_compatible": 0.0},
         }[complexity]
         ranked = self.strategy.rank(complexity, names, priors)
         preferred = str(self.cfg.get("brain.preferred_provider", "auto") or "auto").strip()
@@ -158,9 +158,9 @@ class ModelRouter:
         if self.last:
             return self.last.backend
         if self.cfg.get("brain.mode", "auto") == "cloud" and self.cfg.get("brain.allow_paid_calls", False):
-            names = ("anthropic", "anthropic_fast", "openai_compatible")
+            names = ("anthropic", "openai", "gemini", "anthropic_fast", "openai_compatible")
         else:
-            names = ("ollama", "openai_compatible")
+            names = ("ollama", "openai", "gemini", "openai_compatible")
         for n in names:
             b = self.backends.get(n)
             if b and b.available() and (b.kind != "cloud" or (self.cfg.get("brain.mode") == "cloud" and self.cfg.get("brain.allow_paid_calls", False))):
