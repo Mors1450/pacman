@@ -20,6 +20,12 @@ Other commands: `ask "..."`, `chat`, `daemon`, `status`, `doctor`, `estop`, `res
 `perm`, `plugins`, `scan`, `audit verify`, `backup`, `goals`, `mem`, `kb`, `tools`.
 Works with **no model at all** (offline command mode: goals, reminders, run commands, system info...); a model makes it conversational.
 
+## Mission Operator
+
+Pakman has an execution-first **Mission Operator** for requests such as "do everything for me from start to finish", "handle everything", or "run a mission". It treats those as delegated work, not a request to return a checklist: it plans internally, starts useful actions, keeps working across apps and tools, recovers from a failed approach, and verifies the result before reporting completion.
+
+Mission requests receive a larger but bounded action budget (up to the configured `autopilot.max_steps`, capped at 50). Pakman still uses the normal Guardian, permissions, audit log and Emergency Stop. Broad permission to help does not bypass step-up approval for messages, publishing, purchases, transfers, irreversible deletion, sign-in or other consequential actions. When a task is blocked by credentials or an unavailable capability, Pakman reports the precise blocker instead of pretending it finished.
+
 ## AI providers
 
 Pakman uses local Ollama by default. You can also configure separate OpenAI, Google Gemini, and Anthropic providers, or any OpenAI-compatible endpoint such as a local LM Studio server or a compatible gateway.
