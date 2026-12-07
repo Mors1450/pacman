@@ -5,6 +5,7 @@ from unittest import mock
 
 from base import PMCase
 from pacman_ai.core.context import AGENT_PROFILES, agent_profile_section
+from pacman_ai.interface.voice import Voice
 
 
 class AgentProfiles(PMCase):
@@ -56,3 +57,22 @@ class BundledSpeechModel(PMCase):
                 app.cfg.set("voice.whisper_model", str(root / "base.en"))
                 self.assertEqual(Path(stt.model_dir(app.cfg)).name, "base.en")
 
+
+class JarvisVoiceDefault(PMCase):
+    def test_auto_voice_prefers_ryan_high_but_respects_explicit_choice(self):
+        app = self.make_app()
+        with tempfile.TemporaryDirectory() as root:
+            voices = Path(root) / "voices"
+            voices.mkdir()
+            for name in ("en_GB-alan-medium", "en_US-ryan-high", "en_US-lessac-high"):
+                (voices / f"{name}.onnx").write_bytes(b"model")
+            with mock.patch("pacman_ai.interface.voice.paths.home", return_value=Path(root)):
+                voice = Voice(app.cfg, lambda _text: None)
+                self.assertEqual(Path(voice.piper_model()).name, "en_US-ryan-high.onnx")
+                app.cfg.set("voice.piper_voice", "en_GB-alan-medium")
+                self.assertEqual(Path(voice.piper_model()).name, "en_GB-alan-medium.onnx")
+
+    def test_voice_setup_installs_ryan_high_as_the_default(self):
+        from pacman_ai.interface import voice_setup
+        self.assertEqual(voice_setup.PIPER_FILES, ("en_US-ryan-high.onnx", "en_US-ryan-high.onnx.json"))
+        self.assertEqual(voice_setup.VOICES["ryan"][1], "en_US-ryan-high")
