@@ -99,13 +99,13 @@ DEFAULTS: dict = {
     "knowledge": {"watch_paths": []},                # folders Pakman keeps re-reading, e.g. ["~/Documents/notes", "~/school"]
     "school": {"canvas_url": "", "allow_private": False},
     "screen_agent": {"max_steps": 25, "allow_terminal": False},
-    "persona": {"address": "sir", "style": "jarvis"},       # how Pakman addresses you ("sir", "boss", your name...)
+    "persona": {"address": "sir", "style": "pakman"},       # how Pakman addresses you ("sir", "boss", your name...)
     "briefing": {"on_start": True, "speak_on_start": True, "morning": "wake", "morning_time": "07:30", "weather_location": "", "news": False, "mail": True},
     "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": True,
                "interval_minutes": 30, "max_proposals_per_day": 3},
     "voice": {
         "enabled": False,
-        "wake_words": ["pac man", "pacman", "hey pac man", "jarvis", "hey jarvis"],
+        "wake_words": ["pac man", "pacman", "hey pac man", "hey pakman"],
         "vosk_model": "",                    # path to an unpacked Vosk model directory
         "speak_replies": True,
         "piper_model": "",                   # path to a Piper .onnx voice (much nicer than espeak); auto-detected in ~/.pacman/voices
