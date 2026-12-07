@@ -29,11 +29,12 @@ class FakeRouter:
         return SimpleNamespace(text=r if isinstance(r, str) else json.dumps(r), backend=self.backend)
 
 
-def make_agent(app, replies, title="Firefox", est=lambda: False, backend="anthropic", size=(400, 200)):
+def make_agent(app, replies, title="Firefox", est=lambda: False, backend="anthropic", size=(400, 200), cancel_generation=lambda: 0):
     done = []
     router = FakeRouter(replies, backend)
     ag = ScreenAgent(app.cfg, router, lambda: fake_png(200, 100), lambda: size, lambda: title,
-                     lambda tool, args: (done.append((tool, args)) or (True, "ok")), est, sleep=lambda s: None)
+                     lambda tool, args: (done.append((tool, args)) or (True, "ok")), est, sleep=lambda s: None,
+                     cancel_generation=cancel_generation)
     return ag, router, done
 
 
@@ -199,6 +200,25 @@ class AdvancedScreenAgent(PMCase):
         agent.run("click the Save button", max_steps=2)
         expected = "ui.invoke" if os.name == "nt" else "ui.click"
         self.assertEqual(calls[0][0], expected)
+
+
+    def test_user_stop_cancels_the_screen_action_loop(self):
+        app = self.make_app()
+        generation = [0]
+        agent, router, calls = make_agent(
+            app,
+            [{"action": "click", "x": 15, "y": 15}] * 5,
+            cancel_generation=lambda: generation[0],
+        )
+        original = agent.execute
+        def execute(tool, args):
+            result = original(tool, args)
+            generation[0] += 1
+            return result
+        agent.execute = execute
+        out = agent.run("click several things", max_steps=5)
+        self.assertIn("Stopped by user", out)
+        self.assertEqual(len(calls), 1)
 
     def test_screen_agent_refuses_to_type_into_sensitive_accessibility_fields(self):
         app = self.make_app()
