@@ -21,7 +21,7 @@ _RESEARCH = re.compile(r"\b(research|investigate|look up|find sources|latest|cur
 _CODE = re.compile(r"\b(code|coding|program|script|function|class|debug|refactor|repository|repo|pull request|unit test|build the exe)\b", re.I)
 _PLANNING = re.compile(r"\b(plan|multi.?step|step by step|organize|organise|workflow|project roadmap|break this down)\b", re.I)
 _SYSTEM = re.compile(r"\b(my pc|my computer|windows|desktop|file explorer|downloads folder|install|uninstall|settings|application|app)\b", re.I)
-_MUSIC = re.compile(r"\b(play|put on|listen to|queue|find)\b.{0,80}\b(song|music|artist|album|playlist|spotify|youtube music|track)\b|\b(play|put on|listen to)\s+.{2,80}", re.I)
+_MUSIC = re.compile(r"\b(play|put on|listen to|queue|find)\b.{0,80}\b(song|music|artist|album|playlist|spotify|youtube music|track|radio)\b|\b(play|put on|listen to)\b.{2,60}\bby\s+[a-z0-9]", re.I)
 
 
 @dataclass(frozen=True)
