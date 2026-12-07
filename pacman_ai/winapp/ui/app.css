@@ -284,3 +284,11 @@ input,select,textarea{background:#0f1213}
 
 .jvbar{height:4px;border-radius:3px;background:rgba(255,255,255,.08);margin:0 0 10px;overflow:hidden}
 .jvbar>div{height:100%;width:0;background:linear-gradient(90deg,#22e6ff,#ff3fd0);transition:width .4s}
+
+.screen-grid{grid-template-columns:repeat(auto-fit,minmax(360px,1fr));align-items:start}
+.screen-card{min-width:0}
+.screen-head{margin:0 0 10px}
+.screen-head h3{margin-right:auto}
+.screen-preview{display:block;width:100%;max-height:64vh;min-height:220px;object-fit:contain;background:#070b10;border:1px solid var(--line);border-radius:9px}
+.screen-note{margin-top:16px;line-height:1.7}
+.screen-privacy{max-width:1000px;margin-top:14px;line-height:1.7}
