@@ -291,14 +291,22 @@ class ScreenAgent:
                     tool, args = "app.type", {"text": str(a.get("text", ""))[:500]}
                 else:
                     tool, args = "app.key", {"combo": str(a.get("combo", ""))}
+            step_up_approved = False
             if act in ("click", "click_element") and CONSEQUENTIAL_CONTROL.search(label):
                 if self.authorize_action is None or not self.authorize_action(label):
                     return f"Stopped before clicking '{short(label, 70)}' because separate approval was not granted."
+                step_up_approved = True
             if act == "key" and not TERMINAL_WORDS.search(title) and re.search(r"\b(enter|return)\b", str(a.get("combo", "")), re.I):
                 if re.search(r"chrome|firefox|edge|browser|opera|brave", title, re.I):
                     summary = "Press Enter in the active browser; this could submit the current form"
                     if self.authorize_action is None or not self.authorize_action(summary):
                         return "Stopped before pressing Enter in the browser because separate approval was not granted."
+                    step_up_approved = True
+            if step_up_approved:
+                # Private hand-off to the app wrapper: this action has already received
+                # the ScreenAgent's explicit user approval. It is stripped before the
+                # registered tool sees its arguments.
+                args["_screen_approved"] = True
             try:
                 ok, out = self.execute(tool, args)
                 if not ok and tool == "ui.invoke":
