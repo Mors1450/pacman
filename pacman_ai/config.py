@@ -221,7 +221,17 @@ class Config:
         with self._lock:
             if self.path.exists():
                 try:
-                    _merge(self.data, json.loads(self.path.read_text(encoding="utf-8")))
+                    saved = json.loads(self.path.read_text(encoding="utf-8"))
+                    # These were internal defaults, not user-facing preferences. Migrate
+                    # their old shipped values so existing installs also get low-latency
+                    # voice chunks and no repetitive spoken filler.
+                    if isinstance(saved, dict) and isinstance(saved.get("voice"), dict):
+                        voice = saved["voice"]
+                        if voice.get("chunk_bytes") == 3200:
+                            voice["chunk_bytes"] = 1600
+                        if voice.get("ack_after_secs") == 1.4:
+                            voice["ack_after_secs"] = 0.0
+                    _merge(self.data, saved)
                 except (OSError, ValueError):
                     pass
 
