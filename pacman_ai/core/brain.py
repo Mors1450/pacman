@@ -276,7 +276,7 @@ class OllamaBackend(Backend):
                 best, best_size = m, p.size_b
         return best
 
-    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, tools=None, stream=None) -> str:
+    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, stream=None, tools=None) -> str:
         msgs = [{"role": "system", "content": system}] + normalize(messages)
         model = self._pick(self.cfg.get("brain.ollama_model"), need_vision=bool(images))
         if images:
