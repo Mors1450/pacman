@@ -11,7 +11,19 @@ Other commands: `ask "..."`, `chat`, `daemon`, `status`, `doctor`, `estop`, `res
 `perm`, `plugins`, `scan`, `audit verify`, `backup`, `goals`, `mem`, `kb`, `tools`.
 Works with **no model at all** (offline command mode: goals, reminders, run commands, system info...); a model makes it conversational.
 
-## v2.6 - more Jarvis
+## AI providers
+
+Pakman uses local Ollama by default. You can also configure separate OpenAI, Google Gemini, and Anthropic providers, or any OpenAI-compatible endpoint such as a local LM Studio server or a compatible gateway.
+
+In the desktop app, open **AI model**:
+- Set the provider's model ID. OpenAI and Gemini use the default API URLs shown in the settings.
+- Store credentials in the encrypted Vault as `openai_api_key`, `gemini_api_key`, or `anthropic_api_key`. For the generic compatible endpoint, use `openai_compatible_api_key`.
+- For remote providers, switch to **Cloud only** and explicitly enable **Allow paid cloud calls**. In Auto or Local mode, Pakman does not send requests to paid providers.
+- Enable the image-input capability only for a model that actually supports vision. API model IDs and access depend on your provider account.
+
+OpenAI and Gemini support native tool calling through Pakman's existing Guardian and approval flow. Their returned tool requests still go through the same registry, permission checks, audit log, and emergency stop as local tools. No provider API key is bundled with Pakman.
+
+## v2.6 - more tools
 - **Calendar** (read-only): `pacman-ai calendar add school "<private .ics link>"` (Google/Outlook/Apple/Canvas all give one). Today's events go in the briefing and it warns you 15 minutes before each one (notification + voice). "What's on my calendar", "what's coming up".
 - **Email** (read-only): `pacman-ai mail setup` with an app password in the vault. "Check my email" lists unread; "read email 7" opens one. It can't send, delete or even mark read, and treats email text as untrusted (nobody can email Pakman orders).
 - **News:** `pacman-ai config set news.feeds '["https://feeds.bbci.co.uk/news/rss.xml"]'` then "what's in the news"; add to the briefing with `briefing.news=true`.
