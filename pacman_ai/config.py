@@ -23,6 +23,14 @@ DEFAULTS: dict = {
         "openai_compatible_model": "",
         "openai_compatible_key_name": "openai_compatible_api_key",
         "openai_compatible_vision": False,
+        "openai_url": "https://api.openai.com/v1",
+        "openai_model": "",
+        "openai_key_name": "openai_api_key",
+        "openai_vision": False,
+        "gemini_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "gemini_model": "",
+        "gemini_key_name": "gemini_api_key",
+        "gemini_vision": False,
         "auto_download": True,                # first launch: download the best model for this GPU by itself (once)
         "base_model": "",                  # the open model your 'pacman' model is built on
         "num_ctx": 8192,                   # context window sent to Ollama (needs ~1-3 GB extra RAM); raise to 16384+ if you have the memory
