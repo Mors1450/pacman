@@ -51,7 +51,7 @@ from .intel.research import Research
 from .intel.strategy import StrategyOptimizer
 from .intel.vision import Vision
 from .interface.notify import Notifier
-from .security.approvals import ApprovalBroker
+from .security.approvals import ApprovalBroker, ApprovalRequest
 from .security.audit import AuditLog
 from .security.center import SecurityCenter
 from .security.filescan import FileScanner
@@ -275,7 +275,7 @@ class PacMan:
         from .intel.screen_agent import ScreenAgent
         self.screen_agent = ScreenAgent(self.cfg, self.router, _shot.capture, _mouse.screen_size, _mouse.active_window_title,
                                         self._screen_exec, lambda: self.guardian.estopped, self.audit, self.bus,
-                                        tree=self._ui_tree, layouts=self._layouts())
+                                        tree=self._ui_tree, layouts=self._layouts(), authorize_action=self._screen_confirm_action)
         self.improver = SelfImprover(self.cfg, self.router, self.backups, self.sandbox, self.audit, self.bus)
         from .intel.evolve import Evolve
         self.evolve = Evolve(self)
@@ -706,6 +706,17 @@ class PacMan:
         self.orchestrator.cancel_all()
         if self.voice:
             self.voice.shut_up()
+
+    def _screen_confirm_action(self, label: str) -> bool:
+        """A second, explicit approval for consequential buttons discovered on screen."""
+        req = ApprovalRequest(
+            tool="screen.ui_action",
+            summary=f"Pakman wants to click '{str(label)[:100]}' on your desktop",
+            level=3,
+            reason="This screen control can submit, send, publish, purchase, delete, transfer, book or commit a consequential change.",
+            source="screen_agent",
+        )
+        return self.broker.request(req)
 
     def _screen_exec(self, tool: str, args: dict) -> tuple[bool, str]:
         """Run one screen-agent action through the normal registry. The user already approved the whole goal, so
