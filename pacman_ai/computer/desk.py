@@ -267,3 +267,69 @@ def kill_app(name: str) -> str:
         return f"stopped {n}" if r.returncode == 0 else f"no running process named '{n}'"
     r = _run(["pkill", "-x", n])
     return f"stopped {n}" if r.returncode == 0 else f"no running process named '{n}'"
+
+
+# ------------------------------------------------------------------ settings + volume
+_SETTINGS_PAGES = {
+    "system": "", "display": "display", "screen": "display", "sound": "sound",
+    "audio": "sound", "bluetooth": "bluetooth", "network": "network",
+    "wifi": "network-wifi", "wi-fi": "network-wifi", "personalization": "personalization",
+    "appearance": "personalization", "apps": "appsfeatures", "installed apps": "appsfeatures",
+    "updates": "windowsupdate", "windows update": "windowsupdate", "privacy": "privacy",
+    "storage": "storagesense", "about": "about", "startup apps": "startupapps",
+    "notifications": "notifications", "keyboard": "keyboard", "mouse": "mousetouchpad",
+    "multitasking": "multitasking", "date and time": "dateandtime",
+}
+
+
+def settings(page: str = "system") -> str:
+    """Open an allow-listed Windows Settings page, or the Linux desktop's settings center."""
+    key = re.sub(r"\s+", " ", str(page or "system").strip().lower())
+    if IS_WIN:
+        target = _SETTINGS_PAGES.get(key)
+        if target is None:
+            raise ValueError("choose a Settings page: system, display, sound, Bluetooth, Wi-Fi, personalization, apps, updates, privacy, storage, notifications, keyboard or mouse")
+        os.startfile("ms-settings:" + target)  # noqa: S606 - Windows Settings URI, fixed allow-list only
+        return "Opened Windows Settings" + (f" — {key}" if target else "") + "."
+    if key not in ("system", "display", "sound", "audio", "bluetooth", "network", "wifi", "personalization", "appearance", "keyboard", "mouse"):
+        raise ValueError("that Settings page is not supported on this desktop")
+    tool = _need_tool("gnome-control-center", "xfce4-settings-manager")
+    argv = [tool] + ([{"audio": "sound", "appearance": "appearance"}.get(key, key)] if tool == "gnome-control-center" and key != "system" else [])
+    subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True, env=_gui_env())
+    return "Opened system settings" + (f" — {key}" if key != "system" else "") + "."
+
+
+def volume(action: str, level: int = 50) -> str:
+    """Adjust the default output volume, including set/mute/unmute."""
+    a = str(action or "").strip().lower()
+    if a not in ("up", "down", "mute", "unmute", "set"):
+        raise ValueError("choose up, down, mute, unmute or set")
+    level = max(0, min(100, int(level)))
+    if IS_WIN:
+        from ..winapp import desktop_win
+        return desktop_win.volume(a, level)
+    if shutil.which("pactl"):
+        if a == "up":
+            argv = ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%"]
+        elif a == "down":
+            argv = ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"]
+        elif a == "set":
+            argv = ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{level}%"]
+        else:
+            argv = ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1" if a == "mute" else "0"]
+    elif shutil.which("amixer"):
+        if a == "up":
+            argv = ["amixer", "sset", "Master", "5%+"]
+        elif a == "down":
+            argv = ["amixer", "sset", "Master", "5%-"]
+        elif a == "set":
+            argv = ["amixer", "sset", "Master", f"{level}%"]
+        else:
+            argv = ["amixer", "sset", "Master", "mute" if a == "mute" else "unmute"]
+    else:
+        raise RuntimeError("install pactl (PulseAudio/PipeWire) or amixer to control system volume")
+    r = _run(argv)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[:160] or "couldn't change system volume")
+    return f"Volume {a}" + (f" to {level}%" if a == "set" else "") + "."
