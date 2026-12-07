@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 
 TRAITS = ("formality", "humor", "verbosity")
-DEFAULTS = {"formality": 6, "humor": 3, "verbosity": 4}
+DEFAULTS = {"formality": 4, "humor": 3, "verbosity": 5}
 WORDS = {                              # spoken words -> traits and directions
     "formal": "formality", "formality": "formality", "polite": "formality", "professional": "formality",
     "casual": "formality", "relaxed": "formality", "informal": "formality",
@@ -80,9 +80,11 @@ class Style:
         elif self.verbosity >= 6:
             lines.append("Replies can run three or four sentences when it helps.")
         if self.formality <= 2:
-            lines.append("Tone: casual and relaxed, like a friend. Contractions are fine.")
+            lines.append("Tone: relaxed and casual. Use natural contractions; keep it respectful and clear.")
         elif self.formality >= 8:
-            lines.append("Tone: formal and precise. No slang, no contractions.")
+            lines.append("Tone: formal and precise. Avoid slang.")
+        else:
+            lines.append("Tone: natural, confident and plainspoken. Use contractions. Be professional without sounding stiff or overly polite.")
         if self.humor <= 0:
             lines.append("No jokes or wit at all.")
         elif self.humor >= 7:
