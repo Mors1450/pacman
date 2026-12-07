@@ -14,7 +14,7 @@ from pathlib import Path
 from .. import paths
 
 VOSK_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
-# Ryan High is a natural-sounding male voice and the default Jarvis-style voice.
+# Ryan High is a natural-sounding male voice and the default Pakman voice.
 PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/"
 PIPER_FILES = ("en_US-ryan-high.onnx", "en_US-ryan-high.onnx.json")
 
@@ -25,7 +25,7 @@ VOICES = {
     "alan": ("en/en_GB/alan/medium/", "en_GB-alan-medium", "calm British male (the default)"),
     "northern": ("en/en_GB/northern_english_male/medium/", "en_GB-northern_english_male-medium", "Northern English male"),
     "lessac": ("en/en_US/lessac/medium/", "en_US-lessac-medium", "clear American"),
-    "ryan": ("en/en_US/ryan/high/", "en_US-ryan-high", "natural American male, high quality (Jarvis-style default)"),
+    "ryan": ("en/en_US/ryan/high/", "en_US-ryan-high", "natural American male, high quality (Pakman default)"),
 }
 VOICE_HOST = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 
