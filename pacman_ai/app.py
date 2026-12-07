@@ -742,10 +742,18 @@ class PacMan:
             def request(self, req):
                 if owner.orchestrator._cancel_gen != cancel_token or owner.guardian.estopped:
                     return False
-                # Ordinary actions use the already-approved task grant. A HIGH action
-                # is allowed only when ScreenAgent separately approved this exact
-                # consequential step immediately before execution. CRITICAL stays denied.
-                return req.level <= 2 or (req.level == 3 and screen_approved)
+                # Ordinary actions use the already-approved task grant. A HIGH
+                # on-screen click/submit is allowed only after its explicit step-up
+                # approval. Pakman's browser click risk checker also knows the actual
+                # numbered control, so let its HIGH request reach the same approval UI.
+                if req.level <= 2:
+                    return True
+                if req.level == 3 and screen_approved:
+                    return True
+                if req.level == 3 and tool == "browser.click":
+                    approved = owner.broker.request(req)
+                    return approved and owner.orchestrator._cancel_gen == cancel_token and not owner.guardian.estopped
+                return False
 
         if self.orchestrator._cancel_gen != cancel_token or self.guardian.estopped:
             return False, "Stopped before the next desktop action."
