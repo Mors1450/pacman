@@ -25,8 +25,10 @@ PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"
 SETTINGS: dict[str, tuple[str, object]] = {
     "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.openai_compatible_url": ("url", 240),
     "brain.openai_compatible_model": ("str", 120), "brain.openai_compatible_vision": ("bool", None),
+    "brain.openai_url": ("url", 240), "brain.openai_model": ("str", 120), "brain.openai_vision": ("bool", None),
+    "brain.gemini_url": ("url", 240), "brain.gemini_model": ("str", 120), "brain.gemini_vision": ("bool", None),
     "brain.cloud_model": ("str", 120), "brain.cloud_fast_model": ("str", 120),
-    "brain.allow_paid_calls": ("bool", None), "brain.preferred_provider": ("enum", ("auto", "ollama", "openai_compatible", "anthropic_fast", "anthropic")),
+    "brain.allow_paid_calls": ("bool", None), "brain.preferred_provider": ("enum", ("auto", "ollama", "openai", "gemini", "openai_compatible", "anthropic_fast", "anthropic")),
     "brain.agent_profile": ("enum", ("balanced", "research", "coding")),
     "brain.temperature": ("float", (0.0, 1.5)),
     "notify.enabled": ("bool", None), "security.notify_min_severity": ("enum", ("low", "medium", "high")), "brain.mode": ("enum", ("auto", "local", "cloud")), "brain.num_ctx": ("int", (2048, 65536)),
