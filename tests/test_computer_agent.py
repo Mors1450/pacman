@@ -146,6 +146,17 @@ class AdvancedScreenAgent(PMCase):
         self.assertEqual(director.select("play Blinding Lights by The Weeknd").id, "music_operator")
         self.assertNotEqual(director.select("play Minecraft").id, "music_operator")
 
+    def test_delegated_end_to_end_requests_select_execution_first_mission_operator(self):
+        director = AgentDirector()
+        choice = director.select("do everything for me from start to finish")
+        self.assertEqual(choice.id, "mission_operator")
+        self.assertTrue(choice.force_model)
+        self.assertIn("EXECUTE", choice.instructions)
+        self.assertIn("verify", choice.instructions.lower())
+        self.assertIn("Guardian", choice.instructions)
+        self.assertEqual(director.select("run a mission to finish this project").id, "mission_operator")
+        self.assertEqual(director.select("plan a project roadmap").id, "planner")
+
     def test_advanced_screen_actions_route_to_the_real_tool_catalog(self):
         cases = [
             ({"action": "open_app", "name": "Spotify"}, "app.open"),
