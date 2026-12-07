@@ -47,7 +47,7 @@ if ($LASTEXITCODE -ne 0) { throw "installing the build requirements failed" }
 Step "Tests"
 # A failing test stops the build: nothing gets packaged from code that doesn't pass.
 Push-Location "$Root\tests"
-& $vpy -X faulthandler "$Root\windows\run_tests.py" test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline test_v88_profiles_and_voice_model
+& $vpy -X faulthandler "$Root\windows\run_tests.py" test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline test_v88_profiles_and_voice_model test_computer_agent test_agent_growth test_v87_providers test_v50_missions
 $testExit = $LASTEXITCODE
 Pop-Location
 if ($testExit -ne 0) { throw "Tests failed - not building. Fix the failures above (or send them to PacMan's author)." }
