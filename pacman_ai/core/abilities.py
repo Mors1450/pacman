@@ -20,27 +20,40 @@ def _risk0(tool) -> bool:
     return isinstance(r, int) and r <= 0
 
 
-HIGHLIGHTS = [
-    ("Talk", "say \"Jarvis\" or \"Hey Pakman\", or press the mic. Talk over me or say \"stop\" to interrupt"),
-    ("Music", "\"play lofi on Spotify\", \"skip this song\", \"stop the music\""),
-    ("Your screen", "\"what am I looking at\", \"fix this error on my screen\""),
-    ("Web", "\"search for ebikes under 2000\", \"research local AI agents\" (a report with sources), \"go to wikipedia.org in your browser\""),
-    ("Pictures", "\"draw me a picture of a neon tiger in the rain\""),
-    ("Calls", "\"call Luigi's at 416 555 0100 and book a table for three at 7\" (an AI voice calls for you; asks first)"),
-    ("Your phone", "\"send my morning briefing to my phone\" (free Telegram bot, Phone page)"),
-    ("Your day", "\"good morning\", \"remind me at 5 to call mum\", \"what's on my calendar\""),
-    ("Your PC", "\"open Chrome\", \"volume down\", \"take a screenshot\", \"what's using my CPU\", \"find my physics essay\""),
-    ("Work", "\"every day at 8 research AI news\" (Agents page), projects with tasks (Projects page), \"run the tests\""),
-    ("Memory", "\"remember that I like short answers\", \"what do you know about me\""),
-]
-
-
 def highlights(registry) -> str:
-    """The friendly answer to "what can you do": the big things with an example each, then how to see everything."""
-    lines = ["Here's what I'm good at - just say it in your own words:"]
-    lines += [f"- **{k}**: {v}" for k, v in HIGHLIGHTS]
-    lines.append(f"\nThat's the short version: I have {len(registry.names())} abilities in all. Say \"list every ability\" to see them all.")
-    return "\n".join(lines)
+    """Describe only capability groups backed by tools registered in this installation."""
+    names = set(registry.names())
+    groups = [
+        ("Desktop", {"app.open", "app.focus", "app.windows", "screen.agent", "window.arrange", "system.info"},
+         "open and manage apps, inspect your screen, and control supported windows"),
+        ("Files", {"fs.list", "fs.read", "fs.search", "fs.write", "fs.copy", "fs.move"},
+         "find, read and manage files in permitted folders"),
+        ("Browser and research", {"browser.search", "browser.open", "browser.fetch", "research.run"},
+         "search the web, open pages and research topics"),
+        ("Coding", {"code.build", "dev.test", "dev.scan_project", "dev.fix_screen"},
+         "create projects, inspect code and run tests"),
+        ("Voice", {"voice.speaker_status", "voice.doctor", "mic.autoconfig"},
+         "check and configure supported microphone and speech features"),
+        ("Music", {"media.control", "media.now", "music.play", "music.control"},
+         "control supported music playback and check the current track"),
+        ("Calendar and reminders", {"calendar.today", "calendar.upcoming", "reminder.add", "reminder.list"},
+         "check your calendar and manage reminders"),
+        ("Memory", {"memory.add", "memory.search", "memory.about_me"},
+         "save and retrieve useful information you ask me to remember"),
+        ("Background work", {"autopilot.start", "autopilot.status", "mission.start", "mission.status"},
+         "run background jobs and report their actual progress"),
+        ("Self-improvement", {"evolve.run", "evolve.status"},
+         "run diagnostics and bounded self-improvement checks"),
+        ("Images", {"image.generate", "image.show"},
+         "generate or display images when the image service is configured"),
+    ]
+    lines = ["Here are the capabilities registered in this Pakman installation:"]
+    for label, required, description in groups:
+        if names.intersection(required):
+            lines.append(f"- **{label}**: {description}.")
+    lines.append("A capability may still depend on a configured model, installed app, external service or permission. I'll say when a dependency is missing rather than pretend an action worked.")
+    lines.append(f"To inspect the exact tools and arguments, say \"list every ability\". There are {len(names)} registered tools.")
+    return "\\n".join(lines)
 
 
 def catalog(registry, limit_per_group: int = 40) -> str:
