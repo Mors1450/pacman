@@ -315,7 +315,7 @@ class Orchestrator:
                     if t_.get("function", {}).get("name", t_.get("name")) not in have_mission
                 ]
         if agent_choice.required_tool:
-            system += "\nREQUIRED SPECIALIST TOOL: " + agent_choice.required_tool + ". Use this tool for the requested specialist work.\n"
+            system += "\nREQUIRED SPECIALIST TOOL: " + agent_choice.required_tool + ". Call this tool now for the requested work; do not substitute a plan or pasted sample code. Verify its result before claiming completion.\n"
             if self.cfg.get("brain.native_tools", True):
                 required_schemas = self.registry.schemas([agent_choice.required_tool])
                 have_tools = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
