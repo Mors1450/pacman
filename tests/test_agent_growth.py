@@ -176,5 +176,13 @@ class Growth(PMCase):
         self.assertEqual(app2.learning.consolidate(app2.traces), [])           # offline / too little data: does nothing
 
 
+class AgentRouting(unittest.TestCase):
+    def test_plain_python_requests_select_software_engineer(self):
+        from pacman_ai.core.agents import AgentDirector
+        choice = AgentDirector().select("build me something in python")
+        self.assertEqual(choice.id, "software_engineer")
+        self.assertIn("Inspect existing code", choice.instructions)
+
+
 if __name__ == "__main__":
     unittest.main()
