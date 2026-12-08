@@ -51,6 +51,24 @@ class FakeSD:
         return s
 
 
+
+class MicrophoneFailover(PMCase):
+    def test_missing_saved_microphone_falls_back_to_windows_default(self):
+        from pacman_ai.winapp.audio import _open_input
+        stream, index, name, rate, channels = _open_input(FakeSD(), "Old Bluetooth Headset", 16000)
+        self.assertEqual(index, 0)
+        self.assertEqual(name, "Mic (ME6S)")
+        self.assertEqual(rate, 16000)
+        self.assertEqual(channels, 1)
+        stream.close()
+
+    def test_saved_microphone_is_still_preferred_when_available(self):
+        from pacman_ai.winapp.audio import _open_input
+        stream, index, name, _rate, _channels = _open_input(FakeSD(), "Mic (ME6S)", 16000)
+        self.assertEqual(index, 0)
+        self.assertEqual(name, "Mic (ME6S)")
+        stream.close()
+
 class SpeakerHelper(PMCase):
     def test_no_audio_from_the_voice_engine_is_reported_not_hidden(self):
         from pacman_ai.winapp import audio
