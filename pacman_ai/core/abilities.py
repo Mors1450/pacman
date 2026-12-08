@@ -21,38 +21,72 @@ def _risk0(tool) -> bool:
 
 
 def highlights(registry) -> str:
-    """Describe only capability groups backed by tools registered in this installation."""
+    """Describe only individual capabilities backed by tools registered in this installation."""
     names = set(registry.names())
-    groups = [
-        ("Desktop", {"app.open", "app.focus", "app.windows", "screen.agent", "window.arrange", "system.info"},
-         "open and manage apps, inspect your screen, and control supported windows"),
-        ("Files", {"fs.list", "fs.read", "fs.search", "fs.write", "fs.copy", "fs.move"},
-         "find, read and manage files in permitted folders"),
-        ("Browser and research", {"browser.search", "browser.open", "browser.fetch", "research.run"},
-         "search the web, open pages and research topics"),
-        ("Coding", {"code.build", "dev.test", "dev.scan_project", "dev.fix_screen"},
-         "create projects, inspect code and run tests"),
-        ("Voice", {"voice.speaker_status", "voice.doctor", "mic.autoconfig"},
-         "check and configure supported microphone and speech features"),
-        ("Music", {"media.control", "media.now", "music.play", "music.control"},
-         "control supported music playback and check the current track"),
-        ("Calendar and reminders", {"calendar.today", "calendar.upcoming", "reminder.add", "reminder.list"},
-         "check your calendar and manage reminders"),
-        ("Memory", {"memory.add", "memory.search", "memory.about_me"},
-         "save and retrieve useful information you ask me to remember"),
-        ("Background work", {"autopilot.start", "autopilot.status", "mission.start", "mission.status"},
-         "run background jobs and report their actual progress"),
-        ("Self-improvement", {"evolve.run", "evolve.status"},
-         "run diagnostics and bounded self-improvement checks"),
-        ("Images", {"image.generate", "image.show"},
-         "generate or display images when the image service is configured"),
-    ]
+    groups = []
+
+    desktop = []
+    if "app.open" in names:
+        desktop.append("open installed apps")
+    if "screen.agent" in names:
+        desktop.append("inspect and operate the desktop")
+    if "window.arrange" in names:
+        desktop.append("arrange supported windows")
+    if desktop:
+        groups.append(("Desktop", desktop))
+
+    files = []
+    if "fs.search" in names:
+        files.append("find files in permitted folders")
+    if "fs.read" in names:
+        files.append("read files")
+    if "fs.write" in names:
+        files.append("create and edit files")
+    if "fs.copy" in names or "fs.move" in names:
+        files.append("copy or move files")
+    if files:
+        groups.append(("Files", files))
+
+    web = []
+    if "browser.search" in names:
+        web.append("search the web")
+    if "browser.open" in names:
+        web.append("open websites")
+    if "research.run" in names:
+        web.append("produce sourced research")
+    if web:
+        groups.append(("Web", web))
+
+    coding = []
+    if "code.build" in names:
+        coding.append("create project files and run their tests")
+    if "dev.scan_project" in names:
+        coding.append("inspect a codebase for issues")
+    if "dev.test" in names:
+        coding.append("run project tests")
+    if coding:
+        groups.append(("Coding", coding))
+
+    if names.intersection({"voice.doctor", "mic.autoconfig", "voice.speaker_status"}):
+        groups.append(("Voice diagnostics", ["check supported microphone and speech configuration"]))
+    if names.intersection({"media.control", "media.now", "music.play", "music.control"}):
+        groups.append(("Music", ["control supported playback and check the current track"]))
+    if names.intersection({"calendar.today", "calendar.upcoming", "reminder.add", "reminder.list"}):
+        groups.append(("Calendar and reminders", ["check calendar entries and manage reminders"]))
+    if names.intersection({"memory.add", "memory.search", "memory.about_me"}):
+        groups.append(("Memory", ["save and retrieve information you ask me to remember"]))
+    if names.intersection({"autopilot.start", "autopilot.status", "mission.start", "mission.status"}):
+        groups.append(("Background work", ["run background jobs and report their actual progress"]))
+    if names.intersection({"evolve.run", "evolve.status"}):
+        groups.append(("Self-improvement", ["run diagnostics and bounded self-improvement checks"]))
+    if "image.generate" in names:
+        groups.append(("Images", ["generate images when the image service is configured"]))
+
     lines = ["Here are the capabilities registered in this Pakman installation:"]
-    for label, required, description in groups:
-        if names.intersection(required):
-            lines.append(f"- **{label}**: {description}.")
-    lines.append("A capability may still depend on a configured model, installed app, external service or permission. I'll say when a dependency is missing rather than pretend an action worked.")
-    lines.append(f"To inspect the exact tools and arguments, say \"list every ability\". There are {len(names)} registered tools.")
+    for label, items in groups:
+        lines.append(f"- **{label}**: " + "; ".join(items) + ".")
+    lines.append("A registered tool can still depend on a configured model, installed app, external service or permission. I'll report missing dependencies and failed actions honestly.")
+    lines.append(f"To inspect exact tools and arguments, say \"list every ability\". There are {len(names)} registered tools.")
     return "\n".join(lines)
 
 
@@ -61,11 +95,11 @@ def catalog(registry, limit_per_group: int = 40) -> str:
     groups: dict[str, list] = {}
     for t in registry.all():
         groups.setdefault(t.name.split(".")[0], []).append(t)
-    lines = [f"I can do {sum(len(v) for v in groups.values())} things. Here is everything, by area:"]
+    lines = [f"There are {sum(len(v) for v in groups.values())} registered tools. Here is the catalog, by area:"]
     for g in sorted(groups):
         names = ", ".join(sorted(t.name.split(".", 1)[-1] for t in groups[g])[:limit_per_group])
         lines.append(f"- {g}: {names}")
-    lines.append("Say what you want in plain words. 'tools find <thing>' shows the details of any ability.")
+    lines.append("Registered tools may still depend on a configured model, installed app, external service or permission. I will report missing dependencies or failures honestly.")
     return "\n".join(lines)
 
 
