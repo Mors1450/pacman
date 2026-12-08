@@ -53,7 +53,7 @@ def highlights(registry) -> str:
             lines.append(f"- **{label}**: {description}.")
     lines.append("A capability may still depend on a configured model, installed app, external service or permission. I'll say when a dependency is missing rather than pretend an action worked.")
     lines.append(f"To inspect the exact tools and arguments, say \"list every ability\". There are {len(names)} registered tools.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def catalog(registry, limit_per_group: int = 40) -> str:
