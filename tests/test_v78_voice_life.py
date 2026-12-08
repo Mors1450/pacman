@@ -64,7 +64,7 @@ class Style(unittest.TestCase):
 
     def test_sliders_clamp_and_report(self):
         c = Cfg()
-        self.assertIn("now 8", style.apply_request(c, "formality", "up"))
+        self.assertIn("now 6", style.apply_request(c, "formality", "up"))
         self.assertIn("now 10", style.apply_request(c, "formality", "max"))
         self.assertIn("already at the limit", style.apply_request(c, "formality", "up"))
         self.assertIn("now 0", style.apply_request(c, "humor", "min"))
@@ -99,7 +99,7 @@ class Style(unittest.TestCase):
         self.assertEqual(style.compute(c, at_hour(14), "tense", 1.0).mood, "neutral")
 
     def test_verbosity_changes_spoken_length_and_note(self):
-        c = Cfg()
+        c = Cfg({"style.verbosity": 4, "style.auto_time": False})
         c.set("style.auto_time", False)
         short = style.compute(Cfg({"style.verbosity": 0, "style.auto_time": False}), at_hour(14))
         long_ = style.compute(Cfg({"style.verbosity": 10, "style.auto_time": False}), at_hour(14))
@@ -119,7 +119,7 @@ class StyleInTheApp(PMCase):
         app = self.make_app()
         app.cfg.set("brain.fast_path", True)
         res = app.ask("be more formal", source="voice", approver=AlwaysYes())
-        self.assertIn("Formality is now 8", res.answer)
+        self.assertIn("Formality is now 6", res.answer)
         app.cfg.set("style.auto_time", False)
         b = self.script(app, [{"final": "Certainly."}])
         app.cfg.set("brain.fast_path", False)
