@@ -114,6 +114,7 @@ class Running(PMCase):
             self.assertEqual(plan["args"], expected_args, phrase)
             if expected_tool == "autopilot.status":
                 self.assertTrue(fastpath.direct_ok(plan["tool"], "No autopilot jobs.", 1))
+                self.assertTrue(fastpath.direct_ok(plan["tool"], "x" * 1000, 1))
 
     def test_natural_python_build_and_self_improvement_requests_route_to_real_tools(self):
         from pacman_ai.core import fastpath
