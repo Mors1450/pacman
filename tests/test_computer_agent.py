@@ -242,6 +242,7 @@ class AdvancedScreenAgent(PMCase):
         agent, router, calls = make_agent(app, [{"action": "click_element", "id": 7}, {"action": "done", "summary": "saved"}])
         button = Element(7, "push button", "Save", 10, 20, 80, 30)
         agent.tree = lambda screen: [button]
+        agent.authorize_action = lambda label: True
         agent.run("click the Save button", max_steps=2)
         expected = "ui.invoke" if os.name == "nt" else "ui.click"
         self.assertEqual(calls[0][0], expected)
