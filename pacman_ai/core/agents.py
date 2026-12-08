@@ -112,7 +112,7 @@ class AgentDirector:
                     "specific inspection and test tools that fit the request. Do not claim builds or tests passed "
                     "unless they actually ran."
                 ),
-                required_tool=("code.build" if re.search(r"\\b(?:build|create|make|write)\\b", text, re.I) else ""),
+                required_tool=("code.build" if re.search(r"\b(?:build|create|make|write)\b", text, re.I) else ""),
                 force_model=True,
             )
         if _RESEARCH.search(text) or (profile is not None and getattr(profile, "domain", "") == "web"):
