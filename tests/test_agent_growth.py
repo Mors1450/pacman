@@ -176,6 +176,28 @@ class Growth(PMCase):
         self.assertEqual(app2.learning.consolidate(app2.traces), [])           # offline / too little data: does nothing
 
 
+class CodeBuildPermissions(unittest.TestCase):
+    def test_managed_workspace_build_is_low_risk_but_external_path_requires_approval(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from pacman_ai.dev.codeagent import CodeAgent
+        from pacman_ai.tools import _code_build_risk
+
+        home = Path(tempfile.mkdtemp(prefix="pakman-build-risk-"))
+        self.addCleanup(__import__("shutil").rmtree, home, True)
+
+        class StubCodeAgent:
+            project_path = staticmethod(CodeAgent.project_path)
+            describe_project_path = staticmethod(CodeAgent.describe_project_path)
+
+        app = SimpleNamespace(code_agent=StubCodeAgent())
+        with patch("pathlib.Path.home", return_value=home):
+            level, _ = _code_build_risk(app, {"path": "projects/python_task_manager"})
+            self.assertEqual(level, 1)
+            level, _ = _code_build_risk(app, {"path": str(home / "Desktop" / "custom_project")})
+            self.assertEqual(level, 3)
+
+
 class AgentRouting(unittest.TestCase):
     def test_plain_python_requests_select_software_engineer(self):
         from pacman_ai.core.agents import AgentDirector
