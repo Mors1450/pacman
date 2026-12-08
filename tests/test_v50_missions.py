@@ -137,6 +137,23 @@ class Running(PMCase):
         self.assertTrue(res.ok)
         self.assertIn("Autopilot hasn't run anything yet", res.answer)
 
+
+    def test_mission_operator_does_not_finish_after_its_first_direct_answer_tool(self):
+        app = self.make_app()
+        app.cfg.set("brain.direct_answer", True)
+        self.script(app, [
+            {"tool": "mission.status", "args": {}},
+            {"tool": "autopilot.status", "args": {}},
+            {"final": "I checked both mission and autopilot status."},
+        ])
+        result = app.ask(
+            "do everything for me: check mission status and autopilot status",
+            approver=AlwaysYes(),
+        )
+        self.assertTrue(result.ok, result.answer)
+        self.assertEqual([s["tool"] for s in result.steps], ["mission.status", "autopilot.status"])
+        self.assertIn("checked both", result.answer.lower())
+
     def test_empty_goal_rejected(self):
         app = self.make_app()
         with self.assertRaises(ValueError):

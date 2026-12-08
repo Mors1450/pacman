@@ -459,6 +459,7 @@ class Orchestrator:
                           "untrusted": res.untrusted})
             self.router.feedback(comp, res.ok)
             if (res.ok and not res.untrusted and self.cfg.get("brain.direct_answer", True)
+                    and agent_choice.id != "mission_operator"
                     and fastpath.direct_ok(tool, res.output, len(steps))):
                 answer = res.output.strip()                    # a short, plain tool result is already the answer: skip the second model call
                 break
