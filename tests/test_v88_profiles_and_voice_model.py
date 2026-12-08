@@ -12,8 +12,8 @@ class AgentProfiles(PMCase):
     def test_prompt_avoids_canned_empathy_and_false_self_learning_claims(self):
         app = self.make_app()
         system, _messages = app.context.build("Do you have feelings?", [], lean=True)
-        self.assertIn("no feelings or consciousness", system)
-        self.assertIn("don't claim to learn from a chat", system)
+        self.assertIn("do not have feelings or consciousness", system.lower())
+        self.assertIn("do not claim to learn from a chat", system.lower())
 
     def test_prompt_is_natural_and_allows_multi_step_tool_execution(self):
         app = self.make_app()
@@ -23,10 +23,13 @@ class AgentProfiles(PMCase):
         self.assertIn("same run", system.lower())
         self.assertNotIn("one tool call per turn", system.lower())
         self.assertIn("do not stop after the first intermediate success", system.lower())
+        self.assertIn("AVAILABLE TOOLS", system)
+        self.assertIn("tools.find", system)
 
     def test_smalltalk_does_not_repeat_honorifics_or_service_desk_phrases(self):
         from pacman_ai.core.smalltalk import SmallTalk
         app = self.make_app()
+        app.cfg.set("brain.smalltalk", True)
         smalltalk = SmallTalk(app.cfg)
         self.assertNotIn("sir", smalltalk.reply("how are you").lower())
         self.assertNotIn("at your service", smalltalk.reply("hello").lower())
