@@ -1581,7 +1581,7 @@ def _evolve_run(app) -> str:
         said.append("I wrote and tested a fix for a bug I keep hitting. It's waiting for your OK on the System page.")
     if not said:
         said.append("I checked how I've been doing and didn't find anything new to fix right now.")
-    said.append("Bigger upgrades (new features, rewritten parts) come as new versions of Pakman - those are being made for you now.")
+    said.append("This cycle handles bounded diagnostics, learning and small tested fixes; it does not independently rewrite or release a new Pakman version.")
     return " ".join(said)
 
 
