@@ -317,9 +317,14 @@ class Memory:
         return [{"id": r["id"], "kind": r["kind"], "text": r["text"], "tags": r.get("tags", ""), "ts": r["ts"]} for r in out]
 
     def recent(self, n: int = 10, kind: str | None = None) -> list[dict]:
+        """Return current, unexpired memories; expired entries must not reappear in recent-memory views."""
+        now = time.time()
+        sql = "SELECT * FROM memories WHERE superseded_by IS NULL AND (expires IS NULL OR expires>?)"
+        args: list = [now]
         if kind:
-            return self.db.query("SELECT * FROM memories WHERE kind=? AND superseded_by IS NULL ORDER BY ts DESC LIMIT ?", (kind, n))
-        return self.db.query("SELECT * FROM memories WHERE superseded_by IS NULL ORDER BY ts DESC LIMIT ?", (n,))
+            sql += " AND kind=?"
+            args.append(kind)
+        return self.db.query(sql + " ORDER BY ts DESC LIMIT ?", args + [n])
 
     def forget(self, memory_id: int) -> bool:
         """Forget a memory AND the older versions it replaced (forgetting must not leave the old wording behind)."""
