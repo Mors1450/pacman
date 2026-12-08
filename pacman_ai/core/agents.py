@@ -18,7 +18,7 @@ _SCREEN_CONTROL = re.compile(
     re.I,
 )
 _RESEARCH = re.compile(r"\b(research|investigate|look up|find sources|latest|current news|compare sources|fact.?check)\b", re.I)
-_CODE = re.compile(r"\b(code|coding|program|script|function|class|debug|refactor|repository|repo|pull request|unit test|build the exe|python|javascript|node)\b", re.I)
+_CODE = re.compile(r"\b(code|coding|program|script|function|class|debug|refactor|repository|repo|pull request|unit test|build the exe)\b|\b(?:build|create|make|write)\b.{0,60}\b(?:python|javascript|node)\b", re.I)
 _MISSION = re.compile(
     r"\b(?:do everything(?: for me)?|handle everything(?: for me)?|take care of everything(?: for me)?|"
     r"run a mission|start a mission|mission mode|from start to finish|end[- ]to[- ]end|"
