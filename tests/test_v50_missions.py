@@ -100,6 +100,7 @@ class Running(PMCase):
             ("mission.status", "mission.status", {"id": ""}),
             ("mission.status #3", "mission.status", {"id": "3"}),
             ("autopilot status", "autopilot.status", {}),
+            ("what have you worked on while i was out", "autopilot.status", {}),
             ("mission status", "mission.status", {"id": ""}),
         )
         for phrase, expected_tool, expected_args in cases:
@@ -111,6 +112,29 @@ class Running(PMCase):
             self.assertIsNotNone(plan, phrase)
             self.assertEqual(plan["tool"], expected_tool, phrase)
             self.assertEqual(plan["args"], expected_args, phrase)
+            if expected_tool == "autopilot.status":
+                self.assertTrue(fastpath.direct_ok(plan["tool"], "No autopilot jobs.", 1))
+
+    def test_natural_python_build_and_self_improvement_requests_route_to_real_tools(self):
+        from pacman_ai.core import fastpath
+        build = offline.intent("build me something in python")
+        self.assertEqual(build["tool"], "code.build")
+        self.assertEqual(build["args"]["lang"], "python")
+        self.assertIn("task manager", build["args"]["spec"].lower())
+        self.assertEqual(build["args"]["path"], "projects/python_task_manager")
+
+        improve = offline.intent("make me a better version of yourself pakman")
+        self.assertEqual(improve["tool"], "evolve.run")
+        self.assertIsNotNone(fastpath.plan("make me a better version of yourself pakman", offline.intent))
+
+    def test_autopilot_status_is_returned_without_a_second_model_call(self):
+        app = self.make_app()
+        app.cfg.set("brain.fast_path", True)
+        app.cfg.set("brain.direct_answer", True)
+        res = app.ask("what have you worked on while i was out", source="voice")
+        self.assertEqual(res.backend, "fast")
+        self.assertTrue(res.ok)
+        self.assertIn("Autopilot hasn't run anything yet", res.answer)
 
     def test_empty_goal_rejected(self):
         app = self.make_app()
