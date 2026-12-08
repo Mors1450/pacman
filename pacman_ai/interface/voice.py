@@ -253,6 +253,7 @@ class Voice:
                 self.aec = None
         self._procs: list[subprocess.Popen] = []
         self._q: queue.Queue = queue.Queue()
+        self._speaker_lock = threading.Lock()          # serialises queue handoff with worker shutdown
         self._gen = 0                                   # bumped by shut_up() so queued sentences are dropped
         self._turn = 0                                  # bumped by shut_up() and by every new request: speech from an OLDER turn is dropped
         self._followup_until = 0.0
@@ -499,8 +500,13 @@ class Voice:
             try:
                 gen, sentence, last, follow = self._q.get(timeout=30)
             except queue.Empty:
-                self._speaker = None
-                return
+                # Do not lose a sentence queued at the exact moment the worker is
+                # exiting. speak()/end_turn enqueue under this same lock.
+                with self._speaker_lock:
+                    if self._q.empty():
+                        self._speaker = None
+                        return
+                continue
             if gen != self._gen:
                 continue
             if sentence:                                # "" is the end-of-turn marker from end_turn(): nothing to say, only reopen listening
@@ -616,11 +622,12 @@ class Voice:
         sentences = split_sentences(text) if text else []
         if not sentences or self.engine() == "none":
             return
-        for i, s in enumerate(sentences):
-            self._q.put((self._gen, s, i == len(sentences) - 1, follow))
-        if not (self._speaker and self._speaker.is_alive()):
-            self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
-            self._speaker.start()
+        with self._speaker_lock:
+            for i, s in enumerate(sentences):
+                self._q.put((self._gen, s, i == len(sentences) - 1, follow))
+            if not (self._speaker and self._speaker.is_alive()):
+                self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
+                self._speaker.start()
 
     def is_busy(self) -> bool:
         return self._speaking.is_set() or not self._q.empty()
@@ -630,10 +637,11 @@ class Voice:
             return
         """The answer was spoken as it streamed in, so nothing is left to say - just reopen the 'no wake word needed' window afterwards."""
         self._cancel_ack()
-        self._q.put((self._gen, "", True, True))
-        if not (self._speaker and self._speaker.is_alive()):
-            self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
-            self._speaker.start()
+        with self._speaker_lock:
+            self._q.put((self._gen, "", True, True))
+            if not (self._speaker and self._speaker.is_alive()):
+                self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
+                self._speaker.start()
 
     def shut_up(self) -> None:
         self._cancel_ack()

@@ -169,12 +169,28 @@ class ModelRouter:
 
 
 def why_no_model(router) -> str:
-    """Plain words for 'the AI couldn't do it' - never 'get an API key' or a command to type."""
-    errs = " ".join(getattr(router, "last_errors", None) or []).lower()
+    """Explain the configured provider failure without assuming every installation uses Ollama."""
+    raw = list(getattr(router, "last_errors", None) or [])
+    errs = " ".join(raw).lower()
     if "repeat" in errs:
         return "my AI got stuck repeating itself on that one (I already retried with different settings). Ask again, or ask for a smaller piece"
-    if "connection" in errs or "refused" in errs or "not running" in errs or not errs:
-        return "my AI engine (Ollama) isn't answering. Open the AI model page and press Start, then ask again"
     if "timed out" in errs or "timeout" in errs:
-        return "my AI took too long. A smaller model (or asking for less at once) is faster"
-    return "my AI engine couldn't finish that (" + errs[:120] + ")"
+        return "my AI took too long. A smaller or faster model may help"
+    if raw:
+        attempted = str(raw[0]).split(":", 1)[0].strip()
+        labels = {
+            "ollama": "Ollama",
+            "openai": "OpenAI",
+            "gemini": "Gemini",
+            "anthropic": "Claude",
+            "anthropic_fast": "Claude",
+            "openai_compatible": "your configured OpenAI-compatible provider",
+        }
+        provider = labels.get(attempted.lower(), attempted or "configured AI provider")
+        if any(word in errs for word in ("connection", "refused", "not running", "unreachable")):
+            return f"{provider} isn't responding. Check that provider's connection and settings, then try again"
+        return f"{provider} couldn't finish that ({errs[:120]})"
+    mode = str(router.cfg.get("brain.mode", "auto") or "auto").lower()
+    if mode == "cloud" and router.cfg.get("brain.allow_paid_calls", False):
+        return "your selected cloud AI providers aren't responding. Check the provider connection and settings, then try again"
+    return "your local AI model isn't responding. Check that your selected local provider is running and configured, then try again"

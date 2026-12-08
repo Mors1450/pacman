@@ -4,6 +4,7 @@ how long the interruption takes. What cannot be tested here (a real microphone, 
 on Windows, which synthesises these same sentences, recognises them with the real model and pushes them through this same pipeline."""
 import io
 import json
+import queue
 import sys
 import threading
 import time
@@ -283,6 +284,39 @@ class BargeInReal(PMCase):
         v.shut_up()
         self.assertTrue(v._q.empty())
 
+
+
+class SpeakerQueueRace(PMCase):
+    def test_sentence_queued_while_worker_is_exiting_is_not_stranded(self):
+        app = self.make_app()
+        v = Voice(app.cfg, lambda *_: None)
+        v.engine = lambda: "fake"
+        entered, release, spoken = threading.Event(), threading.Event(), []
+
+        class PausingEmptyQueue(queue.Queue):
+            first = True
+            def get(self, block=True, timeout=None):
+                if self.first:
+                    self.first = False
+                    entered.set()
+                    release.wait(2)
+                    raise queue.Empty
+                return super().get(block=block, timeout=timeout)
+
+        v._q = PausingEmptyQueue()
+        v._say_now = lambda text: (spoken.append(text), spoken and release.set(), spoken and spoken_event.set())
+        spoken_event = threading.Event()
+        worker = threading.Thread(target=v._speaker_loop, name="tts-race-test", daemon=True)
+        v._speaker = worker
+        worker.start()
+        self.assertTrue(entered.wait(1))
+        v.speak("A clear sentence to speak.")
+        release.set()
+        self.assertTrue(spoken_event.wait(2), "the sentence was stranded after the old speaker worker exited")
+        self.assertEqual(spoken, ["A clear sentence to speak."])
+        # Let the worker exit instead of leaving its normal 30-second idle wait behind.
+        v._q.get = lambda block=True, timeout=None: (_ for _ in ()).throw(queue.Empty())
+        worker.join(1)
 
 class BargeInDetector(unittest.TestCase):
     def test_sensitivity_changes_how_readily_it_fires(self):

@@ -71,6 +71,26 @@ class ProviderRouting(PMCase):
         self.assertNotIn("cloud_test", app.router.arms("hard"))
 
 
+
+class ProviderFailureMessages(PMCase):
+    def test_connection_error_names_the_provider_instead_of_assuming_ollama(self):
+        from pacman_ai.core.router import why_no_model
+        app = self.make_app()
+        app.router.last_errors = ["gemini: connection failed: refused"]
+        message = why_no_model(app.router)
+        self.assertIn("Gemini", message)
+        self.assertNotIn("Ollama", message)
+
+    def test_cloud_mode_without_provider_errors_does_not_blame_local_ollama(self):
+        from pacman_ai.core.router import why_no_model
+        app = self.make_app()
+        app.cfg.set("brain.mode", "cloud")
+        app.cfg.set("brain.allow_paid_calls", True)
+        app.router.last_errors = []
+        message = why_no_model(app.router)
+        self.assertIn("cloud AI providers", message)
+        self.assertNotIn("Ollama", message)
+
 class OpenAICompatibleProvider(PMCase):
     def backend(self, url="http://127.0.0.1:1234/v1", model="test-model", vault=None):
         from pacman_ai.core.brain import OpenAICompatibleBackend
