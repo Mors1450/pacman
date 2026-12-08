@@ -130,6 +130,8 @@ def intent(text: str) -> dict | None:
     # These are read-only status actions and safe to execute on the instant path.
     if low == "autopilot.status":
         return _tool("autopilot.status", {})
+    if re.fullmatch(r"(?:what have you (?:worked on|done|been doing) while i was (?:out|away|gone)|what did you do while i was (?:out|away|gone)|what have you been working on while i was (?:out|away|gone))", low):
+        return _tool("autopilot.status", {})
     mission_status = re.fullmatch(r"mission\.status(?:\s+#?(\d+))?", low)
     if mission_status:
         return _tool("mission.status", {"id": mission_status.group(1) or ""})
@@ -246,6 +248,7 @@ def intent(text: str) -> dict | None:
         (r"^(?:inspect|analy[sz]e) (?:my |this |the )?(?:project|codebase)(?: and (?:find|look for|check for|report) (?:any )?(?:bugs|problems|issues|errors))?$|^find (?:the )?bugs in (?:my |this |the )?(?:project|code|repo)$", lambda m: _tool("dev.scan_project", {"path": "."})),
         (r"^fix (?:the |all )?(?:errors|bugs|failures|failing tests?) and (?:re-?)?run (?:the )?tests?$|^(?:run|rerun) (?:the |my )?tests?(?: and fix (?:them|the errors|failures))?$", lambda m: _tool("dev.test", {"path": "."})),
         (r"^(?:create|make|start|build|write)(?: me)? (?:a |an )?(?:new )?(python|node|javascript|web|flask|cli) (?:app|application|project|program|script)(?: (?:for|that|to) (.+))?$", lambda m: _tool("code.build", {"spec": (m.group(2) or "a small starter " + m.group(1) + " application with tests").strip(), "path": "projects/new_" + m.group(1)})),
+        (r"^(?:build|make|create|write)(?: me)? (?:something|anything|a small app|a small project) in (python|node|javascript)$", lambda m: _tool("code.build", {"spec": "Build a polished, practical " + m.group(1) + " command-line task manager with add, list, complete and delete commands, clear help, persistent local storage, and a unittest suite.", "path": "projects/" + m.group(1) + "_task_manager", "lang": m.group(1)})),
         (r"^(?:explain|describe|summari[sz]e|walk me through) (?:this |the |my )?(?:repo|repository|project|codebase)$", lambda m: _tool("dev.scan_project", {"path": "."})),
         (r"^what(?:'s| do i have| have i got| is) (?:planned|on|scheduled)(?: for)? (?:today|my calendar)\??$|^what do i have (?:planned|on|scheduled)(?: today)?\??$|^what(?:'s| is) (?:on )?my (?:day|schedule)(?: today)?\??$", lambda m: _tool("calendar.today", {})),
         (r"^(?:summari[sz]e|recap|tell me) (?:what|everything) i (?:worked on|did|was doing)(?: (yesterday|today|this week|this morning|this afternoon))?\??$", lambda m: _tool("activity.summary", {"when": m.group(1) or "yesterday"})),
@@ -306,6 +309,7 @@ def intent(text: str) -> dict | None:
         (r"^(?:handle|go through|sort out|deal with|take care of|clear out|triage|work through)\s+(?:all\s+)?(?:of\s+)?(?:my\s+)(?:unread\s+)?(inbox|e-?mails?|mail|messages)(?:\s+(?:in the background|for me))?$",
          lambda m: _tool("autopilot.start", {"goal": "Go through my unread email: triage it, summarise what matters, and DRAFT replies for anything that needs one (save drafts as notes or files). Do not send, delete or move anything - queue it for my approval."}, "Working on your inbox in the background")),
         (r"^autopilot\s*[:,]\s*(.{8,300})$|^(?:in the background|in the background please)[:,]?\s+(.{8,300})$|^((?:go through|sort|organi[sz]e|tidy|clean|research|summari[sz]e|review|triage|draft|compile|look into|investigate|collect|gather|prepare|plan|audit|scan|catalogue|categori[sz]e)\b.{4,280}?)\s+in the background$", lambda m: _tool("autopilot.start", {"goal": (m.group(1) or m.group(2) or m.group(3)).strip()}, "On it in the background")),
+        (r"^(?:make|build|create|give me) (?:a )?(?:better|smarter|improved) version of (?:yourself|pakman)(?: pakman)?$", lambda m: _tool("evolve.run", {})),
         (r"^(?:autopilot|background jobs?)(?: status)?$|^what(?:'s| is) (?:autopilot|the (?:background )?job|the autopilot) (?:doing|up to)$", lambda m: _tool("autopilot.status", {})),
         (r"^(?:show|list|what(?:'s| are| is)) (?:my |the )?(?:checkpoints?|(?:actions? )?(?:waiting|pending)(?: for (?:my )?(?:approval|ok))?|pending (?:approvals?|actions?))$|^what(?:'s| is) waiting for (?:my )?(?:approval|ok)$", lambda m: _tool("autopilot.checkpoints", {})),
         (r"^(?:cancel|stop) (?:the )?autopilot(?: job)?$", lambda m: _tool("autopilot.cancel", {})),
