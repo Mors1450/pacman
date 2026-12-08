@@ -18,11 +18,11 @@ FIXED = {"files": {"calc.py": "def add(a, b):\n    return a + b\n"}, "notes": "f
 
 class CodeAgentTests(PMCase):
     def test_unspecified_and_relative_projects_go_under_documents(self):
-        home = Path(self.home) / "profile"
+        home = (Path(self.home) / "profile").resolve()
         home.mkdir()
         with mock.patch("pacman_ai.dev.codeagent.Path.home", return_value=home):
-            self.assertEqual(CodeAgent.project_path(""), home / "Documents" / "PakmanProjects" / "new_project")
-            self.assertEqual(CodeAgent.project_path("projects/new_python"), home / "Documents" / "PakmanProjects" / "projects" / "new_python")
+            self.assertEqual(CodeAgent.project_path(""), (home / "Documents" / "PakmanProjects" / "new_project").resolve())
+            self.assertEqual(CodeAgent.project_path("projects/new_python"), (home / "Documents" / "PakmanProjects" / "projects" / "new_python").resolve())
             with self.assertRaises(ValueError):
                 CodeAgent.project_path("../outside")
 
