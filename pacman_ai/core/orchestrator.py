@@ -316,7 +316,7 @@ class Orchestrator:
                 ]
         if agent_choice.required_tool:
             system += "\nREQUIRED SPECIALIST TOOL: " + agent_choice.required_tool + ". Use this tool for the requested specialist work.\n"
-            if self.cfg.get("brain.native_tools", True) and not profile.chitchat and not lean:
+            if self.cfg.get("brain.native_tools", True):
                 required_schemas = self.registry.schemas([agent_choice.required_tool])
                 have_tools = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
                 missing_tools = [t_ for t_ in required_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_tools]
