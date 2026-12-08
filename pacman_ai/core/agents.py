@@ -106,8 +106,14 @@ class AgentDirector:
                 (
                     "SPECIALIST: SOFTWARE ENGINEER. Inspect existing code and conventions before editing. "
                     "Make the smallest complete change, add or update regression tests, run relevant checks, "
-                    "inspect failures and fix them. Do not claim builds or tests passed unless they actually ran."
+                    "inspect failures and fix them. For a request to build or create a project, use code.build "
+                    "to create the files in the managed project workspace and run its tests; do not merely paste "
+                    "sample code or claim that files were created. For debugging or repository work, choose the "
+                    "specific inspection and test tools that fit the request. Do not claim builds or tests passed "
+                    "unless they actually ran."
                 ),
+                required_tool=("code.build" if re.search(r"\\b(?:build|create|make|write)\\b", text, re.I) else ""),
+                force_model=True,
             )
         if _RESEARCH.search(text) or (profile is not None and getattr(profile, "domain", "") == "web"):
             return AgentChoice(
