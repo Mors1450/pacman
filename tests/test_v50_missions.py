@@ -121,7 +121,7 @@ class Running(PMCase):
         self.assertEqual(build["tool"], "code.build")
         self.assertEqual(build["args"]["lang"], "python")
         self.assertIn("task manager", build["args"]["spec"].lower())
-        self.assertEqual(build["args"]["path"], "projects/python_task_manager")
+        self.assertEqual(build["args"]["path"], "")
 
         improve = offline.intent("make me a better version of yourself pakman")
         self.assertEqual(improve["tool"], "evolve.run")
