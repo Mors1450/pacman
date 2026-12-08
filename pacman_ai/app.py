@@ -170,7 +170,7 @@ class PacMan:
         self.presence = Presence(self.cfg)
         self.autopilot = Autopilot(self)
         from .core.smalltalk import SmallTalk
-        self.smalltalk = SmallTalk(self.cfg)
+        self.smalltalk = SmallTalk(self.cfg, self.registry)
         self.orchestrator.dialog, self.orchestrator.diag, self.orchestrator.styler = self.dialog, self.diag, self.style
         self.orchestrator.smalltalk = self.smalltalk
         self.services = Services(self.cfg, self.vault, _browser.open_url, lambda name: _apps.open_app(name))
