@@ -39,6 +39,24 @@ def _truthy(v) -> bool:
     return str(v).strip().lower() in ("1", "true", "yes", "y", "on")
 
 
+def _code_build_risk(app, args: dict) -> tuple[int, str]:
+    """A direct user-requested build may write inside Pakman's dedicated project workspace.
+
+    Arbitrary absolute destinations still require explicit approval.
+    """
+    try:
+        root = app.code_agent.project_path(args.get("path", ""))
+        workspace = (Path.home() / "Documents" / "PakmanProjects").resolve()
+        if root != workspace:
+            root.relative_to(workspace)
+            return 1, f"Create and test a project inside Pakman's managed workspace: {root}"
+    except ValueError:
+        pass
+    except Exception as exc:  # invalid destinations fail closed
+        return 3, f"Validate and write the requested project destination ({type(exc).__name__})"
+    return 3, f"Write code to a custom project destination: {app.code_agent.describe_project_path(args.get('path', ''))}"
+
+
 
 def _mode_or_routine(app, mode: str) -> str:
     """'study mode' may be a routine YOU saved (a protocol with exactly that name) - that wins over the built-in operating mode of the same name."""
@@ -212,10 +230,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("web.session_read", "Read a web page using your saved login session (school portals etc.)", {"url": "https page", "profile?": "saved login name (default school)", "max_chars?": "limit"},
       lambda url, profile="school", max_chars=8000: webprofile.read(url, profile, _num(max_chars, 8000, int),
                                                                      allow_private=bool(cfg.get("school.allow_private", False))), 1, untrusted=True)
-    T("code.build", "Write code for a request INTO a project folder, run its tests in the sandbox and keep fixing until they pass. Asks you first.",
+    T("code.build", "Build code in Pakman's managed project workspace, run tests in the sandbox and fix failures. Custom absolute destinations require approval.",
       {"spec": "what to build or change", "path?": "project folder (default: a new folder under Documents\\PakmanProjects)", "test_cmd?": "test command (auto-detected if omitted)", "rounds?": "max fix rounds (default 5)", "lang?": "python|node|..."},
       lambda spec, path="", test_cmd=None, rounds=5, lang="python": app.code_agent.run(spec, path, test_cmd or None, _num(rounds, 5, int), lang),
-      lambda a: (3, "Pakman will write code into " + short(app.code_agent.describe_project_path(a.get("path", "")), 100) + " and run tests: " + short(str(a.get("spec", "")), 100)))
+      lambda a: _code_build_risk(app, a))
     T("homework.help", "Understand an assignment: step-by-step worked solution with explanations, or check your own attempt",
       {"what?": "question or topic", "homework_id?": "id from school.homework", "path?": "assignment file (pdf/docx/txt/image)", "attempt?": "your own answer to check"},
       lambda what="", homework_id=None, path="", attempt="": app.study.help(what, _num(homework_id, None, int) if homework_id else None, path, attempt),
