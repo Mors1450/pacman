@@ -45,6 +45,11 @@ class FakeSD:
             return devs
         return devs[1 if dev is None and kind == "output" else 0 if dev is None else dev]
 
+    def RawInputStream(self, **k):
+        s = FakeStream(**k)
+        self.streams.append(s)
+        return s
+
     def RawOutputStream(self, **k):
         s = FakeStream(**k)
         self.streams.append(s)
@@ -53,14 +58,10 @@ class FakeSD:
 
 
 class MicrophoneFailover(PMCase):
-    def test_missing_saved_microphone_falls_back_to_windows_default(self):
+    def test_missing_explicit_microphone_does_not_silently_switch_devices(self):
         from pacman_ai.winapp.audio import _open_input
-        stream, index, name, rate, channels = _open_input(FakeSD(), "Old Bluetooth Headset", 16000)
-        self.assertEqual(index, 0)
-        self.assertEqual(name, "Mic (ME6S)")
-        self.assertEqual(rate, 16000)
-        self.assertEqual(channels, 1)
-        stream.close()
+        with self.assertRaisesRegex(RuntimeError, "choose another microphone or set input device to auto"):
+            _open_input(FakeSD(), "Old Bluetooth Headset", 16000)
 
     def test_saved_microphone_is_still_preferred_when_available(self):
         from pacman_ai.winapp.audio import _open_input
