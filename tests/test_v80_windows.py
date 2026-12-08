@@ -26,7 +26,7 @@ from pacman_ai.security import monitor_win
 
 class PythonLauncherTests(unittest.TestCase):
     def test_windows_store_python_alias_uses_the_running_interpreter(self):
-        running = str(Path(sys.executable).resolve())
+        running = os.path.abspath(sys.executable)                 # what python_cmd() returns (resolve() follows Linux symlinks)
         with mock.patch.object(compat, "IS_WIN", True), \
              mock.patch.object(compat.shutil, "which", side_effect=lambda name: {
                  "python": r"C:\Users\caleb\AppData\Local\Microsoft\WindowsApps\python.exe",

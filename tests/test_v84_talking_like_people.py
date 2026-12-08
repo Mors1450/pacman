@@ -633,7 +633,7 @@ class AbilitiesTests(unittest.TestCase):
             def runTest(self): pass
         t = T(); t.setUp(); self.addCleanup(t.tearDown)
         app = t.make_app()
-        self.assertIn("I can do", abilities.catalog(app.registry))
+        self.assertIn("registered tools", abilities.catalog(app.registry))     # the full list ("list every ability"); the short answer is highlights()
         self.assertEqual(offline.intent("what can you do")["tool"], "abilities.list")
         rows = abilities.selftest(app.registry, per_tool_secs=3, only="memory.")
         self.assertTrue(any(r["name"] == "memory.about_me" and r["state"] == "works" for r in rows), rows)
@@ -838,11 +838,11 @@ class DoThingsRoutingTests(unittest.TestCase):
 class BrainPromptTests(unittest.TestCase):
     def test_prompt_is_windows_aware_and_action_first(self):
         from pacman_ai.core import context
-        text = context.SYSTEM.format(name="Pakman", owner="Kaleb", address="sir", now="now", machine="", os="Windows", sections="", tools="")
+        text = context.SYSTEM.format(name="Pakman", owner="Kaleb", address="", now="now", machine="", os="Windows", sections="", tools="", work=context.WORK)
         self.assertIn("Windows PC", text)
         self.assertNotIn("Kali", text)
         self.assertIn("ACT, don't promise", text)
-        self.assertIn("Check your work", text)
+        self.assertIn("Verify. Check that important actions actually worked", text)
 
 
 class ReadLastTests(unittest.TestCase):

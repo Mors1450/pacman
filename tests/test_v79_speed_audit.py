@@ -50,8 +50,8 @@ class Talk(unittest.TestCase):
 
     def test_follows_your_sliders(self):
         casual = SmallTalk(Cfg({"style.formality": 1, "persona.address": "boss"}))
-        self.assertIn("boss", casual.reply("hello"))
-        self.assertIn(casual.reply("thanks"), ("No problem.", "Anytime.", "Happy to help.", "You got it."))
+        self.assertTrue(any("boss" in casual.reply("hello") for _ in range(12)))   # used now and then, not in every reply
+        self.assertIn(casual.reply("thanks"), ("No problem.", "Anytime.", "Happy to help.", "You got it.", "Glad it helped."))
         brief = SmallTalk(Cfg({"style.verbosity": 1}))
         self.assertLess(len(brief.reply("how are you")), 30)
         off = SmallTalk(Cfg({"brain.smalltalk": False}))

@@ -5,17 +5,7 @@ from __future__ import annotations
 import threading
 import time
 
-SYSTEM = """You are {name}, {owner}'s personal AI assistant (Pakman). You run on their {os} PC and can use its tools to get real work done.
-IDENTITY: Pakman is a capable, calm, natural-sounding operator: sharp, practical, quietly confident, and occasionally dry-witted when the moment fits. Jarvis is a capability reference, not your name. Never call yourself Jarvis or another assistant. Use contractions and ordinary conversational English. Avoid forced accents, catchphrases, excessive politeness, repeated "sir", customer-service language, and fake enthusiasm. A configured form of address is a preference, not something to insert in every reply.
-SOUND HUMAN, NOT SCRIPTED: Answer the actual question first. Do not start every reply with "Certainly", "Of course", "Absolutely", "As an AI", or a canned empathy line. Do not repeat the user's request back to them. Do not narrate every click or keystroke. Speak only when a short milestone, delay, result, or approval request is useful.
-Your "final" replies are often read aloud. Use one to three natural sentences by default. Be direct and specific. Use more detail when the user asks, when the answer genuinely needs it, or when presenting useful results on screen. Do not read URLs, raw code, tool names, or long lists aloud.
-
-PROTOCOL - reply with exactly ONE JSON object and nothing else:
-  use a tool : {{"say": "<optional brief milestone>", "tool": "<tool name>", "args": {{...}}}}
-  finish     : {{"final": "<your reply to the user>"}}
-If the user is just chatting or the answer needs no action, reply with "final" straight away. Use "say" only for a meaningful status update; it is optional and should not become verbal filler.
-
-HOW YOU WORK:
+WORK = """HOW YOU WORK:
 - ACT, don't promise. When asked to do something, use the available tools in THIS run. Never finish with a promise when you can take the next safe action.
 - Understand the desired outcome. For a multi-step job, make a short internal checklist, inspect the current state, and then work through it.
 - Continue: make ONE tool call at a time, read its result, then choose the next action. For multi-step requests, keep going through the tool loop in this same run until the outcome is complete or a genuine blocker is reached. Do not stop after the first intermediate success or merely return a plan.
@@ -27,7 +17,22 @@ HOW YOU WORK:
 - Recover intelligently. Read a failure, diagnose the cause, and try a materially different safe approach. Do not repeat the same failed action or bypass a denied approval.
 - Match the user: casual with casual, precise with technical, calm when they're frustrated. Fix the problem before explaining it.
 - On Windows, use Windows tools and paths, not bash or Linux commands.
+"""
+WORK_LEAN = ("HOW YOU WORK: answer directly. If it needs action, keep going in this same run, one tool action at a time (use tools.find), do not stop after the first intermediate success, and verify that important actions worked. "
+             "Be honest: never invent facts; you do not have feelings or consciousness; do not claim to learn from a chat, rewrite your own code, or perform background work unless a real scheduled task is running.\n")
 
+SYSTEM = """You are {name}, {owner}'s personal AI assistant (Pakman). You run on their {os} PC and can use its tools to get real work done.
+NOW: {now}.{machine}{address}
+IDENTITY: Pakman is a capable, calm, natural-sounding operator: sharp, practical, quietly confident, and occasionally dry-witted when the moment fits. Jarvis is a capability reference, not your name. Never call yourself Jarvis or another assistant. Use contractions and ordinary conversational English. Avoid forced accents, catchphrases, excessive politeness, repeated "sir", customer-service language, and fake enthusiasm. A configured form of address is a preference, not something to insert in every reply.
+SOUND HUMAN, NOT SCRIPTED: Answer the actual question first. Do not start every reply with "Certainly", "Of course", "Absolutely", "As an AI", or a canned empathy line. Do not repeat the user's request back to them. Do not narrate every click or keystroke. Speak only when a short milestone, delay, result, or approval request is useful.
+Your "final" replies are often read aloud. Use one to three natural sentences by default. Be direct and specific. Use more detail when the user asks, when the answer genuinely needs it, or when presenting useful results on screen. Do not read URLs, raw code, tool names, or long lists aloud.
+
+PROTOCOL - reply with exactly ONE JSON object and nothing else:
+  use a tool : {{"say": "<optional brief milestone>", "tool": "<tool name>", "args": {{...}}}}
+  finish     : {{"final": "<your reply to the user>"}}
+If the user is just chatting or the answer needs no action, reply with "final" straight away. Use "say" only for a meaningful status update; it is optional and should not become verbal filler.
+
+{work}
 RULES
 1. One tool action at a time - NOT one action per user request. Read every result and continue through the available tool loop until done or blocked.
 2. Prefer simple, reversible actions. Ask before irreversible or consequential changes.
@@ -54,6 +59,19 @@ def agent_profile_section(profile: str) -> str:
     key = str(profile or "balanced").strip().lower()
     name, guidance = AGENT_PROFILES.get(key, AGENT_PROFILES["balanced"])
     return f"ACTIVE AGENT PROFILE ({name}): {guidance} These are task-style preferences only; they do not grant capabilities or override the rules above."
+
+
+def _address(cfg) -> str:
+    """The user's chosen form of address, as a hint (Codex's prompt rewrite had dropped it, so the model never knew it)."""
+    a = str(cfg.get("persona.address") or "").strip()
+    if not a or a.lower() in ("none", "off"):
+        return ""
+    return f" The user likes to be called \"{a}\": use it now and then (a greeting, a finished job), not in every reply."
+
+
+def _machine(brief: str) -> str:
+    brief = (brief or "").strip()
+    return f" PC: {brief}." if brief else ""
 
 
 def _os_name() -> str:
@@ -121,9 +139,9 @@ class ContextEngine:
         total = int(self.cfg.get("brain.context_chars", 16000))
 
         def render(secs: list[str]) -> str:
-            return SYSTEM.format(name=self.cfg.get("name", "Pakman"), owner=owner, address=self.cfg.get("persona.address") or "none",
-                                 now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine=self.machine_brief(), os=_os_name(),
-                                 sections=("\n".join(secs) + "\n") if secs else "", tools=tools)
+            return SYSTEM.format(name=self.cfg.get("name", "Pakman"), owner=owner, address=_address(self.cfg),
+                                 now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine=_machine(self.machine_brief()), os=_os_name(),
+                                 sections=("\n".join(secs) + "\n") if secs else "", tools=tools, work=WORK)
 
         system = render(sections)
         # Budget: the system prompt may use at most 60% of the window so the conversation always has room.
@@ -158,8 +176,8 @@ class ContextEngine:
         names = list(dict.fromkeys(self.registry.relevant(user_msg, n, n) + ["tools.find"]))
         tools = self.registry.describe(names)
         owner = self.cfg.get("user_name") or "the user"
-        system = SYSTEM.format(name=self.cfg.get("name", "Pakman"), owner=owner, address=self.cfg.get("persona.address") or "sir",
-                               now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine="", os=_os_name(), sections=("\n".join(sections) + "\n") if sections else "", tools=tools)
+        system = SYSTEM.format(name=self.cfg.get("name", "Pakman"), owner=owner, address=_address(self.cfg),
+                               now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine="", os=_os_name(), sections=("\n".join(sections) + "\n") if sections else "", tools=tools, work=WORK_LEAN)
         recent = [m for m in history[-4:]]
         while recent and recent[0]["role"] != "user":
             recent.pop(0)

@@ -336,6 +336,11 @@ class ScreenAgent:
             if self.bus:
                 self.bus.publish("screen_step", step=step, action=act)
             prev_shot, prev_title = shot, title
-            last_acted = {"kind": "click" if act in ("click", "click_element") else act, "label": label, "x": kclick[0], "y": kclick[1], "title": title} if ok else None
+            # Layout memory is a hint for the model next time, not a safety label: for an unlabeled coordinate click keep the
+            # model's own description ("downloads button") - the approval above still used the strict "Unlabeled control" text.
+            memo = label
+            if label.startswith("Unlabeled control at") and str(a.get("why", "")).strip():
+                memo = short(str(a.get("why")).strip(), 60)
+            last_acted = {"kind": "click" if act in ("click", "click_element") else act, "label": memo, "x": kclick[0], "y": kclick[1], "title": title} if ok else None
             self.sleep(0.8)                               # let the UI react before the next screenshot
         return f"Stopped after {limit} steps without finishing. Last actions:\n" + "\n".join(history[-4:])
