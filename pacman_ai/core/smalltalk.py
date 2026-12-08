@@ -49,8 +49,9 @@ JOKES = [
 
 
 class SmallTalk:
-    def __init__(self, cfg):
+    def __init__(self, cfg, registry=None):
         self.cfg = cfg
+        self.registry = registry
         self.rng = random.Random()
         self._last: dict[str, int] = {}
         self._jokes: list[int] = []
@@ -145,8 +146,10 @@ class SmallTalk:
         if JOKE.match(t):
             return self._joke()
         if CAN.match(t):
-            from .abilities import HIGHLIGHTS
-            return ("I can control apps and windows, work with files and websites, play music, research topics, "
-                    "write and test code, remember useful context, and run multi-step jobs. Tell me the outcome "
-                    "you want; you don't need special commands. Say \"list every ability\" for the full catalogue.")
+            if self.registry is not None:
+                from .abilities import highlights
+                return highlights(self.registry)
+            return ("I can answer questions and help plan tasks. The actions I can actually perform depend on "
+                    "which tools, models and integrations are installed; ask me about a specific task and I'll "
+                    "tell you honestly whether I can do it.")
         return None
