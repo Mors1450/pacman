@@ -286,6 +286,43 @@ class BargeInReal(PMCase):
 
 
 
+class SpeakerQueueCancellationRace(PMCase):
+    def test_new_speech_is_not_drained_when_it_arrives_during_shut_up(self):
+        app = self.make_app()
+        v = Voice(app.cfg, lambda *_: None)
+        v.engine = lambda: "fake"
+        entered, release, spoken = threading.Event(), threading.Event(), []
+
+        class PausingDrainQueue(queue.Queue):
+            first = True
+            def get_nowait(self):
+                if self.first:
+                    self.first = False
+                    entered.set()
+                    release.wait(2)
+                return super().get_nowait()
+
+        v._q = PausingDrainQueue()
+        v._speaker = types.SimpleNamespace(is_alive=lambda: True)
+        v._say_now = spoken.append
+
+        stopper = threading.Thread(target=v.shut_up)
+        stopper.start()
+        self.assertTrue(entered.wait(1), "shut_up never began draining the queue")
+
+        speaker = threading.Thread(target=v.speak, args=("A fresh answer after interruption.",))
+        speaker.start()
+        release.set()
+        stopper.join(1)
+        speaker.join(1)
+
+        self.assertFalse(stopper.is_alive())
+        self.assertFalse(speaker.is_alive())
+        self.assertEqual(v._q.qsize(), 1, "new speech was removed by the previous turn's cancellation")
+        gen, sentence, last, follow = v._q.get_nowait()
+        self.assertEqual((gen, sentence, last, follow), (v._gen, "A fresh answer after interruption.", True, True))
+
+
 class SpeakerQueueRace(PMCase):
     def test_sentence_queued_while_worker_is_exiting_is_not_stranded(self):
         app = self.make_app()
