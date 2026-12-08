@@ -81,7 +81,7 @@ class Style:
             lines.append("Replies can run three or four sentences when it helps.")
         if self.formality <= 2:
             lines.append("Tone: relaxed and casual. Use natural contractions; keep it respectful and clear.")
-        elif self.formality >= 8:
+        elif self.formality >= 6:
             lines.append("Tone: formal and precise. Avoid slang.")
         else:
             lines.append("Tone: natural, confident and plainspoken. Use contractions. Be professional without sounding stiff or overly polite.")
