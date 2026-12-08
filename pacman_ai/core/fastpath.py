@@ -108,5 +108,5 @@ def whole_wins(prompt: str, intent, plans: list[dict] | None = None) -> bool:
 
 def direct_ok(tool: str, output: str, n_steps: int) -> bool:
     """May the model's first tool result be the final answer as-is?"""
-    limit = 2400 if tool in {"autopilot.status", "autopilot.checkpoints", "mission.status"} else MAX_ANSWER
+    limit = 8000 if tool in {"autopilot.status", "autopilot.checkpoints", "mission.status"} else MAX_ANSWER
     return n_steps == 1 and tool in DIRECT and 0 < len((output or "").strip()) <= limit
