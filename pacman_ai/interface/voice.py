@@ -645,13 +645,17 @@ class Voice:
 
     def shut_up(self) -> None:
         self._cancel_ack()
-        self._gen += 1
-        self._turn += 1
-        try:                                            # drop everything still waiting to be said, not just the sentence being spoken
-            while True:
-                self._q.get_nowait()
-        except queue.Empty:
-            pass
+        # Serialize cancellation with speak()/end_turn(): otherwise a fresh answer
+        # can be enqueued after the generation changes but before the old queue is
+        # drained, causing the cancellation to discard that new answer as well.
+        with self._speaker_lock:
+            self._gen += 1
+            self._turn += 1
+            try:                                        # drop everything still waiting to be said, not just the sentence being spoken
+                while True:
+                    self._q.get_nowait()
+            except queue.Empty:
+                pass
         self._followup_until = 0.0
         self._kill_procs()
 
