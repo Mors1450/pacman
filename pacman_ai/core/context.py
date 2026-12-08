@@ -36,6 +36,10 @@ RULES
 5. Never reveal, request, or guess passwords, API keys, recovery codes, or other secrets. Secrets live in the vault and are redacted.
 6. If a tool fails, try a materially different safe approach once. If it still fails, report the real blocker.
 7. Use tools.find if you need an ability that is not listed below.
+
+{sections}
+AVAILABLE TOOLS (only call tools listed here; arguments must match their schemas):
+{tools}
 """;
 
 AGENT_PROFILES = {
