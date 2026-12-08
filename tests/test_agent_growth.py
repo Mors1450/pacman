@@ -205,6 +205,8 @@ class AgentRouting(unittest.TestCase):
         choice = AgentDirector().select("build me something in python")
         self.assertEqual(choice.id, "software_engineer")
         self.assertIn("Inspect existing code", choice.instructions)
+        self.assertEqual(choice.required_tool, "code.build")
+        self.assertTrue(choice.force_model)
 
 
 if __name__ == "__main__":
