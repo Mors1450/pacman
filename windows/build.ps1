@@ -13,6 +13,8 @@ function Download($url, $out) {
 $PiperUrl = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
 $VoiceName = "en_US-ryan-high"
 $VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high"
+$JarvisVoice = "en_GB-alan-medium"                     # calm British male: the default voice (the user asked for a calm British Jarvis)
+$JarvisBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium"
 $VoskUrl = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
 $WhisperBase = "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/main"
 $WhisperModelName = "distil-small.en"
@@ -72,6 +74,8 @@ Copy-Item "$tmp\piper" "$App\piper" -Recurse -Force
 New-Item -ItemType Directory -Force "$App\voices" | Out-Null
 Download "$VoiceBase/$VoiceName.onnx" "$App\voices\$VoiceName.onnx"
 Download "$VoiceBase/$VoiceName.onnx.json" "$App\voices\$VoiceName.onnx.json"
+Download "$JarvisBase/$JarvisVoice.onnx" "$App\voices\$JarvisVoice.onnx"
+Download "$JarvisBase/$JarvisVoice.onnx.json" "$App\voices\$JarvisVoice.onnx.json"
 New-Item -ItemType Directory -Force "$App\models" | Out-Null
 Download $VoskUrl "$tmp\vosk.zip"
 Expand-Archive "$tmp\vosk.zip" -DestinationPath "$App\models" -Force

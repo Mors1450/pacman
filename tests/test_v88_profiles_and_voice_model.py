@@ -87,7 +87,7 @@ class BundledSpeechModel(PMCase):
 
 
 class PakmanVoiceDefault(PMCase):
-    def test_auto_voice_prefers_ryan_high_but_respects_explicit_choice(self):
+    def test_auto_voice_prefers_british_alan_but_respects_explicit_choice(self):
         app = self.make_app()
         with tempfile.TemporaryDirectory() as root:
             voices = Path(root) / "voices"
@@ -96,9 +96,9 @@ class PakmanVoiceDefault(PMCase):
                 (voices / f"{name}.onnx").write_bytes(b"model")
             with mock.patch("pacman_ai.interface.voice.paths.home", return_value=Path(root)):
                 voice = Voice(app.cfg, lambda _text: None)
-                self.assertEqual(Path(voice.piper_model()).name, "en_US-ryan-high.onnx")
-                app.cfg.set("voice.piper_voice", "en_GB-alan-medium")
-                self.assertEqual(Path(voice.piper_model()).name, "en_GB-alan-medium.onnx")
+                self.assertEqual(Path(voice.piper_model()).name, "en_GB-alan-medium.onnx")   # calm British Jarvis by default (user, 2026-12-08)
+                app.cfg.set("voice.piper_voice", "en_US-ryan-high")
+                self.assertEqual(Path(voice.piper_model()).name, "en_US-ryan-high.onnx")    # an explicit choice still wins
 
     def test_voice_setup_installs_ryan_high_as_the_default(self):
         from pacman_ai.interface import voice_setup

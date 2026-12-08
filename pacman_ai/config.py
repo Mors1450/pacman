@@ -118,8 +118,8 @@ DEFAULTS: dict = {
         "force_windows_voice": False,        # Settings > Voice: use the built-in Windows voice instead of Piper
         "hear_confirmed": False,             # you pressed Yes on "Can you hear me?" (until then the Pakman screen asks once per launch)
         "piper_voice": "",                   # name of an installed voice in ~/.pacman/voices (see: pacman-ai voice-setup --list)
-        "speed": 1.15,                       # speaking speed (0.5 - 2.0); 1.15 is a natural conversational pace
-        "volume": 1.0, "pause": 0.06,        # voice loudness (0.05-1) and the gap between sentences (seconds)
+        "speed": 1.0,                        # speaking speed (0.5 - 2.0); 1.0 is a calm, unhurried Jarvis pace
+        "volume": 1.0, "pause": 0.14,        # voice loudness (0.05-1) and the gap between sentences (seconds)
         "vad_sensitivity": 6, "interrupt_sensitivity": 6,   # 1-10: how readily it notices you speaking / talking over it
         "echo_cancel": True, "echo_parts": 16,   # hear you over its own voice on speakers (interface/aec.py); 16 parts = up to 0.8 s of speaker delay
         "auto_gain": True,                   # raise a quiet microphone to a healthy level (interface/agc.py)
@@ -148,6 +148,7 @@ DEFAULTS: dict = {
         "approve_by_voice": True,            # answer "yes"/"no" out loud when Pakman asks (high-risk actions need the word "approve")
     },
     "audio": {"input_device": "auto", "output_device": "auto", "mic_gain": "auto"},       # "auto" = whatever Windows has selected in Sound settings
+    "config_version": 3,                     # see migrate(): bumps change old shipped defaults in saved configs
     "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "check_updates": True, "update_url": "https://github.com/Mors1450/pacman/releases/download/v4-latest/latest.json", "update_skip": "", "setup_done": False, "hotkey": "ctrl+alt+space", "hotkey_opens": "mini"},
     "routines": {"enabled": True},
     "lectures": {"local_only": True, "keep_audio": False, "reminder_minutes": 20, "max_hours": 3},
@@ -210,6 +211,32 @@ if os.name == "nt":
     _windows_defaults()
 
 
+CONFIG_VERSION = 3
+
+
+def migrate(saved: dict) -> dict:
+    """Upgrade a saved config from an older Pakman. config.json stores EVERY value, including defaults the user never
+    touched, so a changed default never reached existing installs (found on the user's PC: Whisper stayed off because the
+    old default "vosk" was saved, and auto-updates stayed off because the old empty update_url was saved). Only values that
+    equal an old shipped default are changed; anything the user picked is kept. Runs once per version step."""
+    ver = int(saved.get("config_version", 1) or 1)
+    if ver < 2:
+        voice, app = saved.get("voice"), saved.get("app")
+        if isinstance(voice, dict) and voice.get("stt_engine") == "vosk":
+            voice["stt_engine"] = DEFAULTS["voice"]["stt_engine"]          # Whisper re-hears requests when it's installed
+        if isinstance(app, dict) and app.get("update_url", None) == "":
+            app["update_url"] = DEFAULTS["app"]["update_url"]              # new versions are noticed by the app
+    if ver < 3:                                                           # calm British Jarvis pace (user's request, 2026-12-08)
+        voice = saved.get("voice")
+        if isinstance(voice, dict):
+            if voice.get("speed") == 1.15:
+                voice["speed"] = DEFAULTS["voice"]["speed"]
+            if voice.get("pause") == 0.06:
+                voice["pause"] = DEFAULTS["voice"]["pause"]
+    saved["config_version"] = CONFIG_VERSION
+    return saved
+
+
 class Config:
     def __init__(self, path: str | Path | None = None):
         self.path = Path(path) if path else paths.file("config.json")
@@ -231,6 +258,8 @@ class Config:
                             voice["chunk_bytes"] = 1600
                         if voice.get("ack_after_secs") == 1.4:
                             voice["ack_after_secs"] = 0.0
+                    if isinstance(saved, dict):
+                        migrate(saved)
                     _merge(self.data, saved)
                 except (OSError, ValueError):
                     pass

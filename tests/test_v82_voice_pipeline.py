@@ -422,9 +422,9 @@ class Speed(PMCase):
         self.assertEqual(volume, 40)
         self.assertEqual(fake.stdin.data, b"Pakman is ready.")
 
-    def test_default_speech_is_faster_than_before_and_adjustable(self):
+    def test_default_speech_is_calm_and_adjustable(self):
         app = self.make_app()
-        self.assertGreaterEqual(float(app.cfg.get("voice.speed")), 1.1)
+        self.assertEqual(float(app.cfg.get("voice.speed")), 1.0)                 # calm British Jarvis pace (user, 2026-12-08)
         from pacman_ai import paths
         m = paths.sub("voices") / "v.onnx"
         m.write_text("x", encoding="utf-8")
@@ -433,11 +433,11 @@ class Speed(PMCase):
         v._piper_bin, v._player = (lambda: ["piper"]), (lambda r, vol=1.0: ["play", str(vol)])
         cmd, player = v._tts_cmds("hi")
         scale = float(cmd[cmd.index("--length_scale") + 1])
-        self.assertLess(scale, 0.9)                                       # shorter length_scale = faster speech
+        self.assertEqual(scale, 1.0)                                      # the voice's natural, unhurried pace
         app.cfg.set("voice.speed", 1.5)
         scale2 = float(v._tts_cmds("hi")[0][v._tts_cmds("hi")[0].index("--length_scale") + 1])
         self.assertLess(scale2, scale)
-        self.assertEqual(cmd[cmd.index("--sentence_silence") + 1], "0.06")   # short natural pauses
+        self.assertEqual(cmd[cmd.index("--sentence_silence") + 1], "0.14")   # calm pauses between sentences
 
     def test_volume_setting_reaches_the_player(self):
         app = self.make_app()

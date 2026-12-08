@@ -35,12 +35,43 @@ _EMOJI = re.compile("[\U00010000-\U0010ffff☀-➿←-⇿⌀-⏿■-◿️]+")
 def sapi_command(speed: float, volume: int, voice: str = "") -> list[str]:
     """Speak stdin with the Windows built-in voice (System.Speech). Text arrives on stdin so quotes in it can never break the command."""
     rate = max(-10, min(10, round((speed - 1.0) * 10)))
-    pick = ""
     if voice:
         pick = "try{$s.SelectVoice(" + "'" + voice.replace("'", "''") + "')}catch{};"
+    else:   # no choice made: a British male voice if Windows has one (e.g. "Microsoft George"), then any British one
+        pick = ("try{$vs=$s.GetInstalledVoices()|%{$_.VoiceInfo};$v=($vs|?{$_.Culture.Name -eq 'en-GB' -and $_.Gender -eq 'Male'}|select -First 1);"
+                "if(-not $v){$v=($vs|?{$_.Culture.Name -eq 'en-GB'}|select -First 1)};if($v){$s.SelectVoice($v.Name)}}catch{};")
     script = ("[Console]::InputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
               f"$s.Rate={rate};$s.Volume={max(0, min(100, int(volume)))};{pick}$t=[Console]::In.ReadToEnd();if($t.Trim()){{$s.Speak($t)}}")
     return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]
+
+
+def piper_config(model: str) -> str | None:
+    """Voice files downloaded today often carry a settings file written by Piper 1.5, whose phoneme map also lists
+    diphthongs ("aɪ", "oʊ"...) as single symbols. The Piper program Pakman bundles rejects every sentence with
+    '"aɪ" is not a single codepoint' and makes NO sound (found in the user's piper_error.log). It phonemizes those
+    diphthongs as separate symbols anyway, so a copy of the settings without the multi-symbol entries is exactly what it
+    needs. Returns the path of that cleaned copy (kept beside Pakman's data, the original is untouched), or None when the
+    voice's own settings file is fine."""
+    src = model + ".json"
+    try:
+        st = os.stat(src)
+        with open(src, encoding="utf-8") as f:
+            conf = json.load(f)
+    except (OSError, ValueError):
+        return None
+    pmap = conf.get("phoneme_id_map")
+    if not isinstance(pmap, dict) or all(len(k) == 1 for k in pmap):
+        return None
+    conf["phoneme_id_map"] = {k: v for k, v in pmap.items() if len(k) == 1}
+    out = paths.sub("voices_fixed") / (os.path.basename(model) + ".json")
+    try:
+        if not out.is_file() or out.stat().st_mtime < st.st_mtime:
+            tmp = out.with_suffix(".tmp")
+            tmp.write_text(json.dumps(conf, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, out)
+    except OSError:
+        return None
+    return str(out)
 
 
 _PULSE: list = []
@@ -288,9 +319,10 @@ class Voice:
         # If the user has not explicitly chosen a voice, prefer the natural male
         # high-quality Ryan pack installed by voice-setup. Keep an explicit choice
         # authoritative, and use other installed voices as a fallback.
-        found.sort(key=lambda f: (0 if "en_US-ryan-high" in os.path.basename(f) else
-                                  1 if "en_US-lessac-high" in os.path.basename(f) else
-                                  2, "small" in f, f))
+        found.sort(key=lambda f: (0 if "en_GB-alan" in os.path.basename(f) else          # calm British male (the Jarvis the user asked for)
+                                  1 if "en_US-ryan-high" in os.path.basename(f) else
+                                  2 if "en_US-lessac-high" in os.path.basename(f) else
+                                  3, "small" in f, f))
         return found[0] if found else None
 
     def _piper_bin(self) -> list[str] | None:
@@ -378,7 +410,8 @@ class Voice:
             model = self.piper_model()
             st = self._style()
             speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)))
-            return (self._piper_bin() + ["--model", model, "--output-raw", "--length_scale", f"{1 / speed:.2f}", "--sentence_silence", str(self.cfg.get("voice.pause", 0.06))],
+            conf = piper_config(model)
+            return (self._piper_bin() + ["--model", model] + (["--config", conf] if conf else []) + ["--output-raw", "--length_scale", f"{1 / speed:.2f}", "--sentence_silence", str(self.cfg.get("voice.pause", 0.06))],
                     self._player(self._model_rate(model), user_vol * (st.volume if st else 1.0)))
         st = self._style()
         if eng == "sapi":

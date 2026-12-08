@@ -93,7 +93,7 @@ class SpeechHelpers(PMCase):
         v._player = lambda rate, vol=1.0: ["aplay", "-r", str(rate)]
         self.assertEqual(v.engine(), "piper")
         cmd, player = v._tts_cmds("hi")
-        self.assertEqual(cmd, ["piper", "--model", str(model), "--output-raw", "--length_scale", "0.87", "--sentence_silence", "0.06"])
+        self.assertEqual(cmd, ["piper", "--model", str(model), "--output-raw", "--length_scale", "1.00", "--sentence_silence", "0.14"])   # calm Jarvis defaults
         app.cfg.set("voice.speed", 1.25)
         self.assertIn("0.80", v._tts_cmds("hi")[0])
         self.assertEqual(player, ["aplay", "-r", "16000"])
