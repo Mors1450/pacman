@@ -216,7 +216,7 @@ class MissionGraph:
                 result=str(item.get("result", "")),
                 evidence=tuple(str(value) for value in item.get("evidence", [])),
                 error=str(item.get("error", "")),
-                retry_safe=bool(item.get("retry_safe", False)),
+                retry_safe=item.get("retry_safe") is True,
             ))
         return cls(restored, max_concurrency=int(snapshot.get("max_concurrency", 3)))
 
