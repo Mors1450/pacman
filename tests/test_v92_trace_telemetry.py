@@ -1,0 +1,44 @@
+"""Detailed, local-only task telemetry tests."""
+from base import PMCase
+
+
+class TraceTelemetryTests(PMCase):
+    def test_records_success_failure_provider_and_tool_steps(self):
+        app = self.make_app()
+        app.cfg.set("learning.record_traces", True)
+        run_id = app.traces.record_run(
+            "task-123", "user", "open the project", "Opened the project", True, "ollama/qwen3:8b",
+            agent="computer_operator", complexity="medium", domain="desktop", elapsed=2.5, model_calls=1,
+            steps=[
+                {"tool": "app.open", "ok": True, "summary": "Opened editor", "args": {"name": "editor"}, "elapsed": 0.4},
+                {"tool": "screen.read", "ok": False, "summary": "Could not read screen", "args": {}, "elapsed": 0.2},
+                {"tool": "browser.page", "ok": True, "summary": "private page content", "args": {}, "untrusted": True, "elapsed": 0.3},
+            ])
+        self.assertIsNotNone(run_id)
+        run = app.db.one("SELECT * FROM trace_runs WHERE id=?", (run_id,))
+        self.assertEqual(run["status"], "done")
+        self.assertEqual(run["provider"], "ollama/qwen3:8b")
+        self.assertEqual(run["step_count"], 3)
+        steps = app.db.query("SELECT * FROM trace_steps WHERE run_id=? ORDER BY step_index", (run_id,))
+        self.assertEqual([s["tool"] for s in steps], ["app.open", "screen.read", "browser.page"])
+        self.assertEqual(steps[0]["ok"], 1)
+        self.assertEqual(steps[1]["ok"], 0)
+        self.assertEqual(steps[2]["result"], "")
+        self.assertEqual(steps[2]["untrusted"], 1)
+
+        failed_id = app.traces.record_run("task-124", "desktop", "change setting", "Action failed", False, "gemini",
+                                          elapsed=4.0, steps=[])
+        failed = app.db.one("SELECT status FROM trace_runs WHERE id=?", (failed_id,))
+        self.assertEqual(failed["status"], "failed")
+        report = app.traces.run_report()
+        self.assertEqual(report["total"], 2)
+        self.assertEqual(report["completed"], 1)
+        self.assertEqual(report["failed"], 1)
+
+    def test_trace_opt_out_prevents_detailed_capture(self):
+        app = self.make_app()
+        app.cfg.set("learning.record_traces", False)
+        result = app.traces.record_run("task-125", "user", "private request", "answer", False, "cloud")
+        self.assertIsNone(result)
+        self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_runs")["n"], 0)
+        self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_steps")["n"], 0)
