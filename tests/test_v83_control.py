@@ -222,5 +222,42 @@ class SelfTestRobustness(unittest.TestCase):
             selftest._SAVE["fn"] = None
 
 
+
+class CapabilityCenter(PMCase):
+    def test_inventory_is_complete_sorted_and_does_not_execute_tools(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        hud = type("Hud", (), {"actions": True})()
+        gui = GuiApi(app, hud, on_quit=lambda: None)
+        app.registry.register(__import__("pacman_ai.ext.registry", fromlist=["Tool"]).Tool(
+            "test.read", "safe test capability", {}, lambda: self.fail("inventory must not execute tools"), 0, "test"))
+        app.registry.register(__import__("pacman_ai.ext.registry", fromlist=["Tool"]).Tool(
+            "test.write", "approval gated capability", {"target": "destination"}, lambda target: target, 2, "test"))
+        app.permissions.set("test.*", "ask")
+        result = gui.capabilities()
+        self.assertTrue(result["read_only"])
+        self.assertEqual(result["tool_count"], len(result["tools"]))
+        self.assertEqual(result["tools"], sorted(result["tools"], key=lambda row: (row["category"], row["name"])))
+        safe = next(row for row in result["tools"] if row["name"] == "test.read")
+        write = next(row for row in result["tools"] if row["name"] == "test.write")
+        self.assertEqual(safe["risk"], "read-only")
+        self.assertEqual(write["risk"], "medium")
+        self.assertEqual(write["required"], ["target"])
+        self.assertEqual(write["policy"], "ask")
+        self.assertEqual(result["emergency_stop"], bool(app.guardian.estopped))
+
+    def test_capabilities_endpoint_is_read_only_get_route(self):
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        hud = type("Hud", (), {"actions": True})()
+        gui = GuiApi(app, hud, on_quit=lambda: None)
+        status, payload, content_type = gui.get("/api/app/capabilities", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(content_type, "application/json")
+        data = __import__("json").loads(payload)
+        self.assertGreater(data["tool_count"], 0)
+        self.assertTrue(data["read_only"])
+
+
 if __name__ == "__main__":
     unittest.main()
