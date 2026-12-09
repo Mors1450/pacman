@@ -59,10 +59,47 @@ SCRIPT_BAD = [
 ]
 SCRIPT_EXT = {".sh", ".bash", ".py", ".pl", ".php", ".js", ".rb", ".ps1"}
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".cache", ".venv", "venv", ".mozilla", ".config", ".local", "snap", ".cargo", ".rustup", ".npm", ".pyenv", ".nvm"}
-CRITICAL_FILES = ["/etc/passwd", "/etc/group", "/etc/sudoers", "/etc/ssh/sshd_config", "/etc/hosts", "/etc/crontab",
-                  "/etc/ld.so.preload", "/etc/shadow", "~/.bashrc", "~/.profile", "~/.zshrc", "~/.ssh/authorized_keys",
-                  "~/.ssh/config"]
-HIGH_IMPACT = {"/etc/sudoers", "/etc/ld.so.preload", "~/.ssh/authorized_keys", "/etc/passwd", "/etc/shadow"}
+_POSIX_CRITICAL_FILES = [
+    "/etc/passwd", "/etc/group", "/etc/sudoers", "/etc/ssh/sshd_config", "/etc/hosts",
+    "/etc/crontab", "/etc/ld.so.preload", "/etc/shadow", "~/.bashrc", "~/.profile",
+    "~/.zshrc", "~/.ssh/authorized_keys", "~/.ssh/config",
+]
+_POSIX_HIGH_IMPACT = {"/etc/sudoers", "/etc/ld.so.preload", "~/.ssh/authorized_keys", "/etc/passwd", "/etc/shadow"}
+
+
+def critical_files(platform: str | None = None, environ: dict | None = None, home: str | None = None) -> list[str]:
+    """Return integrity targets for the active platform; never use Linux paths on Windows."""
+    platform = os.name if platform is None else platform
+    if platform != "nt":
+        return list(_POSIX_CRITICAL_FILES)
+    import ntpath
+    env = os.environ if environ is None else environ
+    user_home = home or env.get("USERPROFILE") or str(Path.home())
+    windows = env.get("WINDIR") or env.get("SystemRoot") or "C:\\Windows"
+    roaming = env.get("APPDATA") or ntpath.join(user_home, "AppData", "Roaming")
+    return [
+        ntpath.join(windows, "System32", "drivers", "etc", "hosts"),
+        ntpath.join(user_home, ".ssh", "authorized_keys"),
+        ntpath.join(user_home, ".ssh", "config"),
+        ntpath.join(user_home, "Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1"),
+        ntpath.join(user_home, "Documents", "WindowsPowerShell", "Microsoft.PowerShell_profile.ps1"),
+        ntpath.join(roaming, "Microsoft", "Windows", "PowerShell", "PSReadLine", "ConsoleHost_history.txt"),
+    ]
+
+
+def high_impact_files(platform: str | None = None, environ: dict | None = None, home: str | None = None) -> set[str]:
+    """Files whose unexpected modification/removal should be raised as high severity."""
+    platform = os.name if platform is None else platform
+    if platform != "nt":
+        return set(_POSIX_HIGH_IMPACT)
+    import ntpath
+    env = os.environ if environ is None else environ
+    user_home = home or env.get("USERPROFILE") or str(Path.home())
+    windows = env.get("WINDIR") or env.get("SystemRoot") or "C:\\Windows"
+    return {
+        ntpath.normcase(ntpath.join(windows, "System32", "drivers", "etc", "hosts")),
+        ntpath.normcase(ntpath.join(user_home, ".ssh", "authorized_keys")),
+    }
 
 
 def entropy(data: bytes) -> float:
@@ -190,6 +227,9 @@ class FileScanner:
 
     # ------------------------------------------------------------ permissions
     def suid_scan(self, roots=("/usr", "/bin", "/sbin", "/opt", "/home", "/tmp", "/var", "/srv"), seconds: float = 45) -> list[dict]:
+        # POSIX SUID/SGID permission bits have no equivalent Windows security meaning.
+        if os.name == "nt":
+            return []
         out, deadline = [], time.time() + seconds
         for root in roots:
             if not os.path.isdir(root):
@@ -218,6 +258,9 @@ class FileScanner:
         return out
 
     def world_writable(self, roots=("/etc", "/usr/local", "/opt"), limit: int = 30) -> list[dict]:
+        # POSIX "other write" bits are not a Windows ACL audit.
+        if os.name == "nt":
+            return []
         out = []
         for root in roots:
             for dp, dirs, files in os.walk(root, followlinks=False):
@@ -239,7 +282,7 @@ class FileScanner:
     # ------------------------------------------------------------ integrity
     def integrity_baseline(self, files: list[str] | None = None) -> int:
         n = 0
-        for f in files or CRITICAL_FILES:
+        for f in files or critical_files()
             p = os.path.expanduser(f)
             digest = _sha256(p)
             try:
@@ -258,11 +301,11 @@ class FileScanner:
             self.integrity_baseline()
             return []
         out = []
-        for f in CRITICAL_FILES:
+        for f in critical_files()
             p = os.path.expanduser(f)
             old = rows.get(f)
             exists = os.path.exists(p)
-            sev = "high" if f in HIGH_IMPACT else "medium"
+            sev = "high" if os.path.normcase(f) in high_impact_files() else "medium"
             if old is None:
                 if exists:
                     out.append({"sev": sev, "path": f, "reason": "new critical file appeared since the baseline"})
@@ -276,18 +319,20 @@ class FileScanner:
                 out.append({"sev": sev, "path": f, "reason": "contents changed since the baseline"})
             if (st.st_mode & 0o7777) != old["mode"]:
                 out.append({"sev": sev, "path": f, "reason": f"permissions changed ({oct(old['mode'])} -> {oct(st.st_mode & 0o7777)})"})
-        try:
-            if os.path.getsize("/etc/ld.so.preload") > 0:
-                out.append({"sev": "high", "path": "/etc/ld.so.preload", "reason": "ld.so.preload is non-empty (a common rootkit hook)"})
-        except OSError:
-            pass
+        if os.name != "nt":
+            try:
+                if os.path.getsize("/etc/ld.so.preload") > 0:
+                    out.append({"sev": "high", "path": "/etc/ld.so.preload", "reason": "ld.so.preload is non-empty (a common rootkit hook)"})
+            except OSError:
+                pass
         return out
 
     # ------------------------------------------------------------ ClamAV
     @staticmethod
     def clamav(targets: list[str], timeout: float = 600) -> list[dict]:
         if not shutil.which("clamscan"):
-            raise RuntimeError("ClamAV isn't installed (sudo apt install clamav && sudo freshclam)")
+            hint = "install ClamAV for Windows and add clamscan.exe to PATH" if os.name == "nt" else "sudo apt install clamav && sudo freshclam"
+            raise RuntimeError("ClamAV isn't installed (" + hint + ")")
         try:
             r = subprocess.run(["clamscan", "-r", "--infected", "--no-summary"] + [os.path.expanduser(t) for t in targets],
                                capture_output=True, text=True, timeout=timeout)
