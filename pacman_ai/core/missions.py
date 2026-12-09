@@ -138,6 +138,10 @@ class Missions:
                 part["status"], part["checkpoint"] = "failed", "launch_failed"
                 part["result"] = f"{type(exc).__name__}: {exc}"[:1000]
             self._persist(mission)
+        # Reconcile workers that completed before their event subscription observed the ID.
+        for part in parts:
+            self._sync(part)
+        self._persist(mission)
         return launched
 
     def resume(self, mid: int) -> str:
