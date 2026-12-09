@@ -81,6 +81,7 @@ class Missions:
                 part = {"prompt": str(item["prompt"]), "bid": item.get("bid"), "status": str(item.get("status", "queued")),
                         "result": str(item.get("result", "")), "attempts": int(item.get("attempts", 0) or 0),
                         "checkpoint": str(item.get("checkpoint", item.get("status", "queued"))),
+                        "retry_safe": item.get("retry_safe") is True,
                         "specialist_id": str(item.get("specialist_id", "")),
                         "role_id": str(item.get("role_id", "")), "role_name": str(item.get("role_name", ""))}
                 out.append(part)
@@ -117,7 +118,8 @@ class Missions:
         parts = [p for p in (parts or self.plan(goal)) if p.strip()][:MAX_PARTS]
         if len(parts) < 2:
             parts = [goal]                                       # not splittable: run as one background task
-        saved_parts = [{"prompt": p, "bid": None, "status": "queued", "result": "", "attempts": 0, "checkpoint": "queued"} for p in parts]
+        saved_parts = [{"prompt": p, "bid": None, "status": "queued", "result": "", "attempts": 0,
+                        "checkpoint": "queued", "retry_safe": False} for p in parts]
         mid = self.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)",
                           (goal[:500], "running", "", json.dumps(saved_parts), time.time()))
         m = {"id": mid, "goal": goal, "parts": saved_parts, "status": "running", "result": ""}
@@ -136,7 +138,7 @@ class Missions:
                 part["specialist_id"] = choice.id
                 if role is not None:
                     part["role_id"], part["role_name"] = role.id, role.name
-            if part["status"] not in ("queued", "interrupted"):
+            if part["status"] != "queued" and not (part["status"] == "interrupted" and part.get("retry_safe") is True):
                 continue
             part["status"], part["checkpoint"], part["bid"] = "running", "launched", None
             part["attempts"] = int(part.get("attempts", 0)) + 1
@@ -155,8 +157,8 @@ class Missions:
         self._persist(mission)
         return launched
 
-    def resume(self, mid: int, retry_failed: bool = False) -> str:
-        """Resume unfinished parts; optionally retry failed parts without repeating completed checkpoints."""
+    def resume(self, mid: int, retry_failed: bool = False, retry_interrupted: bool = False) -> str:
+        """Resume queued/safe interrupted parts; retrying unsafe interrupted work requires explicit user intent."""
         mission = self.live.get(int(mid))
         if mission is None:
             row = self.db.one("SELECT * FROM missions WHERE id=?", (int(mid),))
@@ -179,16 +181,29 @@ class Missions:
                 if part["status"] == "failed":
                     part["status"], part["checkpoint"], part["bid"] = "queued", "retry_queued", None
                     part["result"] = ""
-        pending = [p for p in mission["parts"] if p["status"] in ("queued", "interrupted")]
+        if retry_interrupted:
+            for part in mission["parts"]:
+                if part["status"] == "interrupted":
+                    part["status"], part["checkpoint"], part["bid"] = "queued", "retry_explicitly_requested", None
+        pending = [p for p in mission["parts"] if p["status"] == "queued" or
+                   (p["status"] == "interrupted" and p.get("retry_safe") is True)]
         if not pending:
-            suffix = " Failed parts are unchanged; pass retry_failed=true to retry them." if any(p["status"] == "failed" for p in mission["parts"]) else ""
-            return f"Mission #{mid} has no unfinished parts to resume.{suffix}"
+            notes = []
+            if any(p["status"] == "failed" for p in mission["parts"]):
+                notes.append("failed parts need retry_failed=true")
+            if any(p["status"] == "interrupted" for p in mission["parts"]):
+                notes.append("interrupted parts may have already performed actions; review them and pass retry_interrupted=true to rerun")
+            suffix = " " + "; ".join(notes) + "." if notes else ""
+            return f"Mission #{mid} has no safe unfinished parts to resume.{suffix}"
         mission["status"] = "running"
         mission["result"] = ""
         launched = self._launch(mission, pending)
         self._persist(mission)
         self._check_done(mission)
-        kind = "unfinished/failed" if retry_failed else "unfinished"
+        kinds = ["unfinished"] if not retry_failed else ["unfinished/failed"]
+        if retry_interrupted:
+            kinds.append("explicitly retried interrupted")
+        kind = " and ".join(kinds)
         return f"Resumed mission #{mid}: restarted {launched} {kind} part(s); completed checkpoints were preserved."
 
 
