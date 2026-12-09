@@ -236,7 +236,7 @@ tested; the tool for drawing a window wasn't installable in the build environmen
 - Summaries use your LOCAL model (`lectures.local_only`); anything the model adds is checked against the transcript and dropped if the transcript doesn't support it. With no model at all you
   still get the rule-based version. The notes say which was used. Speech recognition gets names and numbers wrong: the full timestamped transcript is always saved.
 
-**Terminal watcher** (`pacman-ai shell-hook --install`, bash/zsh/fish)
+**PowerShell diagnostics** (`pacman-ai run -- <command>` captures output and explains failures; the optional local failure watcher never reruns commands).
   docker permissions, git conflicts, full disks, ports in use, missing DNS...). It **never re-runs your command**; fixes are suggestions.
 - The hook records the command, its exit code and folder (not the output). For output-aware help run `pacman-ai run -- <command>` (copies stderr, explains on failure) then `pacman-ai explain`
   (adds a suggestion from your local model if you have one; terminal text is never sent to a cloud model). grep finding nothing, diff finding a difference, Ctrl-C and `| head` aren't "failures".

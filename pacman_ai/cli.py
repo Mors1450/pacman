@@ -401,24 +401,6 @@ def cmd_window(args):
     return run_window(make_app())
 
 
-def cmd_shell_hook(args):
-    """Install/uninstall/print the shell hook that lets Pakman see failed commands."""
-    from .computer import termwatch as tw
-    shell = args.shell or tw.detect_shell()
-    try:
-        if args.uninstall:
-            print("  " + tw.uninstall_hook(shell))
-        elif args.install:
-            print("  " + tw.install_hook(shell))
-            print("  It records the command, its exit code and folder (never the output; secrets masked), privately, on this PC.")
-            print("  Ask 'why did that fail' any time. For automatic notices:  pacman-ai config set termwatch.enabled true")
-        else:
-            print(tw.HOOKS[shell])
-    except ValueError as e:
-        print(f"  {RED}{e}{OFF}")
-        return 1
-
-
 def cmd_run(args):
     """Run a command; if it fails, explain why (reads its error output too). Usage: pacman-ai run -- make build"""
     from .computer import termwatch as tw
@@ -1102,11 +1084,6 @@ def build_parser() -> argparse.ArgumentParser:
     vr.add_argument("--forget", action="store_true", help="remove it from the keyring")
     vr.set_defaults(fn=cmd_vault_remember)
     sub.add_parser("window", help="desktop window with mic button, STOP button, tray icon and push-to-talk hotkey").set_defaults(fn=cmd_window)
-    sh = sub.add_parser("shell-hook", help="let Pakman see failed commands in your terminal (bash/zsh/fish)")
-    sh.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"])
-    sh.add_argument("--install", action="store_true", help="add it to your shell startup file")
-    sh.add_argument("--uninstall", action="store_true", help="remove it")
-    sh.set_defaults(fn=cmd_shell_hook)
     ru = sub.add_parser("run", help="run a command and explain it in plain words if it fails")
     ru.add_argument("command", nargs=argparse.REMAINDER)
     ru.set_defaults(fn=cmd_run)
