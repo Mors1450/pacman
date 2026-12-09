@@ -134,7 +134,10 @@ class Missions:
         launched = 0
         for part in parts:
             if not part.get("role_id"):
-                choice = self.agent_director.select(part["prompt"])
+                # Background workers run without conversation history; use the same profile inputs as
+                # Orchestrator so the displayed owner matches the specialist actually selected at runtime.
+                profile = self.router.profile(part["prompt"], False, 0)
+                choice = self.agent_director.select(part["prompt"], profile, False)
                 role = role_for_choice(choice.id)
                 part["specialist_id"] = choice.id
                 if role is not None:
