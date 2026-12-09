@@ -7,7 +7,7 @@ class TraceTelemetryTests(PMCase):
         app = self.make_app()
         app.cfg.set("learning.record_traces", True)
         run_id = app.traces.record_run(
-            "task-123", "user", "open the project", "Opened the project", True, "ollama/qwen3:8b",
+            "task-123", "user", "open the project", "Opened the project", True, "ollama", model="qwen3:8b",
             agent="computer_operator", complexity="medium", domain="desktop", elapsed=2.5, model_calls=1,
             steps=[
                 {"tool": "app.open", "ok": True, "summary": "Opened editor", "args": {"name": "editor"}, "elapsed": 0.4},
@@ -17,7 +17,8 @@ class TraceTelemetryTests(PMCase):
         self.assertIsNotNone(run_id)
         run = app.db.one("SELECT * FROM trace_runs WHERE id=?", (run_id,))
         self.assertEqual(run["status"], "done")
-        self.assertEqual(run["provider"], "ollama/qwen3:8b")
+        self.assertEqual(run["provider"], "ollama")
+        self.assertEqual(run["model"], "qwen3:8b")
         self.assertEqual(run["step_count"], 3)
         steps = app.db.query("SELECT * FROM trace_steps WHERE run_id=? ORDER BY step_index", (run_id,))
         self.assertEqual([s["tool"] for s in steps], ["app.open", "screen.read", "browser.page"])
