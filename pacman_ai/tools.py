@@ -204,8 +204,26 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     T("ui.invoke", "Activate a visible Windows button, link, checkbox, menu item or other control by its exact accessibility name using the native UI Automation pattern", {"name": "exact visible control name", "role?": "button|link|menu item|check box|radio button"}, 
       lambda name, role="": __import__("pacman_ai.winapp.uia", fromlist=["invoke"]).invoke(name, role), 2)
-    T("ui.elements", "List the buttons, links and fields in the active window with exact positions (accessibility tree; needs python3-pyatspi)", {}, _ui_elements, 0, untrusted=True)
-    T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; needs python3-pyatspi)", {"name": "label, e.g. Save", "double?": "true to double-click"},
+    T("ui.elements", "List the buttons, links and fields in the active window with exact positions (Windows UI Automation)", {}, _ui_elements, 0, untrusted=True)
+
+    def _screen_context():
+        aw = getattr(app, "awareness", None)
+        if aw is not None and cfg.get("awareness.enabled", True):
+            cur = aw.refresh() if aw.running else aw.current()
+        else:
+            cur = None
+        head = "I don't know which window you're in (window awareness is off in Settings)." if cur is None else (
+            f"You're in {cur['app']}" + (" (a private window - I don't read those)" if cur["private"] else f" - {cur['kind']}: {cur['thing']}"))
+        if cur is not None and cur["private"]:
+            return head
+        try:
+            body = _ui_elements()
+        except Exception as e:  # noqa: BLE001
+            body = f"(couldn't read the window's contents: {e})"
+        return head + "\nWhat's in it (untrusted, from the window itself):\n<untrusted_content>\n" + body + "\n</untrusted_content>"
+    T("screen.context", "What am I looking at? The app/file/page/error in front plus its visible text and controls (UI Automation, no screenshot). "
+      "Use for 'this', 'here', 'fix this', 'what does this mean'", {}, _screen_context, 1, untrusted=True)
+    T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; Windows UI Automation)", {"name": "label, e.g. Save", "double?": "true to double-click"},
       lambda name, double=False: _ui_click(name, _truthy(double)), 2)
     T("mouse.drag", "Drag from one point to another", {"x1": "from x", "y1": "from y", "x2": "to x", "y2": "to y"}, lambda x1, y1, x2, y2: mouse.drag(x1, y1, x2, y2), 2)
     T("mouse.scroll", "Scroll the window under the mouse", {"direction": "up|down", "amount?": "notches (default 3)"},

@@ -25,7 +25,7 @@ PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"
 
 # setting key -> (kind, extra).  Only these can be changed from the page; everything is validated.
 SETTINGS: dict[str, tuple[str, object]] = {
-    "app.orb": ("bool", None), "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.openai_compatible_url": ("url", 240),
+    "app.orb": ("bool", None), "awareness.enabled": ("bool", None), "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.openai_compatible_url": ("url", 240),
     "brain.openai_compatible_model": ("str", 120), "brain.openai_compatible_vision": ("bool", None),
     "brain.openai_url": ("url", 240), "brain.openai_model": ("str", 120), "brain.openai_vision": ("bool", None),
     "brain.gemini_url": ("url", 240), "brain.gemini_model": ("str", 120), "brain.gemini_vision": ("bool", None),
@@ -677,7 +677,8 @@ class GuiApi:
         return {"estop": a.guardian.estopped, "listening": mic_on,
                 "hearing": bool(v is not None and getattr(v, "listening", False)), "speaking": speaking,
                 "busy": bool(self._busy) or self.ctl.busy, "status": self.ctl.status_line(), "approvals": n, "browser": browser,
-                "screen": bool(getattr(a, "screen_watching", False))}
+                "screen": bool(getattr(a, "screen_watching", False)),
+                "aware": bool(getattr(getattr(a, "awareness", None), "running", False) and a.cfg.get("awareness.enabled", True))}
 
     def state(self) -> dict:
         a = self.app

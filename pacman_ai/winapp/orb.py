@@ -40,7 +40,7 @@ def describe(s: dict) -> dict:
         text = "Hearing you"
     else:
         text = "Listening" if s.get("listening") else "Idle (mic off)"
-    badges = [b for b, on in (("WEB", s.get("browser")), ("SCREEN", s.get("screen"))) if on]
+    badges = [b for b, on in (("WEB", s.get("browser")), ("SCREEN", s.get("screen")), ("AWARE", s.get("aware"))) if on]
     return {"dot": dot, "text": text[:48], "badges": badges, "stop_label": "stop"}
 
 

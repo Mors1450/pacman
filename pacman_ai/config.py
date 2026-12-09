@@ -162,6 +162,7 @@ DEFAULTS: dict = {
     },
     "audio": {"input_device": "auto", "output_device": "auto", "mic_gain": "auto"},       # "auto" = whatever Windows has selected in Sound settings
     "config_version": 3,                     # see migrate(): bumps change old shipped defaults in saved configs
+    "awareness": {"enabled": True},
     "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "orb": True, "check_updates": True, "update_url": "https://github.com/Mors1450/pacman/releases/download/v4-latest/latest.json", "update_skip": "", "setup_done": False, "hotkey": "ctrl+alt+space", "hotkey_opens": "mini"},
     "routines": {"enabled": True},
     "lectures": {"local_only": True, "keep_audio": False, "reminder_minutes": 20, "max_hours": 3},

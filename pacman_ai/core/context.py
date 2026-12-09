@@ -83,6 +83,7 @@ class ContextEngine:
     def __init__(self, cfg, registry, memory, kb, goals, mistakes, learning, machine_brief):
         self.cfg, self.registry, self.memory, self.kb = cfg, registry, memory, kb
         self.goals, self.mistakes, self.learning, self.machine_brief = goals, mistakes, learning, machine_brief
+        self.front_window = lambda: ""                   # set by the Windows app: which window the user is in (winapp/awareness.py)
         self.skills = None                                   # set by the app
         self._tl = threading.local()
 
@@ -100,6 +101,12 @@ class ContextEngine:
         mems = [m for m in self.memory.search(user_msg, 3 if lean else 5, expand=not lean) if m["kind"] not in ("preference",)]
         if mems:
             sections.append("RELEVANT MEMORIES:\n" + "\n".join(f"- ({m['kind']}) {m['text']}" for m in mems))
+        try:
+            fw = self.front_window()
+        except Exception:  # noqa: BLE001
+            fw = ""
+        if fw:
+            sections.append(fw)
         if lean:                                         # personal questions ("what's my dog's name") still get the memories that match
             return self._lean(user_msg, history, sections)
         try:

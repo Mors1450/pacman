@@ -98,6 +98,7 @@ class Runtime:
                          lambda: bool(self.app.cfg.get("voice.enabled")))
         has_tray = self.tray.start()
         self._start_hotkey()
+        self._start_awareness()
         self._start_orb()
         hidden = has_tray and (self.background or bool(self.app.cfg.get("app.start_minimized", False)))
         if not hidden:                                     # no tray means no way to get a hidden window back, so it is always shown then
@@ -228,6 +229,15 @@ class Runtime:
         if self.tray and ev.get("kind") in ("alert", "reminder", "proactive") and not (self.window and self.window.poll() is None):
             self.tray.notify(str(ev.get("message") or ev.get("text") or ""))
 
+    def _start_awareness(self) -> None:
+        """Which window you're in (WinEvent hook, titles only, in memory). Settings switch turns it off live."""
+        from .awareness import Awareness
+        aw = Awareness(enabled=lambda: bool(self.app.cfg.get("awareness.enabled", True)))
+        ok = aw.start()
+        self.app.awareness = aw
+        self.app.context.front_window = aw.section
+        self.app.audit.log("awareness", ok=ok, note=aw.error)
+
     def _start_orb(self) -> None:
         """The always-on-top status pill (mic light, what Pakman is doing, STOP). Settings > Status orb hides/shows it live."""
         from .orb import Orb
@@ -256,6 +266,8 @@ class Runtime:
                 self.hotkey.stop()
             if getattr(self, "orb", None):
                 self.orb.stop()
+            if getattr(self.app, "awareness", None):
+                self.app.awareness.stop()
             if self.tray:
                 self.tray.stop()
             if self.window is not None and self.window.poll() is None:

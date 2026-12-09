@@ -149,6 +149,8 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:what|which) (?:app|program|window|file|page|tab) (?:am i|is this|is that|i'm|im)(?: in| on| looking at| using)?(?: right now)?$",
+         lambda m: _tool("screen.context", {})),
         (r"^(?:my|the) ([a-z][\w ]{1,28}?) (?:site|page|website|portal) is (?:at )?((?:https?://)?[\w-]+(?:\.[\w-]+)+\S*)$",
          lambda m: _tool("browser.site_save", {"name": m.group(1), "url": m.group(2)})),
         (r"^(?:go|get|hop) (?:on|onto|to|into) (?:my |the )?(.+?) (?:and|then|to) (?:check|find|look at|look for|read|see|show me|get|tell me)(?: me)?(?: what)? (?:my |the |what |what's |whats )?(.+?)(?: is| are)?$",

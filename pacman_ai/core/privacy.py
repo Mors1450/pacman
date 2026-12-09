@@ -8,7 +8,7 @@ import os
 import re
 
 PRIVATE_HEADS = ("USER PREFERENCES", "RELEVANT MEMORIES", "SIMILAR PAST REQUESTS", "ACTIVE GOALS", "KNOWLEDGE BASE",
-                 "LESSONS LEARNED", "PROVEN RECIPES")
+                 "LESSONS LEARNED", "PROVEN RECIPES", "FRONT WINDOW")
 
 
 def private_blocks(sections: list[str]) -> list[str]:

@@ -51,6 +51,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("type pizza near me into 2", {"browser.type"}), ("read this page", {"browser.page"}),
     ("send my morning briefing to my phone", {"phone.push_briefing"}), ("message my phone saying the build finished", {"phone.push"}),
     ("install skill https://github.com/o/r/blob/main/SKILL.md", {"skillpack.install"}),
+    ("what app am i in", {"screen.context"}), ("what window is this", {"screen.context"}),
     ("my school site is classroom.google.com", {"browser.site_save"}), ("go on my school page and check my homework", {"browser.find"}),
     ("go on amazon.com and find my orders", {"browser.find"}), ("scroll down", {"browser.scroll"}), ("read the whole page", {"browser.read_all"}),
     ("open the assignments tab", {"browser.open_link"}),
