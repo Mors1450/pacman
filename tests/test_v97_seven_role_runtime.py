@@ -60,6 +60,23 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         self.assertEqual(graph.cancel_pending(), 1)
         self.assertEqual(graph.tasks["later"].status, "cancelled")
 
+
+    def test_checkpoint_restore_never_reexecutes_interrupted_work_implicitly(self):
+        graph = MissionGraph([
+            AgentTask("unsafe", "windows_operator", "Change a setting", max_attempts=2),
+            AgentTask("safe", "research_agent", "Read a public source", max_attempts=2, retry_safe=True),
+        ], max_concurrency=2)
+        graph.start("unsafe")
+        graph.start("safe")
+        restored = MissionGraph.from_snapshot(graph.snapshot())
+        self.assertEqual(restored.tasks["unsafe"].status, "interrupted")
+        self.assertEqual(restored.tasks["safe"].status, "interrupted")
+        with self.assertRaisesRegex(ValueError, "needs review"):
+            restored.retry("unsafe")
+        restored.retry("safe")
+        self.assertEqual(restored.tasks["safe"].status, "queued")
+        self.assertEqual(restored.tasks["safe"].attempts, 1)
+
     def test_cannot_start_blocked_or_over_limit_tasks(self):
         graph = MissionGraph([
             AgentTask("one", "research_agent", "One"),
