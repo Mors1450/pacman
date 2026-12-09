@@ -7,7 +7,7 @@ request came from a remote device; it can never make anything more permissive:
    git.run, ...), administrator/UAC jobs (admin.*), secrets (vault.*), changes to Pakman's own code, and tools that would
    store work to run LATER under the PC's own identity (schedules, triggers, background jobs, protocols, missions). Those
    last ones are denied because they would launder a remote request into a local one.
- * Everything at risk level 1 or more, plus the privacy-sensitive reads in REMOTE_ASK, needs a FRESH approval on the phone
+ * Everything at risk level 2 or more, plus the private/desktop-driving tools in REMOTE_ASK_PREFIXES, needs a FRESH approval on the phone
    of that exact action (bound to one request id and the argument digest, with an expiry). Remembered "always allow"
    grants, `allow` permission policies and the autonomy setting are ignored for remote requests.
  * Risk 3 (HIGH) stays blocked from the phone unless `phone.allow_high` is turned on at the PC; even then it is a fresh
@@ -28,18 +28,30 @@ REMOTE_DENY = frozenset({
     "history.enable", "activity.enable", "voice.enroll", "voice.guest", "wakefree.set", "web.login",
     "phrases.learn", "alias.set", "kb.watch", "files.add_folder", "repo.watch", "diag.bundle",
 })
-# privacy-sensitive READS: even at risk 0 the phone must confirm each one (what's on the screen, the camera, the clipboard, mail...)
+# read-only status inside the denied families: "how's my mission going?" from the phone is fine
+REMOTE_READ_OK = frozenset({"mission.status", "plan.status", "bg.list", "schedule.list", "trigger.list", "overnight.list",
+                            "overnight.show", "autopilot.status", "autopilot.checkpoints", "evolve.status", "selftrain.status",
+                            "plugin.list", "integration.list", "skillpack.list", "protocol.list"})
+# never need a phone confirmation by prefix (public web reads): still subject to the risk-level rule
+REMOTE_FREE = frozenset({"browser.search", "browser.fetch"})
+# Confirmed on the phone whatever their risk level: private READS (screen, camera, clipboard, mail, history...) and actions that
+# drive the desktop or reach the outside world (input, windows, apps, files, browser, messages, calls, purchases, smart home, power).
 REMOTE_ASK_PREFIXES = ("camera.", "screen.", "clipboard.", "history.", "activity.", "lecture.", "mail.", "message.", "eyes.",
-                       "vision.", "image.text", "doc.read", "web.session_read", "browser.page", "browser.read_all", "browser.snap")
+                       "vision.", "image.text", "doc.read", "web.session_read", "browser.", "app.", "mouse.", "ui.", "kb.ingest",
+                       "window.", "fs.", "file.", "calls.", "telephony.", "shop.", "home.", "system.power", "system.lock",
+                       "system.wifi", "system.bluetooth", "system.settings", "contacts.", "memory.forget", "phone.push")
 
 
 def remote_denied(tool: str) -> bool:
+    if tool in REMOTE_READ_OK:
+        return False
     return tool in REMOTE_DENY or tool.startswith(REMOTE_DENY_PREFIXES)
 
 
 def needs_fresh_approval(tool: str, level: int) -> bool:
-    """Remote requests may READ freely (risk 0) unless it's private; every CHANGE (risk >= 1) is confirmed on the phone."""
-    return level >= 1 or tool.startswith(REMOTE_ASK_PREFIXES)
+    """Medium risk and up, plus everything private or desktop-driving, is confirmed on the phone. Low-risk everyday things
+    (volume, music, a note, a reminder, the weather) run straight away, as they would at the PC."""
+    return level >= 2 or (tool.startswith(REMOTE_ASK_PREFIXES) and tool not in REMOTE_FREE)
 
 
 def can_approve_remotely(tool: str, level: int, cfg) -> tuple[bool, str]:
