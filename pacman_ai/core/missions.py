@@ -50,7 +50,41 @@ class Missions:
         self._lock = threading.Lock()
         self.live: dict[int, dict] = {}
         db.script("""CREATE TABLE IF NOT EXISTS missions(id INTEGER PRIMARY KEY, goal TEXT, status TEXT, result TEXT, parts TEXT, ts REAL);""")
+        # A running worker lives only in this process. On restart its job ID is stale;
+        # preserve completed parts and mark only unfinished work as resumable.
+        for row in db.query("SELECT id, status, parts FROM missions WHERE status='running'"):
+            saved = self._decode_parts(row["parts"], row["status"])
+            for part in saved:
+                if part.get("status") in ("running", "queued"):
+                    part["status"] = "interrupted"
+                    part["checkpoint"] = "interrupted"
+                    part["bid"] = None
+            db.run("UPDATE missions SET status='interrupted', parts=? WHERE id=?",
+                   (json.dumps(saved), row["id"]))
         bus.subscribe(self._on_event)
+
+    @staticmethod
+    def _decode_parts(raw, mission_status="running") -> list[dict]:
+        try:
+            values = json.loads(raw or "[]")
+        except (TypeError, ValueError):
+            values = []
+        out = []
+        for item in values if isinstance(values, list) else []:
+            if isinstance(item, str):
+                out.append({"prompt": item, "bid": None, "status": "interrupted" if mission_status == "running" else mission_status,
+                            "result": "", "attempts": 0, "checkpoint": "interrupted"})
+            elif isinstance(item, dict) and str(item.get("prompt", "")).strip():
+                part = {"prompt": str(item["prompt"]), "bid": item.get("bid"), "status": str(item.get("status", "queued")),
+                        "result": str(item.get("result", "")), "attempts": int(item.get("attempts", 0) or 0),
+                        "checkpoint": str(item.get("checkpoint", item.get("status", "queued")))}
+                out.append(part)
+        return out
+
+    def _persist(self, mission: dict) -> None:
+        self.db.run("UPDATE missions SET status=?, result=?, parts=? WHERE id=?",
+                    (mission["status"], mission.get("result", "")[:20000],
+                     json.dumps(mission["parts"], ensure_ascii=False), mission["id"]))
 
     # ---- planning
     def plan(self, goal: str) -> list[str]:
@@ -78,24 +112,71 @@ class Missions:
         parts = [p for p in (parts or self.plan(goal)) if p.strip()][:MAX_PARTS]
         if len(parts) < 2:
             parts = [goal]                                       # not splittable: run as one background task
+        saved_parts = [{"prompt": p, "bid": None, "status": "queued", "result": "", "attempts": 0, "checkpoint": "queued"} for p in parts]
         mid = self.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)",
-                          (goal[:500], "running", "", json.dumps(parts), time.time()))
-        m = {"id": mid, "goal": goal, "parts": [{"prompt": p, "bid": None, "status": "running", "result": ""} for p in parts],
-             "status": "running", "result": ""}
+                          (goal[:500], "running", "", json.dumps(saved_parts), time.time()))
+        m = {"id": mid, "goal": goal, "parts": saved_parts, "status": "running", "result": ""}
         with self._lock:
             self.live[mid] = m
-        for part in m["parts"]:
-            part["bid"] = self.bg.start(part["prompt"], source="background")
-        # a part may have finished before its bid was recorded; reconcile once
-        for part in m["parts"]:
-            self._sync(part)
+        self._launch(m, saved_parts)
         self._check_done(m)
         return {"id": mid, "parts": parts}
 
+    def _launch(self, mission: dict, parts: list[dict]) -> int:
+        launched = 0
+        for part in parts:
+            if part["status"] not in ("queued", "interrupted"):
+                continue
+            part["status"], part["checkpoint"], part["bid"] = "running", "launched", None
+            part["attempts"] = int(part.get("attempts", 0)) + 1
+            part["started_at"] = time.time()
+            self._persist(mission)
+            try:
+                part["bid"] = self.bg.start(part["prompt"], source="background")
+                launched += 1
+            except Exception as exc:  # one worker launch failure must not discard the other checkpoints
+                part["status"], part["checkpoint"] = "failed", "launch_failed"
+                part["result"] = f"{type(exc).__name__}: {exc}"[:1000]
+            self._persist(mission)
+        return launched
+
+    def resume(self, mid: int) -> str:
+        """Resume only unfinished/interrupted parts; completed results are retained."""
+        mission = self.live.get(int(mid))
+        if mission is None:
+            row = self.db.one("SELECT * FROM missions WHERE id=?", (int(mid),))
+            if not row:
+                return f"No mission #{mid}."
+            mission = {"id": row["id"], "goal": row["goal"], "status": row["status"],
+                       "result": row["result"], "parts": self._decode_parts(row["parts"], row["status"])}
+            with self._lock:
+                self.live[int(mid)] = mission
+        if mission["status"] == "running":
+            # A same-process worker may still be active; do not duplicate it.
+            for part in mission["parts"]:
+                job = self.bg.jobs.get(part.get("bid"))
+                if part["status"] == "running" and job and job.get("status") == "running":
+                    return f"Mission #{mid} is already running."
+                if part["status"] == "running" and not job:
+                    part["status"], part["checkpoint"], part["bid"] = "interrupted", "interrupted", None
+        pending = [p for p in mission["parts"] if p["status"] in ("queued", "interrupted")]
+        if not pending:
+            return f"Mission #{mid} has no interrupted parts to resume. Failed parts are left unchanged."
+        mission["status"] = "running"
+        mission["result"] = ""
+        launched = self._launch(mission, pending)
+        self._persist(mission)
+        self._check_done(mission)
+        return f"Resumed mission #{mid}: restarted {launched} unfinished part(s); completed checkpoints were preserved."
+
+
+
     def _sync(self, part: dict) -> None:
-        job = self.bg.jobs.get(part["bid"])
+        job = self.bg.jobs.get(part.get("bid"))
         if job and job["status"] != "running":
             part["status"], part["result"] = job["status"], job["result"]
+            part["checkpoint"] = "completed" if job["status"] == "done" else "failed"
+            part["finished_at"] = time.time()
 
     def _on_event(self, ev: dict) -> None:
         if ev.get("kind") != "background_done":
@@ -109,16 +190,17 @@ class Missions:
                     self._sync(part)
                     hit = True
             if hit:
+                self._persist(m)
                 self._check_done(m)
 
     def _check_done(self, m: dict) -> None:
         with self._lock:
-            if m["status"] != "running" or any(p["status"] == "running" or p["bid"] is None for p in m["parts"]):
+            if m["status"] != "running" or any(p["status"] in ("running", "queued", "interrupted") for p in m["parts"]):
                 return
             ok = sum(1 for p in m["parts"] if p["status"] == "done")
             m["status"] = "done" if ok == len(m["parts"]) else ("failed" if ok == 0 else "partial")
         m["result"] = self._merge(m)
-        self.db.run("UPDATE missions SET status=?, result=? WHERE id=?", (m["status"], m["result"][:20000], m["id"]))
+        self._persist(m)
         self.bus.publish("mission_done", id=m["id"], status=m["status"], goal=short(m["goal"], 80))
         if self.notifier:
             self.notifier.send("Mission finished", f"{short(m['goal'], 60)}: {m['status']}", "normal")
@@ -152,7 +234,7 @@ class Missions:
         if not row:
             return None
         return {"id": row["id"], "goal": row["goal"], "status": row["status"], "result": row["result"],
-                "parts": [{"prompt": p, "status": row["status"], "result": "", "bid": None} for p in json.loads(row["parts"] or "[]")]}
+                "parts": self._decode_parts(row["parts"], row["status"])}
 
     def status_text(self, mid: int | None = None) -> str:
         if mid in (None, ""):
