@@ -130,14 +130,15 @@ class StyleInTheApp(PMCase):
         from pacman_ai.interface.voice import Voice
         app = self.make_app()
         v = Voice(app.cfg, lambda t: None)
-        v.engine = lambda: "espeak-ng"
-        v.style_fn = lambda: style.Style(speed=0.9, volume=0.6)
+        v.engine = lambda: "sapi"                                              # the Windows voice
+        v.style_fn = lambda: style.Style(speed=0.8, volume=0.6)
+        app.cfg.set("voice.speed", 1.0)
         cmd, _ = v._tts_cmds("hello")
-        self.assertEqual(cmd[cmd.index("-a") + 1], "60")
-        self.assertEqual(cmd[cmd.index("-s") + 1], str(int(165 * 0.9)))
+        self.assertIn("$s.Volume=60", cmd[-1])
+        self.assertIn("$s.Rate=-2", cmd[-1])                                   # 0.8 speed -> SAPI rate -2
         v.style_fn = lambda: (_ for _ in ()).throw(RuntimeError("boom"))     # a broken style must never silence PacMan
         cmd, _ = v._tts_cmds("hello")
-        self.assertIn("hello", cmd)
+        self.assertIn("$s.Volume=", cmd[-1])
 
     def test_show_and_reset_tools(self):
         app = self.make_app()

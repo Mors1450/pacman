@@ -94,7 +94,7 @@ class SpeakerHelper(PMCase):
         from pacman_ai.interface import voice as V
         app = self.make_app()
         v = V.Voice(app.cfg, lambda *_: None)
-        with mock.patch.object(V, "IS_WIN", True), mock.patch.object(v, "piper_model", return_value="m.onnx"), \
+        with mock.patch.object(v, "piper_model", return_value="m.onnx"), \
              mock.patch.object(v, "_piper_bin", return_value=["piper"]), mock.patch.object(v, "_player", return_value=["play"]):
             self.assertEqual(v.engine(), "piper")
             v.piper_failures = 2
@@ -117,7 +117,7 @@ class SpeakerHelper(PMCase):
                 return self.returncode
             def kill(self):
                 pass
-        with mock.patch.object(V, "IS_WIN", True), mock.patch.object(v, "_tts_cmds", return_value=(["piper"], ["play"])), \
+        with mock.patch.object(v, "_tts_cmds", return_value=(["piper"], ["play"])), \
              mock.patch.object(V.subprocess, "Popen", P), mock.patch.object(v, "_say_sapi", side_effect=said.append), \
              mock.patch.object(v, "engine", return_value="piper"):
             v._say_now("hello there")

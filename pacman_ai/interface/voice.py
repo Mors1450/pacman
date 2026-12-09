@@ -1,4 +1,4 @@
-"""Voice: wake word + speech-to-text (Vosk, offline) and text-to-speech (Piper neural voice if installed, else espeak-ng).
+"""Voice: wake word + speech-to-text (Vosk/Whisper, offline) and text-to-speech (bundled Piper neural voice, else the Windows SAPI voice).
 
 Everything stays on your machine. One-command setup:   pacman-ai voice-setup
 Then `/voice on` in the dashboard (or `pacman-ai config set voice.enabled true`). Say "Pakman" ... then your request.
@@ -26,7 +26,6 @@ import threading
 import time
 
 from .. import paths
-from ..compat import IS_WIN
 
 _END_PHRASES = ("that's all", "thats all", "that is all", "thank you", "thanks", "never mind", "nevermind", "stop listening", "goodbye", "good bye", "dismissed")
 _EMOJI = re.compile("[\U00010000-\U0010ffff☀-➿←-⇿⌀-⏿■-◿️]+")
@@ -309,11 +308,10 @@ class Voice:
         return found[0] if found else None
 
     def _piper_bin(self) -> list[str] | None:
-        if IS_WIN:
-            from ..winapp.platform import bundled_piper
-            b = bundled_piper()
-            if b:
-                return [b]
+        from ..winapp.platform import bundled_piper
+        b = bundled_piper()
+        if b:
+            return [b]
         if shutil.which("piper"):
             return ["piper"]
         try:
@@ -331,15 +329,9 @@ class Voice:
             return None
 
     def _player(self, rate: int, volume: float = 1.0) -> list[str] | None:
-        if IS_WIN:                                       # our own player: picks the right speaker, never silently drops audio
-            from ..winapp.platform import helper_cmd
-            return helper_cmd("play", "--rate", str(rate), "--volume", f"{max(0.05, min(1.0, volume)):.2f}",
-                              "--device", str(self.cfg.get("audio.output_device", "auto") or "auto"))
-        if volume < 0.99 and shutil.which("paplay"):
-            return ["paplay", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1", f"--volume={max(8000, int(65536 * volume))}"]
-        if shutil.which("aplay"):
-            return ["aplay", "-q", "-r", str(rate), "-f", "S16_LE", "-t", "raw", "-c", "1", "-"]
-        return None
+        from ..winapp.platform import helper_cmd       # our own player: picks the right speaker, never silently drops audio
+        return helper_cmd("play", "--rate", str(rate), "--volume", f"{max(0.05, min(1.0, volume)):.2f}",
+                          "--device", str(self.cfg.get("audio.output_device", "auto") or "auto"))
 
     def _model_rate(self, model: str) -> int:
         try:
@@ -352,8 +344,6 @@ class Voice:
 
     def _piper_log(self):
         """Piper's own error messages go to a file (they used to vanish), so 'why is it silent' has an answer."""
-        if not IS_WIN:
-            return subprocess.DEVNULL
         try:
             f = open(paths.file("piper_error.log"), "ab")
             if f.tell() > 200_000:
@@ -364,18 +354,13 @@ class Voice:
             return subprocess.DEVNULL
 
     def engine(self) -> str:
-        if IS_WIN and self.cfg.get("voice.force_windows_voice", False):
+        if self.cfg.get("voice.force_windows_voice", False):
             return "sapi"                                # you chose the built-in Windows voice (e.g. Piper can't be heard on your speakers)
-        if IS_WIN and self.piper_failures >= 2:
+        if self.piper_failures >= 2:
             return "sapi"                                # Piper made no sound twice: the Windows voice always can
         if self.piper_model() and self._piper_bin() and self._player(22050):
             return "piper"
-        if IS_WIN:
-            return "sapi"                                # the built-in Windows voice: always there, so Pakman is never mute
-        for e in ("espeak-ng", "spd-say", "espeak"):
-            if shutil.which(e):
-                return e
-        return "none"
+        return "sapi"                                    # the built-in Windows voice: always there, so Pakman is never mute
 
     def _tts_cmds(self, text: str) -> tuple[list[str], list[str] | None]:
         """Returns (command, player-or-None). With a player, the command's stdout is piped into it."""
@@ -392,14 +377,6 @@ class Voice:
         if eng == "sapi":
             speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)))
             return sapi_command(speed, int(100 * user_vol * (st.volume if st else 1.0)), str(self.cfg.get("voice.sapi_voice", "") or "")), None
-        rate = str(max(80, min(320, int(int(self.cfg.get("voice.rate", 165)) * (st.speed if st else 1.0)))))
-        amp = str(max(20, min(200, int(100 * user_vol * (st.volume if st else 1.0)))))
-        if eng == "espeak-ng":
-            return ["espeak-ng", "-s", rate, "-a", amp, "-p", "35", "-v", "en-gb+m3", "--", text], None
-        if eng == "spd-say":
-            return ["spd-say", "-w", "--", text], None
-        if eng == "espeak":
-            return ["espeak", "-s", rate, "-a", amp, "--", text], None
         return [], None
 
     def _say_now(self, text: str) -> None:
@@ -429,7 +406,7 @@ class Voice:
                     tts.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     pass
-                if IS_WIN and not self._stopped_by_user() and (play.returncode not in (0, None) or tts.returncode not in (0, None)):
+                if not self._stopped_by_user() and (play.returncode not in (0, None) or tts.returncode not in (0, None)):
                     silent = play.returncode == 4 or tts.returncode not in (0, None)
                     self.last_error = ("the Piper voice made no sound (exit %s); switched to the Windows voice" % tts.returncode if silent
                                        else f"speaker helper failed (exit {play.returncode}); used the Windows voice instead")
@@ -438,7 +415,7 @@ class Voice:
                     if self.bus:
                         self.bus.publish("voice_fallback", reason=self.last_error)
                     self._say_sapi(text)
-                elif IS_WIN and play.returncode == 0:
+                elif play.returncode == 0:
                     self.piper_failures = 0
             else:
                 p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -683,22 +660,17 @@ class Voice:
             problems.append("python package 'vosk' missing (run: pacman-ai voice-setup)")
         if not self._model_path():
             problems.append("no Vosk speech model found (run: pacman-ai voice-setup)")
-        if IS_WIN:
-            try:
-                import sounddevice  # noqa: F401
-            except Exception as e:  # noqa: BLE001
-                problems.append(f"audio library missing ({e})")
-        elif not (shutil.which("arecord") or shutil.which("parecord")):
-            problems.append("no recorder (sudo apt install alsa-utils)")
+        try:
+            import sounddevice  # noqa: F401
+        except Exception as e:  # noqa: BLE001
+            problems.append(f"audio library missing ({e})")
         return (not problems), "; ".join(problems)
 
     def _recorder(self) -> list[str]:
-        if IS_WIN:
-            from .. import paths
-            from ..winapp.platform import helper_cmd
-            return helper_cmd("record", "--rate", "16000", "--device", str(self.cfg.get("audio.input_device", "auto") or "auto"),
-                              "--gain", str(self.cfg.get("audio.mic_gain", "auto")), "--level-file", str(paths.file("mic_level.json")))
-        return ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]
+        from .. import paths
+        from ..winapp.platform import helper_cmd
+        return helper_cmd("record", "--rate", "16000", "--device", str(self.cfg.get("audio.input_device", "auto") or "auto"),
+                          "--gain", str(self.cfg.get("audio.mic_gain", "auto")), "--level-file", str(paths.file("mic_level.json")))
 
     def hear_test(self, secs: float = 6) -> tuple[str, int]:
         """Record a few seconds and return (what was understood, loudest sample). For tuning your mic/model: `pacman-ai voice-test`."""
@@ -882,7 +854,7 @@ class Voice:
     def start(self) -> str:
         ok, why = self.check()
         if not ok:
-            return f"voice input unavailable: {why}" + ("" if self.engine() != "none" else "; (no text-to-speech engine either: sudo apt install espeak-ng)")
+            return f"voice input unavailable: {why}"
         if self._thread and self._thread.is_alive():
             if not self._stop.is_set():
                 return "voice already listening"
@@ -1242,15 +1214,8 @@ class Voice:
             self._tap = None
 
     def _chime(self) -> None:
-        if IS_WIN:
-            try:
-                import winsound
-                winsound.MessageBeep(winsound.MB_OK)
-            except Exception:  # noqa: BLE001
-                pass
-            return
-        if shutil.which("paplay") and os.path.exists("/usr/share/sounds/freedesktop/stereo/message.oga"):
-            subprocess.Popen(["paplay", "/usr/share/sounds/freedesktop/stereo/message.oga"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            print("\a", end="", flush=True)
+        try:
+            import winsound
+            winsound.MessageBeep(winsound.MB_OK)
+        except Exception:  # noqa: BLE001
+            pass
