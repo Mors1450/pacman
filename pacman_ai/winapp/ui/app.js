@@ -423,9 +423,12 @@ async function loadVault(){
   const v = await api('/api/app/vault'); const names=$('vault-names'); clear(names);
   $('vault-state').textContent = !v.exists ? 'No vault yet - choose a master password to create one.' : (v.locked ? 'Locked.' : 'Unlocked.');
   $('vault-go').textContent = !v.exists ? 'Create vault' : 'Unlock';
+  if(v.remembered) $('vault-state').textContent += ' This PC remembers the password (unlocks by itself at start).';
+  $('vault-forget').hidden = !v.remembered; $('vault-remember').disabled = !v.can_remember;
   for(const n of v.names){ const r=el('div',null,n+'  '); const x=el('button','ghost','Remove'); x.onclick=async()=>{ await post('/api/app/vault',{action:'delete',name:n}); loadVault() }; r.append(x); names.append(r) }
 }
-$('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
+$('vault-forget').onclick = async()=>{ try{ toast((await post('/api/app/vault',{action:'forget'})).message) }catch(e){toast(e.message)} loadVault() };
+$('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value,remember:$('vault-remember').checked}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
 $('vault-lock').onclick = async()=>{ try{ await post('/api/app/vault',{action:'lock'}) }catch(e){toast(e.message)} loadVault() };
 $('vault-save').onclick = async()=>{ try{ const r=await post('/api/app/vault',{action:'set',name:$('vault-name').value,value:$('vault-val').value}); $('vault-val').value=''; $('vault-name').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
 

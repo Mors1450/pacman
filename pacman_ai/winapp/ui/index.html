@@ -351,7 +351,8 @@
       <div class="grid">
         <div class="card"><h3>Vault (passwords &amp; API keys)</h3><div id="vault-state" class="small dim"></div>
           <label>Master password (8+ characters)<input id="vault-pw" type="password" autocomplete="off"></label>
-          <div class="row"><button id="vault-go" class="primary">Unlock</button><button id="vault-lock" class="ghost">Lock</button></div>
+          <label class="check"><input id="vault-remember" type="checkbox"> Remember on this PC (Windows protects it for your account only)</label>
+          <div class="row"><button id="vault-go" class="primary">Unlock</button><button id="vault-lock" class="ghost">Lock</button><button id="vault-forget" class="ghost" hidden>Forget on this PC</button></div>
           <label>Secret name (e.g. smtp_password)<input id="vault-name"></label><label>Secret value<input id="vault-val" type="password" autocomplete="off"></label>
           <div class="row"><button id="vault-save" class="primary">Save secret</button></div><div id="vault-names" class="small mono"></div></div>
         <div class="card"><h3>AI engine</h3>

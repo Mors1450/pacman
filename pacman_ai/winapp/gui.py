@@ -721,7 +721,9 @@ class GuiApi:
 
     def vault_state(self) -> dict:
         v = self.app.vault
-        return {"exists": v.exists(), "locked": v.locked, "names": [] if v.locked else sorted(v.names())}
+        from ..ext import keyring
+        return {"exists": v.exists(), "locked": v.locked, "names": [] if v.locked else sorted(v.names()), "remembered": keyring.remembered(),
+                "can_remember": keyring.available()}
 
     def vault_action(self, b: dict) -> dict:
         """Create / unlock / lock the encrypted vault and store secrets (API keys etc.) from the window. Secret values are never sent back."""
@@ -735,6 +737,12 @@ class GuiApi:
             v.unlock(pw)
         elif act == "lock":
             v.lock()
+        elif act == "forget":
+            from ..ext import keyring
+            keyring.clear()
+            self.app.audit.log("vault_forget_remembered")
+            return {"message": "This PC no longer remembers the vault password.", **self.vault_state()}
+            v.lock()
         elif act == "set":
             if v.locked:
                 raise ValueError("unlock the vault first")
@@ -746,6 +754,12 @@ class GuiApi:
             v.delete(str(b.get("name")))
         else:
             raise ValueError("unknown action")
+        if act in ("create", "unlock") and b.get("remember"):
+            from ..ext import keyring
+            if not keyring.store(pw):
+                return {"message": "Vault unlocked, but Windows couldn't remember the password on this PC.", **self.vault_state()}
+            self.app.audit.log("vault_remembered", note="vault password protected with Windows DPAPI for this user")
+            return {"message": "Vault unlocked. This PC will unlock it by itself next time.", **self.vault_state()}
         return {"message": {"create": "Vault created and unlocked.", "unlock": "Vault unlocked.", "lock": "Vault locked.", "set": "Saved.", "delete": "Removed."}[act], **self.vault_state()}
 
     def evolve_state(self) -> dict:

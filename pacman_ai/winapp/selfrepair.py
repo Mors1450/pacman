@@ -43,6 +43,13 @@ def startup_check(app, gui=None) -> list[str]:
     except Exception as e:  # noqa: BLE001
         done.append(f"audio check skipped: {str(e)[:80]}")
     try:
+        integ = app.securitypass.integrity
+        if not integ.store.exists():                              # first run only: never re-bless files that changed later
+            integ.baseline()
+            done.append("recorded a fingerprint of Pakman's files (later tampering will show on the Security page)")
+    except Exception as e:  # noqa: BLE001
+        done.append(f"file fingerprint skipped: {str(e)[:80]}")
+    try:
         if app.db.one("PRAGMA quick_check")["quick_check"] != "ok":
             done.append("database reported a problem: a backup copy is kept before any repair")
     except Exception:  # noqa: BLE001

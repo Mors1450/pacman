@@ -557,7 +557,7 @@ def intent(text: str) -> dict | None:
         (r"^(?:cancel|delete)\s+reminder\s+#?(\d+)", lambda m: _tool("reminder.cancel", {"id": m.group(1)})),
         (r"^(?:mark\s+)?(?:complete|finish|done)\s+goal\s+#?(\d+)|^goal\s+#?(\d+)\s+(?:is\s+)?done", lambda m: _tool("goal.done", {"id": m.group(1) or m.group(2)})),
         (r"^(?:copy|put)\s+(.+?)\s+(?:to|on|onto)\s+(?:the\s+)?clipboard$", lambda m: _tool("clipboard.set", {"text": m.group(1)})),
-        (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)", lambda m: _tool("terminal.run", {"command": "loginctl lock-session"}, "Locking the screen")),
+        (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)", lambda m: _tool("system.lock", {}, "Locking the screen")),
         (r"^(?:open|launch|start)\s+(?:the\s+)?(?:app\s+|application\s+)?(.+)$", lambda m: _tool("app.open", {"name": m.group(1)}, f"Opening {m.group(1)}")),
         (r"^(?:take\s+a\s+|capture\s+(?:a\s+|the\s+)?)?screenshot", lambda m: _tool("screen.capture", {}, "Capturing the screen")),
         (r"(?:system|pc|computer|machine)\s+(?:status|info|stats|health)|how(?:'s| is) my (?:pc|computer|system|machine)", lambda m: _tool("system.info", {})),

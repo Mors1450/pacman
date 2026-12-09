@@ -8,7 +8,7 @@ VOICE APPROVALS. When Pakman needs your OK it asks out loud ("... Say yes or no?
     this is only as safe as your room, so it asks for the stronger word on anything risky and you can turn the whole thing off (voice.approve_by_voice).
   * It only speaks the question when the microphone is actually listening; otherwise the request waits for the window / dashboard as before.
 
-NARRATION. With `voice.narrate` on (the default in `pacman-ai jarvis`), when it starts doing something that changes things it says a short
+NARRATION. With `voice.narrate` on (the default on the Pakman screen), when it starts doing something that changes things it says a short
 line ("Working: run a shell command."), at most one every few seconds. It reads the tool's DESCRIPTION, never the arguments, so it can't read
 out a password or a path."""
 from __future__ import annotations
@@ -108,7 +108,7 @@ class Narrator:
     def __init__(self, cfg, voice_fn, bus, gap: float = 6.0, now=time.time):
         self.cfg, self.voice_fn, self.gap, self.now = cfg, voice_fn, gap, now
         self._last = 0.0
-        self.active = False                   # only on in `pacman-ai jarvis`
+        self.active = False                   # only on while hands-free voice is running
         bus.subscribe(self._on_event)
 
     def _on_event(self, ev: dict) -> None:
@@ -202,7 +202,7 @@ def in_quiet_hours(spec: str, now_struct) -> bool:
 class Announcer:
     """Says out loud what you'd otherwise only see as a notification: a background job or mission finished, a serious security alert.
     Quiet hours (`voice.quiet_hours`, default 23:00-07:00) silence everything except CRITICAL alerts; a gap and an hourly cap stop it chattering.
-    Only active in `pacman-ai jarvis`, and only when the microphone loop is running."""
+    Only active while hands-free voice is running, and only when the microphone loop is running."""
 
     def __init__(self, cfg, voice_fn, bus, now=time.time, gap: float = 8.0):
         self.cfg, self.voice_fn, self.now, self.gap = cfg, voice_fn, now, gap

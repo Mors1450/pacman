@@ -472,7 +472,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"password?": "optional password to encrypt the whole file"},
       lambda password="": (lambda r: f"Saved {r[0]} ({len(r[1]['files'])} files{', encrypted' if r[1]['encrypted'] else ''}). Restore elsewhere with: pacman-ai import <file>")(
           __import__("pacman_ai.dev.fullbackup", fromlist=["export"]).export(None, password or None)), 2)
-    T("service.status", "Is Pakman set to start automatically at login?", {},
+    T("service.status", "Is Pakman set to start when I sign in to Windows?", {},
       lambda: json.dumps(__import__("pacman_ai.dev.service", fromlist=["status"]).status(), indent=1), 0)
     T("error.explain", "Explain an error message in plain words and say how to fix it", {"error": "the error text"},
       lambda error: __import__("pacman_ai.core.friendly", fromlist=["explain"]).explain(error).text(), 0)

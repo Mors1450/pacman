@@ -72,10 +72,9 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
 
     def sandbox():
         r = app.sandbox.run_code("python", "print(6*7)", timeout=10)
-        weak = app.sandbox.mode in ("unshare", "rlimit")
         if "42" not in r.stdout:
-            return FAIL, f"sandbox ({app.sandbox.mode}) did not run code: {r.stderr[:100]}", "sudo apt install bubblewrap"
-        return (WARN if weak else OK), f"works ({app.sandbox.mode})", ("sudo apt install bubblewrap  (stronger isolation)" if weak else "")
+            return FAIL, f"sandbox ({app.sandbox.mode}) did not run code: {r.stderr[:100]}", "reinstall Pakman"
+        return WARN, "runs code with a time limit in a scratch folder; no file/network isolation yet, so running code always asks first", ""
     add("sandbox", sandbox)
 
     def vault():
@@ -110,100 +109,36 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
         return (OK, f"HTTPS works (HTTP {status})", "") if status == 200 and "Example" in raw else (WARN, f"HTTP {status}", "check your connection / proxy")
     add("internet", net)
 
-    # ---- hardware / desktop (needs a real PC session)
+    # ---- hardware (Windows audio devices + voice engines; the full real-hardware run is `Pakman.exe --selftest`)
     if hardware:
-        session = os.environ.get("XDG_SESSION_TYPE", "").lower() or ("wayland" if os.environ.get("WAYLAND_DISPLAY") else "x11" if os.environ.get("DISPLAY") else "none")
-        add("desktop session", lambda: (OK if session == "x11" else WARN, session, "mouse/keyboard control needs X11: log out and pick 'Xorg' on the login screen") if session != "none"
-            else (WARN, "no graphical session detected", "run Pakman from inside your desktop for screen/mouse features"))
-
-        def xdo():
-            from .computer import mouse
-            w, h = mouse.screen_size()
-            return OK, f"screen {w}x{h}, {mouse.position()}", ""
-        add("mouse & keyboard (xdotool)", xdo)
-
-        def shot():
-            from .computer import screenshot
-            p = screenshot.capture()
-            head = open(p, "rb").read(24)
-            if head[:8] != b"\x89PNG\r\n\x1a\n":
-                return FAIL, "screenshot is not a valid PNG", "sudo apt install scrot"
-            w, h = struct.unpack(">II", head[16:24])
-            return OK, f"{w}x{h} captured", ""
-        add("screenshots", shot)
-
-        def clip():
-            from .computer import clipboard
-            tag = f"pacman-selftest-{int(time.time())}"
-            old = None
-            try:
-                old = clipboard.get()
-            except Exception:
-                pass
-            clipboard.set(tag)
-            got = clipboard.get().strip()
-            if old is not None:
-                clipboard.set(old)
-            return (OK, "read/write works", "") if got == tag else (FAIL, "clipboard did not round-trip", "sudo apt install xclip")
-        add("clipboard", clip)
+        def audio_devices():
+            from .winapp import audio as wa
+            d = wa.list_devices() or {}
+            ins, outs = d.get("inputs") or [], d.get("outputs") or []
+            if not ins and not outs:
+                return WARN, "Windows reported no audio devices to Pakman", "Settings > System > Sound; then Pakman's Voice page > Test"
+            return (OK if ins and outs else WARN), f"{len(ins)} microphone(s), {len(outs)} speaker(s)", "" if ins and outs else "plug in / enable the missing device in Windows Sound settings"
+        add("microphones & speakers", audio_devices)
 
         def speakers():
             from .interface.voice import Voice
-            v = Voice(app.cfg, lambda t: None)
-            eng = v.engine()
+            eng = Voice(app.cfg, lambda t: None).engine()
             if eng == "none":
-                return FAIL, "no text-to-speech engine", "sudo apt install espeak-ng   (or: pacman-ai voice-setup)"
-            if not (shutil.which("aplay") or shutil.which("paplay")):
-                return WARN, f"engine {eng} but no audio player", "sudo apt install alsa-utils"
-            return (OK if eng == "piper" else WARN), f"voice engine: {eng}", ("" if eng == "piper" else "pacman-ai voice-setup  (natural voice)")
+                return FAIL, "no text-to-speech engine", "reinstall Pakman (the installer ships the Piper voice); Windows SAPI is the fallback"
+            return (OK if eng == "piper" else WARN), f"voice engine: {eng}", "" if eng == "piper" else "the natural Piper voice isn't loading: Voice page > Test voice"
         add("voice output", speakers)
-
-        def mic():
-            rec = shutil.which("arecord")
-            if not rec:
-                return FAIL, "arecord missing", "sudo apt install alsa-utils"
-            with tempfile.TemporaryDirectory() as td:
-                f = Path(td) / "t.raw"
-                r = subprocess.run(["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw", "-d", "1", str(f)], capture_output=True, text=True, timeout=8)
-                if r.returncode or not f.exists() or f.stat().st_size < 8000:
-                    return FAIL, (r.stderr.strip()[:120] or "no audio captured"), "check your microphone is plugged in and not muted (alsamixer / pavucontrol)"
-                data = f.read_bytes()
-            samples = struct.unpack("<" + "h" * (len(data) // 2), data[: len(data) // 2 * 2])
-            peak = max(abs(s) for s in samples)
-            return (OK, f"recording works (level {peak})", "") if peak > 30 else (WARN, "recording works but it is silent", "unmute the microphone / raise input volume")
-        add("microphone", mic)
 
         def stt():
             from .interface.voice import Voice
             ok, why = Voice(app.cfg, lambda t: None).check()
-            return (OK, "speech recognition ready", "") if ok else (WARN, why, "pacman-ai voice-setup")
+            return (OK, "speech recognition ready", "") if ok else (WARN, why, "Voice page > Test microphone")
         add("speech recognition", stt)
 
-        def camera():
-            import glob
-            return (OK, ", ".join(glob.glob("/dev/video*")), "") if glob.glob("/dev/video*") else (WARN, "no webcam found (optional)", "")
-        add("webcam", camera)
-
-        def pw():
-            try:
-                import playwright  # noqa: F401
-            except ImportError:
-                return WARN, "playwright not installed (needed for logged-in school pages)", "pip install --user --break-system-packages playwright && playwright install chromium"
-            return OK, "installed", ""
-        add("browser automation", pw)
-
-        def ocr():
-            return (OK, "tesseract found", "") if shutil.which("tesseract") else (WARN, "no OCR", "sudo apt install tesseract-ocr")
-        add("OCR (reading screens/images)", ocr)
-
     def autostart():
-        from .dev import service
-        st = service.status()
-        if st["active"] == "no systemd":
-            return WARN, "systemd isn't available", "start it yourself with: pacman-ai daemon"
-        if st["active"] == "active":
-            return OK, "background service is running (starts at login, restarts if it crashes)", ""
-        return WARN, "Pakman doesn't start by itself yet", "pacman-ai service install"
+        from .winapp import platform as _P
+        if _P.autostart_enabled():
+            return OK, "Pakman starts when you sign in to Windows", ""
+        return WARN, "Pakman doesn't start by itself yet (optional)", "Settings > Start with Windows"
     add("autostart", autostart)
 
     def notes_engine():
@@ -214,25 +149,6 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
             return WARN, "no offline speech-to-text engine (needed for lecture notes)", str(e).split("[")[0].strip()[:200]
         return OK, f"lecture notes will use {eng.name}", ""
     add("lecture transcription", notes_engine)
-
-    def lecture_mic():
-        if shutil.which("arecord") or shutil.which("parecord"):
-            return OK, "a recorder is installed", ""
-        return WARN, "can't record audio (lectures, voice enrolment)", "sudo apt install alsa-utils"
-    add("audio recorder", lecture_mic)
-
-    def terminal_hook():
-        from .computer import termwatch as tw
-        sh = tw.detect_shell()
-        rc = tw.rc_file(sh)
-        try:
-            installed = tw.MARK in rc.read_text(errors="replace", encoding="utf-8") or (sh == "fish" and rc.exists())
-        except OSError:
-            installed = False
-        if installed:
-            return OK, f"terminal watcher hook is in your {sh} startup file", ""
-        return WARN, "Pakman can't see failed terminal commands yet (optional)", "pacman-ai shell-hook --install"
-    add("terminal watcher", terminal_hook)
 
     def voiceprint():
         mode = str(app.cfg.get("voice.speaker_mode", "off")).lower()
@@ -255,15 +171,6 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
         return WARN, "no local vision model: screen/object questions fall back to text-only or rules", "ollama pull llava   (or moondream for a small one)"
     add("vision model", vision_model)
 
-    def screen_extras():
-        import shutil as _sh
-        missing = [n for n, why in (("zbarimg", "barcodes/QR: sudo apt install zbar-tools"), ("xprintidle", "idle detection: sudo apt install xprintidle"),
-                                    ("xdotool", "window titles: sudo apt install xdotool")) if not _sh.which(n)]
-        if not missing:
-            return OK, "barcode reader, idle detector and window-title tools are installed", ""
-        return WARN, "optional screen helpers missing: " + ", ".join(missing), "sudo apt install zbar-tools xprintidle xdotool"
-    add("screen helpers", screen_extras)
-
     def activity_state():
         st = app.activity.status().splitlines()[0] if app.activity.status() else ""
         return OK, st or "activity tracking is off (opt-in: 'turn on activity tracking')", ""
@@ -274,7 +181,7 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
         try:
             import PIL  # noqa: F401
         except ImportError:
-            return WARN, "object memory needs Pillow", "sudo apt install python3-pil"
+            return WARN, "object memory needs Pillow (missing from this build)", "reinstall Pakman"
         return OK, f"object memory ready ({n} taught object{'s' if n != 1 else ''}; faces are never recognised)", ""
     add("object memory", object_memory)
 
@@ -297,28 +204,14 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
         return OK, "self-training is " + ("on and ready" if app.selftrain.enabled() else f"off (light learning still runs; real training needs: {', '.join(miss[:2]) or 'nothing'})"), ""
     add("self-training", selftrain_state)
 
-    def face_ready():
-        from .interface import jarvis
-        probs = jarvis.preflight(app, jarvis.find_browser(str(app.cfg.get("face.browser", "") or "")), jarvis.have_display(), False)
-        blockers = [p for p in probs if p.blocking]
-        if blockers:
-            return FAIL, "the hands-free full-screen mode can't work yet: " + blockers[0].what, blockers[0].fix
-        tips = [p for p in probs if not p.blocking]
-        if tips:
-            return WARN, "full-screen mode will run, but: " + tips[0].what, tips[0].fix
-        return OK, "full-screen hands-free mode is ready (pacman-ai jarvis)", ""
-    add("full-screen mode", face_ready)
-
     def vault_unlock():
         from . import paths as _p
         from .ext import keyring as _kr
         if not _p.file("vault.enc").exists():
             return OK, "no vault (optional: pacman-ai setup creates one)", ""
         if _kr.fetch() is not None:
-            return OK, "the vault unlocks by itself at login (desktop keyring)", ""
-        if not _kr.available():
-            return WARN, "the vault stays locked in full-screen mode (nobody can type the password)", "sudo apt install libsecret-tools, then: pacman-ai vault-remember"
-        return WARN, "the vault stays locked in full-screen mode (nobody can type the password)", "pacman-ai vault-remember"
+            return OK, "the vault unlocks by itself on this PC (Windows DPAPI)", ""
+        return WARN, "the vault starts locked each time (saved API keys can't be used until you unlock it)", "Settings > Vault: unlock with 'Remember on this PC' ticked"
     add("vault unlock", vault_unlock)
 
     def integrity():

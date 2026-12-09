@@ -22,33 +22,6 @@ def make_zip(path, version="9.9.9", files=None, root="pacman/"):
             z.writestr(root + k, v)
 
 
-class Service(PMCase):
-    def test_unit_is_robust_and_quoted(self):
-        u = service.render_unit(["/home/a b/.local/bin/pacman-ai"], "/opt/x y")
-        self.assertIn("Restart=always", u)
-        self.assertIn('ExecStart="/home/a b/.local/bin/pacman-ai" daemon', u)
-        self.assertIn('WorkingDirectory="/opt/x y"', u)
-        self.assertIn("StartLimitBurst", u)
-        self.assertEqual(service._q("50%"), "50%%")
-
-    def test_install_and_uninstall(self):
-        calls = []
-        run = lambda a: (calls.append(a), (0, ""))[1]
-        home = Path(self.home) / "h"
-        out = service.install("/x/pacman-ai", window=True, boot=True, run=run, home=home)
-        self.assertTrue((home / ".config/systemd/user/pacman-daemon.service").exists())
-        self.assertTrue((home / ".config/autostart/pacman-ai.desktop").exists())
-        self.assertIn(["systemctl", "--user", "enable", "--now", "pacman-daemon.service"], calls)
-        self.assertTrue(any("boot" in o for o in out))
-        service.uninstall(run=run, home=home)
-        self.assertFalse((home / ".config/systemd/user/pacman-daemon.service").exists())
-        self.assertEqual(service.uninstall(run=run, home=home), ["nothing was installed"])
-
-    def test_no_systemd_is_explained(self):
-        out = service.install("/x/p", run=lambda a: (127, "nope"), home=Path(self.home) / "h2")
-        self.assertTrue(any("systemd isn't available" in o for o in out))
-
-
 class Updates(PMCase):
     def setUp(self):
         super().setUp()

@@ -804,7 +804,7 @@ class Voice:
     _NUM.update({"fifteen": 15, "twenty": 20, "thirty": 30})
 
     def hot_active(self, now: float | None = None) -> bool:
-        if self.cfg.get("voice.open_mic", False):                # always listening: no wake word (see `pacman-ai jarvis --open-mic`)
+        if self.cfg.get("voice.open_mic", False):                # always listening: no wake word (Voice page > open mic)
             return True
         return (now or time.time()) < self._hot_until
 

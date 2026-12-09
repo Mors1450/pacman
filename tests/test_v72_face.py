@@ -12,7 +12,6 @@ from base import PMCase
 from pacman_ai.core import offline
 from pacman_ai.interface import face as F
 from pacman_ai.interface import handsfree as H
-from pacman_ai.interface import jarvis as J
 
 
 class Clock:
@@ -322,106 +321,6 @@ class Narrate(PMCase):
         self.assertEqual(self.voice.said, [])
 
 
-class Launch(PMCase):
-    def test_browser_choice_and_command(self):
-        have = {"chromium": "/usr/bin/chromium", "firefox": "/usr/bin/firefox"}
-        self.assertEqual(J.find_browser("", which=have.get), ("chromium", "/usr/bin/chromium"))
-        self.assertEqual(J.find_browser("", which={"firefox": "/usr/bin/firefox"}.get), ("firefox", "/usr/bin/firefox"))
-        self.assertIsNone(J.find_browser("", which=lambda n: None))
-        self.assertEqual(J.find_browser("firefox", which=have.get)[0], "firefox")
-        c = J.browser_command("chromium", "/usr/bin/chromium", "http://127.0.0.1:1/face?token=t", "/tmp/p", True, root=False)
-        self.assertIn("--kiosk", c)
-        self.assertIn("--app=http://127.0.0.1:1/face?token=t", c)
-        self.assertIn("--user-data-dir=/tmp/p", c)
-        self.assertNotIn("--no-sandbox", c)
-        self.assertIn("--no-sandbox", J.browser_command("chromium", "x", "u", "/p", True, root=True))
-        self.assertNotIn("--kiosk", J.browser_command("chromium", "x", "u", "/p", False, root=False))
-        f = J.browser_command("firefox", "/usr/bin/firefox", "u", "/tmp/p", True, root=False)
-        self.assertEqual(f[:4], ["/usr/bin/firefox", "--no-remote", "--profile", "/tmp/p"])
-        self.assertIn("--kiosk", f)
-
-    def test_preflight_lists_what_blocks_it(self):
-        app = self.make_app()
-        probs = J.preflight(app, browser=None, display=False, daemon_active=True)
-        text = " ".join(p.what for p in probs)
-        self.assertIn("browser", text)
-        self.assertIn("graphical desktop", text)
-        self.assertIn("background service", text)
-        self.assertTrue(any(p.blocking for p in probs))
-        self.assertTrue(all(p.fix for p in probs))
-        self.assertIn("Not ready", J.notice_for(probs))
-        self.assertEqual(J.notice_for([J.Problem(False, "tip", "x")]), "")
-
-    def test_open_mic_without_speaker_check_is_flagged(self):
-        app = self.make_app()
-        app.cfg.set("voice.open_mic", True)
-        probs = J.preflight(app, browser=("chromium", "/x"), display=True)
-        self.assertTrue(any("open mic" in p.what for p in probs))
-        app.cfg.set("voice.speaker_mode", "soft")
-        self.assertFalse(any("open mic" in p.what for p in J.preflight(app, browser=("chromium", "/x"), display=True)))
-
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_one_copy_at_a_time(self):
-        self.assertIsNone(J.running_pid())
-        self.assertTrue(J.claim_pid())
-        J.pid_file().write_text(str(os.getpid()), encoding="utf-8")
-        self.assertIsNone(J.running_pid())                                 # this test process isn't "jarvis": stale files are ignored
-        J.release_pid()
-        self.assertFalse(J.pid_file().exists())
-        self.assertIn("isn't running", J.stop_running())
-
-    def test_screen_size_parsing_and_fullscreen_flags(self):
-        self.assertEqual(J.parse_size("Screen 0: minimum 8 x 8, current 1920 x 1080, maximum 32767 x 32767"), (1920, 1080))
-        self.assertEqual(J.parse_size("  dimensions:    2560x1440 pixels (677x381 millimeters)"), (2560, 1440))
-        self.assertIsNone(J.parse_size("nothing"))
-
-        class R:
-            def __init__(self, out):
-                self.stdout = out
-        outs = {"xdotool": "1366 768\n"}
-        self.assertEqual(J.screen_size(lambda cmd, **k: R(outs.get(cmd[0], ""))), (1366, 768))
-        self.assertIsNone(J.screen_size(lambda cmd, **k: R("")))
-        c = J.browser_command("chromium", "x", "u", "/p", True, root=False, size=(1920, 1080))
-        self.assertIn("--window-size=1920,1080", c)
-        self.assertIn("--window-position=0,0", c)
-        self.assertNotIn("--window-size=1920,1080", J.browser_command("chromium", "x", "u", "/p", False, root=False, size=(1920, 1080)))
-
-    def test_display_detection(self):
-        self.assertTrue(J.have_display({"DISPLAY": ":0"}))
-        self.assertTrue(J.have_display({"WAYLAND_DISPLAY": "w"}))
-        self.assertFalse(J.have_display({}))
-
-    def test_run_wires_everything_and_cleans_up(self):
-        app = self.make_app()
-        opened = []
-
-        class Proc:
-            def poll(self):
-                return None
-
-            def terminate(self):
-                opened.append("terminated")
-        app.start_voice = lambda: "voice unavailable: test"
-        app.start_services = lambda **k: None
-        app.quit_event.set()                                                # quit right away
-        lines = []
-        with mock.patch.object(J, "find_browser", return_value=("chromium", "/usr/bin/chromium")), \
-                mock.patch.object(J, "have_display", return_value=True), mock.patch.object(J, "_daemon_active", return_value=False):
-            rc = J.run(app, open_mic=True, say=lines.append, popen=lambda cmd, **k: (opened.append(cmd), Proc())[1])
-        self.assertEqual(rc, 0)
-        self.assertTrue(app.cfg.get("voice.open_mic"))
-        self.assertIn("--kiosk", opened[0])
-        self.assertIn("/face?token=", " ".join(opened[0]))
-        self.assertEqual(opened[-1], "terminated")
-        self.assertFalse(J.pid_file().exists())
-        self.assertIn("Not ready", app.face.notice)                         # no mic in the test box: shown on the screen itself
-
-    def test_second_copy_refuses(self):
-        app = self.make_app()
-        with mock.patch.object(J, "running_pid", return_value=4242):
-            self.assertEqual(J.run(app, say=lambda t: None), 1)
-
-
 class Wiring(PMCase):
     def test_quit_phrases_and_guests(self):
         I = offline.intent
@@ -460,36 +359,57 @@ class Wiring(PMCase):
             _t.sleep(0.1)
         self.assertEqual(seen[:2], [True, False])
 
-    def test_login_autostart_file(self):
+    def test_start_with_windows_uses_the_run_key(self):
+        """dev.service is the same per-user Run-key switch as Settings > Start with Windows (fake registry: labelled mock)."""
         from pacman_ai.dev import service
-        home = Path(tempfile.mkdtemp())
-        lines = service.install_jarvis_autostart(bin_path="/usr/local/bin/pacman-ai", home=home)
-        f = home / ".config/autostart" / service.JARVIS_DESKTOP
-        txt = f.read_text(encoding="utf-8")
-        self.assertIn("Exec=/usr/local/bin/pacman-ai jarvis", txt)
-        self.assertIn("X-GNOME-Autostart-enabled=true", txt)
-        self.assertTrue(lines)
-        self.assertIn("removed", service.remove_jarvis_autostart(home)[0])
-        self.assertIn("wasn't", service.remove_jarvis_autostart(home)[0])
 
-    def test_plain_pacman_ai_opens_the_face_when_there_is_a_screen(self):
+        class Reg:
+            HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ = 1, 2, 3, 4
+
+            def __init__(self):
+                self.vals = {}
+
+            def OpenKey(self, *a):
+                reg = self
+
+                class K:
+                    def __enter__(self):
+                        return self
+
+                    def __exit__(self, *e):
+                        return False
+                return K()
+
+            def QueryValueEx(self, k, name):
+                if name not in self.vals:
+                    raise FileNotFoundError(name)
+                return self.vals[name], 1
+
+            def SetValueEx(self, k, name, _r, _t, val):
+                self.vals[name] = val
+
+            def DeleteValue(self, k, name):
+                if name not in self.vals:
+                    raise FileNotFoundError(name)
+                del self.vals[name]
+        r = Reg()
+        self.assertEqual(service.status(r)["starts_with_windows"], "no")
+        self.assertIn("will start", service.install(r)[0])
+        self.assertIn("--background", r.vals["PacMan"])
+        self.assertEqual(service.status(r)["starts_with_windows"], "yes")
+        self.assertIn("won't start", service.uninstall(r)[0])
+        self.assertIn("wasn't", service.uninstall(r)[0])
+
+    def test_plain_pacman_ai_opens_the_windows_app(self):
         from pacman_ai import cli
         calls = []
-        with mock.patch.object(cli, "cmd_jarvis", lambda a: calls.append("jarvis") or 0), \
-                mock.patch.object(cli, "cmd_dashboard", lambda a: calls.append("dashboard") or 0), \
-                mock.patch.object(cli, "cmd_chat", lambda a: calls.append("chat") or 0), \
-                mock.patch("pacman_ai.interface.jarvis.have_display", return_value=True):
-            cli.main([])
-            self.assertEqual(calls, ["jarvis"])
-            from pacman_ai.config import Config
-            Config().set("ui.default", "terminal")
-            cli.main([])
-            self.assertEqual(calls[-1] in ("dashboard", "chat"), True)
-        calls.clear()
-        with mock.patch.object(cli, "cmd_jarvis", lambda a: calls.append("jarvis") or 0), mock.patch.object(cli, "cmd_chat", lambda a: calls.append("chat") or 0), \
-                mock.patch.object(cli, "cmd_dashboard", lambda a: calls.append("dashboard") or 0), mock.patch("pacman_ai.interface.jarvis.have_display", return_value=False):
-            cli.main([])
-            self.assertNotIn("jarvis", calls)
+        with mock.patch("pacman_ai.winapp.launcher.main", lambda argv=None: calls.append(argv) or 0):
+            self.assertEqual(cli.main([]), 0)
+        self.assertEqual(calls, [[]])
+        p = cli.build_parser()
+        for gone in ("jarvis", "dashboard", "setup-all"):
+            with self.assertRaises(SystemExit):
+                p.parse_args([gone])
 
 
 if __name__ == "__main__":

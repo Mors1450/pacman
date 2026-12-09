@@ -145,7 +145,7 @@ DEFAULTS: dict = {
         "whisper_gpu": True,                 # use the graphics card for Whisper when CUDA is available (falls back to the CPU)
         "speech_peak": 1500,                 # how loud counts as speech: `pacman-ai voice-tune` sets this for your mic and room
         "silence_secs": 1.2,                 # how long a pause ends a push-to-talk sentence
-        "stream": True, "stop_word": True, "wake_free": False, "open_mic": False,                   # no wake word needed, always listening (best with speaker_mode soft/strict; `pacman-ai jarvis --open-mic`)
+        "stream": True, "stop_word": True, "wake_free": False, "open_mic": False,                   # no wake word needed, always listening (best with speaker_mode soft/strict)
         "narrate": True,                     # in `jarvis` mode, say short updates while it works ("Opening Firefox.")
         "announce": True,                    # in `jarvis` mode, say when a background job / mission finishes or a serious alert fires
         "quiet_hours": "23:00-07:00",        # nothing is spoken unprompted then (except CRITICAL security alerts)

@@ -420,7 +420,7 @@ class SelfAudit(PMCase):
         self.assertTrue(fs)
         self.assertEqual([f.sev for f in fs], sorted([f.sev for f in fs], reverse=True))
         txt = selfaudit.text(app, which=lambda x: None)
-        self.assertIn("playerctl", txt)
+        self.assertNotIn("apt install", txt)                                    # Windows only: never Linux package hints
         self.assertIn("->", txt)
 
     def test_helpers_present_means_no_tool_findings(self):

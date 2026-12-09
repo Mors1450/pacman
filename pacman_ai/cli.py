@@ -26,9 +26,15 @@ def make_app(prompt_vault: bool = True):
     from .app import PacMan
     from .ext.vault import Vault, VaultError
     pw = os.environ.get("PACMAN_VAULT_PASSWORD")
-    if pw is None and paths.file("vault.enc").exists():           # remembered in the desktop keyring (pacman-ai vault-remember): no typing
+    if pw is None and paths.file("vault.enc").exists():           # remembered on this PC with Windows DPAPI (Settings > Vault): no typing
         from .ext import keyring as _kr
         pw = _kr.fetch()
+        if pw is not None:
+            try:
+                Vault().unlock(pw)
+            except VaultError:                                       # the vault password was changed since: forget the stale one, start locked
+                _kr.clear()
+                pw = None
     if pw is None and prompt_vault and paths.file("vault.enc").exists() and sys.stdin is not None and sys.stdin.isatty():
         for attempt in range(3):
             try:
@@ -62,13 +68,6 @@ def daemon_running() -> bool:
 
 
 # ---------------------------------------------------------------------------- commands
-def cmd_dashboard(args):
-    app = make_app()
-    from .interface.dashboard import Dashboard
-    if app.cfg.get("voice.enabled"):
-        app.start_voice()
-    Dashboard(app).run()
-
 
 def cmd_chat(args):
     app = make_app()
@@ -384,37 +383,16 @@ def cmd_hud(args):
     return 0
 
 
-def cmd_setup_all(args):
-    """One command: install the tools, voice, AI model, autostart... (asks before changing anything unless --yes)."""
-    from .config import Config
-    from .core import setup_all
-    return setup_all.run(Config(), args_yes=args.yes, check=args.check, skip=args.skip, keyring=args.keyring, vision=args.vision)
-
 
 def cmd_vault_remember(args):
     from .ext import keyring as kr
     if args.forget:
-        print("  " + ("forgotten - the vault will stay locked unless you set it up again" if kr.clear() else "nothing to forget (or no keyring tool)"))
+        print("  " + ("forgotten - the vault will stay locked unless you set it up again" if kr.clear() else "nothing was remembered"))
         return 0
     ok, msg = kr.remember_interactive()
     print(f"  {GREEN if ok else RED}{msg}{OFF}")
     return 0 if ok else 1
 
-
-def cmd_jarvis(args):
-    """The full-screen, hands-free Pakman: green triangle on black, talks and listens, no typing."""
-    from .interface import jarvis
-    from .dev import service
-    if args.stop:
-        print("  " + jarvis.stop_running())
-        return 0
-    if args.autostart or args.no_autostart:
-        for ln in (service.install_jarvis_autostart() if args.autostart else service.remove_jarvis_autostart()):
-            print("  " + ln)
-        return 0
-    app = make_app(prompt_vault=False)
-    cfg_full = args.windowed is False and bool(app.cfg.get("face.fullscreen", True))
-    return jarvis.run(app, open_mic=args.open_mic, screen=not args.no_screen, fullscreen=cfg_full, say=lambda t: print(t, flush=True))
 
 
 def cmd_window(args):
@@ -963,7 +941,7 @@ def cmd_tools(args):
 def cmd_service(args):
     from .dev import service
     if args.action == "install":
-        lines = service.install(window=args.window, boot=args.boot)
+        lines = service.install()
     elif args.action == "uninstall":
         lines = service.uninstall()
     else:
@@ -1049,10 +1027,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pacman-ai", description="Pakman v2 - your private Jarvis-style assistant")
     p.add_argument("--version", action="version", version=f"Pakman {__version__}")
     sub = p.add_subparsers(dest="cmd")
-    sv = sub.add_parser("service", help="start Pakman automatically at login (and restart it if it crashes)")
+    sv = sub.add_parser("service", help="start Pakman when you sign in to Windows (the same switch as Settings > Start with Windows)")
     sv.add_argument("action", choices=["install", "uninstall", "status"], nargs="?", default="status")
-    sv.add_argument("--window", action="store_true", help="also open the Pakman window at login")
-    sv.add_argument("--boot", action="store_true", help="start at boot, before you log in (loginctl linger)")
     sv.set_defaults(fn=cmd_service)
     up = sub.add_parser("update", help="install a new Pakman zip safely (tests it first, rolls back if it breaks)")
     up.add_argument("zip", nargs="?")
@@ -1080,7 +1056,6 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("--offline", action="store_true", help="skip the online vulnerability lookup")
     se.add_argument("--all", action="store_true", help="show passing checks too")
     se.set_defaults(fn=cmd_security)
-    sub.add_parser("dashboard", help="live HUD (default)").set_defaults(fn=cmd_dashboard)
     sub.add_parser("chat", help="plain terminal chat").set_defaults(fn=cmd_chat)
     a = sub.add_parser("ask", help="ask one thing and exit")
     a.add_argument("text", nargs="*")
@@ -1136,24 +1111,9 @@ def build_parser() -> argparse.ArgumentParser:
     hd = sub.add_parser("hud", help="open the local web dashboard (127.0.0.1 only, token protected)")
     hd.add_argument("--port", type=int, default=None)
     hd.set_defaults(fn=cmd_hud)
-    sa = sub.add_parser("setup-all", help="one command: install tools, voice, AI model, autostart (asks before changing anything)")
-    sa.add_argument("--yes", action="store_true", help="don't ask, just do it")
-    sa.add_argument("--check", action="store_true", help="only report what's missing; change nothing")
-    sa.add_argument("--skip", action="append", default=[], choices=["tools", "voice", "brain", "daemon", "autostart", "keyring", "integrity"])
-    sa.add_argument("--keyring", action="store_true", help="also remember the vault password in your desktop keyring (no typing at login)")
-    sa.add_argument("--vision", action="store_true", help="also download a small vision model (screen/object understanding)")
-    sa.set_defaults(fn=cmd_setup_all)
     vr = sub.add_parser("vault-remember", help="remember the vault password in your desktop keyring so it unlocks by itself")
     vr.add_argument("--forget", action="store_true", help="remove it from the keyring")
     vr.set_defaults(fn=cmd_vault_remember)
-    jv = sub.add_parser("jarvis", help="the full-screen hands-free Pakman (no typing): talks, listens, shows the green triangle")
-    jv.add_argument("--open-mic", action="store_true", help="no wake word: always listening (use with only-my-voice)")
-    jv.add_argument("--no-screen", action="store_true", help="voice only, don't open the full-screen face")
-    jv.add_argument("--windowed", action="store_true", help="a normal window instead of full screen")
-    jv.add_argument("--autostart", action="store_true", help="open it automatically when you log in")
-    jv.add_argument("--no-autostart", action="store_true", help="stop opening it at login")
-    jv.add_argument("--stop", action="store_true", help="stop a running Pakman")
-    jv.set_defaults(fn=cmd_jarvis)
     sub.add_parser("window", help="desktop window with mic button, STOP button, tray icon and push-to-talk hotkey").set_defaults(fn=cmd_window)
     sh = sub.add_parser("shell-hook", help="let Pakman see failed commands in your terminal (bash/zsh/fish)")
     sh.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"])
@@ -1238,17 +1198,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     from . import selftest
-    selftest.install_crash_handlers()                 # unexpected crashes are written to ~/.pacman/crash.log
+    selftest.install_crash_handlers()                 # unexpected crashes are written to crash.log in Pakman's data folder
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not getattr(args, "fn", None):
-        from .interface.jarvis import have_display
-        from .config import Config
-        if have_display() and Config().get("ui.default", "face") == "face":
-            args.stop = args.autostart = args.no_autostart = args.open_mic = args.no_screen = args.windowed = False
-            args.fn = cmd_jarvis                          # just run it: full-screen, hands-free
-        else:
-            args.fn = cmd_dashboard if (sys.stdin.isatty() and sys.stdout.isatty()) else cmd_chat
+    if not getattr(args, "fn", None):                   # no command: open the Windows app, the same as double-clicking Pakman.exe
+        from .winapp.launcher import main as app_main
+        return app_main([]) or 0
     try:
         return args.fn(args) or 0
     except KeyboardInterrupt:
