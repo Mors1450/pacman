@@ -315,3 +315,4 @@ input,select,textarea{background:#0f1213}
 .aiptable td.ok,.aiptable .ok{color:#3ee6a0}.aiptable .bad{color:#ff5c7a}
 .aiproutes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:6px 0 10px}
 @media (max-width:760px){.aiptable thead{display:none}.aiptable tr{display:block;padding:8px 0}.aiptable td{display:block;border:0;padding:3px 0}}
+#tab-skills .secrow select{width:auto;min-width:90px;flex:none}#tab-skills .row.small{gap:8px;align-items:center;margin:4px 0}

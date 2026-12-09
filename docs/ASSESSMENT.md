@@ -50,6 +50,7 @@ Evidence levels used below (nothing is called "working" without one):
 - Crash recovery, startup repair, GPU-use health check, one-click "Fix everything".
 - Installer stops running Pakman processes before upgrading.
 - New tools: Do Not Disturb, bulk rename, screen recording (needs ffmpeg), package tracking, project setup, birthdays, web login (vault, always asks), website builder, screen-error fixer.
+- Skills and MCP (`pacman_ai/skillhub`, docs/SKILLS.md): skill manifests (instructions / workflow / sandboxed code) with versions, permissions, dependencies, provenance and a content hash; review-before-install bound to that hash; import from a folder, .zip, SKILL.md, a GitHub repo or git server pinned to a commit; on-demand discovery (only matching skills reach the prompt); update / rollback / disable / uninstall; tamper detection; developer kit (`scripts/dev/skill.py`) and three samples; MCP stdio client with server approval bound to a launch fingerprint, per-tool ask/allow/deny with rug-pull detection, schema validation, timeouts and output caps; Skills page. Evidence: Unit + Browser (developer container); Windows CI pending.
 
 ## Remaining limitations (honest)
 - The model is the ceiling: an 8B local model reasons far less well than a large cloud model. The exam measures this.

@@ -795,6 +795,66 @@ $('cap-filter').oninput=renderCapabilities;
 $('cap-risk').onchange=renderCapabilities;
 document.querySelector('[data-tab=capabilities]').addEventListener('click',loadCapabilities);
 
+// ---- Skills: registry (review -> install by hash) and MCP servers. Every button calls the real back end.
+let skReviewed=null;
+function skOut(id,text,ok){ const o=$(id); o.hidden=false; o.textContent=text; o.className='toolout'+(ok===false?' bad':'') }
+async function skAct(body,outId){ try{ const r=await post('/api/app/skills',body); if(outId) skOut(outId,r.message||r.review||'done',r.ok); else toast(r.message||'done'); await loadSkills(); return r }catch(e){ if(outId) skOut(outId,e.message,false); else toast(e.message); return null } }
+function skBtn(label,fn,cls){ const b=el('button',cls||'mini',label); b.onclick=fn; return b }
+async function loadSkills(){
+  let d; try{ d=await api('/api/app/skills') }catch(e){ $('sk-note').textContent=e.message; return }
+  $('sk-note').textContent=d.note;
+  const sm=$('sk-samples'); clear(sm);
+  if(d.samples.length){ sm.append(el('span','dim','Samples: ')); for(const x of d.samples){ sm.append(skBtn(x.name+' ('+x.kind+')',()=>{ $('sk-src').value=x.path; skReview() })) } }
+  const box=$('sk-list'); clear(box);
+  if(!d.skills.length) box.append(el('div','dim small','No skills installed yet.'));
+  for(const s of d.skills){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',s.name+' '+s.version), el('div','small dim',s.kind+' · '+(s.enabled?'on':'off')+' · '+s.trusted+' · used '+s.uses+'x'));
+    body.append(el('div','small',s.description));
+    body.append(el('div','small dim','Permissions: '+(s.permissions.length?s.permissions.join(', '):'none')+' · sha256 '+s.hash.slice(0,12)+'…'+(s.commit?' · commit '+s.commit.slice(0,12):'')));
+    const btns=el('div','row wrap');
+    btns.append(skBtn(s.enabled?'Disable':'Enable',()=>skAct({action:s.enabled?'disable':'enable',name:s.name})));
+    btns.append(skBtn('Details',()=>skAct({action:'show',name:s.name},'sk-out')));
+    btns.append(skBtn('Run tests',()=>skAct({action:'test',name:s.name},'sk-out')));
+    if(s.can_rollback) btns.append(skBtn('Roll back',()=>skAct({action:'rollback',name:s.name})));
+    btns.append(skBtn('Uninstall',()=>{ if(confirm('Uninstall the skill '+s.name+' and delete its files?')) skAct({action:'uninstall',name:s.name}) }));
+    body.append(btns); row.append(body); box.append(row);
+  }
+  const ml=$('mcp-list'); clear(ml);
+  if(!d.mcp.length) ml.append(el('div','dim small','No MCP servers added.'));
+  for(const m of d.mcp){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',m.name), el('div','small '+(m.approved?'dim':'bad'),m.state));
+    body.append(el('div','small mono',m.command+' '+JSON.stringify(m.args)));
+    if(Object.keys(m.env).length) body.append(el('div','small dim','env: '+JSON.stringify(m.env)));
+    const btns=el('div','row wrap');
+    if(!m.approved) btns.append(skBtn('Approve starting this program',()=>{ if(confirm('Allow Pakman to start:\n'+m.command+' '+m.args.join(' '))) skAct({action:'mcp_approve',name:m.name},'mcp-out') }));
+    else btns.append(skBtn('Revoke',()=>skAct({action:'mcp_revoke',name:m.name},'mcp-out')));
+    btns.append(skBtn(m.enabled?'Disable':'Enable',()=>skAct({action:m.enabled?'mcp_disable':'mcp_enable',name:m.name},'mcp-out')));
+    if(m.approved&&m.enabled) btns.append(skBtn('List tools',()=>skAct({action:'mcp_tools',name:m.name},'mcp-out')));
+    btns.append(skBtn('Remove',()=>{ if(confirm('Remove the MCP server '+m.name+'?')) skAct({action:'mcp_remove',name:m.name},'mcp-out') }));
+    body.append(btns);
+    for(const t of m.tools){
+      const tr=el('div','row small'); tr.append(el('span','mono',t.name+(t.state==='changed'?' (CHANGED - asks again)':'')));
+      const sel=el('select'); sel.setAttribute('aria-label','Policy for '+t.name); for(const p of ['ask','allow','deny']){ const o=el('option',null,p); o.value=p; if(p===t.policy) o.selected=true; sel.append(o) }
+      sel.onchange=()=>skAct({action:'mcp_policy',name:m.name,tool:t.name,policy:sel.value},'mcp-out');
+      tr.append(sel, el('span','dim',t.description)); body.append(tr);
+    }
+    row.append(body); ml.append(row);
+  }
+}
+async function skReview(){
+  $('sk-install').hidden=true; skReviewed=null;
+  const src=$('sk-src').value.trim(); if(!src){ toast('Say where the skill is first'); return }
+  skOut('sk-review-out','Reviewing…');
+  try{ const r=await post('/api/app/skills',{action:'inspect',source:src}); skOut('sk-review-out',r.review,r.ok); if(r.ok&&r.hash){ skReviewed={source:r.source||src,hash:r.hash}; $('sk-install').hidden=false } }
+  catch(e){ skOut('sk-review-out',e.message,false) }
+}
+$('sk-review').onclick=skReview;
+$('sk-install').onclick=async()=>{ if(!skReviewed) return; const r=await skAct({action:'install',source:skReviewed.source,hash:skReviewed.hash},'sk-review-out'); if(r) $('sk-install').hidden=true };
+$('mcp-add').onclick=()=>skAct({action:'mcp_add',name:$('mcp-name').value.trim(),command:$('mcp-cmd').value.trim(),args:$('mcp-args').value.trim()||'[]',env:$('mcp-env').value.trim()||'{}'},'mcp-out');
+document.querySelector('[data-tab=skills]').addEventListener('click',loadSkills);
+
 // ---- Security center
 const QUICK_LABEL={files:'Files (read, write, move)',browser:'Pakman\'s browser and web',commands:'Running commands',apps:'Opening and closing programs'};
 async function loadSecurity(){

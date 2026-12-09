@@ -1473,7 +1473,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("skill.list", "List recipes Pakman has learned from tasks that worked", {}, lambda: app.skills.describe(), 0)
     T("skillpack.preview", "Show what an installable skill (a SKILL.md on GitHub, or a local file) says and any warnings, WITHOUT installing it", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.preview(source), 1, untrusted=True)
     T("skillpack.install", "Install a skill (SKILL.md) as advice for the assistant. It is text only: it never runs code or grants permissions. Asks you first", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.install(source), 3, untrusted=True)
-    T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list(), 0)
+    T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list() + (
+        ("\n\nSkill registry (workflows, sandboxed code, reviewed instructions):\n" + app.skillhub.describe()) if getattr(app, "skillhub", None) else ""), 0)
     T("skillpack.remove", "Remove an installed skill", {"id": "skill id"}, lambda id: app.skillpack.remove(int(id)), 1)
     T("briefing.night", "Good night: tomorrow's weather, first events, reminders and open tasks", {},
       lambda: __import__("pacman_ai.core.briefing", fromlist=["night"]).night(app), 0)
@@ -1505,6 +1506,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     # ============================================================ EXTENSIBILITY
     T("plugin.list", "List plugins and their state", {}, lambda: app.plugins.describe(), 0)
+    if getattr(app, "skillhub", None) is not None:
+        from .skillhub.tools import register as _register_skillhub
+        _register_skillhub(app)                       # skills registry + MCP client (pacman_ai/skillhub/tools.py)
     T("integration.list", "List configured integrations", {}, lambda: app.integrations.list(), 0)
     T("integration.call", "Call a configured integration (webhook / REST / shell)", {"name": "integration", "action?": "shell command name or webhook text", "method?": "GET|POST (REST)", "path?": "REST path", "data?": "body / message", "args?": "shell args"},
       lambda name, action="", method="GET", path="", data="", args="": app.integrations.call(name, action, method, path, data, args),

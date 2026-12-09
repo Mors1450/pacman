@@ -21,6 +21,7 @@
     <button class="tab" data-tab="ai">AI model</button>
     <button class="tab" data-tab="health">System <span id="healthbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="capabilities">Capabilities</button>
+    <button class="tab" data-tab="skills">Skills</button>
     <button class="tab" data-tab="security">Security</button>
     <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="activity">Activity</button>
@@ -252,6 +253,33 @@
       </div>
       <div class="card"><div class="row wrap"><h3>Registered tools</h3><input id="cap-filter" placeholder="Filter by name, category or description"><select id="cap-risk"><option value="">All risk levels</option><option>read-only</option><option>low</option><option>medium</option><option>high</option><option>blocked</option><option>dynamic</option></select></div><div id="cap-tools" class="cap-tools"></div></div>
       <p class="small dim">To change access rules, open Security. Capability switches will only appear when a real, revocable integration or permission control exists.</p>
+    </section>
+
+    <section id="tab-skills" class="tabpane">
+      <h2>Skills</h2>
+      <p class="dim" id="sk-note">Skills only reach the tools they declare; every step is still checked.</p>
+      <div class="grid">
+        <div class="card"><h3>Review and install</h3>
+          <div class="dim small">A folder, a .zip, a SKILL.md file, github:owner/repo@&lt;40-character commit&gt;/folder, or git+https://…@&lt;commit&gt;#folder. Nothing is installed until you press Install after reading the review.</div>
+          <div class="row"><input id="sk-src" aria-label="Skill source" placeholder="C:\skills\my-skill or github:owner/repo@commit/folder"><button id="sk-review" class="primary">Review</button></div>
+          <div id="sk-samples" class="small"></div>
+          <div id="sk-review-out" class="toolout" hidden></div>
+          <button id="sk-install" class="primary" hidden>Install exactly this</button>
+        </div>
+        <div class="card"><h3>Installed skills</h3><div id="sk-list"></div><div id="sk-out" class="toolout" hidden></div></div>
+      </div>
+      <h3>MCP servers</h3>
+      <div class="grid">
+        <div class="card"><h3>Add a server</h3>
+          <div class="dim small">A local MCP server started over stdio. It stays off until you approve its exact program and arguments. Put secrets in the Vault and reference them as "vault:&lt;name&gt;".</div>
+          <label>Name<input id="mcp-name" placeholder="files"></label>
+          <label>Program<input id="mcp-cmd" placeholder="npx, uvx, node, or C:\path\server.exe"></label>
+          <label>Arguments (JSON list)<input id="mcp-args" placeholder='["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\me\\Documents"]'></label>
+          <label>Environment (JSON object, optional)<input id="mcp-env" placeholder='{"GITHUB_TOKEN": "vault:github"}'></label>
+          <button id="mcp-add" class="primary">Add (not started)</button>
+        </div>
+        <div class="card"><h3>Your servers</h3><div id="mcp-list"></div><div id="mcp-out" class="toolout" hidden></div></div>
+      </div>
     </section>
 
     <section id="tab-security" class="tabpane">
