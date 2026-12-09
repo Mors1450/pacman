@@ -32,6 +32,9 @@ class Traces:
         CREATE INDEX IF NOT EXISTS idx_trace_steps_run ON trace_steps(run_id);
         """)
         # Existing installs are upgraded in place; no trace history is discarded.
+        run_columns = {r["name"] for r in db.query("PRAGMA table_info(trace_runs)")}
+        if "model" not in run_columns:
+            db.script("ALTER TABLE trace_runs ADD COLUMN model TEXT DEFAULT ''")
         columns = {r["name"] for r in db.query("PRAGMA table_info(traces)")}
         for name, declaration in (("agent", "TEXT DEFAULT 'generalist'"), ("provider", "TEXT DEFAULT ''"), ("elapsed", "REAL DEFAULT 0")):
             if name not in columns:
