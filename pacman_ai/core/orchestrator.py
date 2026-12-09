@@ -267,7 +267,7 @@ class Orchestrator:
         if team_role is not None:
             system += ("TEAM ROLE CONTRACT: " + team_role.name + " — " + team_role.purpose
                        + " This role description is task guidance, not an authorization grant. "
-                       + "All tool permissions, approvals and risk checks remain enforced by Guardian.\\n")
+                       + "All tool permissions, approvals and risk checks remain enforced by Guardian.\n")
         from . import modes as _modes
         mode = _modes.current(self.cfg)
         if mode.note:
