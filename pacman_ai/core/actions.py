@@ -1,0 +1,291 @@
+"""Typed action contracts for the operator runtime (CLAUDE.md "Advanced Windows Operator architecture").
+
+Actions are data, not free-form command strings:
+
+  ActionSpec          one step: tool + exact args (or a delegated specialist sub-task), idempotency, timeout, retries,
+                      dependencies and how its postcondition is verified
+  RiskDecision        what the Guardian said about it (allow / ask / deny + level + reason)
+  ApprovalGrant       a user approval bound to the exact tool + args fingerprint, scoped to one mission step, with expiry
+  ExecutionResult     what happened when it ran (ok, output, error category, attempts, timing)
+  VerificationResult  an independent check of the postcondition: passed / failed / unverified (no check != a pass)
+  MissionState        drafted -> queued -> awaiting_approval -> running -> verifying -> completed / partial / blocked /
+                      cancelled / failed (plus paused after a restart or a user pause)
+
+Nothing here touches Windows or the network; the runtime (core/missionrt.py) executes these through the normal
+tool registry, so the Guardian, approvals, Emergency Stop and the audit log apply to every step."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+# ---------------------------------------------------------------- states
+
+
+class MissionState:
+    DRAFTED = "drafted"
+    QUEUED = "queued"
+    AWAITING_APPROVAL = "awaiting_approval"
+    RUNNING = "running"
+    VERIFYING = "verifying"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+    PARTIAL = "partial"
+    BLOCKED = "blocked"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+
+    ALL = (DRAFTED, QUEUED, AWAITING_APPROVAL, RUNNING, VERIFYING, PAUSED, COMPLETED, PARTIAL, BLOCKED, CANCELLED, FAILED)
+    TERMINAL = frozenset({COMPLETED, PARTIAL, CANCELLED, FAILED})
+    ACTIVE = frozenset({QUEUED, RUNNING, VERIFYING})          # a worker owns it (or will soon)
+
+
+# Which state changes are legal. Anything else is a bug and raises, so a mission can never jump from
+# "cancelled" back to "running" by accident (e.g. a late worker thread finishing after an Emergency Stop).
+_MOVES = {
+    MissionState.DRAFTED: {MissionState.QUEUED, MissionState.CANCELLED},
+    MissionState.QUEUED: {MissionState.RUNNING, MissionState.CANCELLED, MissionState.PAUSED},
+    MissionState.RUNNING: {MissionState.VERIFYING, MissionState.AWAITING_APPROVAL, MissionState.COMPLETED, MissionState.PARTIAL,
+                           MissionState.BLOCKED, MissionState.CANCELLED, MissionState.FAILED, MissionState.PAUSED, MissionState.RUNNING},
+    MissionState.VERIFYING: {MissionState.RUNNING, MissionState.COMPLETED, MissionState.PARTIAL, MissionState.BLOCKED,
+                             MissionState.CANCELLED, MissionState.FAILED, MissionState.PAUSED},
+    MissionState.AWAITING_APPROVAL: {MissionState.QUEUED, MissionState.CANCELLED, MissionState.PARTIAL, MissionState.FAILED, MissionState.BLOCKED},
+    MissionState.PAUSED: {MissionState.QUEUED, MissionState.CANCELLED},
+    MissionState.BLOCKED: {MissionState.QUEUED, MissionState.CANCELLED, MissionState.FAILED, MissionState.PARTIAL},
+    MissionState.COMPLETED: set(),
+    MissionState.PARTIAL: set(),
+    MissionState.CANCELLED: set(),
+    MissionState.FAILED: set(),
+}
+
+
+def can_move(cur: str, new: str) -> bool:
+    return new in _MOVES.get(cur, set())
+
+
+class StepState:
+    PENDING = "pending"
+    AWAITING_APPROVAL = "awaiting_approval"
+    RUNNING = "running"
+    VERIFYING = "verifying"
+    DONE = "done"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+    CANCELLED = "cancelled"
+    UNCERTAIN = "uncertain"     # a non-idempotent step was interrupted mid-flight: it may or may not have happened. Never re-run automatically.
+
+    FINISHED = frozenset({DONE, FAILED, SKIPPED, CANCELLED})
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def canonical_args(args: dict | None) -> str:
+    return json.dumps(args if isinstance(args, dict) else {}, sort_keys=True, separators=(",", ":"), default=str, ensure_ascii=False)
+
+
+def fingerprint(tool: str, args: dict | None) -> str:
+    """Stable identity of an exact action. Changing the tool or ANY argument changes the fingerprint (and so needs a new approval)."""
+    return hashlib.sha256(f"{tool}\n{canonical_args(args)}".encode("utf-8")).hexdigest()
+
+
+_TRANSIENT = re.compile(r"(?i)\b(?:timed? ?out|timeout|temporar(?:y|ily)|try again|connection (?:reset|refused|aborted)|"
+                        r"unreachable|rate.?limit|too many requests|\b429\b|\b502\b|\b503\b|\b504\b|busy|unavailable|"
+                        r"WinError 10054|WinError 10060|WinError 32)\b")
+
+
+def classify_error(output: str, denied: bool = False) -> str:
+    """'denied' | 'transient' | 'error'. Only transient errors are ever retried (and only for idempotent steps)."""
+    if denied:
+        return "denied"
+    return "transient" if _TRANSIENT.search(output or "") else "error"
+
+
+# ---------------------------------------------------------------- contracts
+
+
+@dataclass(frozen=True)
+class VerifySpec:
+    """How to check a step's postcondition from an INDEPENDENT observation.
+
+    kind: tool          run a read-only tool (risk 0 only) and require `expect` (regex) in its output
+          file_exists   `path` exists                    file_absent  `path` does not exist
+          file_contains `path` exists and contains `text`
+          builtin       use Pakman's per-tool checks (core/verifyact.py) for this step's tool
+    """
+    kind: str = "builtin"
+    tool: str = ""
+    args: dict = field(default_factory=dict)
+    expect: str = ""
+    path: str = ""
+    text: str = ""
+
+    KINDS = ("tool", "file_exists", "file_absent", "file_contains", "builtin")
+
+    @classmethod
+    def from_dict(cls, d: dict | None) -> "VerifySpec | None":
+        if not d:
+            return None
+        if not isinstance(d, dict):
+            raise ValueError("verify must be an object")
+        kind = str(d.get("kind") or "builtin")
+        if kind not in cls.KINDS:
+            raise ValueError(f"verify.kind must be one of {cls.KINDS}")
+        args = d.get("args") or {}
+        if not isinstance(args, dict):
+            raise ValueError("verify.args must be an object")
+        expect = str(d.get("expect") or "")
+        if expect:
+            re.compile(expect)                                   # fail at creation, not mid-mission
+        return cls(kind, str(d.get("tool") or ""), dict(args), expect, str(d.get("path") or ""), str(d.get("text") or ""))
+
+
+@dataclass
+class ActionSpec:
+    """One typed step. kind='tool' runs exactly `tool(**args)`; kind='delegate' hands `task` to a specialist agent
+    together with the mission's objective and constraints."""
+    tool: str = ""
+    args: dict = field(default_factory=dict)
+    kind: str = "tool"
+    task: str = ""                       # delegate: the sub-task text
+    specialist: str = ""                 # delegate: which specialist (core/specialists.py)
+    idempotent: bool = False             # safe to run twice with the same effect? Default NO: never assume it.
+    timeout_s: float = 120.0
+    max_retries: int = 0                 # forced to 0 for non-idempotent steps
+    depends_on: list = field(default_factory=list)   # indexes (1-based) of earlier steps
+    verify: VerifySpec | None = None
+    expect: str = ""                     # plain-language postcondition shown to the user
+    target: str = ""                     # plain-language target identity (window, file, device...)
+    id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+
+    def __post_init__(self):
+        if not self.idempotent:
+            self.max_retries = 0
+        self.max_retries = max(0, min(int(self.max_retries), 5))
+        self.timeout_s = max(1.0, min(float(self.timeout_s), 3600.0))
+
+    @property
+    def fingerprint(self) -> str:
+        if self.kind == "delegate":
+            return fingerprint(f"delegate:{self.specialist}", {"task": self.task})
+        return fingerprint(self.tool, self.args)
+
+    def label(self) -> str:
+        if self.kind == "delegate":
+            return f"[{self.specialist or 'specialist'}] {self.task}"
+        return f"{self.tool} {canonical_args(self.args)}"
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["verify"] = asdict(self.verify) if self.verify else None
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ActionSpec":
+        if isinstance(d, ActionSpec):
+            return d
+        if not isinstance(d, dict):
+            raise ValueError("a step must be an object")
+        kind = str(d.get("kind") or ("delegate" if d.get("task") and not d.get("tool") else "tool"))
+        if kind not in ("tool", "delegate"):
+            raise ValueError("step kind must be 'tool' or 'delegate'")
+        args = d.get("args") or {}
+        if not isinstance(args, dict):
+            raise ValueError("step args must be an object")
+        deps = d.get("depends_on") or []
+        if not isinstance(deps, list) or not all(isinstance(x, int) or str(x).isdigit() for x in deps):
+            raise ValueError("depends_on must be a list of step numbers")
+        spec = cls(tool=str(d.get("tool") or ""), args=dict(args), kind=kind, task=str(d.get("task") or ""),
+                   specialist=str(d.get("specialist") or ""), idempotent=bool(d.get("idempotent", False)),
+                   timeout_s=float(d.get("timeout_s", 120.0)), max_retries=int(d.get("max_retries", 0)),
+                   depends_on=[int(x) for x in deps], verify=VerifySpec.from_dict(d.get("verify")),
+                   expect=str(d.get("expect") or ""), target=str(d.get("target") or ""))
+        if d.get("id"):
+            spec.id = str(d["id"])[:40]
+        return spec
+
+    def validate(self, registry, index: int) -> list[str]:
+        """Schema check against the real tool registry. Returns problems (empty = valid)."""
+        probs = []
+        if any(dep >= index or dep < 1 for dep in self.depends_on):
+            probs.append(f"step {index}: depends_on may only name earlier steps")
+        if self.kind == "delegate":
+            if not self.task.strip():
+                probs.append(f"step {index}: a delegated step needs a task")
+            return probs
+        tool = registry.get(self.tool) if registry is not None else None
+        if tool is None:
+            return probs + [f"step {index}: unknown tool '{self.tool}'"]
+        missing = [k for k in tool.required() if k not in self.args]
+        unknown = [k for k in self.args if k not in tool.all_args()]
+        if missing:
+            probs.append(f"step {index}: {self.tool} is missing {', '.join(missing)}")
+        if unknown:
+            probs.append(f"step {index}: {self.tool} has no argument(s) {', '.join(unknown)}")
+        if self.verify and self.verify.kind == "tool":
+            vt = registry.get(self.verify.tool)
+            if vt is None:
+                probs.append(f"step {index}: verification tool '{self.verify.tool}' doesn't exist")
+            elif callable(vt.risk) or int(vt.risk) != 0:
+                probs.append(f"step {index}: verification must use a read-only (risk 0) tool, not {self.verify.tool}")
+        return probs
+
+
+@dataclass(frozen=True)
+class RiskDecision:
+    verdict: str          # allow | ask | deny
+    level: int
+    reason: str
+
+    @classmethod
+    def of(cls, decision) -> "RiskDecision":
+        return cls(str(decision.verdict), int(decision.level), str(decision.reason))
+
+
+@dataclass
+class ApprovalGrant:
+    id: int
+    scope: str            # e.g. "mission:4:step:2" - a grant can't be used by another mission or step
+    tool: str
+    fingerprint: str
+    created: float
+    expires: float
+    used_at: float | None = None
+    revoked: bool = False
+    granted_by: str = "user"
+
+    def valid(self, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        return not self.revoked and self.used_at is None and now < self.expires
+
+    def matches(self, tool: str, args: dict | None, scope: str, now: float | None = None) -> bool:
+        return self.valid(now) and self.tool == tool and self.scope == scope and self.fingerprint == fingerprint(tool, args)
+
+
+@dataclass
+class ExecutionResult:
+    ok: bool
+    output: str = ""
+    error_kind: str = ""          # '' | denied | needs_approval | transient | error | timeout | cancelled | out_of_scope
+    attempts: int = 0
+    secs: float = 0.0
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass
+class VerificationResult:
+    status: str                   # passed | failed | unverified
+    evidence: str = ""
+
+    @property
+    def passed(self) -> bool:
+        return self.status == "passed"
+
+    def to_dict(self) -> dict:
+        return asdict(self)

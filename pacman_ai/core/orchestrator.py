@@ -191,13 +191,13 @@ class Orchestrator:
                 self._active -= 1
 
     def _run(self, prompt: str, approver: Approver | None = None, source: str = "user", images: list[str] | None = None,
-             max_steps: int | None = None, use_history: bool = True, task=None, stream=None) -> RunResult:
+             max_steps: int | None = None, use_history: bool = True, task=None, stream=None, scope=None) -> RunResult:
         t0 = time.time()
         gen0 = self._cancel_gen
         if stream is not None:
             stream.cancelled = lambda: self._cancel_gen != gen0
         task = task or self.board.create(prompt, source)
-        ctx = CallContext(approver=approver or DenyApprover(), source=source, task_id=task.id)
+        ctx = CallContext(approver=approver or DenyApprover(), source=source, task_id=task.id, scope=scope)
         with self._hlock:
             hist = list(self.history) if use_history else []
         original, notes, avoid, rule = prompt, [], set(), ""
@@ -337,6 +337,13 @@ class Orchestrator:
         self.audit.log("task_start", task=task.id, source=source, prompt=short(prompt, 300))
         self.audit.log("agent_selected", task=task.id, agent=agent_choice.id, label=agent_choice.label, reason=agent_choice.reason)
         self.bus.publish("agent_selected", task_id=task.id, agent=agent_choice.id, label=agent_choice.label)
+        if scope is not None:                                # delegated specialist: its prompt, objective, constraints; only its tools are offered
+            system += scope.prompt_block()
+            if native_tools is not None:
+                native_tools = [t_ for t_ in native_tools if scope.allows_tool(str(t_.get("function", {}).get("name", t_.get("name", ""))).replace("__", "."))]
+                have_s = {t_.get("function", {}).get("name", t_.get("name")) for t_ in native_tools}
+                exact = [n_ for n_ in scope.specialist.tools if "*" not in n_ and scope.allows_tool(n_)]
+                native_tools += [t_ for t_ in self.registry.schemas(exact) if t_.get("function", {}).get("name") not in have_s]
         limit = max_steps or mode.max_steps or int(self.cfg.get("brain.max_steps", 14))
         if agent_choice.id == "mission_operator" and max_steps is None:
             # Explicitly delegated missions get a larger bounded action budget so Pakman
