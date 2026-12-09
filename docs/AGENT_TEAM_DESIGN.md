@@ -67,11 +67,11 @@ Agents return structured proposals/results. They do not call one another's tools
 The repository now contains `pacman_ai/core/agent_team.py`, which provides:
 - Seven versioned-in-code role manifests with purpose and capability descriptions.
 - A shared `AgentTask` contract with role, objective, dependencies, status, attempt budget, result and evidence.
-- A deterministic dependency graph that rejects unknown roles, missing dependencies, duplicate IDs and cycles.
+- A deterministic dependency graph that rejects unknown roles, missing dependencies, duplicate IDs and cycles, and maps existing specialist choices to canonical team roles in the orchestrator.
 - A ready-task scheduler with a hard concurrency ceiling of five (default three).
-- Explicit start, finish, bounded retry, pending-task cancellation and serializable snapshots.
+- Explicit start, finish, bounded retry, pending-task cancellation and serializable snapshots with checkpoint restoration; interrupted work is never silently re-executed and requires an explicit retry-safe policy.
 
-This is the coordination foundation, not the complete seven-worker runtime. It does not create model sessions, execute tools, persist graph snapshots to the mission database, or independently verify real-world outcomes yet. The existing orchestrator remains the sole model/tool execution path; Guardian, approvals, audit and Emergency Stop remain authoritative. Do not present this foundation as seven autonomous agents already operating.
+This is the coordination foundation, not the complete seven-worker runtime. It does not create separate model sessions, dispatch worker tools, or persist graph snapshots to the mission database yet. Independent real-world verification is still a planned role workflow, not an automated guarantee. The existing orchestrator remains the sole model/tool execution path; Guardian, approvals, audit and Emergency Stop remain authoritative. Do not present this foundation as seven autonomous agents already operating.
 
 ## Definition of done
 
