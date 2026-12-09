@@ -316,7 +316,11 @@ class VerifyAct(PMCase):
         app = self.make_app()
         app.cfg.set("brain.verify_actions", False)
         app.orchestrator.verifier.checks["fs.mkdir"] = lambda a, o: (False, "nope")
-        res = app.registry.call("fs.mkdir", {"path": os.path.join(tempfile.mkdtemp(), "d")}, None)
+        from base import AlwaysYes
+        from pacman_ai.ext.registry import CallContext
+        # a folder outside your allowed places now asks first (Guardian); approve it so this test is only about verification
+        res = app.registry.call("fs.mkdir", {"path": os.path.join(tempfile.mkdtemp(), "d")}, CallContext(approver=AlwaysYes()))
+        self.assertTrue(res.ok, res.output)
         app.orchestrator._verify("fs.mkdir", {}, res)
         self.assertTrue(res.ok)
 
