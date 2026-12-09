@@ -1,9 +1,8 @@
 """Accessibility tree: ask the desktop WHAT is on screen (buttons, links, fields, dialogs and their exact positions) instead of
 guessing from pixels. This is what makes clicking reliable: the model picks "[7] button 'Save'" and Pakman clicks its true centre.
 
-Uses AT-SPI (the Linux accessibility bus) through python3-pyatspi when installed:  sudo apt install python3-pyatspi
-Firefox, Chrome (with --force-renderer-accessibility), GTK and Qt apps expose their widgets this way. When it isn't available the
-screen agent simply carries on with screenshots only. The pure helpers (filtering, ranking, rendering) take plain dicts so they are
+Uses Windows UI Automation (winapp/uia.py), which Edge, Chrome, Office, Explorer and most Windows apps expose. When a window exposes
+nothing useful the screen agent simply carries on with screenshots only. The pure helpers (filtering, ranking, rendering) take plain dicts so they are
 testable without a desktop."""
 from __future__ import annotations
 
@@ -43,13 +42,7 @@ class Element:
 
 def available() -> bool:
     import os
-    if os.name == "nt":                         # Windows has UI Automation built in
-        return True
-    try:
-        import pyatspi  # noqa: F401
-        return True
-    except Exception:  # noqa: BLE001 - ImportError, or a broken gi install
-        return False
+    return os.name == "nt"                      # UI Automation is built into Windows
 
 
 def build(nodes: list[dict], screen: tuple[int, int] | None = None, limit: int = 80) -> list[Element]:
@@ -115,44 +108,9 @@ def find(elements: list[Element], query: str) -> list[Element]:
 
 
 def snapshot(screen: tuple[int, int] | None = None, max_nodes: int = 900, seconds: float = 2.5, active_only: bool = True) -> list[Element]:
-    """Live walk of the active window: UI Automation on Windows, AT-SPI on Linux. Returns [] if neither is usable."""
+    """Live walk of the active window through Windows UI Automation. Returns [] when it isn't usable."""
     import os
-    if os.name == "nt":
-        from ..winapp import uia
-        return build(uia.nodes(min(max_nodes, 400), max(seconds, 6.0)), screen)
-    try:
-        import pyatspi
-    except Exception:  # noqa: BLE001
+    if os.name != "nt":
         return []
-    deadline = time.time() + seconds
-    nodes: list[dict] = []
-    try:
-        desktop = pyatspi.Registry.getDesktop(0)
-        for app in desktop:
-            if app is None or time.time() > deadline:
-                continue
-            for win in app:
-                try:
-                    st = win.getState()
-                    if active_only and not st.contains(pyatspi.STATE_ACTIVE):
-                        continue
-                    stack = [win]
-                    while stack and len(nodes) < max_nodes and time.time() < deadline:
-                        node = stack.pop()
-                        try:
-                            ext = node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
-                            ns = node.getState()
-                            states = {n for n, c in (("showing", pyatspi.STATE_SHOWING), ("enabled", pyatspi.STATE_ENABLED), ("focused", pyatspi.STATE_FOCUSED),
-                                                     ("checked", pyatspi.STATE_CHECKED), ("editable", pyatspi.STATE_EDITABLE),
-                                                     ("selected", pyatspi.STATE_SELECTED)) if ns.contains(c)}
-                            nodes.append({"role": node.getRoleName(), "name": node.name, "x": ext.x, "y": ext.y, "w": ext.width, "h": ext.height,
-                                          "app": app.name, "states": states})
-                            for i in range(min(node.childCount, 60) - 1, -1, -1):
-                                stack.append(node.getChildAtIndex(i))
-                        except Exception:  # noqa: BLE001 - stale/odd accessible objects are normal
-                            continue
-                except Exception:  # noqa: BLE001
-                    continue
-    except Exception:  # noqa: BLE001
-        return []
-    return build(nodes, screen)
+    from ..winapp import uia
+    return build(uia.nodes(min(max_nodes, 400), max(seconds, 6.0)), screen)

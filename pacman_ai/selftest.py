@@ -74,7 +74,7 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
         r = app.sandbox.run_code("python", "print(6*7)", timeout=10)
         if "42" not in r.stdout:
             return FAIL, f"sandbox ({app.sandbox.mode}) did not run code: {r.stderr[:100]}", "reinstall Pakman"
-        return WARN, "runs code with a time limit in a scratch folder; no file/network isolation yet, so running code always asks first", ""
+        return WARN, "runs code in a Windows job (memory/process caps, no clipboard/desktop access); no file/network isolation yet, so running code always asks first", ""
     add("sandbox", sandbox)
 
     def vault():

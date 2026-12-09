@@ -71,6 +71,15 @@ def install() -> None:
                      ("total_ram_bytes", lambda: 16 * 1024 ** 3)):
         ORIGINAL.setdefault(name, getattr(compat, name))
         setattr(compat, name, fn)
+    class NoJob:                                  # the dev container has no Windows job objects: run without limits (tests only)
+        def add(self, proc):
+            pass
+
+        def close(self):
+            pass
+    from pacman_ai.dev import sandbox
+    ORIGINAL.setdefault("_job", sandbox._job)
+    sandbox._job = lambda mem_mb: NoJob()
     from pacman_ai.computer import terminal
     ORIGINAL.setdefault("shell_argv", terminal.shell_argv)
     terminal.shell_argv = lambda command: ["sh", "-c", command]

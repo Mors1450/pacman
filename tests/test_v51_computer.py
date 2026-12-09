@@ -250,7 +250,7 @@ class UiTools(PMCase):
         if not uitree.available():
             r = app.registry.call("ui.elements", {})
             self.assertFalse(r.ok)
-            self.assertIn("python3-pyatspi", r.output)
+            self.assertIn("UI Automation", r.output)                       # honest, and never a Linux package hint
 
     def test_click_by_name_uses_snapshot(self):
         app = self.make_app()

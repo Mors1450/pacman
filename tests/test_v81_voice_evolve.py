@@ -324,8 +324,6 @@ class SelfImproveGate(PMCase):
         old = (paths.PKG_DIR / "util.py").read_text(encoding="utf-8")
         good = Proposal("g1", "util.py", "noop", "r", old, old + "\n# harmless\n", "")
         bad = Proposal("b1", "util.py", "break", "r", old, old + "\nraise RuntimeError('x')\n", "")
-        if app.sandbox.mode == "rlimit":
-            pass
         ok, rep = app.improver.evaluate(bad)
         self.assertFalse(ok, rep)
         self.assertIn("FAILED", rep)

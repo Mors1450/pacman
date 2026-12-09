@@ -111,14 +111,11 @@ class Detection(PMCase):
 
 
 class SandboxAndDev(PMCase):
-    def test_sandbox_blocks_network_and_times_out(self):
+    def test_sandbox_is_honest_about_limits_and_times_out(self):
         app = self.make_app()
-        r = app.sandbox.run_code("python", "import socket\ntry:\n socket.create_connection(('1.1.1.1',53),2)\n print('OPEN')\nexcept OSError:\n print('BLOCKED')\n")
-        if os.name == "nt":      # no namespaces on Windows: the sandbox says so honestly instead of blocking
-            self.assertEqual(app.sandbox.mode, "windows")
-            self.assertIn("NO network", app.sandbox.describe())
-        else:
-            self.assertIn("BLOCKED", r.stdout)
+        self.assertEqual(app.sandbox.mode, "windows-job")
+        self.assertIn("No file or network isolation", app.sandbox.describe())       # never claims isolation it doesn't have
+        self.assertIn("42", app.sandbox.run_code("python", "print(6*7)").stdout)
         t0 = time.time()
         r = app.sandbox.run_code("python", "while True: pass", timeout=2)
         self.assertTrue(r.timed_out)

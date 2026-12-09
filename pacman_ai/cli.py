@@ -594,7 +594,7 @@ def cmd_think(args):
     from .core import models as M
     from .config import Config
     cfg = Config()
-    text = " ".join(args.text) or "research the best linux distros and compare them step by step"
+    text = " ".join(args.text) or "research the best budget laptops for programming and compare them step by step"
     p = analyze(text)
     print(f"\n  Request : {text[:100]}\n  Analysis: {p.summary()}  (score {p.score})")
     if p.reasons:
@@ -666,7 +666,7 @@ def cmd_say(args):
     v = Voice(Config(), lambda t: None)
     print(f"(voice engine: {v.engine()})")
     if v.engine() == "none":
-        sys.exit("no text-to-speech engine: sudo apt install espeak-ng   (or run: pacman-ai voice-setup)")
+        sys.exit("no text-to-speech engine: reinstall Pakman (it ships the Piper voice; Windows SAPI is the fallback)")
     text = " ".join(args.text) or "Good evening. All systems are online."
     from .interface.voice import clean_for_speech, split_sentences
     for sentence in split_sentences(clean_for_speech(text)):
@@ -694,34 +694,22 @@ def cmd_doctor(args):
     print(f"\nPakman v{__version__} - system check\n")
     py = sys.version_info
     (_ok if py >= (3, 10) else _bad)(f"Python {py.major}.{py.minor}.{py.micro}" + ("" if py >= (3, 10) else " (need 3.10+)"))
-    for mod, hint in (("cryptography", "sudo apt install python3-cryptography  (needed for the vault)"),
-                      ("psutil", "optional: sudo apt install python3-psutil"), ("vosk", "optional, for voice: pip install --user vosk"),
-                      ("tkinter", "optional, for the desktop window: sudo apt install python3-tk"),
-                      ("pystray", "optional, tray icon: pip install --user --break-system-packages pystray pillow"),
-                      ("pynput", "optional, global push-to-talk hotkey: pip install --user --break-system-packages pynput")):
+    for mod, hint in (("cryptography", "reinstall Pakman (needed for the vault)"),
+                      ("psutil", "optional: py -m pip install psutil"), ("vosk", "optional, for voice: py -m pip install vosk"),
+                      ("pystray", "optional, tray icon: py -m pip install pystray pillow"),
+                      ("pynput", "optional, global push-to-talk hotkey: py -m pip install pynput")):
         try:
             __import__(mod)
             _ok(f"python module {mod}")
         except ImportError:
             (_bad if mod == "cryptography" else _warn)(f"python module {mod} missing - {hint}")
-    print("\nSystem tools:")
-    tools = [("bwrap", "sandbox isolation", "sudo apt install bubblewrap", True), ("xdotool", "keyboard/mouse control (X11)", "sudo apt install xdotool", False),
-             ("wmctrl", "window list/focus/close", "sudo apt install wmctrl", False), ("scrot", "screenshots (or grim/maim/gnome-screenshot)", "sudo apt install scrot", False),
-             ("xclip", "clipboard (or wl-clipboard)", "sudo apt install xclip", False), ("notify-send", "desktop notifications", "sudo apt install libnotify-bin", False),
-             ("espeak-ng", "spoken replies", "sudo apt install espeak-ng", False), ("arecord", "microphone for voice", "sudo apt install alsa-utils", False),
-             ("tesseract", "OCR fallback for vision", "sudo apt install tesseract-ocr", False), ("clamscan", "deep malware scans", "sudo apt install clamav", False),
-             ("playerctl", "music control", "sudo apt install playerctl", False), ("git", "git integration", "sudo apt install git", False),
-             ("pactl", "volume control", "sudo apt install pulseaudio-utils", False), ("pdftotext", "search inside PDFs", "sudo apt install poppler-utils", False),
-             ("openscad", "export 3D designs to STL", "sudo apt install openscad", False)]
-    for exe, what, hint, important in tools:
-        if shutil.which(exe) or (exe == "scrot" and any(shutil.which(t) for t in ("grim", "maim", "gnome-screenshot", "spectacle"))) \
-                or (exe == "xclip" and shutil.which("wl-copy")):
-            _ok(f"{exe:12} {what}")
-        else:
-            (_bad if important else _warn)(f"{exe:12} {what} - {hint}")
+    print("\nOptional Windows programs:")
+    for exe, what, hint in (("git", "git integration", "winget install Git.Git"), ("node", "running JavaScript in the sandbox", "winget install OpenJS.NodeJS.LTS"),
+                            ("ffmpeg", "screen recording", "winget install Gyan.FFmpeg"), ("tesseract", "OCR fallback for vision", "winget install UB-Mannheim.TesseractOCR"),
+                            ("openscad", "export 3D designs to STL", "winget install OpenSCAD.OpenSCAD")):
+        (_ok if shutil.which(exe) else _warn)(f"{exe:10} {what}" + ("" if shutil.which(exe) else f" - {hint}"))
     from .dev.sandbox import Sandbox
-    sb = Sandbox()
-    (_ok if sb.mode in ("bwrap", "firejail") else _warn)(f"sandbox mode: {sb.describe()}")
+    _warn(f"sandbox: {Sandbox().describe()}")
     print("\nAI brain:")
     from .config import Config
     cfg = Config()
@@ -740,8 +728,7 @@ def cmd_doctor(args):
         _warn("no API key/vault yet - run `pacman-ai setup` to add one (optional if you use Ollama)")
     print("\nPakman home:")
     home = paths.home()
-    mode = oct(home.stat().st_mode & 0o777)
-    (_ok if (home.stat().st_mode & 0o077) == 0 else _bad)(f"{home} permissions {mode}")
+    _ok(f"data folder: {home}")
     from .security.audit import AuditLog
     ok, n, msg = AuditLog().verify()
     (_ok if ok else _bad)(f"audit trail: {msg} ({n} entries)")
@@ -752,7 +739,7 @@ def cmd_doctor(args):
     (_ok if vok else _warn)("voice input ready" if vok else f"voice input not set up: {why}")
     eng = v.engine()
     (_ok if eng == "piper" else _warn)("voice output: natural Piper voice" if eng == "piper" else
-        f"voice output: {eng} (robotic) - run `pacman-ai voice-setup` for a natural voice" if eng != "none" else "voice output: none (sudo apt install espeak-ng)")
+        f"voice output: {eng} (Windows voice) - the natural Piper voice isn't loading: Voice page > Test voice" if eng != "none" else "voice output: none (reinstall Pakman: it ships the Piper voice; Windows SAPI is the fallback)")
     print()
 
 

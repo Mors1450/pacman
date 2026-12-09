@@ -72,7 +72,7 @@ def _presence_text(app) -> str:
     pr = app.presence
     st = pr.at_desk()
     if st is None:
-        return "I can't tell whether you're at your desk: install xprintidle (sudo apt install xprintidle) or turn on the webcam check (presence.camera)."
+        return "I can't tell whether you're at your desk yet (Windows didn't report keyboard/mouse activity). You can turn on the webcam check (presence.camera)."
     cam = " (using the webcam too)" if app.cfg.get("presence.camera", False) else ""
     if not st:
         return f"You look away from the desk{cam}. {pr.minutes_since_break():.0f} minutes since your last break."
@@ -89,7 +89,7 @@ def _wakefree_set(app, on, camera="") -> str:
         app.presence.start()
         how = "using the webcam and keyboard activity" if app.cfg.get("presence.camera", False) else "using keyboard/mouse activity"
         have = app.presence.idle_known() or app.cfg.get("presence.camera", False)
-        warn = "" if have else " BUT I can't sense you yet: install xprintidle (sudo apt install xprintidle), or turn on the webcam check."
+        warn = "" if have else " BUT I can't sense you yet (Windows didn't report keyboard/mouse activity); you can turn on the webcam check."
         return (f"Wake-word-free listening is ON while you're at your desk ({how}). Only short, simple commands are accepted that way - "
                 f"for anything else say 'Pakman' first. Turn off: 'turn off hands free'.{warn}")
     return "Wake-word-free listening is OFF. Say 'Pakman' first again."
@@ -185,14 +185,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _ui_elements():
         from .computer import uitree
         if not uitree.available():
-            raise RuntimeError("the accessibility tree isn't available on this system (Linux: sudo apt install python3-pyatspi, then log out and in)")
+            raise RuntimeError("Windows UI Automation isn't available here")
         els = uitree.snapshot(mouse.screen_size())
         return uitree.render(els) or "no clickable elements found in the active window"
 
     def _ui_click(name, double=False):
         from .computer import uitree
         if not uitree.available():
-            raise RuntimeError("the accessibility bus isn't available. Install it with: sudo apt install python3-pyatspi")
+            raise RuntimeError("Windows UI Automation isn't available here")
         els = uitree.snapshot(mouse.screen_size())
         hits = uitree.find(els, name)
         if not hits:
@@ -1226,7 +1226,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return "Diagnostics saved to " + str(_paths.home() / "diagnostics.txt") + "\n" + text[:1800]
     T("diag.bundle", "Collect diagnostics (settings, devices, logs; secrets removed) into a file for troubleshooting", {}, _diag, 1)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
-    T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
+    T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|powershell|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),
       lambda a: (3, "sandbox with network access") if _truthy(a.get("network")) else ((3, "sandbox isolation is weak on this system") if app.sandbox.mode == "rlimit" else (2, "runs code in the sandbox")))
     T("git.run", "Run a git command", {"args": "e.g. 'status', 'diff', 'commit -m msg'", "path?": "repo folder"},
@@ -1550,36 +1550,13 @@ def _voice_accuracy(app, days: int) -> str:
 
 
 def _cancel_shutdown():
-    if os.name != "nt":
-        raise RuntimeError("there is no pending shutdown to cancel here")
     from .winapp import control_win
     return control_win.cancel_shutdown()
 
 
 def _volume(action, level):
-    if os.name == "nt":
-        from .winapp import control_win
-        return control_win.volume(action, level)
-    if action == "get":
-        if shutil.which("pactl"):
-            out = subprocess.run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], capture_output=True, text=True, timeout=10).stdout
-            m = re.search(r"(\d+)%", out)
-            if m:
-                return f"volume is {m.group(1)}%"
-        raise RuntimeError("couldn't read the volume here")
-    cmds = {"up": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%"], "down": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"],
-            "mute": ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"], "unmute": ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
-            "set": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{max(0, min(level, 100))}%"]}
-    if action not in cmds:
-        raise ValueError("action must be up, down, mute, unmute or set")
-    if shutil.which("pactl"):
-        subprocess.run(cmds[action], check=True, capture_output=True, timeout=10)
-    elif shutil.which("amixer"):
-        amix = {"up": ["5%+"], "down": ["5%-"], "mute": ["mute"], "unmute": ["unmute"], "set": [f"{level}%"]}[action]
-        subprocess.run(["amixer", "-q", "sset", "Master"] + amix, check=True, capture_output=True, timeout=10)
-    else:
-        raise RuntimeError("no audio control tool found (sudo apt install pulseaudio-utils)")
-    return f"volume {action}" + (f" {level}%" if action == "set" else "")
+    from .winapp import control_win
+    return control_win.volume(action, level)
 
 
 def _evolve_run(app) -> str:
