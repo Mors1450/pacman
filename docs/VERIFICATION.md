@@ -18,7 +18,7 @@ Evidence levels: **CI-Windows** = ran on GitHub's real Windows machine (install,
 | Does browser automation work? | Yes: Pakman drives Edge/Chrome over the DevTools protocol (open, read, list controls, click, type, Enter, back, screenshot); risky clicks ask first; password/card fields refused. | **CI-Windows: real Edge** (`test_v86_autobrowser` ran on the Windows runner); Browser: approval box blocks "Buy now". |
 | Does file management work? | Yes: Files page browses folders, renames, copies, moves, makes folders, deletes to Pakman's trash (asks first). | Browser `FilesPageInRealBrowser`; Unit `FilesBrowser`. |
 | Does memory persist after restarting? | Yes. | Unit `MemoryPage` (fresh app on the same data folder); CI-Windows self-test "memory persists across restart". |
-| Does the application run independently of Python and WSL? | Yes. | CI-Windows "runs with no Python installed on PATH". |
+| Does the Windows application run independently of Python? | Yes. | CI-Windows "runs with no Python installed on PATH". |
 | Was the Windows installer actually built? | Yes, per build; see the release text for the commit it came from. | GitHub Actions run + release `v4-latest` (body names the commit). |
 | Was the installer actually tested? | Yes: install, shortcuts, installed-apps entry, launch, self-test, upgrade over an older version, uninstall keeps data. | CI-Windows e2e (`windows/e2e.ps1`). |
 | Were existing user files and memory preserved? | Yes on upgrade/uninstall in CI. | CI-Windows "upgrade over an older version keeps data", "uninstall removes the program but keeps your data". |
