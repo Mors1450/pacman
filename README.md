@@ -7,7 +7,7 @@ Pakman runs on your Windows PC with local Ollama models or an optional configure
 ### Windows 10/11 (only supported platform)
 Download the latest tested installer: [Pakman-Setup.exe](https://github.com/Mors1450/pacman/releases/latest/download/Pakman-Setup.exe). The release also includes a SHA-256 checksum. The Windows installer bundles the desktop app and offline voice assets; the build is published only after the Windows test and installer end-to-end workflow succeeds.
 
-Pakman is a Windows 10/11 application. There is no Linux, WSL, macOS, or command-line source installation. On first launch, connect a local Ollama model or configure a cloud provider in **AI model** settings. Cloud inference is opt-in and paid calls remain disabled unless you explicitly enable them.
+Pakman is a Windows 10/11 application. On first launch, connect a local Ollama model or configure a cloud provider in **AI model** settings. Cloud inference is opt-in and paid calls remain disabled unless you explicitly enable them.
 
 For visual desktop control, configure a vision-capable model in **AI model** settings. A local vision model keeps screenshots on your PC; screenshots sent to a cloud vision provider are received by that provider. Pakman asks before starting a desktop task and requires separate approval for consequential on-screen actions.
 
@@ -114,7 +114,6 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
 
 ## v3.0 - desk control
 - **Open anything**: "open firefox and spotify" (several at once), "open downloads" (folders), nicknames ("call code my editor", then "open my editor"), `app.open_with`, "what's open".
-- **Window layout** (needs `wmctrl`, `xdotool`; X11): maximize, minimize, fullscreen, snap left/right/top/bottom/center, show desktop, switch workspace N.
 - **Switches**: brightness, Wi-Fi, Bluetooth, lock screen, screen off, media keys, suspend/reboot/shutdown/logout.
 - Safety: everything is run as an argument list (never through a shell). Wi-Fi OFF, power actions and force-quit always ask you.
 
@@ -337,7 +336,7 @@ What you get
 * **Ollama + GPU**: finds Ollama, starts it if it's installed but stopped, reads your graphics card and recommends a model that fits (an 8 GB RTX 5060 -> llama3.1:8b), downloads it with a progress bar. Update Ollama to the latest version for RTX 50-series support.
 * **No more mismatched copies**: the Health tab detects two installs sharing one memory, wrong versions, missing speech parts, a chosen device that was unplugged, and offers one-click fixes.
 * **Updates**: Settings > Updates checks an https manifest, verifies the installer's SHA-256 before running it (a tampered download is refused), or install from a file.
-* **Safety on Windows**: PowerShell/cmd commands are classified like the Linux ones (read-only runs, anything unrecognised asks, formatting disks / disabling Defender / `iex` downloads / deleting system folders are blocked);
+* **Safety on Windows**: PowerShell/cmd commands are classified (read-only runs, anything unrecognised asks, formatting disks / disabling Defender / `iex` downloads / deleting system folders are blocked);
   Windows system folders are protected; approvals, emergency stop, audit log all work as before. A trap fixed: `os.kill(pid, 0)` terminates a process on Windows, so every liveness check was rewritten.
 * Windows tools: open apps (Start Menu + common names), list/focus/close windows, type, keys, click, clipboard, media keys, volume, screenshots, security monitor (processes + connections).
 
@@ -382,7 +381,7 @@ Honest limits: the speedup on a real CPU with real Ollama was **not measured her
 - **Verify, don't assume.** After saving/deleting a file, making a folder, opening an app, controlling playback or setting a reminder, Pakman checks it really happened. If not, the result becomes a failure it can see and react to, instead of "done". (`brain.verify_actions`)
 - **`pacman-ai hardware`** (or "can my PC run you?"): reads RAM, CPU and GPU/VRAM, says whether your model fits, roughly how fast, and which installed or downloadable model fits best. RAM, VRAM and disk are never confused.
 - **Modes**: say "developer mode", "research mode", "operator mode", "sysadmin mode", "learning mode", "normal mode". Each offers the right tools first and adds a focus note. **"safe mode"** is enforced by the Guardian: only read-only actions run until you say "normal mode".
-- **`pacman-ai self-audit`** (or "what needs fixing"): read-only ranked list of what is weak - code security scan, audit-log integrity, speed, model vs hardware, recent failures, unverified actions, missing helper programs (playerctl, mpv, yt-dlp...), setup you haven't done. Fixing still goes through the existing approved self-improvement pipeline.
+- **`pacman-ai self-audit`** (or "what needs fixing"): read-only ranked list of what is weak - code security scan, audit-log integrity, speed, model vs hardware, recent failures, unverified actions, missing optional Windows integrations, setup you haven't done. Fixing still goes through the existing approved self-improvement pipeline.
 - Already existed and unchanged: persistent plans that survive reboots (checkpoint/pause/resume), the code agent that writes, tests and fixes projects in the sandbox, the guarded self-improvement pipeline with rollback.
 
 **Honest limits (v3.13):** "run my businesses" is not a thing a program can safely do alone. Pakman can keep contacts/customers, draft and send emails with your approval, set follow-ups, research, watch things and run plans - but it will never move money, sign contracts or message people without you confirming each time. Messaging, Spotify playback, KDE Connect and SMTP were tested against fakes; NOT against real accounts, a real phone or the real Spotify app.
@@ -417,7 +416,6 @@ What changed:
 - **Teach it your voice by talking**: say "learn my voice" - it reads six sentences, listens, asks again if one wasn't clear, then switches only-my-voice on in soft mode. (The first time you run it, it reminds you once.)
 - **Talks to you the whole time**: it says out loud when a background job or mission finishes or a serious security alert fires (`voice.announce`; silent 23:00-07:00 except critical alerts: `voice.quiet_hours`),
   gives a short **morning briefing the first time it starts each day** (`jarvis.briefing`), and a **watchdog** restarts the microphone loop if it dies (unplugged mic, sound-server restart) and says so on screen if it can't.
-- `install.sh` now also ships `extras/` (the fine-tune script) so self-training can find it.
 
 **Honest limits (v3.11):** the wizard, keyring, enrolment, announcer and watchdog are tested against a fake system and fake microphone: the real `apt`/`curl | sh` Ollama installer/downloads, `secret-tool` and a real microphone were NOT run here.
 The Ollama step runs the official installer script from ollama.com (it asks first). Voice enrolment on a real mic in a real room can need a retry. A distro without `apt` gets the package list to install by hand.
@@ -443,7 +441,6 @@ on. It needs a speech model (`pacman-ai voice-setup`) and an AI model (`ollama` 
 
 ## v3.9 - eyes, object memory, better voice, self-training
 
-**Fixes**: updates now also install `tests/`, `README.md`, `install.sh` and `extras/` (best-effort; a broken test file can't block an update) with rollback covering them too; the voice-download
 folder names were re-checked against the public piper-voices listing; "what have you learned this week" no longer collides with the older learning report.
 
 **It can see what you're doing** (all local; `eyes.local_only` is on by default)
