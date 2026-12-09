@@ -496,13 +496,13 @@ class Orchestrator:
                                  {"role": "assistant", "content": truncate(answer, 1500)}]
                 self.history[:] = self.history[-24:]
         try:
+            if self.traces:
+                self.traces.record_run(task.id, source, original, answer, ok, backend,
+                                        agent=agent_choice.id, complexity=profile.complexity, domain=profile.domain,
+                                        elapsed=time.time() - t0, model_calls=calls, steps=steps)
             trusted_learning = source in LEARNING_SOURCES
             if trusted_learning:
                 self.memory.add_episode(source, prompt, answer, [s["tool"] for s in steps], ok)
-                if self.traces:
-                    self.traces.record_run(task.id, source, original, answer, ok, backend,
-                                            agent=agent_choice.id, complexity=profile.complexity, domain=profile.domain,
-                                            elapsed=time.time() - t0, model_calls=calls, steps=steps)
                 if self.traces and ok and answer:
                     self.traces.record(source, prompt, system, messages[convo_start:] + [{"role": "assistant", "content": json.dumps({"final": answer})}], steps, ok,
                                        agent=agent_choice.id, provider=backend, elapsed=time.time() - t0)
