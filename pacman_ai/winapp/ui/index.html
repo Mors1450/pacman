@@ -16,6 +16,7 @@
     <button class="tab" data-tab="files">Files</button>
     <button class="tab" data-tab="browser">Browser</button>
     <button class="tab" data-tab="memory">Memory</button>
+    <button class="tab" data-tab="devices">Devices</button>
     <button class="tab" data-tab="voice">Voice &amp; audio</button>
     <button class="tab" data-tab="ai">AI model</button>
     <button class="tab" data-tab="health">System <span id="healthbadge" class="badge" hidden></span></button>
@@ -141,6 +142,18 @@
         <div class="row"><input id="pj-desc" placeholder="What is it about? (optional)" autocomplete="off"></div><div id="pj-msg" class="small"></div></div>
       <div id="projectlist"></div>
       <div class="dim small">Tasks and notes are saved on this PC. "Scan" and "Run tests" only read or test the project's own folder; changing code always goes through the Assistant, which backs files up and asks first.</div></section>
+    <section id="tab-devices" class="tabpane">
+      <h2>Devices &amp; hardware</h2>
+      <p class="dim small">Read-only inventory from Windows. PakMan does not change device settings from this page.</p>
+      <div class="row"><button id="device-refresh" class="primary">Refresh device inventory</button><span id="device-status" class="small dim">Loading…</span></div>
+      <div class="grid">
+        <div class="card"><h3>Displays</h3><div id="device-displays" class="small"></div></div>
+        <div class="card"><h3>Printers</h3><div id="device-printers" class="small"></div></div>
+        <div class="card"><h3>Cameras</h3><div id="device-cameras" class="small"></div></div>
+        <div class="card"><h3>Bluetooth</h3><div id="device-bluetooth" class="small"></div></div>
+        <div class="card"><h3>Storage volumes</h3><div id="device-storage" class="small"></div></div>
+      </div>
+    </section>
     <section id="tab-voice" class="tabpane">
       <h2>Voice &amp; audio</h2>
       <div id="v-ears" class="dim small"></div>
