@@ -345,7 +345,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
-                  "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
+                  "/api/app/capabilities": self.capabilities, "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:
             return None
