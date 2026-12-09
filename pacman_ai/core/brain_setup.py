@@ -9,17 +9,8 @@ import urllib.request
 
 def ram_gb() -> float:
     from ..compat import total_ram_bytes
-    b = total_ram_bytes()
-    if b:
-        return b / 1073741824
-    try:
-        with open("/proc/meminfo", encoding="utf-8") as f:
-            for line in f:
-                if line.startswith("MemTotal:"):
-                    return int(line.split()[1]) / 1048576
-    except OSError:
-        pass
-    return 8.0
+    b = total_ram_bytes()                                  # GlobalMemoryStatusEx (Windows)
+    return b / 1073741824 if b else 8.0
 
 
 def recommend(gb: float) -> tuple[str, str]:
@@ -47,15 +38,24 @@ def run(cfg, say=print, ask=input) -> int:
     if have is None:
         if not shutil.which("ollama"):
             say("  Ollama (the local AI runner) isn't installed.\n"
-                "  Install it:   curl -fsSL https://ollama.com/install.sh | sh\n"
+                "  Install it from https://ollama.com/download/windows  (or: winget install Ollama.Ollama)\n"
                 "  then run this again:  pacman-ai brain")
             say("  Or use Claude instead:  pacman-ai vault set anthropic_api_key")
             return 1
-        say("  Ollama is installed but not running. Start it with:  ollama serve   (or: sudo systemctl start ollama)")
+        say("  Ollama is installed but not running. Start Ollama from the Start menu (or run:  ollama serve), then run this again.")
         return 1
     gb = ram_gb()
     model, why = recommend(gb)
-    say(f"  This machine has about {gb:.0f} GB RAM. Recommended model: {model} ({why}).")
+    try:                                                    # measured GPU + RAM beat the RAM-only rule of thumb (core/modelrec.py)
+        from . import hardware, modelrec
+        hw = hardware.detect()
+        rec = next((r for r in modelrec.recommend(hw, have)["recommendations"] if r["role"] == "general" and r["model"]), None)
+        if rec:
+            model, why = rec["model"], rec["why"]
+        say(f"  This PC: {hw.line()}.")
+    except Exception:  # noqa: BLE001
+        say(f"  This machine has about {gb:.0f} GB RAM.")
+    say(f"  Recommended model: {model} ({why}).")
     say(f"  Installed models: {', '.join(have) or 'none'}")
     choice = ask(f"  Model to use [{model}]: ").strip() or model
     if not any(m == choice or m.split(":")[0] == choice for m in have):

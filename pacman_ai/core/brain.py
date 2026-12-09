@@ -97,6 +97,16 @@ def _post_sse(url: str, payload: dict, headers: dict, timeout: float, on_event, 
         raise BackendError(f"connection failed: {e}") from e
 
 
+_NOT_CHAT = ("embed", "tts", "whisper", "dall-e", "moderation", "transcribe", "realtime", "image", "audio", "search-preview",
+             "davinci", "babbage", "imagen", "veo", "aqa", "rerank", "sora")
+
+
+def is_chat_model(model_id: str) -> bool:
+    """True unless the id clearly names an embedding/speech/image/moderation model (provider lists mix them in)."""
+    low = model_id.lower()
+    return not any(h in low for h in _NOT_CHAT)
+
+
 class Backend:
     name = "backend"
     kind = "local"            # local | cloud | offline
@@ -155,9 +165,19 @@ def native_to_protocol(msg: dict, content: str) -> str:
     return json.dumps({"final": text})
 
 
+def _ollama_usage(obj: dict) -> dict | None:
+    """Ollama's own token counts (prompt_eval_count / eval_count) in the shared usage shape, or None when absent."""
+    try:
+        tin, tout = int(obj.get("prompt_eval_count") or 0), int(obj.get("eval_count") or 0)
+    except (TypeError, ValueError, AttributeError):
+        return None
+    return {"prompt_tokens": tin, "completion_tokens": tout} if (tin or tout) else None
+
+
 class OllamaBackend(Backend):
     kind = "local"
     native_tools = True
+    last_usage: dict | None = None
     streams = True            # can pass tokens to a Stream while the model is still writing
 
     def __init__(self, cfg, name="ollama"):
@@ -167,6 +187,7 @@ class OllamaBackend(Backend):
         self.want: dict = {}          # per-call hints set by the router: complexity / domain
         self.last_model = ""
         self.last_native = False
+        self.last_pick_reason = ""
 
     def _models(self) -> list[str]:
         if self._cache and time.time() - self._cache[0] < 20:
@@ -207,7 +228,13 @@ class OllamaBackend(Backend):
             return None
 
     def prewarm(self) -> None:
-        """Load the chat model (and the embedding model) into memory with an empty request, so the first real one is fast."""
+        """Load the chat model (and the embedding model) into memory with an empty request, so the first real one is fast.
+        Also measures the hardware once, so hard tasks can pick a bigger model that fits the GPU without waiting on detection."""
+        try:
+            from . import hardware
+            hardware.detect_cached()
+        except Exception:  # noqa: BLE001
+            pass
         models = self._models()
         if not models:
             return
@@ -241,15 +268,51 @@ class OllamaBackend(Backend):
             return wanted
         if configured and configured.lower().startswith("pacman") and not need_vision:
             return configured                       # the user's own trained model is never overridden
+        self.last_pick_reason = ""
         fast = self._fast_model(models, configured) if (self.want.get("lean") and not need_vision) else None
         if fast:
+            self.last_pick_reason = f"plain chat -> small fast model {fast}"
             return fast                             # a plain chat question: the small fast model answers it several times quicker
+        if self.want.get("complexity") == "hard" and not need_vision:
+            strong = self._strong_model(models, configured)
+            if strong:
+                self.last_pick_reason = f"hard task -> larger installed model {strong} (fits this PC's GPU)"
+                return strong
         if self.cfg.get("brain.auto_model", False) or need_vision:
             best = _models.choose(models, self.want.get("complexity", "normal"), self.want.get("domain", "general"),
                                   need_vision, preferred=wanted)
             if best:
+                if best != configured:
+                    self.last_pick_reason = f"{'picture' if need_vision else self.want.get('complexity', 'normal') + ' task'} -> {best}"
                 return best
         return configured or models[0]
+
+    def _strong_model(self, models: list[str], configured: str | None) -> str | None:
+        """For a HARD task: `brain.hard_model` if set, else (brain.auto_strong) the largest installed tool-capable chat model that is
+        bigger than the main one AND fits in this PC's GPU memory (core/hardware). Uses only an already-measured hardware reading,
+        so this never adds a detection delay to a request; with no usable GPU nothing changes (a bigger model on the CPU is slower,
+        not smarter-in-practice)."""
+        want = str(self.cfg.get("brain.hard_model", "") or "")
+        if want:
+            hit = next((m for m in models if m == want or m.split(":")[0] == want.split(":")[0]), None)
+            return hit if hit and hit != configured else None
+        if not self.cfg.get("brain.auto_strong", True) or not configured:
+            return None
+        from . import hardware
+        hw = hardware.cached()
+        if hw is None or not hw.vram_gb:
+            return None
+        base = _models.profile(configured).size_b
+        coding = self.want.get("domain") == "code"
+        best, best_size = None, base
+        for m in models:
+            p = _models.profile(m)
+            if p.embedding or p.vision or not p.tools or (p.coder and not coding) or p.size_b <= best_size:
+                continue
+            if hardware.estimate(m, hw, int(self.cfg.get("brain.num_ctx", 8192))).where != "gpu":
+                continue
+            best, best_size = m, p.size_b
+        return best
 
     def _pick_main(self) -> str:
         models = self._models()
@@ -293,7 +356,7 @@ class OllamaBackend(Backend):
                                "repeat_penalty": 1.05}}
         if _models.profile(model).reasoning and self.cfg.get("brain.no_think", True):
             payload["think"] = False                # Qwen3.x etc.: "thinking" can burn the whole budget before a word is said (OpenJarvis does the same)
-        self.last_model, self.last_native = model, False
+        self.last_model, self.last_native, self.last_usage = model, False, None
         native = bool(tools) and not images and _models.profile(model).tools and self.cfg.get("brain.native_tools", True)
         if native:
             payload["tools"] = tools                # structured tool calling: the model fills a schema instead of free-typing JSON
@@ -318,6 +381,7 @@ class OllamaBackend(Backend):
             content = msg.get("content") or ""
         except (KeyError, TypeError, AttributeError) as e:
             raise BackendError(f"unexpected Ollama response: {str(data)[:200]}") from e
+        self.last_usage = _ollama_usage(data)
         if native:
             self.last_native = True
             return native_to_protocol(msg, content)
@@ -331,6 +395,8 @@ class OllamaBackend(Backend):
         stream.begin_call("plain" if native else "json")
 
         def on_line(obj: dict) -> None:
+            if obj.get("done"):
+                self.last_usage = _ollama_usage(obj)      # the final chunk carries prompt_eval_count / eval_count
             m = obj.get("message") or {}
             if m.get("tool_calls"):
                 calls.extend(m["tool_calls"])
@@ -402,6 +468,11 @@ class OpenAICompatibleBackend(Backend):
     def _model(self) -> str:
         return str(self.override_model or self.cfg.get(self.model_key, "") or "").strip()
 
+    def stream_usage(self) -> bool:
+        """Ask for token counts in the stream (OpenAI's stream_options.include_usage). Off by default for arbitrary endpoints:
+        some older OpenAI-compatible servers reject unknown fields. Per provider: <prefix>_stream_usage / catalog spec."""
+        return bool(self.cfg.get(self.model_key.rsplit("_model", 1)[0] + "_stream_usage", False))
+
     def available(self) -> bool:
         try:
             self._parsed_url()
@@ -444,19 +515,30 @@ class OpenAICompatibleBackend(Backend):
         rows = data.get("data", [])
         if not isinstance(rows, list):
             raise BackendError("provider model list was not a list")
-        items = [{"id": str(m["id"]), "provider": self.name, "local": self.kind == "local",
-                  "capabilities": {"vision": self.supports_vision, "tools": False, "stream": True}}
+        self._on_model_rows(rows)
+        items = [{"id": self._model_id(str(m["id"])), "provider": self.name, "local": self.kind == "local", "discovered": True,
+                  "capabilities": {"vision": self.supports_vision, "tools": bool(self.native_tools), "stream": True,
+                                   "chat": is_chat_model(str(m["id"]))}}
                  for m in rows if isinstance(m, dict) and m.get("id")]
         self._cache = (time.time(), items)
         return list(items)
 
+    @staticmethod
+    def _model_id(raw: str) -> str:
+        return raw
+
+    def _on_model_rows(self, rows: list) -> None:
+        """Hook for providers whose model list carries extra facts (OpenRouter: prices)."""
+
     def health(self) -> dict:
+        t0 = time.time()
         try:
+            self._cache = None                            # a health check is a real request, not a cached answer
             models = self.list_models()
             wanted = self._model()
             return {"ok": bool(models), "checked": True, "provider": self.name, "kind": self.kind,
                     "model_configured": bool(wanted), "model_available": not models or wanted in {m["id"] for m in models},
-                    "models": len(models)}
+                    "models": len(models), "latency_ms": int((time.time() - t0) * 1000)}
         except BackendError as e:
             return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind, "error": str(e)}
 
@@ -464,7 +546,7 @@ class OpenAICompatibleBackend(Backend):
         wanted = model or self._model()
         found = next((m for m in self.list_models() if m["id"] == wanted), None)
         return found or {"id": wanted, "provider": self.name, "local": self.kind == "local",
-                         "capabilities": {"vision": self.supports_vision, "tools": False, "stream": True}}
+                         "capabilities": {"vision": self.supports_vision, "tools": bool(self.native_tools), "stream": True, "chat": True}}
 
     def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, tools=None, stream=None) -> str:
         if not self.available():
@@ -492,11 +574,15 @@ class OpenAICompatibleBackend(Backend):
         try:
             if stream is not None and stream.enabled and not images:
                 payload["stream"] = True
+                if self.stream_usage():
+                    payload["stream_options"] = {"include_usage": True}   # the last chunk then carries the real token counts
                 stream.begin_call("json")
                 parts: list[str] = []
                 tool_calls: dict[int, dict] = {}
 
                 def on_event(obj: dict) -> None:
+                    if isinstance(obj.get("usage"), dict) and obj["usage"]:
+                        self.last_usage = obj["usage"]
                     choices = obj.get("choices") or []
                     delta = (choices[0] or {}).get("delta") or {} if choices else {}
                     piece = delta.get("content") or ""
@@ -551,6 +637,9 @@ class OpenAIBackend(OpenAICompatibleBackend):
         super().__init__(cfg, vault, name="openai", url_key="brain.openai_url", model_key="brain.openai_model",
                          key_name_key="brain.openai_key_name", env_key="OPENAI_API_KEY", vision_key="brain.openai_vision")
 
+    def stream_usage(self) -> bool:
+        return True
+
 
 class GeminiBackend(OpenAICompatibleBackend):
     """Google Gemini through its documented OpenAI-compatible Chat Completions endpoint."""
@@ -560,6 +649,14 @@ class GeminiBackend(OpenAICompatibleBackend):
         super().__init__(cfg, vault, name="gemini", url_key="brain.gemini_url", model_key="brain.gemini_model",
                          key_name_key="brain.gemini_key_name", env_key="GEMINI_API_KEY", vision_key="brain.gemini_vision")
 
+    def stream_usage(self) -> bool:
+        return True
+
+    @staticmethod
+    def _model_id(raw: str) -> str:
+        """Gemini's OpenAI-compatible /models lists "models/gemini-..."; chat requests use the bare name."""
+        return raw[7:] if raw.startswith("models/") else raw
+
 
 class AnthropicBackend(Backend):
     kind = "cloud"
@@ -568,16 +665,21 @@ class AnthropicBackend(Backend):
     URL = "https://api.anthropic.com/v1/messages"
 
     override_model = ""
+    native_tools = True        # Messages API tool use: OpenAI-style schemas are converted in _anthropic_tools
+    last_usage: dict | None = None
 
     def __init__(self, cfg, vault, fast=False, name=None):
         self.cfg, self.vault, self.fast = cfg, vault, fast
         self.name = name or ("anthropic_fast" if fast else "anthropic")
         self.model_key = "brain.cloud_fast_model" if fast else "brain.cloud_model"
+        self._down_until = 0.0          # was unreachable dead code after a return: available() raised AttributeError
+        self._bad_key = False
+        self._cache: tuple[float, list[dict]] | None = None
+        self.last_model = ""
+        self.last_native = False
 
     def _model(self) -> str:
         return str(self.override_model or self.cfg.get(self.model_key) or "")
-        self._down_until = 0.0
-        self._bad_key = False
 
     def _key(self) -> str | None:
         key = os.environ.get("ANTHROPIC_API_KEY")
@@ -590,34 +692,74 @@ class AnthropicBackend(Backend):
     def available(self) -> bool:
         return bool(self._key()) and not self._bad_key and time.time() >= self._down_until
 
-    def list_models(self) -> list[dict]:
-        keys = ("brain.cloud_fast_model", "brain.cloud_model")
-        return [{"id": str(self.cfg.get(k)), "provider": self.name, "local": False,
-                 "capabilities": {"vision": True, "tools": False, "stream": False}}
-                for k in keys if self.cfg.get(k)]
-
-    def health(self) -> dict:
+    def _get(self, url: str, timeout: float = 8) -> dict:
         key = self._key()
         if not key:
-            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind,
-                    "error": "API key is not available in the encrypted Vault or environment"}
-        req = urllib.request.Request("https://api.anthropic.com/v1/models?limit=1",
-                                     headers={"x-api-key": key, "anthropic-version": "2023-06-01"}, method="GET")
+            raise BackendError("API key is not available in the encrypted Vault or environment")
+        req = urllib.request.Request(url, headers={"x-api-key": key, "anthropic-version": "2023-06-01"}, method="GET")
         try:
-            with urllib.request.urlopen(req, timeout=8) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 data = json.loads(r.read().decode())
-            return {"ok": isinstance(data.get("data"), list), "checked": True, "provider": self.name,
-                    "kind": self.kind, "models": len(data.get("data", []))}
         except urllib.error.HTTPError as e:
             if e.code in (401, 403):
                 self._bad_key = True
-            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind,
-                    "error": f"HTTP {e.code}: {e.read().decode(errors='replace')[:200]}"}
+            raise BackendError(f"HTTP {e.code}: {e.read().decode(errors='replace')[:200]}") from e
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
-            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind,
-                    "error": f"connection failed: {e}"}
+            raise BackendError(f"connection failed: {e}") from e
+        if not isinstance(data, dict):
+            raise BackendError("provider returned an invalid response")
+        return data
 
-    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, stream=None) -> str:
+    def list_models(self) -> list[dict]:
+        """The account's live model list (GET /v1/models, paginated). Falls back to the configured names when there is no key."""
+        if self._cache and time.time() - self._cache[0] < 60:
+            return list(self._cache[1])
+        if not self._key():
+            return [{"id": str(self.cfg.get(k)), "provider": self.name, "local": False, "discovered": False,
+                     "capabilities": {"vision": True, "tools": True, "stream": True, "chat": True}}
+                    for k in ("brain.cloud_fast_model", "brain.cloud_model") if self.cfg.get(k)]
+        items: list[dict] = []
+        after = ""
+        for _ in range(5):                                   # 5 pages x 1000 is far more than Anthropic has ever listed
+            data = self._get("https://api.anthropic.com/v1/models?limit=1000" + (f"&after_id={after}" if after else ""))
+            rows = data.get("data")
+            if not isinstance(rows, list):
+                raise BackendError("provider model list was not a list")
+            items += [{"id": str(m["id"]), "provider": self.name, "local": False, "discovered": True,
+                       "label": str(m.get("display_name") or m["id"]),
+                       "capabilities": {"vision": True, "tools": True, "stream": True, "chat": True}}
+                      for m in rows if isinstance(m, dict) and m.get("id")]
+            after = str(data.get("last_id") or "")
+            if not data.get("has_more") or not after:
+                break
+        self._cache = (time.time(), items)
+        return list(items)
+
+    def health(self) -> dict:
+        if not self._key():
+            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind,
+                    "error": "API key is not available in the encrypted Vault or environment"}
+        t0 = time.time()
+        try:
+            data = self._get("https://api.anthropic.com/v1/models?limit=1")
+        except BackendError as e:
+            return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind, "error": str(e)}
+        return {"ok": isinstance(data.get("data"), list), "checked": True, "provider": self.name,
+                "kind": self.kind, "models": len(data.get("data", []) or []), "latency_ms": int((time.time() - t0) * 1000)}
+
+    @staticmethod
+    def _anthropic_tools(tools: list) -> list[dict]:
+        """OpenAI/Ollama function schemas -> Anthropic Messages API tool definitions (name, description, input_schema)."""
+        out = []
+        for t in tools or []:
+            fn = (t or {}).get("function") or {}
+            if not fn.get("name"):
+                continue
+            out.append({"name": str(fn["name"])[:64], "description": str(fn.get("description", ""))[:1000],
+                        "input_schema": fn.get("parameters") or {"type": "object", "properties": {}}})
+        return out
+
+    def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, stream=None, tools=None) -> str:
         key = self._key()
         if not key:
             raise BackendError("no API key (store one with: pacman-ai vault set anthropic_api_key)")
@@ -632,34 +774,73 @@ class AnthropicBackend(Backend):
             msgs[-1] = {"role": "user", "content": blocks + [{"type": "text", "text": msgs[-1]["content"]}]}
         model = self._model()
         payload = {"model": model, "max_tokens": max_tokens, "temperature": temperature, "system": system, "messages": msgs}
-        self.last_model, self.last_usage = model, None
+        native = bool(tools) and not images
+        if native:
+            payload["tools"] = self._anthropic_tools(tools)
+            payload["tool_choice"] = {"type": "auto"}
+            native = bool(payload["tools"])
+            if not native:
+                payload.pop("tools")
+                payload.pop("tool_choice")
+        self.last_model, self.last_usage, self.last_native = model, None, False
         try:
             headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
             if stream is not None and stream.enabled and not images:
                 payload["stream"] = True
-                stream.begin_call("json")
+                stream.begin_call("plain" if native else "json")
                 parts: list[str] = []
+                calls: dict[int, dict] = {}
+                usage: dict = {}
 
                 def on_event(obj: dict) -> None:
-                    delta = obj.get("delta") or {}
-                    piece = delta.get("text") if obj.get("type") == "content_block_delta" and delta.get("type") == "text_delta" else ""
-                    if piece:
-                        parts.append(piece)
-                        stream.token(piece)
+                    kind = obj.get("type")
+                    if kind == "message_start":                     # input token count arrives first...
+                        usage.update(((obj.get("message") or {}).get("usage")) or {})
+                    elif kind == "message_delta":                   # ...the output count at the end
+                        usage.update(obj.get("usage") or {})
+                    elif kind == "content_block_start":
+                        block = obj.get("content_block") or {}
+                        if block.get("type") == "tool_use":
+                            calls[int(obj.get("index", 0))] = {"name": block.get("name", ""), "json": ""}
+                            stream.token("", tool_call=True)
+                    elif kind == "content_block_delta":
+                        delta = obj.get("delta") or {}
+                        if delta.get("type") == "text_delta" and delta.get("text"):
+                            parts.append(delta["text"])
+                            stream.token(delta["text"])
+                        elif delta.get("type") == "input_json_delta":
+                            call = calls.get(int(obj.get("index", 0)))
+                            if call is not None:
+                                call["json"] += delta.get("partial_json") or ""
+                    elif kind == "error":
+                        raise BackendError(f"Anthropic: {str(obj.get('error'))[:200]}")
 
                 _post_sse(self.URL, payload, headers, float(self.cfg.get("brain.timeout", 120)), on_event, stream.cancelled)
-                return "".join(parts)
+                self.last_usage = usage or None
+                content = "".join(parts)
+                if native and calls:
+                    self.last_native = True
+                    return native_to_protocol({"tool_calls": [{"function": {"name": c["name"], "arguments": c["json"] or "{}"}}
+                                                              for _, c in sorted(calls.items())]}, content)
+                return content
             data = _post(self.URL, payload, headers, float(self.cfg.get("brain.timeout", 120)))
         except BackendError as e:
             msg = str(e)
             if "HTTP 401" in msg or "HTTP 403" in msg:
                 self._bad_key = True
-            elif "connection failed" in msg or "HTTP 429" in msg or "HTTP 5" in msg:
+            elif "connection failed" in msg or "HTTP 429" in msg or "HTTP 5" in msg or "overloaded" in msg.lower():
                 self._down_until = time.time() + 60
             raise
         if isinstance(data.get("usage"), dict):
             self.last_usage = data["usage"]                   # input_tokens / output_tokens (core/usage.py reads both spellings)
         try:
-            return "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
-        except (KeyError, TypeError) as e:
+            blocks = data["content"]
+            text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+            uses = [b for b in blocks if b.get("type") == "tool_use"]
+        except (KeyError, TypeError, AttributeError) as e:
             raise BackendError(f"unexpected API response: {str(data)[:200]}") from e
+        if native and uses:
+            self.last_native = True
+            return native_to_protocol({"tool_calls": [{"function": {"name": u.get("name", ""), "arguments": u.get("input") or {}}}
+                                                      for u in uses]}, text)
+        return text

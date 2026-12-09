@@ -91,11 +91,17 @@ async function loadAIProviders(){
   const modeTxt={auto:'Automatic local models',local:'Local only',hybrid:'Hybrid (local first)',cloud:'Cloud only'}[AIP.mode]||AIP.mode;
   sum.append(el('span','pill','Mode: '+modeTxt), el('span','pill'+(AIP.allow_paid?' warn':''),AIP.allow_paid?'Paid cloud calls: allowed':'Paid cloud calls: off'),
     el('span','pill','Cloud spend today: '+money(AIP.spent_today)+(AIP.budget>0?(' of '+money(AIP.budget)):' (no limit)')),
+    el('span','pill','This month: '+money(AIP.spent_month)+(AIP.budget_month>0?(' of '+money(AIP.budget_month)):' (no limit)')),
     el('span','pill',AIP.share_context?'Cloud sees memories: yes':'Cloud sees memories: no'), AIP.last?el('span','pill','Last answer: '+AIP.last.provider+(AIP.last.model?(' / '+AIP.last.model):'')):null);
+  if(AIP.last&&AIP.last.reason) sum.append(el('div','dim small','Why: '+AIP.last.reason));
   const tb=$('aip-rows'); clear(tb);
   for(const p of AIP.providers){
-    const tr=el('tr'); const name=el('td',null,null,el('b',null,p.label), el('div','dim small',(p.kind==='local'?'On this PC':'Cloud')+(p.note?(' - '+p.note):'')));
-    const st=el('td',p.available?'ok':'dim',p.available?'Ready':(p.enabled?(p.needs_key&&!p.key_set?'Needs a key':'Not set up'):'Switched off'));
+    const tr=el('tr'); const name=el('td',null,null,el('b',null,p.label), el('div','dim small',(p.kind==='local'?'On this PC':'Cloud')+(p.note?(' - '+p.note):'')),
+      p.privacy?el('div','small aipriv '+(p.privacy.leaves_pc?'cloud':'local'),(p.privacy.leaves_pc?'Leaves this PC: ':'Private: ')+p.privacy.summary):null);
+    const stTxt={ready:'Ready',disabled:'Switched off',needs_key:'Needs a key',bad_key:'Key rejected - paste a new one',cooling_down:'Busy or unreachable - retrying in a minute',no_model:'Pick a model',not_running:'Not running / not set up'}[p.state]||(p.available?'Ready':'Not set up');
+    const ob=p.observed||{}; const st=el('td',p.state==='ready'?'ok':(p.state==='bad_key'?'bad':'dim'),stTxt,
+      ob.calls?el('div','dim small',ob.calls+' call'+(ob.calls===1?'':'s')+(ob.failures?(', '+ob.failures+' failed'):'')+(ob.latency_s!=null?(', ~'+ob.latency_s+' s'):'')):null,
+      ob.last_error?el('div','bad small','Last error: '+ob.last_error):null);
     const mi=el('input'); mi.value=p.model||''; mi.placeholder=p.default_model||'model name'; mi.setAttribute('list','aip-ml-'+p.id); mi.maxLength=120;
     const dl=el('datalist'); dl.id='aip-ml-'+p.id;
     mi.onchange=()=>aipAct({action:'model',id:p.id,model:mi.value}).then(loadAIProviders);
@@ -118,13 +124,33 @@ async function loadAIProviders(){
   const ro=$('aip-route-opts'); clear(ro);
   for(const p of AIP.providers){ const o=el('option'); o.value=p.id; ro.append(o); if(p.model){ const o2=el('option'); o2.value=p.id+':'+p.model; ro.append(o2) } }
   const bi=$('aip-budget'); if(document.activeElement!==bi) bi.value=AIP.budget;
+  const bm=$('aip-budget-month'); if(bm&&document.activeElement!==bm) bm.value=AIP.budget_month||0;
   $('aip-share').checked=AIP.share_context;
   const us=$('aip-usage'); clear(us);
   if(!AIP.usage.length) us.textContent='No AI calls yet today.';
-  for(const u of AIP.usage) us.append(el('div',null,u.provider+(u.model?(' / '+u.model):'')+': '+u.calls+' call'+(u.calls===1?'':'s')+', '+(u.tin+u.tout)+' tokens'+(u.estimated?' (estimated)':'')+(u.kind==='cloud'?(', '+(u.priced?money(u.cost):'price unknown')):' (local, free)')));
+  for(const u of AIP.usage) us.append(el('div',null,u.provider+(u.model?(' / '+u.model):'')+': '+u.calls+' call'+(u.calls===1?'':'s')+', '+(u.tin+u.tout)+' tokens'+(u.estimated?' (estimated)':'')+(u.kind==='cloud'?(', '+money(u.cost)+(u.priced?'':' (price unknown: counted at the cautious fallback rate)')):' (local, free)')));
+  const mo=$('aip-month'); if(mo){ clear(mo); if(!(AIP.month||[]).length) mo.textContent='No AI calls this month.';
+    for(const u of AIP.month||[]) mo.append(el('div',null,u.provider+': '+u.calls+' call'+(u.calls===1?'':'s')+', '+(u.tin+u.tout)+' tokens'+(u.estimated_calls?(' ('+u.estimated_calls+' estimated)'):'')+(u.failed?(', '+u.failed+' failed'):'')+(u.kind==='cloud'?(', '+money(u.cost)):' (local, free)'))) }
 }
+async function checkThisPC(refresh){
+  const out=$('aip-hw-out'); if(!out) return; clear(out); out.textContent='Measuring this PC…';
+  const r=await aipAct({action:'hardware',refresh:!!refresh}); clear(out); if(!r||!r.ok){ out.textContent='Could not read this PC\'s hardware.'; return }
+  out.append(el('div',null,'This PC: '+r.hardware.line));
+  for(const a of r.advice||[]) out.append(el('div','warn',a));
+  if(!r.ollama_running) out.append(el('div','dim','Ollama is not running, so downloads are unavailable until it starts.'));
+  for(const x of r.recommendations||[]){
+    const row=el('div','aiprec',null,el('b',null,x.label+': '),el('span',null,x.model||'nothing suitable'),x.model?el('span','dim',x.installed?' (installed)':(' (about '+x.download_gb+' GB)')):null,el('div','dim small',x.why));
+    if(x.model&&!x.installed&&r.ollama_running){ const b=el('button','ghost mini','Download'); let armed=false;
+      b.onclick=async()=>{ if(!armed){ armed=true; b.textContent='Download about '+x.download_gb+' GB? Click again to confirm'; setTimeout(()=>{ armed=false; b.textContent='Download' },8000); return }
+        b.disabled=true; const res=await aipAct({action:'pull',model:x.model,confirm:true}); b.textContent=res&&res.ok?'Downloading - see "Download a model"':'Failed'; if(res&&res.ok) poll() };
+      row.append(b) }
+    out.append(row) }
+  if((r.installed||[]).length){ out.append(el('div',null,'Installed models on this PC:')); for(const v of r.installed) out.append(el('div','dim small',v.model+': '+v.note)) }
+}
+if($('aip-hw')) $('aip-hw').onclick=()=>checkThisPC(true);
 if($('aip-refresh')) $('aip-refresh').onclick=loadAIProviders;
 if($('aip-budget')) $('aip-budget').onchange=()=>aipAct({action:'budget',usd:Number($('aip-budget').value)}).then(loadAIProviders);
+if($('aip-budget-month')) $('aip-budget-month').onchange=()=>aipAct({action:'budget_month',usd:Number($('aip-budget-month').value)}).then(loadAIProviders);
 if($('aip-share')) $('aip-share').onchange=()=>aipAct({action:'share',on:$('aip-share').checked}).then(loadAIProviders);
 if($('provider-check')) $('provider-check').onclick = async()=>{
   const out=$('provider-status'); out.textContent='Checking configured providers…'; out.className='small';

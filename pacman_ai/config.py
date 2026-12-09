@@ -38,6 +38,8 @@ DEFAULTS: dict = {
         "providers": {},                     # per catalog provider (core/catalog.py): {"deepseek": {"model": "...", "enabled": true}}
         "routes": {},                        # task -> "provider[:model]", e.g. {"code": "deepseek:deepseek-v4-pro", "general": "ollama"}
         "cloud_budget_usd_day": 1.0,         # cloud spending stops for the day at this estimate (0 = no limit)
+        "cloud_budget_usd_month": 0.0,       # cloud spending stops for the calendar month at this estimate (0 = no limit)
+        "unpriced_usd_per_mtok": [5.0, 25.0],  # cost assumed for a cloud model with no known price (in, out per 1M tokens), so budgets still hold
         "cloud_share_context": False,        # False: cloud providers never see your memories, documents, goals or PC details
         "prices": {},                        # your own price overrides: {"provider:model": [usd_per_1M_in, usd_per_1M_out]}
         "preferred_provider": "auto",       # auto | ollama | openai_compatible | anthropic_fast | anthropic
@@ -81,6 +83,9 @@ DEFAULTS: dict = {
         "lean_tools": 6, "max_tokens_lean": 300,
         "auto_fast": True,                 # use a small installed model (<= 4B, e.g. llama3.2:3b) for plain chat if you have one
         "fast_model": "", "fast_num_ctx": 4096,
+        "auto_strong": True,               # HARD tasks use a bigger installed model only when it fits in this PC's GPU memory (core/hardware)
+        "hard_model": "",                  # or name the model for hard tasks yourself
+        "openai_compatible_stream_usage": False,  # ask a custom endpoint for token counts while streaming (only if it supports stream_options)
         "prewarm": True,
         "verify_actions": True,            # after an action, check it really happened before claiming success                   # load the models into memory when Pakman starts
         "native_tools": True,              # structured tool calling for local models that support it (JSON protocol is the fallback)

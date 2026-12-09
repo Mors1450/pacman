@@ -222,14 +222,19 @@
           <div class="dim small">Leave the URL on localhost for LM Studio or llama.cpp. A remote provider receives the prompts and context sent for that request. Remote providers run only with Cloud only mode and this opt-in enabled. Store credentials in the encrypted Vault as <code>openai_api_key</code>, <code>gemini_api_key</code>, <code>anthropic_api_key</code>, or <code>openai_compatible_api_key</code>. OpenAI and Gemini keys are sent only to their configured providers. Use Check connections to validate the configured providers.</div>
           <div class="row"><button id="provider-check" class="ghost">Check connections</button><span id="provider-status" class="small"></span></div></div>
         <div class="card wide" id="aip-card"><div class="row"><h3>AI providers &amp; routing</h3><button id="aip-refresh" class="ghost mini">Refresh</button></div>
-          <div class="dim small">Pick which AI powers Pakman, and which model. Local providers keep everything on this PC. Cloud providers are used only when Mode is Hybrid or Cloud only <b>and</b> paid calls are allowed (AI providers card), and never past the daily budget. Keys are stored only in the encrypted Vault.</div>
+          <div class="dim small">Pick which AI powers Pakman, and which model. Local providers keep everything on this PC. Cloud providers are used only when Mode is Hybrid or Cloud only <b>and</b> paid calls are allowed (AI providers card), and never past the daily or monthly budget. Keys are stored only in the encrypted Vault.</div>
           <div class="aipsum" id="aip-sum"></div>
           <table class="aiptable"><thead><tr><th>Provider</th><th>Status</th><th>Model</th><th>Key</th><th></th></tr></thead><tbody id="aip-rows"></tbody></table>
           <h4>Task routing</h4><div class="dim small">Send each kind of task to a provider (and optionally a model, as provider:model). Blank = automatic. Privacy, mode and budget rules still apply; if a route isn't allowed or fails, Pakman falls back to the next eligible provider with the same conversation.</div>
           <div class="aiproutes" id="aip-routes"></div><datalist id="aip-route-opts"></datalist>
           <label>Daily cloud budget (USD, 0 = no limit)<input id="aip-budget" type="number" min="0" max="1000" step="0.25"></label>
+          <label>Monthly cloud budget (USD, 0 = no limit)<input id="aip-budget-month" type="number" min="0" max="10000" step="1"></label>
           <label class="check"><input id="aip-share" type="checkbox"> Let cloud providers see my memories, documents and PC details (off = they only get your request and the conversation)</label>
-          <h4>Used today</h4><div id="aip-usage" class="small mono"></div></div>
+          <h4>Used today</h4><div id="aip-usage" class="small mono"></div>
+          <h4>This month</h4><div id="aip-month" class="small mono"></div>
+          <div class="row"><h4>This PC &amp; local models</h4><button id="aip-hw" class="ghost mini">Check this PC</button></div>
+          <div class="dim small">Measures RAM and graphics memory on this PC and suggests Ollama models that fit, for each job. Nothing is downloaded unless you press Download and confirm.</div>
+          <div id="aip-hw-out" class="small"></div></div>
         <div class="card"><h3>Download a model</h3>
           <div class="row"><input id="pullname" placeholder="e.g. llama3.1:8b"><button id="pullbtn" class="primary">Download</button></div>
           <div class="row"><button id="pull-eyes" class="ghost" title="Lets Pakman SEE pictures and your screen (about 3 GB)">Give Pakman eyes (vision model, ~3 GB)</button></div>
