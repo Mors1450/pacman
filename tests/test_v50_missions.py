@@ -73,7 +73,7 @@ class Running(PMCase):
             {"prompt": "already finished", "bid": None, "status": "done", "result": "kept result",
              "attempts": 1, "checkpoint": "completed"},
             {"prompt": "finish remaining work", "bid": 9999, "status": "running", "result": "",
-             "attempts": 1, "checkpoint": "launched"},
+             "attempts": 1, "checkpoint": "launched", "retry_safe": True},
         ]
         mid = app.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)",
                          ("recover this mission", "running", "", json.dumps(parts), time.time()))
@@ -91,6 +91,31 @@ class Running(PMCase):
         self.assertIn("kept result", finished["result"])
         self.assertIn("resumed successfully", finished["result"])
         self.assertIsNotNone(app.registry.get("mission.resume"))
+
+    def test_unsafe_interrupted_mission_requires_explicit_retry(self):
+        app = self.make_app()
+        self.script(app, [{"final": "rerun only after explicit request"}])
+        parts = [
+            {"prompt": "possibly already performed an action", "bid": None, "status": "running", "result": "",
+             "attempts": 1, "checkpoint": "launched", "retry_safe": False},
+        ]
+        mid = app.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)",
+                         ("recover cautiously", "running", "", json.dumps(parts), time.time()))
+        from pacman_ai.core.missions import Missions
+        app.missions = Missions(app.db, app.background, app.router, app.bus, app.notifier)
+
+        message = app.missions.resume(mid)
+        self.assertIn("retry_interrupted=true", message)
+        self.assertEqual(app.missions.get(mid)["parts"][0]["status"], "interrupted")
+        self.assertEqual(app.missions.get(mid)["parts"][0]["attempts"], 1)
+
+        message = app.missions.resume(mid, retry_interrupted=True)
+        self.assertIn("explicitly retried interrupted", message)
+        self.wait(app, mid)
+        finished = app.missions.get(mid)
+        self.assertEqual(finished["status"], "done")
+        self.assertEqual(finished["parts"][0]["attempts"], 2)
+        self.assertIn("rerun only after explicit request", finished["result"])
 
     def test_failed_parts_retry_only_when_requested_and_keep_completed_checkpoints(self):
         app = self.make_app()
