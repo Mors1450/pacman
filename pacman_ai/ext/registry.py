@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 from ..security.approvals import ApprovalRequest, Approver, DenyApprover
 from ..util import redact, short, truncate
+from .companion.policy import REMOTE_SOURCES, adjust as remote_adjust
 
 
 @dataclass
@@ -193,8 +194,12 @@ class ToolRegistry:
                 return ToolResult(False, "DENIED: that needs your own voice (guests can only ask for the time, volume, music and stop).", denied=True)
 
         decision = self.guardian.check(tool, clean, ctx.tainted)
+        device = str(getattr(ctx.approver, "remote_device", "") or "")
+        dev = {"device": device} if device else {}
+        if device or ctx.source in REMOTE_SOURCES:     # your phone: never a shell/admin/secret, and every change is confirmed there
+            decision = remote_adjust(name, decision, getattr(self.guardian, "cfg", None) or {})
         if decision.verdict == "deny":
-            self.audit.log("tool_denied", tool=name, args=clean, reason=decision.reason, source=ctx.source)
+            self.audit.log("tool_denied", tool=name, args=clean, reason=decision.reason, source=ctx.source, **dev)
             self._mistake(name, clean, f"denied: {decision.reason}", ctx)
             return ToolResult(False, f"DENIED by Guardian: {decision.reason}", denied=True, level=decision.level)
         if decision.verdict == "ask":
@@ -203,7 +208,7 @@ class ToolRegistry:
             if self.bus:
                 self.bus.publish("task_waiting", task_id=ctx.task_id, tool=name)
             if not ctx.approver.request(req):
-                self.audit.log("tool_declined", tool=name, args=clean, reason=decision.reason, source=ctx.source)
+                self.audit.log("tool_declined", tool=name, args=clean, reason=decision.reason, source=ctx.source, **dev)
                 custom = getattr(ctx.approver, "decline_message", None)
                 msg = custom(req) if callable(custom) else ("The user declined (or did not answer) the approval request. "
                                                             "Do not retry the same action; suggest an alternative or ask the user.")
@@ -211,7 +216,7 @@ class ToolRegistry:
         if self.guardian.estopped:
             return ToolResult(False, "EMERGENCY STOP is active", denied=True, level=decision.level)
 
-        self.audit.log("tool_call", tool=name, args=clean, level=decision.level, source=ctx.source, task=ctx.task_id)
+        self.audit.log("tool_call", tool=name, args=clean, level=decision.level, source=ctx.source, task=ctx.task_id, **dev)
         if self.bus:
             self.bus.publish("tool_start", tool=name, summary=summary, task_id=ctx.task_id, level=decision.level, desc=tool.description[:80])
         t0 = time.time()
