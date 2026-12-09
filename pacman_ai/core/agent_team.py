@@ -1,0 +1,186 @@
+"""Bounded seven-role mission coordination primitives.
+
+This module defines the runtime contracts and dependency scheduler. It deliberately does not
+invoke models or tools: execution remains in the existing orchestrator and every tool call
+continues through Guardian, approvals, audit and Emergency Stop.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Iterable
+
+
+@dataclass(frozen=True)
+class RoleManifest:
+    id: str
+    name: str
+    purpose: str
+    capabilities: tuple[str, ...]
+    max_risk: str = "read"
+    cloud_allowed: bool = False
+
+
+ROLE_MANIFESTS: tuple[RoleManifest, ...] = (
+    RoleManifest("mission_director", "Mission Director", "Plan goals, assign specialists and coordinate outcomes.",
+                 ("plan", "delegate", "checkpoint", "coordinate")),
+    RoleManifest("research_agent", "Research Agent", "Gather evidence, compare sources and preserve provenance.",
+                 ("web.read", "document.read", "cite")),
+    RoleManifest("software_engineer", "Software Engineer", "Inspect, edit and test code in approved workspaces.",
+                 ("workspace.read", "workspace.write", "test.run"), "workspace_write"),
+    RoleManifest("windows_operator", "Windows Operator", "Operate approved Windows apps, windows, files and devices.",
+                 ("screen.read", "ui.read", "ui.act", "files.read", "files.write"), "approved_action"),
+    RoleManifest("intelligence_analyst", "Intelligence Analyst", "Correlate logs, telemetry and evidence with uncertainty.",
+                 ("logs.read", "telemetry.read", "analysis")),
+    RoleManifest("memory_context", "Memory & Context Agent", "Retrieve relevant scoped context and propose memory updates.",
+                 ("memory.read_scoped", "memory.propose"), "memory_proposal"),
+    RoleManifest("verification_agent", "Verification Agent", "Independently verify observable postconditions and report evidence.",
+                 ("evidence.read", "tests.read", "state.read")),
+)
+
+ROLE_BY_ID = {role.id: role for role in ROLE_MANIFESTS}
+ROLE_ALIASES = {
+    "mission_operator": "mission_director",
+    "planner": "mission_director",
+    "researcher": "research_agent",
+    "screen_operator": "windows_operator",
+    "computer_operator": "windows_operator",
+    "vision_analyst": "intelligence_analyst",
+    "generalist": "mission_director",
+}
+
+
+@dataclass
+class AgentTask:
+    id: str
+    role: str
+    objective: str
+    depends_on: tuple[str, ...] = ()
+    status: str = "queued"
+    attempts: int = 0
+    max_attempts: int = 1
+    result: str = ""
+    evidence: tuple[str, ...] = ()
+    error: str = ""
+
+
+class MissionGraph:
+    """A deterministic, bounded dependency graph shared by specialist workers."""
+
+    TERMINAL = frozenset({"done", "failed", "cancelled"})
+
+    def __init__(self, tasks: Iterable[AgentTask], max_concurrency: int = 3):
+        if not 1 <= int(max_concurrency) <= 5:
+            raise ValueError("max_concurrency must be between 1 and 5")
+        self.max_concurrency = int(max_concurrency)
+        self.tasks: dict[str, AgentTask] = {}
+        for task in tasks:
+            if not isinstance(task, AgentTask):
+                raise TypeError("tasks must contain AgentTask values")
+            if not task.id or task.id in self.tasks:
+                raise ValueError("task IDs must be non-empty and unique")
+            if task.role not in ROLE_BY_ID:
+                raise ValueError(f"unknown agent role: {task.role}")
+            if not task.objective.strip():
+                raise ValueError(f"task {task.id} has an empty objective")
+            if task.max_attempts < 1:
+                raise ValueError(f"task {task.id} max_attempts must be positive")
+            self.tasks[task.id] = task
+        self._validate_dependencies()
+        self._validate_acyclic()
+
+    def _validate_dependencies(self) -> None:
+        for task in self.tasks.values():
+            if task.id in task.depends_on:
+                raise ValueError(f"task {task.id} cannot depend on itself")
+            missing = set(task.depends_on) - self.tasks.keys()
+            if missing:
+                raise ValueError(f"task {task.id} has unknown dependencies: {sorted(missing)}")
+            if len(set(task.depends_on)) != len(task.depends_on):
+                raise ValueError(f"task {task.id} has duplicate dependencies")
+
+    def _validate_acyclic(self) -> None:
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def visit(task_id: str) -> None:
+            if task_id in visiting:
+                raise ValueError("mission dependency graph contains a cycle")
+            if task_id in visited:
+                return
+            visiting.add(task_id)
+            for dep in self.tasks[task_id].depends_on:
+                visit(dep)
+            visiting.remove(task_id)
+            visited.add(task_id)
+
+        for task_id in self.tasks:
+            visit(task_id)
+
+    def ready(self) -> list[AgentTask]:
+        """Return dependency-satisfied tasks while respecting the concurrency ceiling."""
+        running = sum(task.status == "running" for task in self.tasks.values())
+        slots = max(0, self.max_concurrency - running)
+        if slots == 0:
+            return []
+        ready = [
+            task for task in self.tasks.values()
+            if task.status == "queued"
+            and all(self.tasks[dep].status == "done" for dep in task.depends_on)
+        ]
+        return ready[:slots]
+
+    def start(self, task_id: str) -> AgentTask:
+        task = self._get(task_id)
+        if task.status != "queued":
+            raise ValueError(f"task {task_id} is not queued")
+        if task not in self.ready():
+            raise ValueError(f"task {task_id} is not ready or concurrency limit is reached")
+        task.status = "running"
+        task.attempts += 1
+        return task
+
+    def finish(self, task_id: str, *, ok: bool, result: str = "", evidence: Iterable[str] = (), error: str = "") -> AgentTask:
+        task = self._get(task_id)
+        if task.status != "running":
+            raise ValueError(f"task {task_id} is not running")
+        task.result = str(result)[:20000]
+        task.evidence = tuple(str(item)[:500] for item in evidence)[:20]
+        task.error = str(error)[:2000]
+        task.status = "done" if ok else "failed"
+        return task
+
+    def retry(self, task_id: str) -> AgentTask:
+        task = self._get(task_id)
+        if task.status != "failed":
+            raise ValueError(f"task {task_id} is not failed")
+        if task.attempts >= task.max_attempts:
+            raise ValueError(f"task {task_id} exhausted its retry budget")
+        task.status, task.error = "queued", ""
+        return task
+
+    def cancel_pending(self) -> int:
+        """Cancel queued work; running workers must receive cancellation from the host runtime."""
+        count = 0
+        for task in self.tasks.values():
+            if task.status == "queued":
+                task.status = "cancelled"
+                count += 1
+        return count
+
+    def snapshot(self) -> dict:
+        return {
+            "max_concurrency": self.max_concurrency,
+            "tasks": [
+                {"id": task.id, "role": task.role, "objective": task.objective,
+                 "depends_on": list(task.depends_on), "status": task.status,
+                 "attempts": task.attempts, "max_attempts": task.max_attempts,
+                 "result": task.result, "evidence": list(task.evidence), "error": task.error}
+                for task in self.tasks.values()
+            ],
+        }
+
+    def _get(self, task_id: str) -> AgentTask:
+        try:
+            return self.tasks[task_id]
+        except KeyError as exc:
+            raise ValueError(f"unknown task: {task_id}") from exc
