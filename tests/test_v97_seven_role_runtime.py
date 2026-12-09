@@ -1,6 +1,6 @@
 import unittest
 
-from pacman_ai.core.agent_team import AgentTask, MissionGraph, ROLE_MANIFESTS
+from pacman_ai.core.agent_team import AgentTask, MissionGraph, ROLE_MANIFESTS, role_for_choice
 
 
 class SevenRoleRuntimeTests(unittest.TestCase):
@@ -11,6 +11,13 @@ class SevenRoleRuntimeTests(unittest.TestCase):
             {"mission_director", "research_agent", "software_engineer", "windows_operator",
              "intelligence_analyst", "memory_context", "verification_agent"},
         )
+
+    def test_existing_specialist_choices_resolve_to_team_roles(self):
+        self.assertEqual(role_for_choice("mission_operator").id, "mission_director")
+        self.assertEqual(role_for_choice("researcher").id, "research_agent")
+        self.assertEqual(role_for_choice("screen_operator").id, "windows_operator")
+        self.assertEqual(role_for_choice("music_operator").id, "windows_operator")
+        self.assertIsNone(role_for_choice("unknown_specialist"))
 
     def test_dependency_order_and_bounded_parallelism(self):
         graph = MissionGraph([
