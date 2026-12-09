@@ -61,6 +61,18 @@ Agents return structured proposals/results. They do not call one another's tools
 5. Experience: expose live agent/task status, ownership, handoffs, approvals, evidence and cancellation in the Windows app. Do not show fake agent activity.
 6. Evaluation: benchmark role selection, delegation quality, task completion, verification accuracy, unsafe-action rate, latency, token/cost and resource use on a held-out Windows task suite.
 
+
+## Implemented coordination foundation
+
+The repository now contains `pacman_ai/core/agent_team.py`, which provides:
+- Seven versioned-in-code role manifests with purpose and capability descriptions.
+- A shared `AgentTask` contract with role, objective, dependencies, status, attempt budget, result and evidence.
+- A deterministic dependency graph that rejects unknown roles, missing dependencies, duplicate IDs and cycles.
+- A ready-task scheduler with a hard concurrency ceiling of five (default three).
+- Explicit start, finish, bounded retry, pending-task cancellation and serializable snapshots.
+
+This is the coordination foundation, not the complete seven-worker runtime. It does not create model sessions, execute tools, persist graph snapshots to the mission database, or independently verify real-world outcomes yet. The existing orchestrator remains the sole model/tool execution path; Guardian, approvals, audit and Emergency Stop remain authoritative. Do not present this foundation as seven autonomous agents already operating.
+
 ## Definition of done
 
 The seven roles are not considered implemented until end-to-end Windows tests prove delegation, handoff, dependency ordering, concurrency limits, permission enforcement, cancellation, restart recovery, retry bounds, independent verification and truthful user reporting. A role name, prompt or dashboard card alone is not an agent system.
