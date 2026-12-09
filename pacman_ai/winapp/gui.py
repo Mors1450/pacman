@@ -2,6 +2,7 @@
 protections: loopback only, secret token cookie, Host check, same-origin + custom-header check on every POST, size caps, secret redaction."""
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -1130,11 +1131,9 @@ class GuiApi:
             policy = "default"
             # Permission overrides are wildcard patterns; report the closest
             # matching prefix without attempting to predict Guardian decisions.
-            for pattern, value in sorted(overrides.items(), key=lambda item: len(item[0]), reverse=True):
-                prefix = pattern.rstrip("*")
-                if pattern == tool.name or (pattern.endswith("*") and tool.name.startswith(prefix)):
-                    policy = value
-                    break
+            matches = [(pattern, value) for pattern, value in overrides.items() if fnmatch.fnmatchcase(tool.name, pattern)]
+            if matches:
+                policy = max(matches, key=lambda item: len(item[0]))[1]
             rows.append({
                 "name": tool.name,
                 "category": str(tool.category or tool.name.split(".")[0]),
