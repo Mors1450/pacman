@@ -51,5 +51,7 @@ def default_provider_registry() -> ProviderRegistry:
     registry.register("gemini", lambda cfg, vault: GeminiBackend(cfg, vault))
     registry.register("anthropic_fast", lambda cfg, vault: AnthropicBackend(cfg, vault, fast=True))
     registry.register("anthropic", lambda cfg, vault: AnthropicBackend(cfg, vault))
+    from .catalog import register_catalog
+    register_catalog(registry)                            # DeepSeek, xAI Grok, Mistral, OpenRouter, LM Studio (core/catalog.py)
     registry.register("offline", lambda cfg, vault: OfflineBackend())
     return registry

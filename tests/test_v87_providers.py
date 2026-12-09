@@ -29,7 +29,8 @@ class ProviderRouting(PMCase):
         from pacman_ai.core.brain import Backend
 
         registry = default_provider_registry()
-        self.assertEqual(registry.names(), ("ollama", "openai_compatible", "openai", "gemini", "anthropic_fast", "anthropic", "offline"))
+        self.assertEqual(registry.names(), ("ollama", "openai_compatible", "openai", "gemini", "anthropic_fast", "anthropic",
+                                            "deepseek", "xai", "mistral", "openrouter", "lmstudio", "offline"))   # + core/catalog.py
         built = registry.build(self.make_app().cfg)
         self.assertEqual(tuple(built), registry.names())
         self.assertTrue(all(isinstance(b, Backend) for b in built.values()))

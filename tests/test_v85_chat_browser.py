@@ -488,3 +488,61 @@ class SmarterBrainCard(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class AIProvidersPage(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_providers_card_keys_routes_budget_and_test(self):
+        import os
+        from unittest import mock
+        from pacman_ai.core import brain as B
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        app.vault.init("correct horse battery")                      # a real (temporary) encrypted vault
+        hud, g = self.serve(app)
+        sent = []
+
+        def fake_post(url, payload, headers, timeout):                # labelled mock of the provider's HTTP API
+            sent.append((url, payload, headers.get("Authorization")))
+            return {"choices": [{"message": {"content": "OK"}}], "usage": {"prompt_tokens": 20, "completion_tokens": 1}}
+        try:
+            with sync_playwright() as pw, mock.patch.object(B, "_post", fake_post):
+                b = pw.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1273, "height": 1100})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('ai')")
+                p.wait_for_selector("#aip-rows tr", timeout=15000)
+                body = p.inner_text("#aip-rows")
+                for name in ("DeepSeek", "xAI Grok", "Mistral", "OpenRouter", "LM Studio", "Ollama"):
+                    self.assertIn(name, body)
+                row = p.locator("#aip-rows tr", has_text="DeepSeek")
+                row.locator("input[type=password]").fill("sk-test-deepseek-123")
+                row.locator("button", has_text="Save").click()
+                self.until(lambda: app.vault.get("deepseek_api_key") == "sk-test-deepseek-123")
+                self.until(lambda: "Ready" in p.locator("#aip-rows tr", has_text="DeepSeek").inner_text())
+                p.locator("#aip-rows tr", has_text="DeepSeek").locator("button", has_text="Test").click()
+                self.until(lambda: "Works: deepseek-v4-flash" in p.locator("#aip-rows tr", has_text="DeepSeek").inner_text())
+                self.assertEqual(sent[-1][2], "Bearer sk-test-deepseek-123")
+                p.locator("#aip-routes label", has_text="Coding").locator("input").fill("deepseek:deepseek-v4-pro")
+                p.locator("#aip-routes label", has_text="Coding").locator("input").press("Tab")
+                self.until(lambda: app.cfg.get("brain.routes", {}).get("code") == "deepseek:deepseek-v4-pro")
+                p.fill("#aip-budget", "2.5")
+                p.locator("#aip-budget").press("Tab")
+                self.until(lambda: app.cfg.get("brain.cloud_budget_usd_day") == 2.5)
+                self.until(lambda: "deepseek / deepseek-v4-flash: 1 call" in p.inner_text("#aip-usage"))
+                self.assertNotIn("sk-test-deepseek-123", p.content())         # the key is never shown back
+                shot = os.environ.get("PM_SHOT")
+                if shot:
+                    p.locator("#aip-card").screenshot(path=shot)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()

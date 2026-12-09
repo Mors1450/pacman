@@ -278,7 +278,7 @@ class OllamaBackend(Backend):
 
     def complete(self, messages, system, max_tokens=1024, temperature=0.3, images=None, json_mode=False, stream=None, tools=None) -> str:
         msgs = [{"role": "system", "content": system}] + normalize(messages)
-        model = self._pick(self.cfg.get("brain.ollama_model"), need_vision=bool(images))
+        model = self._pick(getattr(self, "override_model", "") or self.cfg.get("brain.ollama_model"), need_vision=bool(images))
         if images:
             if not _models.profile(model).vision:
                 raise BackendError("no vision-capable Ollama model installed (try: ollama pull llava)")
@@ -396,12 +396,18 @@ class OpenAICompatibleBackend(Backend):
             register_secret(key)
         return key
 
+    override_model = ""                                  # set by the router for a per-task route ("coding -> deepseek:...")
+    last_usage: dict | None = None                       # the provider's own token counts for the last call, when it sends them
+
+    def _model(self) -> str:
+        return str(self.override_model or self.cfg.get(self.model_key, "") or "").strip()
+
     def available(self) -> bool:
         try:
             self._parsed_url()
         except BackendError:
             return False
-        return bool(str(self.cfg.get(self.model_key, "")).strip()) and (self.kind == "local" or bool(self._key())) \
+        return bool(self._model()) and (self.kind == "local" or bool(self._key())) \
             and not self._bad_key and time.time() >= self._down_until
 
     def _url(self, endpoint: str) -> str:
@@ -447,7 +453,7 @@ class OpenAICompatibleBackend(Backend):
     def health(self) -> dict:
         try:
             models = self.list_models()
-            wanted = str(self.cfg.get(self.model_key, "")).strip()
+            wanted = self._model()
             return {"ok": bool(models), "checked": True, "provider": self.name, "kind": self.kind,
                     "model_configured": bool(wanted), "model_available": not models or wanted in {m["id"] for m in models},
                     "models": len(models)}
@@ -455,7 +461,7 @@ class OpenAICompatibleBackend(Backend):
             return {"ok": False, "checked": True, "provider": self.name, "kind": self.kind, "error": str(e)}
 
     def model_info(self, model: str | None = None) -> dict:
-        wanted = model or str(self.cfg.get(self.model_key, ""))
+        wanted = model or self._model()
         found = next((m for m in self.list_models() if m["id"] == wanted), None)
         return found or {"id": wanted, "provider": self.name, "local": self.kind == "local",
                          "capabilities": {"vision": self.supports_vision, "tools": False, "stream": True}}
@@ -475,8 +481,9 @@ class OpenAICompatibleBackend(Backend):
                 payload = base64.b64encode(open(p, "rb").read()).decode()
                 content.append({"type": "image_url", "image_url": {"url": f"data:{mt};base64,{payload}"}})
             msgs[-1] = {"role": "user", "content": content}
-        payload = {"model": str(self.cfg.get(self.model_key)), "messages": msgs,
+        payload = {"model": self._model(), "messages": msgs,
                    "max_tokens": int(max_tokens), "temperature": float(temperature)}
+        self.last_model, self.last_usage = payload["model"], None
         if native:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
@@ -521,6 +528,8 @@ class OpenAICompatibleBackend(Backend):
             elif "connection failed" in msg or "HTTP 429" in msg or "HTTP 5" in msg:
                 self._down_until = time.time() + 60
             raise
+        if isinstance(data.get("usage"), dict):
+            self.last_usage = data["usage"]
         try:
             message = data["choices"][0]["message"]
             content = message.get("content") or ""
@@ -558,9 +567,15 @@ class AnthropicBackend(Backend):
     streams = True
     URL = "https://api.anthropic.com/v1/messages"
 
+    override_model = ""
+
     def __init__(self, cfg, vault, fast=False, name=None):
         self.cfg, self.vault, self.fast = cfg, vault, fast
         self.name = name or ("anthropic_fast" if fast else "anthropic")
+        self.model_key = "brain.cloud_fast_model" if fast else "brain.cloud_model"
+
+    def _model(self) -> str:
+        return str(self.override_model or self.cfg.get(self.model_key) or "")
         self._down_until = 0.0
         self._bad_key = False
 
@@ -615,8 +630,9 @@ class AnthropicBackend(Backend):
                 blocks.append({"type": "image", "source": {"type": "base64", "media_type": mt,
                                                             "data": base64.b64encode(open(p, "rb").read()).decode()}})
             msgs[-1] = {"role": "user", "content": blocks + [{"type": "text", "text": msgs[-1]["content"]}]}
-        model = self.cfg.get("brain.cloud_fast_model" if self.fast else "brain.cloud_model")
+        model = self._model()
         payload = {"model": model, "max_tokens": max_tokens, "temperature": temperature, "system": system, "messages": msgs}
+        self.last_model, self.last_usage = model, None
         try:
             headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
             if stream is not None and stream.enabled and not images:
@@ -641,6 +657,8 @@ class AnthropicBackend(Backend):
             elif "connection failed" in msg or "HTTP 429" in msg or "HTTP 5" in msg:
                 self._down_until = time.time() + 60
             raise
+        if isinstance(data.get("usage"), dict):
+            self.last_usage = data["usage"]                   # input_tokens / output_tokens (core/usage.py reads both spellings)
         try:
             return "".join(b.get("text", "") for b in data["content"] if b.get("type") == "text")
         except (KeyError, TypeError) as e:

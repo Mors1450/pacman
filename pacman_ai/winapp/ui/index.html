@@ -187,7 +187,7 @@
           <div class="row"><button id="ollama-start" class="primary">Start Ollama</button></div></div>
         <div class="card"><h3>Model</h3>
           <label>Model Pakman uses<select id="s-brain.ollama_model"></select></label>
-          <label>Mode<select id="s-brain.mode"><option value="auto">Automatic local models</option><option value="local">Local only</option><option value="cloud">Cloud only</option></select></label>
+          <label>Mode<select id="s-brain.mode"><option value="auto">Automatic local models</option><option value="local">Local only</option><option value="hybrid">Hybrid: local first, cloud for harder tasks</option><option value="cloud">Cloud only</option></select></label>
           <label>Agent profile<select id="s-brain.agent_profile"><option value="balanced">Everyday assistant</option><option value="research">Research (compare sources and cite)</option><option value="coding">Code builder (inspect, edit, verify)</option></select></label>
           <label>Preferred provider<select id="s-brain.preferred_provider"><option value="auto">Automatic</option><option value="ollama">Ollama (local)</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="openai_compatible">OpenAI-compatible endpoint</option><option value="anthropic_fast">Anthropic fast</option><option value="anthropic">Anthropic main</option></select></label>
           <label>Memory window (tokens)<input id="s-brain.num_ctx" type="number" min="2048" max="65536" step="1024"></label>
@@ -207,6 +207,15 @@
           <label class="check"><input id="s-brain.allow_paid_calls" type="checkbox"> Allow paid cloud calls in Cloud only mode</label>
           <div class="dim small">Leave the URL on localhost for LM Studio or llama.cpp. A remote provider receives the prompts and context sent for that request. Remote providers run only with Cloud only mode and this opt-in enabled. Store credentials in the encrypted Vault as <code>openai_api_key</code>, <code>gemini_api_key</code>, <code>anthropic_api_key</code>, or <code>openai_compatible_api_key</code>. OpenAI and Gemini keys are sent only to their configured providers. Use Check connections to validate the configured providers.</div>
           <div class="row"><button id="provider-check" class="ghost">Check connections</button><span id="provider-status" class="small"></span></div></div>
+        <div class="card wide" id="aip-card"><div class="row"><h3>AI providers &amp; routing</h3><button id="aip-refresh" class="ghost mini">Refresh</button></div>
+          <div class="dim small">Pick which AI powers Pakman, and which model. Local providers keep everything on this PC. Cloud providers are used only when Mode is Hybrid or Cloud only <b>and</b> paid calls are allowed (AI providers card), and never past the daily budget. Keys are stored only in the encrypted Vault.</div>
+          <div class="aipsum" id="aip-sum"></div>
+          <table class="aiptable"><thead><tr><th>Provider</th><th>Status</th><th>Model</th><th>Key</th><th></th></tr></thead><tbody id="aip-rows"></tbody></table>
+          <h4>Task routing</h4><div class="dim small">Send each kind of task to a provider (and optionally a model, as provider:model). Blank = automatic. Privacy, mode and budget rules still apply; if a route isn't allowed or fails, Pakman falls back to the next eligible provider with the same conversation.</div>
+          <div class="aiproutes" id="aip-routes"></div><datalist id="aip-route-opts"></datalist>
+          <label>Daily cloud budget (USD, 0 = no limit)<input id="aip-budget" type="number" min="0" max="1000" step="0.25"></label>
+          <label class="check"><input id="aip-share" type="checkbox"> Let cloud providers see my memories, documents and PC details (off = they only get your request and the conversation)</label>
+          <h4>Used today</h4><div id="aip-usage" class="small mono"></div></div>
         <div class="card"><h3>Download a model</h3>
           <div class="row"><input id="pullname" placeholder="e.g. llama3.1:8b"><button id="pullbtn" class="primary">Download</button></div>
           <div class="row"><button id="pull-eyes" class="ghost" title="Lets Pakman SEE pictures and your screen (about 3 GB)">Give Pakman eyes (vision model, ~3 GB)</button></div>

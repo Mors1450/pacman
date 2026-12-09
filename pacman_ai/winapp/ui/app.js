@@ -15,7 +15,7 @@ function showTab(name){
   $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='ai') loadPerformance(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
   if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
@@ -71,6 +71,51 @@ async function loadPerformance(){
   }
 }
 if($('performance-refresh')) $('performance-refresh').onclick=loadPerformance;
+// ---- AI providers & routing (gui.ai_providers_view / ai_providers_action)
+let AIP=null;
+const money=v=>v==null?'?':(v>0&&v<0.0001)?'<$0.0001':'$'+(v<0.01&&v>0?v.toFixed(4):v.toFixed(2));
+async function aipAct(body){ try{ const r=await post('/api/app/aiprov',body); if(r&&r.message) toast(r.message); return r }catch(e){ toast(e.message); return null } }
+async function loadAIProviders(){
+  try{ AIP=await api('/api/app/aiprov') }catch(e){ return }
+  const sum=$('aip-sum'); clear(sum);
+  const modeTxt={auto:'Automatic local models',local:'Local only',hybrid:'Hybrid (local first)',cloud:'Cloud only'}[AIP.mode]||AIP.mode;
+  sum.append(el('span','pill','Mode: '+modeTxt), el('span','pill'+(AIP.allow_paid?' warn':''),AIP.allow_paid?'Paid cloud calls: allowed':'Paid cloud calls: off'),
+    el('span','pill','Cloud spend today: '+money(AIP.spent_today)+(AIP.budget>0?(' of '+money(AIP.budget)):' (no limit)')),
+    el('span','pill',AIP.share_context?'Cloud sees memories: yes':'Cloud sees memories: no'), AIP.last?el('span','pill','Last answer: '+AIP.last.provider+(AIP.last.model?(' / '+AIP.last.model):'')):null);
+  const tb=$('aip-rows'); clear(tb);
+  for(const p of AIP.providers){
+    const tr=el('tr'); const name=el('td',null,null,el('b',null,p.label), el('div','dim small',(p.kind==='local'?'On this PC':'Cloud')+(p.note?(' - '+p.note):'')));
+    const st=el('td',p.available?'ok':'dim',p.available?'Ready':(p.enabled?(p.needs_key&&!p.key_set?'Needs a key':'Not set up'):'Switched off'));
+    const mi=el('input'); mi.value=p.model||''; mi.placeholder=p.default_model||'model name'; mi.setAttribute('list','aip-ml-'+p.id); mi.maxLength=120;
+    const dl=el('datalist'); dl.id='aip-ml-'+p.id;
+    mi.onchange=()=>aipAct({action:'model',id:p.id,model:mi.value}).then(loadAIProviders);
+    const load=el('button','ghost mini','Load models'); load.onclick=async()=>{ load.textContent='Loading…'; const r=await aipAct({action:'models',id:p.id}); clear(dl); for(const m of (r&&r.models)||[]){ const o=el('option'); o.value=m; dl.append(o) } load.textContent=r&&r.ok?((r.models.length)+' models'):'Failed'; if(r&&!r.ok) toast(r.error) };
+    const price=p.kind==='cloud'?el('div','dim small',p.price?('~'+money(p.price[0])+' in / '+money(p.price[1])+' out per 1M tokens (estimate, '+AIP.prices_as_of+')'):'price unknown - set brain.prices'):null;
+    const md=el('td',null,null,mi,dl,load,price);
+    let keyCell;
+    if(p.needs_key){ const ki=el('input'); ki.type='password'; ki.placeholder=p.key_set?'saved in Vault - paste to replace':'paste API key'; ki.autocomplete='off';
+      const kb=el('button','ghost mini','Save'); kb.onclick=async()=>{ const r=await aipAct({action:'key',id:p.id,key:ki.value}); ki.value=''; if(r) loadAIProviders() };
+      keyCell=el('td',null,null,ki,kb) } else keyCell=el('td','dim small','No key needed');
+    const on=el('input'); on.type='checkbox'; on.checked=p.enabled; on.title='Use this provider'; on.onchange=()=>aipAct({action:'enable',id:p.id,on:on.checked}).then(loadAIProviders);
+    const tbtn=el('button','ghost mini','Test'); const tres=el('div','small');
+    tbtn.onclick=async()=>{ tres.textContent='Testing…'; const r=await aipAct({action:'test',id:p.id,model:mi.value}); tres.className='small '+(r&&r.ok?'ok':'bad');
+      tres.textContent=r?(r.ok?('Works: '+r.model+' answered in '+r.secs+' s'):('Failed: '+r.error)):'Failed' };
+    tr.append(name, st, md, keyCell, el('td',null,null,el('label','check',null,on,document.createTextNode(' on')),tbtn,tres)); tb.append(tr);
+  }
+  const rt=$('aip-routes'); clear(rt);
+  for(const [task,label] of AIP.tasks){ const inp=el('input'); inp.value=AIP.routes[task]||''; inp.placeholder='automatic'; inp.setAttribute('list','aip-route-opts'); inp.maxLength=160;
+    inp.onchange=()=>aipAct({action:'route',task,value:inp.value}).then(loadAIProviders); rt.append(el('label',null,label,inp)) }
+  const ro=$('aip-route-opts'); clear(ro);
+  for(const p of AIP.providers){ const o=el('option'); o.value=p.id; ro.append(o); if(p.model){ const o2=el('option'); o2.value=p.id+':'+p.model; ro.append(o2) } }
+  const bi=$('aip-budget'); if(document.activeElement!==bi) bi.value=AIP.budget;
+  $('aip-share').checked=AIP.share_context;
+  const us=$('aip-usage'); clear(us);
+  if(!AIP.usage.length) us.textContent='No AI calls yet today.';
+  for(const u of AIP.usage) us.append(el('div',null,u.provider+(u.model?(' / '+u.model):'')+': '+u.calls+' call'+(u.calls===1?'':'s')+', '+(u.tin+u.tout)+' tokens'+(u.estimated?' (estimated)':'')+(u.kind==='cloud'?(', '+(u.priced?money(u.cost):'price unknown')):' (local, free)')));
+}
+if($('aip-refresh')) $('aip-refresh').onclick=loadAIProviders;
+if($('aip-budget')) $('aip-budget').onchange=()=>aipAct({action:'budget',usd:Number($('aip-budget').value)}).then(loadAIProviders);
+if($('aip-share')) $('aip-share').onchange=()=>aipAct({action:'share',on:$('aip-share').checked}).then(loadAIProviders);
 if($('provider-check')) $('provider-check').onclick = async()=>{
   const out=$('provider-status'); out.textContent='Checking configured providers…'; out.className='small';
   try{ const p=await api('/api/app/providers'); const models=await api('/api/app/models'); const rows=Object.entries(p).filter(([k])=>k!=='offline').map(([k,v])=>k+': '+(v.ok?(v.checked?'connected':'configured; connection not checked'):'not connected'+(v.error?' — '+v.error:'')));

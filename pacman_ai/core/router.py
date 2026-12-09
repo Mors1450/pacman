@@ -31,10 +31,13 @@ HARD = re.compile(r"research|analy[sz]e|debug|refactor|write (?:a |the |me )?(?:
 
 
 class ModelRouter:
-    def __init__(self, cfg, backends: dict[str, Backend], strategy, audit=None):
+    def __init__(self, cfg, backends: dict[str, Backend], strategy, audit=None, usage=None):
         self.cfg, self.backends, self.strategy, self.audit = cfg, backends, strategy, audit
+        self.usage = usage                                  # core/usage.Usage: cost ledger + daily cloud budget
+        self.private_blocks = lambda: []                    # set by the app: the prompt blocks cloud providers must not see
         self.last: Completion | None = None
         self.last_profile: TaskProfile | None = None
+        self.last_privacy = 0                               # private blocks held back from the last cloud call
 
     def profile(self, text: str, has_images: bool = False, history_len: int = 0) -> TaskProfile:
         return analyze(text, has_images, history_len)
@@ -42,10 +45,25 @@ class ModelRouter:
     def classify(self, text: str) -> str:
         return analyze(text).complexity
 
-    def arms(self, complexity: str, need_vision: bool = False, local_only: bool = False) -> list[str]:
+    def cloud_allowed(self, complexity: str = "normal") -> bool:
+        """Cloud providers are NEVER used unless you opted in (brain.allow_paid_calls) AND the mode allows it:
+        cloud = always cloud; hybrid = local first, cloud only for normal/hard tasks; auto/local = never cloud.
+        The daily call cap and the daily spending budget stop cloud calls too."""
         mode = self.cfg.get("brain.mode", "auto")
+        if not self.cfg.get("brain.allow_paid_calls", False) or mode not in ("cloud", "hybrid"):
+            return False
+        if mode == "hybrid" and complexity == "simple":
+            return False
         cap = int(self.cfg.get("brain.max_cloud_calls_per_day", 500))
-        over_cap = self.strategy.calls_today("cloud:") + self.strategy.calls_today("anthropic") >= cap
+        if self.strategy.calls_today("cloud:") + self.strategy.calls_today("anthropic") >= cap:
+            return False
+        if self.usage is not None and self.usage.over_budget():
+            return False
+        return True
+
+    def arms(self, complexity: str, need_vision: bool = False, local_only: bool = False, domain: str = "general") -> list[str]:
+        mode = self.cfg.get("brain.mode", "auto")
+        cloud_ok = self.cloud_allowed(complexity) and not local_only
         names = []
         for n, b in self.backends.items():
             if b.kind == "offline" or not b.available():
@@ -54,20 +72,24 @@ class ModelRouter:
                 continue
             if mode == "cloud" and b.kind != "cloud":
                 continue
-            # Paid/remote models never enter automatic selection. Cloud must be selected
-            # explicitly and its separate opt-in must be enabled before remote inference.
-            if b.kind == "cloud" and (mode != "cloud" or not self.cfg.get("brain.allow_paid_calls", False)):
-                continue
-            if b.kind == "cloud" and over_cap:
+            if b.kind == "cloud" and not cloud_ok:
                 continue
             if need_vision and not b.supports_vision:
                 continue
             names.append(n)
-        priors = {
-            "simple": {"ollama": 0.4, "openai_compatible": 0.2, "openai": 0.15, "gemini": 0.2, "anthropic_fast": 0.3, "anthropic": 0.0},
+        from . import catalog
+        base = {
+            "simple": {"ollama": 0.4, "lmstudio": 0.35, "openai_compatible": 0.2, "openai": 0.15, "gemini": 0.2, "anthropic_fast": 0.3, "anthropic": 0.0},
             "normal": {"anthropic": 0.3, "anthropic_fast": 0.15, "openai": 0.25, "gemini": 0.25, "ollama": 0.1, "openai_compatible": 0.1},
             "hard": {"anthropic": 0.5, "openai": 0.35, "gemini": 0.25, "anthropic_fast": -0.2, "ollama": 0.0, "openai_compatible": 0.0},
         }[complexity]
+        priors = {}
+        for n in names:                                     # base prior + what this provider is good at for THIS kind of task
+            p = base.get(n, 0.1)
+            p += catalog.strengths(n).get(domain, 0.0)
+            if mode == "hybrid" and complexity != "hard" and self.backends[n].kind == "local":
+                p += 0.5                                     # hybrid: local first unless the task is hard
+            priors[n] = p
         ranked = self.strategy.rank(complexity, names, priors)
         preferred = str(self.cfg.get("brain.preferred_provider", "auto") or "auto").strip()
         if preferred != "auto" and preferred in ranked:
@@ -83,19 +105,31 @@ class ModelRouter:
         complexity = hint if hint in ("simple", "normal", "hard") else profile.complexity
         if profile is not None:
             self.last_profile = profile
+        domain = profile.domain if profile else "general"
         order = self.arms(complexity, need_vision=bool(images) or bool(profile and profile.needs_vision and images),
-                          local_only=local_only)
+                          local_only=local_only, domain=domain)
+        route_arm, route_model = self.route_for(domain, order)
+        if route_arm:
+            order.remove(route_arm)
+            order.insert(0, route_arm)                      # your per-task route goes first; the others stay as fallback
         errors = []
-        for arm in order:
+        for arm in order:                                   # fallback keeps the SAME messages: no context is lost on a switch
             b = self.backends[arm]
             t0 = time.time()
             if hasattr(b, "want"):
-                b.want = {"complexity": complexity, "domain": profile.domain if profile else "general", "lean": bool(profile and getattr(profile, "lean", False))}
+                b.want = {"complexity": complexity, "domain": domain, "lean": bool(profile and getattr(profile, "lean", False))}
             kw = {"tools": tools} if (tools and getattr(b, "native_tools", False)) else {}
             if stream is not None and getattr(b, "streams", False):
                 kw["stream"] = stream
+            sys_used = system
+            if b.kind == "cloud":                           # privacy: memories, documents and PC details stay home (core/privacy.py)
+                from .privacy import for_cloud
+                sys_used, self.last_privacy = for_cloud(system, self.private_blocks(), self.cfg)
+            had = getattr(b, "override_model", None)
+            if arm == route_arm and route_model and had is not None:
+                b.override_model = route_model
             try:
-                text = b.complete(messages, system,
+                text = b.complete(messages, sys_used,
                                   max_tokens or int(self.cfg.get("brain.max_tokens", 2048)),
                                   temperature if temperature is not None else float(self.cfg.get("brain.temperature", 0.3)),
                                   images, json_mode, **kw)
@@ -103,6 +137,10 @@ class ModelRouter:
                 errors.append(f"{arm}: {e}")
                 self.strategy.record_arm(complexity, arm, False, time.time() - t0)
                 continue
+            finally:
+                if had is not None:
+                    b.override_model = had
+            self._record_usage(arm, b, sys_used, messages, text)
             if b.kind == "cloud":
                 self.strategy.count_call("cloud:" + arm)
             self.last = Completion(text, arm, time.time() - t0, complexity,
@@ -115,6 +153,50 @@ class ModelRouter:
         t0 = time.time()
         self.last = Completion(off.complete(messages, system), "offline", time.time() - t0, complexity)
         return self.last
+
+    def route_for(self, domain: str, eligible: list[str]) -> tuple[str, str]:
+        """brain.routes = {"code": "deepseek:deepseek-v4-pro", "general": "ollama", ...}: (provider, model) when that provider
+        is eligible for this request (privacy/budget/mode rules still apply), else ("", "")."""
+        routes = self.cfg.get("brain.routes", {}) or {}
+        want = str(routes.get(domain) or routes.get("default") or "").strip()
+        if not want:
+            return "", ""
+        prov, _, model = want.partition(":")
+        return (prov, model) if prov in eligible else ("", "")
+
+    def _record_usage(self, arm, b, system, messages, text) -> None:
+        if self.usage is None:
+            return
+        try:
+            chars = len(system) + sum(len(str(m.get("content", ""))) for m in messages)
+            self.usage.record(arm, getattr(b, "last_model", "") or "", b.kind, chars, text, getattr(b, "last_usage", None))
+        except Exception:  # noqa: BLE001 - bookkeeping must never break an answer
+            pass
+
+    def test_provider(self, name: str, model: str = "") -> dict:
+        """The Providers page's Test button: a real, tiny request (a few tokens) to that provider, timed. You pressed it, so it
+        runs even when automatic cloud use is off; the cost (fractions of a cent) is recorded like any other call."""
+        b = self.backends.get(name)
+        if b is None or b.kind == "offline":
+            return {"ok": False, "provider": name, "error": "unknown provider"}
+        if not b.available():
+            why = "add its API key in the Vault" if b.kind == "cloud" else "it isn't running"
+            return {"ok": False, "provider": name, "error": f"not ready: {why}, and pick a model"}
+        had = getattr(b, "override_model", None)
+        if model and had is not None:
+            b.override_model = model
+        t0 = time.time()
+        msgs = [{"role": "user", "content": "Reply with the single word OK."}]
+        try:
+            text = b.complete(msgs, "You are a connection test. Reply with OK.", 8, 0.0)
+        except BackendError as e:
+            return {"ok": False, "provider": name, "error": str(e)[:300], "secs": round(time.time() - t0, 2)}
+        finally:
+            if had is not None:
+                b.override_model = had
+        self._record_usage(name, b, "connection test", msgs, text)
+        return {"ok": True, "provider": name, "model": getattr(b, "last_model", "") or model, "reply": str(text)[:40],
+                "secs": round(time.time() - t0, 2)}
 
     def feedback(self, comp: Completion, ok: bool) -> None:
         """Quality signal from the orchestrator (valid JSON + tool success) feeds the optimizer."""
@@ -178,15 +260,9 @@ def why_no_model(router) -> str:
         return "my AI took too long. A smaller or faster model may help"
     if raw:
         attempted = str(raw[0]).split(":", 1)[0].strip()
-        labels = {
-            "ollama": "Ollama",
-            "openai": "OpenAI",
-            "gemini": "Gemini",
-            "anthropic": "Claude",
-            "anthropic_fast": "Claude",
-            "openai_compatible": "your configured OpenAI-compatible provider",
-        }
-        provider = labels.get(attempted.lower(), attempted or "configured AI provider")
+        from . import catalog
+        labels = {"anthropic": "Claude", "anthropic_fast": "Claude", "openai_compatible": "your configured OpenAI-compatible provider"}
+        provider = labels.get(attempted.lower()) or (catalog.label(attempted.lower()) if attempted else "configured AI provider")
         if any(word in errs for word in ("connection", "refused", "not running", "unreachable")):
             return f"{provider} isn't responding. Check that provider's connection and settings, then try again"
         return f"{provider} couldn't finish that ({errs[:120]})"

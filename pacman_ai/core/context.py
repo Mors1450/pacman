@@ -152,6 +152,8 @@ class ContextEngine:
                 break
             sections = [x for x in sections if not x.startswith(head)]
             system = render(sections)
+        from .privacy import private_blocks
+        self.last_private = private_blocks(sections)         # what the router keeps away from cloud providers (core/privacy.py)
 
         budget = total - len(system) - len(user_msg)
         recent = 6                                       # the last 6 messages stay verbatim; older ones are compacted
@@ -178,6 +180,8 @@ class ContextEngine:
         owner = self.cfg.get("user_name") or "the user"
         system = SYSTEM.format(name=self.cfg.get("name", "Pakman"), owner=owner, address=_address(self.cfg),
                                now=time.strftime("%A %Y-%m-%d %H:%M %Z"), machine="", os=_os_name(), sections=("\n".join(sections) + "\n") if sections else "", tools=tools, work=WORK_LEAN)
+        from .privacy import private_blocks
+        self.last_private = private_blocks(sections)
         recent = [m for m in history[-4:]]
         while recent and recent[0]["role"] != "user":
             recent.pop(0)

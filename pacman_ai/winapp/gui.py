@@ -32,7 +32,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "brain.allow_paid_calls": ("bool", None), "brain.preferred_provider": ("enum", ("auto", "ollama", "openai", "gemini", "openai_compatible", "anthropic_fast", "anthropic")),
     "brain.agent_profile": ("enum", ("balanced", "research", "coding")),
     "brain.temperature": ("float", (0.0, 1.5)),
-    "notify.enabled": ("bool", None), "security.notify_min_severity": ("enum", ("low", "medium", "high")), "brain.mode": ("enum", ("auto", "local", "cloud")), "brain.num_ctx": ("int", (2048, 65536)),
+    "notify.enabled": ("bool", None), "security.notify_min_severity": ("enum", ("low", "medium", "high")), "brain.mode": ("enum", ("auto", "local", "hybrid", "cloud")), "brain.num_ctx": ("int", (2048, 65536)),
     "voice.enabled": ("bool", None), "voice.wake_words": ("list", 8), "voice.speak_replies": ("bool", None), "voice.speed": ("float", (0.5, 2.0)),
     "voice.piper_voice": ("str", 80), "voice.sapi_voice": ("str", 80), "voice.barge_in": ("bool", None), "voice.wake_confidence": ("float", (0.0, 1.0)),
     "voice.stop_word": ("bool", None), "voice.wake_free": ("bool", None), "voice.quiet_hours": ("str", 20), "voice.speech_peak": ("int", (200, 20000)),
@@ -344,7 +344,7 @@ class GuiApi:
         if path in PAGES:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
-        routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
+        routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
                   "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:
@@ -355,7 +355,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -1598,6 +1598,95 @@ class GuiApi:
                 except Exception:  # noqa: BLE001
                     pass
         return self.update_info
+
+    # ------------------------------------------------------------------ AI providers & routing (core/catalog.py, usage.py, privacy.py)
+    ROUTE_TASKS = (("general", "Everyday chat"), ("code", "Coding"), ("web", "Research & web"), ("math", "Maths & reasoning"),
+                   ("study", "School & writing"), ("personal", "Personal & private"), ("system", "PC control"))
+
+    def ai_providers_view(self, q=None) -> dict:
+        """Everything the Providers card shows, without contacting any provider (that only happens on Test / Load models)."""
+        from ..core import catalog
+        a = self.app
+        rows = []
+        for name, b in a.router.backends.items():
+            if b.kind == "offline":
+                continue
+            sp = catalog.spec(name)
+            key_name = (a.cfg.get(getattr(b, "key_name_key", ""), "") or (f"{name}_api_key" if sp else "")) if hasattr(b, "key_name_key") else ""
+            try:
+                key_set = bool(b._key()) if hasattr(b, "_key") else False
+            except Exception:  # noqa: BLE001
+                key_set = False
+            model = (b._model() if hasattr(b, "_model") else a.cfg.get("brain.ollama_model", "")) or ""
+            rows.append({"id": name, "label": catalog.label(name), "kind": b.kind, "available": bool(b.available()), "key_set": key_set,
+                         "needs_key": b.kind == "cloud", "key_name": key_name, "model": model,
+                         "default_model": sp.default_model if sp else "", "enabled": bool(a.cfg.get(f"brain.providers.{name}.enabled", True)),
+                         "catalog": bool(sp), "note": sp.note if sp else "", "docs": sp.docs if sp else "",
+                         "price": catalog.price(a.cfg, name, model) if b.kind == "cloud" else (0.0, 0.0)})
+        u = getattr(a, "usage", None)
+        return {"providers": rows, "mode": a.cfg.get("brain.mode", "auto"), "allow_paid": bool(a.cfg.get("brain.allow_paid_calls", False)),
+                "budget": u.budget() if u else 0.0, "spent_today": round(u.spend_today(), 4) if u else 0.0, "usage": u.today() if u else [],
+                "routes": dict(a.cfg.get("brain.routes", {}) or {}), "share_context": bool(a.cfg.get("brain.cloud_share_context", False)),
+                "tasks": [list(t) for t in self.ROUTE_TASKS], "prices_as_of": catalog.PRICES_AS_OF, "vault_locked": bool(getattr(a.vault, "locked", True)),
+                "last": {"provider": a.router.last.backend, "model": a.router.last.model} if a.router.last else None}
+
+    def ai_providers_action(self, b: dict) -> dict:
+        from ..core import catalog
+        a, act, pid = self.app, str(b.get("action", "")), str(b.get("id", ""))
+        be = a.router.backends.get(pid)
+        if act in ("key", "model", "enable", "test", "models") and (be is None or be.kind == "offline"):
+            raise ValueError("unknown provider")
+        if act == "key":                                    # straight into the encrypted Vault; never written to config or logs
+            key = str(b.get("key", "")).strip()
+            if len(key) < 8 or any(c.isspace() for c in key):
+                raise ValueError("that doesn't look like an API key")
+            if a.vault.locked:
+                raise ValueError("unlock the Vault first (Security page) - keys are only stored encrypted")
+            name = a.cfg.get(getattr(be, "key_name_key", ""), "") or f"{pid}_api_key"
+            a.vault.set(name, key)
+            be._bad_key = False
+            return {"ok": True, "message": f"Saved the {catalog.label(pid)} key in the Vault."}
+        if act == "model":
+            model = str(b.get("model", "")).strip()[:120]
+            if pid == "ollama":
+                a.cfg.set("brain.ollama_model", model)
+            elif catalog.spec(pid):
+                a.cfg.set(f"brain.providers.{pid}.model", model)
+            elif hasattr(be, "model_key"):
+                a.cfg.set(be.model_key, model)
+            return {"ok": True}
+        if act == "enable":
+            a.cfg.set(f"brain.providers.{pid}.enabled", bool(b.get("on")))
+            return {"ok": True}
+        if act == "test":
+            return a.router.test_provider(pid, str(b.get("model", "") or ""))
+        if act == "models":                                 # the provider's own live list (one GET /models)
+            try:
+                return {"ok": True, "models": sorted({m["id"] for m in be.list_models()})[:300]}
+            except Exception as e:  # noqa: BLE001
+                return {"ok": False, "error": str(e)[:200], "models": []}
+        if act == "route":
+            task = str(b.get("task", ""))
+            if task not in {t for t, _ in self.ROUTE_TASKS}:
+                raise ValueError("unknown task type")
+            val = str(b.get("value", "")).strip()[:160]
+            if val and val.split(":", 1)[0] not in a.router.backends:
+                raise ValueError("unknown provider")
+            routes = dict(a.cfg.get("brain.routes", {}) or {})
+            routes.pop(task, None) if not val else routes.__setitem__(task, val)
+            a.cfg.set("brain.routes", routes)
+            return {"ok": True}
+        if act == "budget":
+            v = float(b.get("usd", 0))
+            if not 0 <= v <= 1000:
+                raise ValueError("budget must be between 0 and 1000 dollars a day")
+            a.cfg.set("brain.cloud_budget_usd_day", v)
+            return {"ok": True}
+        if act == "share":
+            a.cfg.set("brain.cloud_share_context", bool(b.get("on")))
+            a.audit.log("cloud_share_context", on=bool(b.get("on")))
+            return {"ok": True}
+        raise ValueError("unknown action")
 
     def update_action(self, b: dict) -> dict:
         cfg = self.app.cfg

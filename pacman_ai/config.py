@@ -13,7 +13,12 @@ DEFAULTS: dict = {
     "name": "Pakman",
     "user_name": "",
     "brain": {
-        "mode": "auto",                      # auto | local | cloud
+        "mode": "auto",                      # auto (local models) | local | hybrid (local first, cloud for harder tasks) | cloud
+        "providers": {},                     # per catalog provider (core/catalog.py): {"deepseek": {"model": "...", "enabled": true}}
+        "routes": {},                        # task -> "provider[:model]", e.g. {"code": "deepseek:deepseek-v4-pro", "general": "ollama"}
+        "cloud_budget_usd_day": 1.0,         # cloud spending stops for the day at this estimate (0 = no limit)
+        "cloud_share_context": False,        # False: cloud providers never see your memories, documents, goals or PC details
+        "prices": {},                        # your own price overrides: {"provider:model": [usd_per_1M_in, usd_per_1M_out]}
         "preferred_provider": "auto",       # auto | ollama | openai_compatible | anthropic_fast | anthropic
         "agent_profile": "balanced",       # balanced | research | coding; inspired by OpenJarvis's named agent presets
         "allow_paid_calls": False,            # remote providers need a deliberate cloud-mode selection and this explicit opt-in

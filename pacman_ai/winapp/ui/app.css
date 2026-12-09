@@ -302,3 +302,16 @@ input,select,textarea{background:#0f1213}
 
 .screen-tool-group button[data-screen-system]{min-width:92px}
 .screen-tool-group input[type=number]{max-width:120px}
+
+/* AI providers & routing */
+.card.wide{grid-column:1/-1}
+.aipsum{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.aipsum .pill{font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}
+.aipsum .pill.warn{border-color:rgba(255,201,77,.6)}
+.aiptable{width:100%;border-collapse:collapse;font-size:13px}
+.aiptable th{text-align:left;font-weight:600;opacity:.7;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.1)}
+.aiptable td{vertical-align:top;padding:8px 4px;border-bottom:1px solid rgba(255,255,255,.06)}
+.aiptable input{max-width:220px}
+.aiptable td.ok,.aiptable .ok{color:#3ee6a0}.aiptable .bad{color:#ff5c7a}
+.aiproutes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:6px 0 10px}
+@media (max-width:760px){.aiptable thead{display:none}.aiptable tr{display:block;padding:8px 0}.aiptable td{display:block;border:0;padding:3px 0}}

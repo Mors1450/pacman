@@ -108,12 +108,15 @@ class PacMan:
         # brain
         from .core.providers import default_provider_registry
         backends = default_provider_registry().build(self.cfg, self.vault)
-        self.router = ModelRouter(self.cfg, backends, self.strategy, self.audit)
+        from .core.usage import Usage
+        self.usage = Usage(self.db, self.cfg)
+        self.router = ModelRouter(self.cfg, backends, self.strategy, self.audit, usage=self.usage)
         self._embed_cache: OrderedDict = OrderedDict()
         self.learning.router = self.router
         self.board = TaskBoard(self.bus)
         self.context = ContextEngine(self.cfg, self.registry, self.memory, self.kb, self.goals, self.mistakes,
                                      self.learning, sysinfo.brief)
+        self.router.private_blocks = lambda: list(getattr(self.context, "last_private", []) or [])
         self.orchestrator = Orchestrator(self.cfg, self.router, self.context, self.registry, self.guardian, self.board,
                                          self.memory, self.learning, self.bus, self.audit)
         self.school = School(self.db, self.cfg, self.vault, self.notifier)
