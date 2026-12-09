@@ -294,6 +294,12 @@ class PacMan:
         from .core import offline as _offline
         _offline.ADDRESS = self.cfg.get("persona.address") or "sir"
 
+        from .skillhub.mcp import McpManager
+        from .skillhub.store import SkillHub
+        self.skillhub = SkillHub(self.db, self.cfg, self.registry, self.audit, sandbox=self.sandbox, alert=self.security.raise_alert)
+        self.context.skillhub = self.skillhub
+        self.mcp = McpManager(self.db, self.cfg, self.audit, vault=self.vault, tracker=self.tracker,
+                              estopped=lambda: self.guardian.estopped, alert=self.security.raise_alert)
         from .tools import register_all
         register_all(self)
         self.plugins.load_enabled()
@@ -465,6 +471,8 @@ class PacMan:
                 self.webagent.close()
             except Exception:  # noqa: BLE001
                 pass
+        if getattr(self, "mcp", None):
+            self.mcp.close_all()                            # MCP servers end with Pakman (their job objects kill what they started)
         self.automation.stop()
         self.security.stop()
         self.api.stop()

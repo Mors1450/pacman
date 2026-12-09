@@ -53,6 +53,8 @@ CASES: list[tuple[str, set[str]]] = [
     ("install skill https://github.com/o/r/blob/main/SKILL.md", {"skillpack.install"}),
     ("who just messaged me", {"notifications.recent"}), ("any new messages on discord", {"notifications.recent"}), ("what did i miss", {"notifications.recent"}),
     ("you can read my notifications", {"notifications.allow"}),
+    ("review skill github:o/r@0123456789abcdef0123456789abcdef01234567/focus", {"skills.inspect"}), ("run the focus-setup skill", {"skills.run"}),
+    ("show my mcp servers", {"mcp.servers"}), ("list the tools on the files mcp server", {"mcp.tools"}),
     ("what app am i in", {"screen.context"}), ("what window is this", {"screen.context"}),
     ("my school site is classroom.google.com", {"browser.site_save"}), ("go on my school page and check my homework", {"browser.find"}),
     ("go on amazon.com and find my orders", {"browser.find"}), ("scroll down", {"browser.scroll"}), ("read the whole page", {"browser.read_all"}),

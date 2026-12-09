@@ -95,7 +95,13 @@ class ToolRegistry:
     def __init__(self):
         self._tools: dict[str, Tool] = {}
         self._lock = threading.RLock()
+        self._tl = threading.local()                # the CallContext of the tool running on this thread (for nested calls)
         self.guardian = self.audit = self.bus = self.mistakes = self.strategy = None
+
+    def current_context(self) -> "CallContext | None":
+        """The context of the tool call running on this thread, so a tool that runs other tools (a workflow skill) keeps the
+        caller's approver, source and taint instead of quietly getting a different one."""
+        return getattr(self._tl, "ctx", None)
 
     def attach(self, guardian, audit, bus, mistakes=None, strategy=None) -> None:
         self.guardian, self.audit, self.bus, self.mistakes, self.strategy = guardian, audit, bus, mistakes, strategy
@@ -215,11 +221,15 @@ class ToolRegistry:
         if self.bus:
             self.bus.publish("tool_start", tool=name, summary=summary, task_id=ctx.task_id, level=decision.level, desc=tool.description[:80])
         t0 = time.time()
+        prev_ctx = getattr(self._tl, "ctx", None)
+        self._tl.ctx = ctx
         try:
             out = tool.fn(**clean)
             ok = True
         except Exception as e:  # noqa: BLE001 - tools may fail in any way; report, don't crash the agent
             out, ok = f"{type(e).__name__}: {e}", False
+        finally:
+            self._tl.ctx = prev_ctx
         dt = time.time() - t0
         if isinstance(out, tuple) and len(out) == 2 and isinstance(out[0], bool):
             ok, out = out
