@@ -6,7 +6,7 @@ continues through Guardian, approvals, audit and Emergency Stop.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Iterable
 
 
@@ -61,6 +61,7 @@ class AgentTask:
     result: str = ""
     evidence: tuple[str, ...] = ()
     error: str = ""
+    retry_safe: bool = False
 
 
 class MissionGraph:
@@ -84,6 +85,8 @@ class MissionGraph:
                 raise ValueError(f"task {task.id} has an empty objective")
             if task.max_attempts < 1:
                 raise ValueError(f"task {task.id} max_attempts must be positive")
+            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled"}:
+                raise ValueError(f"task {task.id} has invalid status: {task.status}")
             self.tasks[task.id] = task
         self._validate_dependencies()
         self._validate_acyclic()
@@ -151,8 +154,10 @@ class MissionGraph:
 
     def retry(self, task_id: str) -> AgentTask:
         task = self._get(task_id)
-        if task.status != "failed":
-            raise ValueError(f"task {task_id} is not failed")
+        if task.status not in {"failed", "interrupted"}:
+            raise ValueError(f"task {task_id} is not failed or interrupted")
+        if task.status == "interrupted" and not task.retry_safe:
+            raise ValueError(f"task {task_id} needs review before retry because it is not marked retry-safe")
         if task.attempts >= task.max_attempts:
             raise ValueError(f"task {task_id} exhausted its retry budget")
         task.status, task.error = "queued", ""
@@ -174,10 +179,38 @@ class MissionGraph:
                 {"id": task.id, "role": task.role, "objective": task.objective,
                  "depends_on": list(task.depends_on), "status": task.status,
                  "attempts": task.attempts, "max_attempts": task.max_attempts,
-                 "result": task.result, "evidence": list(task.evidence), "error": task.error}
+                 "result": task.result, "evidence": list(task.evidence), "error": task.error,
+                 "retry_safe": task.retry_safe}
                 for task in self.tasks.values()
             ],
         }
+
+    @classmethod
+    def from_snapshot(cls, snapshot: dict) -> "MissionGraph":
+        """Restore a checkpoint; running work becomes interrupted, never silently re-executed."""
+        if not isinstance(snapshot, dict) or not isinstance(snapshot.get("tasks"), list):
+            raise ValueError("invalid mission graph snapshot")
+        restored = []
+        for item in snapshot["tasks"]:
+            if not isinstance(item, dict):
+                raise ValueError("invalid task checkpoint")
+            status = str(item.get("status", "queued"))
+            if status == "running":
+                status = "interrupted"
+            restored.append(AgentTask(
+                id=str(item.get("id", "")),
+                role=str(item.get("role", "")),
+                objective=str(item.get("objective", "")),
+                depends_on=tuple(str(value) for value in item.get("depends_on", [])),
+                status=status,
+                attempts=int(item.get("attempts", 0)),
+                max_attempts=int(item.get("max_attempts", 1)),
+                result=str(item.get("result", "")),
+                evidence=tuple(str(value) for value in item.get("evidence", [])),
+                error=str(item.get("error", "")),
+                retry_safe=bool(item.get("retry_safe", False)),
+            ))
+        return cls(restored, max_concurrency=int(snapshot.get("max_concurrency", 3)))
 
     def _get(self, task_id: str) -> AgentTask:
         try:
