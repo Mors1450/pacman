@@ -831,7 +831,13 @@ class GuiApi:
             trace_report = traces() if callable(traces) else {"total": 0, "completed": 0, "failed": 0, "by_provider": [], "recent": []}
         except Exception:
             trace_report = {"total": 0, "completed": 0, "failed": 0, "by_provider": [], "recent": []}
-        return {"summary": latency.summary(), "advice": latency.advice(), "text": latency.text(), "traces": trace_report}
+        strategy = getattr(getattr(getattr(self.app, "router", None), "strategy", None), "report", None)
+        try:
+            strategy_report = strategy() if callable(strategy) else "Provider strategy data is not available."
+        except Exception:
+            strategy_report = "Provider strategy report is temporarily unavailable."
+        return {"summary": latency.summary(), "advice": latency.advice(), "text": latency.text(),
+                "traces": trace_report, "strategy": strategy_report}
 
     def activity(self) -> dict:
         a = self.app
