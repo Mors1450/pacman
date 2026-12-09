@@ -227,6 +227,17 @@
       </div>
     </section>
 
+    <section id="tab-capabilities" class="tabpane">
+      <h2>Capabilities</h2>
+      <p class="dim">A live inventory of tools registered in this Pakman installation. Listing a capability does not grant it permission; Guardian approval rules still apply.</p>
+      <div class="grid">
+        <div class="card"><h3>Inventory status</h3><div id="cap-summary" class="mono small">Loading…</div><div id="cap-state" class="small dim"></div><button id="cap-refresh" class="ghost mini">Refresh inventory</button></div>
+        <div class="card"><h3>Categories</h3><div id="cap-categories" class="small"></div></div>
+      </div>
+      <div class="card"><div class="row wrap"><h3>Registered tools</h3><input id="cap-filter" placeholder="Filter by name, category or description"><select id="cap-risk"><option value="">All risk levels</option><option>read-only</option><option>low</option><option>medium</option><option>high</option><option>blocked</option><option>dynamic</option></select></div><div id="cap-tools" class="cap-tools"></div></div>
+      <p class="small dim">To change access rules, open Security. Capability switches will only appear when a real, revocable integration or permission control exists.</p>
+    </section>
+
     <section id="tab-security" class="tabpane">
       <h2>Security</h2>
       <div id="sec-level" class="seclevel"></div>
