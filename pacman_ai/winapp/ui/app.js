@@ -70,8 +70,8 @@ async function loadPerformance(){
     if(tr){
       const t=r.traces||{};
       const lines=[(t.total||0)+' recorded task traces · '+(t.completed||0)+' completed · '+(t.failed||0)+' failed'];
-      for(const p of (t.by_provider||[])) lines.push(p.provider+': '+p.n+' runs · '+Math.round(Number(p.avg_secs||0)*100)/100+'s average · '+p.status);
-      for(const x of (t.recent||[]).slice(0,8)) lines.push('#'+x.id+' · '+x.status+' · '+(x.provider||'unknown provider')+' · '+(x.agent||'generalist')+' · '+Number(x.elapsed||0).toFixed(2)+'s · '+(x.step_count||0)+' tool steps');
+      for(const p of (t.by_provider||[])) lines.push(p.provider+(p.model?(' / '+p.model):'')+': '+p.n+' runs · '+Math.round(Number(p.avg_secs||0)*100)/100+'s average · '+p.status);
+      for(const x of (t.recent||[]).slice(0,8)) lines.push('#'+x.id+' · '+x.status+' · '+(x.provider||'unknown provider')+(x.model?(' / '+x.model):'')+' · '+(x.agent||'generalist')+' · '+Number(x.elapsed||0).toFixed(2)+'s · '+(x.step_count||0)+' tool steps');
       tr.textContent=lines.join('\\n');
     }
   }catch(e){
