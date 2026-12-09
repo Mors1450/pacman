@@ -453,10 +453,11 @@ class Orchestrator:
                 self.router.feedback(comp, False)
                 break
             self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
+            step_t0 = time.perf_counter()
             res = self.registry.call(tool, args, ctx)
             self._verify(tool, args, res)
             steps.append({"tool": tool, "ok": res.ok, "summary": _step_summary(res.output), "args": args if isinstance(args, dict) else {},
-                          "untrusted": res.untrusted})
+                          "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0})
             self.router.feedback(comp, res.ok)
             if (res.ok and not res.untrusted and self.cfg.get("brain.direct_answer", True)
                     and agent_choice.id != "mission_operator"
@@ -498,6 +499,10 @@ class Orchestrator:
             trusted_learning = source in LEARNING_SOURCES
             if trusted_learning:
                 self.memory.add_episode(source, prompt, answer, [s["tool"] for s in steps], ok)
+                if self.traces:
+                    self.traces.record_run(task.id, source, original, answer, ok, backend,
+                                            agent=agent_choice.id, complexity=profile.complexity, domain=profile.domain,
+                                            elapsed=time.time() - t0, model_calls=calls, steps=steps)
                 if self.traces and ok and answer:
                     self.traces.record(source, prompt, system, messages[convo_start:] + [{"role": "assistant", "content": json.dumps({"final": answer})}], steps, ok,
                                        agent=agent_choice.id, provider=backend, elapsed=time.time() - t0)
@@ -554,6 +559,12 @@ class Orchestrator:
                 self.history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": truncate(answer, 1500)}]
                 self.history[:] = self.history[-24:]
         total = time.time() - t0
+        try:
+            if self.traces:
+                self.traces.record_run(task.id, source, prompt, answer, res.ok, "fast", agent="fastpath",
+                                        complexity="simple", domain="fast", elapsed=total, model_calls=0, steps=steps)
+        except Exception:  # noqa: BLE001 - diagnostics must never break a user task
+            pass
         self.latency.add(path=path, total=round(total, 3), calls=0)
         self._after(prompt, prompt, answer, [], True, path, total, source, rule=rule)
         self.bus.publish("answer", task_id=task.id, text=answer, ok=True)
@@ -598,11 +609,13 @@ class Orchestrator:
                 break
             tool, args = p_["tool"], p_["args"]
             self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
+            step_t0 = time.perf_counter()
             res = self.registry.call(tool, args, ctx)
             self._verify(tool, args, res)
             outs.append((res.output or "").strip() or ("Done." if res.ok else "That didn't work."))
             all_ok = all_ok and res.ok
-            steps.append({"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args, "untrusted": res.untrusted})
+            steps.append({"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args,
+                          "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0})
         answer = truncate("\n".join(outs), fastpath.MAX_ANSWER * max(1, len(outs)))
         res = type("R", (), {"ok": all_ok})()
         tool = steps[0]["tool"] if steps else plan["tool"]
