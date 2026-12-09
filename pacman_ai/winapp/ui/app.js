@@ -142,6 +142,33 @@ function fillSelect(sel, items, current, autoLabel){
   if(current && ![...sel.options].some(o=>o.value===current)){const o=el('option',null,current+' (not connected)');o.value=current;sel.append(o)}
   sel.value = current || (autoLabel?'auto':'');
 }
+function renderHardwareInventory(h){
+  const sections=[
+    ['displays','device-displays',d=>d.name+(d.width&&d.height?' · '+d.width+'×'+d.height:'')+(d.refresh_hz?' · '+d.refresh_hz+' Hz':'')],
+    ['printers','device-printers',d=>d.name+' · '+(d.status||'status unknown')],
+    ['cameras','device-cameras',d=>d.name+' · '+(d.status||'status unknown')],
+    ['bluetooth','device-bluetooth',d=>d.name+' · '+(d.status||'status unknown')],
+    ['storage','device-storage',d=>(d.drive?d.drive+': ':'')+(d.label||'Local volume')+' · '+(d.free_bytes==null?'space unknown':(d.free_bytes/1073741824).toFixed(1)+' GB free of '+(d.size_bytes/1073741824).toFixed(1)+' GB')]
+  ];
+  for(const [key,id,format] of sections){
+    const target=$(id); if(!target) continue; clear(target);
+    const rows=h&&h[key]||[];
+    if(!rows.length) target.append(el('div','dim','No devices reported.'));
+    for(const item of rows) target.append(el('div','secrow',format(item)));
+    if(h&&h.errors&&h.errors[key]) target.append(el('div','small dim','Unavailable: '+h.errors[key]));
+  }
+  const status=$('device-status');
+  if(status) status.textContent=h&&h.supported?'Windows inventory refreshed': 'Windows hardware inventory is unavailable on this platform';
+  if(h&&h.errors&&h.errors.inventory&&status) status.textContent='Inventory error: '+h.errors.inventory;
+}
+async function loadHardwareInventory(){
+  const status=$('device-status'); if(status) status.textContent='Reading Windows device inventory…';
+  try{ const data=await api('/api/app/devices'); renderHardwareInventory(data.hardware||{}); }
+  catch(e){ if(status) status.textContent='Could not load device inventory: '+e.message; }
+}
+$('device-refresh').onclick=loadHardwareInventory;
+document.querySelector('[data-tab=devices]').addEventListener('click',loadHardwareInventory);
+
 async function loadDevices(){
   try{ devices = await api('/api/app/devices'); voices = await api('/api/app/voices') }catch(e){return}
   const mark = d => ({value:d.name, label:d.name+(d.default?'  (Windows default)':'')});
