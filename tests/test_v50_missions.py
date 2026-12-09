@@ -91,6 +91,38 @@ class Running(PMCase):
         self.assertIn("resumed successfully", finished["result"])
         self.assertIsNotNone(app.registry.get("mission.resume"))
 
+    def test_failed_parts_retry_only_when_requested_and_keep_completed_checkpoints(self):
+        app = self.make_app()
+        original_run = app.background.orch.run
+        self.script(app, [{"final": "good checkpoint"}, {"final": "recovered bad part"}])
+
+        def fail_one(prompt, **kwargs):
+            if "bad part" in prompt:
+                raise RuntimeError("temporary failure")
+            return original_run(prompt, **kwargs)
+
+        app.background.orch.run = fail_one
+        mission = app.missions.start("recover partial work", ["good part", "bad part"])
+        self.wait(app, mission["id"])
+        before = app.missions.get(mission["id"])
+        self.assertEqual(before["status"], "partial")
+        self.assertEqual([p["status"] for p in before["parts"]], ["done", "failed"])
+
+        unchanged = app.missions.resume(mission["id"])
+        self.assertIn("retry_failed=true", unchanged)
+        self.assertEqual(app.missions.get(mission["id"])["parts"][0]["attempts"], 1)
+
+        app.background.orch.run = original_run
+        resumed = app.missions.resume(mission["id"], retry_failed=True)
+        self.assertIn("restarted 1", resumed)
+        self.wait(app, mission["id"])
+        after = app.missions.get(mission["id"])
+        self.assertEqual(after["status"], "done")
+        self.assertEqual(after["parts"][0]["attempts"], 1)
+        self.assertEqual(after["parts"][0]["result"], "good checkpoint")
+        self.assertEqual(after["parts"][1]["attempts"], 2)
+        self.assertEqual(after["parts"][1]["result"], "recovered bad part")
+
     def test_unsplittable_runs_as_single(self):
         app = self.make_app()
         self.script(app, [{"final": "ok"}] * 3)

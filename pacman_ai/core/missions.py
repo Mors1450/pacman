@@ -144,8 +144,8 @@ class Missions:
         self._persist(mission)
         return launched
 
-    def resume(self, mid: int) -> str:
-        """Resume only unfinished/interrupted parts; completed results are retained."""
+    def resume(self, mid: int, retry_failed: bool = False) -> str:
+        """Resume unfinished parts; optionally retry failed parts without repeating completed checkpoints."""
         mission = self.live.get(int(mid))
         if mission is None:
             row = self.db.one("SELECT * FROM missions WHERE id=?", (int(mid),))
@@ -163,15 +163,22 @@ class Missions:
                     return f"Mission #{mid} is already running."
                 if part["status"] == "running" and not job:
                     part["status"], part["checkpoint"], part["bid"] = "interrupted", "interrupted", None
+        if retry_failed:
+            for part in mission["parts"]:
+                if part["status"] == "failed":
+                    part["status"], part["checkpoint"], part["bid"] = "queued", "retry_queued", None
+                    part["result"] = ""
         pending = [p for p in mission["parts"] if p["status"] in ("queued", "interrupted")]
         if not pending:
-            return f"Mission #{mid} has no interrupted parts to resume. Failed parts are left unchanged."
+            suffix = " Failed parts are unchanged; pass retry_failed=true to retry them." if any(p["status"] == "failed" for p in mission["parts"]) else ""
+            return f"Mission #{mid} has no unfinished parts to resume.{suffix}"
         mission["status"] = "running"
         mission["result"] = ""
         launched = self._launch(mission, pending)
         self._persist(mission)
         self._check_done(mission)
-        return f"Resumed mission #{mid}: restarted {launched} unfinished part(s); completed checkpoints were preserved."
+        kind = "unfinished/failed" if retry_failed else "unfinished"
+        return f"Resumed mission #{mid}: restarted {launched} {kind} part(s); completed checkpoints were preserved."
 
 
 

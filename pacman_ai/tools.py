@@ -327,8 +327,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("mission.status", "Progress and results of a parallel mission (no id = recent missions)", {"id?": "mission number"},
       lambda id="": app.missions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
     T("mission.cancel", "Stop a running parallel mission", {"id": "mission number"}, lambda id: app.missions.cancel(int(id)), 1)
-    T("mission.resume", "Resume unfinished parts of an interrupted mission after a restart; completed checkpoints are preserved",
-      {"id": "mission number"}, lambda id: app.missions.resume(int(id)), 1)
+    T("mission.resume", "Resume unfinished parts of an interrupted mission; optionally retry failed parts with retry_failed=true. Completed checkpoints are preserved",
+      {"id": "mission number", "retry_failed?": "true to retry failed parts; default false"},
+      lambda id, retry_failed="": app.missions.resume(int(id), retry_failed=_truthy(retry_failed)), 1)
 
     def _mission_start(goal, parts):
         r = app.missions.start(goal, [p.strip() for p in parts.split(";")] if parts.strip() else None)
