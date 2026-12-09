@@ -35,6 +35,18 @@ class TraceTelemetryTests(PMCase):
         self.assertEqual(report["completed"], 1)
         self.assertEqual(report["failed"], 1)
 
+    def test_clear_removes_training_and_detailed_trace_history(self):
+        app = self.make_app()
+        app.cfg.set("learning.record_traces", True)
+        app.traces.record_run("task-clear", "user", "request", "answer", True, "ollama",
+                              steps=[{"tool": "system.time", "ok": True, "summary": "12:00"}])
+        app.traces.record("user", "request", "system", [{"role": "user", "content": "request"}],
+                          [{"tool": "system.time", "ok": True}], True)
+        app.traces.clear()
+        self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_runs")["n"], 0)
+        self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_steps")["n"], 0)
+        self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM traces")["n"], 0)
+
     def test_trace_opt_out_prevents_detailed_capture(self):
         app = self.make_app()
         app.cfg.set("learning.record_traces", False)
