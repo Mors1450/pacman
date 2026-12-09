@@ -254,6 +254,8 @@ class Orchestrator:
         tb = time.time()
         profile = self.router.profile(prompt, bool(images), len(hist))
         agent_choice = self.agent_director.select(prompt, profile, bool(images))
+        from .agent_team import role_for_choice
+        team_role = role_for_choice(agent_choice.id)
         if agent_choice.force_model:
             profile.needs_tools = True
         lean = (self.cfg.get("brain.lean_prompt", True) and not agent_choice.force_model and not images and not notes and profile.complexity == "simple"
@@ -262,6 +264,10 @@ class Orchestrator:
         system, messages = self.context.build(prompt, hist, lean=lean)
         system += ("\n\nACTIVE SPECIALIST: " + agent_choice.label + " (" + agent_choice.id + "). "
                    + agent_choice.reason + "\n" + agent_choice.instructions + "\n")
+        if team_role is not None:
+            system += ("TEAM ROLE CONTRACT: " + team_role.name + " — " + team_role.purpose
+                       + " This role description is task guidance, not an authorization grant. "
+                       + "All tool permissions, approvals and risk checks remain enforced by Guardian.\\n")
         from . import modes as _modes
         mode = _modes.current(self.cfg)
         if mode.note:
