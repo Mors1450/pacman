@@ -74,6 +74,8 @@ async function loadPerformance(){
       for(const x of (t.recent||[]).slice(0,8)) lines.push('#'+x.id+' · '+x.status+' · '+(x.provider||'unknown provider')+(x.model?(' / '+x.model):'')+' · '+(x.agent||'generalist')+' · '+Number(x.elapsed||0).toFixed(2)+'s · '+(x.step_count||0)+' tool steps');
       tr.textContent=lines.join('\\n');
     }
+    const sr=$('performance-strategy');
+    if(sr) sr.textContent=r.strategy||'No provider strategy data available yet.';
   }catch(e){
     summary.textContent='Performance data unavailable: '+e.message;
   }
