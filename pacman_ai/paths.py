@@ -1,4 +1,4 @@
-"""Filesystem locations. Everything Pakman stores lives under ~/.pacman (or $PACMAN_HOME)."""
+"""Filesystem locations. Everything Pakman stores lives under %APPDATA%\\PacMan (or $PACMAN_HOME)."""
 from __future__ import annotations
 
 import os
@@ -9,10 +9,7 @@ PROJECT_DIR = PKG_DIR.parent
 
 
 def default_home() -> Path:
-    from . import compat
-    if compat.IS_WIN:                                    # legacy %APPDATA%\\PacMan data: survives upgrades unchanged
-        return Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming")) / "PacMan"
-    return Path.home() / ".pacman"
+    return Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming")) / "PacMan"   # legacy name: existing data survives upgrades
 
 
 def home() -> Path:

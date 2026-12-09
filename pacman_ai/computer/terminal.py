@@ -7,23 +7,19 @@ import re
 import signal
 import subprocess
 
-from ..compat import IS_WIN, child_flags, kill_tree
+from ..compat import child_flags, kill_tree
 from ..util import truncate
 
 _SECRET_ENV = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE)", re.I)
 
 
 def shell_argv(command: str) -> list[str]:
-    """bash on Linux; Windows PowerShell on Windows (no profile, no prompts)."""
-    if IS_WIN:
-        return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]
-    return ["bash", "-lc", command]
+    """Windows PowerShell (no profile, no prompts)."""
+    return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command]
 
 
 def clean_env(extra: dict | None = None) -> dict:
     env = {k: v for k, v in os.environ.items() if not _SECRET_ENV.search(k)}
-    if not IS_WIN:
-        env.setdefault("LANG", "C.UTF-8")
     env["TERM"] = env.get("TERM", "dumb")
     env["PACMAN_CHILD"] = "1"
     if extra:

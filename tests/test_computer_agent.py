@@ -38,25 +38,44 @@ def make_agent(app, replies, title="Firefox", est=lambda: False, backend="anthro
     return ag, router, done
 
 
+class FakeUser32:
+    """Labelled mock of user32: a 2-monitor desktop (one left of the primary). The real calls are exercised by the Windows CI e2e."""
+    def __init__(self):
+        self.calls = []
+
+    def GetSystemMetrics(self, i):
+        return {76: -1280, 77: 0, 78: 3200, 79: 1080}[i]
+
+    def SetCursorPos(self, x, y):
+        self.calls.append(("pos", x, y))
+
+    def mouse_event(self, flags, *a):
+        self.calls.append(("ev", flags) if not any(a[:3]) else ("ev", flags) + a[:3])
+
+
 class MouseTools(unittest.TestCase):
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "xdotool is the Linux mouse backend; Windows uses user32 (see test_v84)")
     def test_bounds_and_buttons_validated_before_running(self):
-        calls = []
-        orig = mouse._xdo
-        mouse._xdo = lambda *a, **k: (calls.append(a), "400 200" if a[0] == "getdisplaygeometry" else "")[1]
+        u = FakeUser32()
+        orig = mouse._u32
+        mouse._u32 = lambda: u
         try:
             self.assertIn("clicked left", mouse.click(10, 20))
-            self.assertIn(("mousemove", "10", "20", "click", "1"), calls)
-            self.assertIn("double-clicked", mouse.click(10, 20, double=True))
+            self.assertEqual(u.calls[:3], [("pos", 10, 20), ("ev", 0x2), ("ev", 0x4)])
+            self.assertIn("clicked left", mouse.click(-1000, 20))             # second monitor left of the primary is on screen
+            self.assertIn("double-clicked right", mouse.click(10, 20, button=3, double=True))
+            self.assertEqual(mouse.screen_origin(), (-1280, 0))
+            n = len(u.calls)
             with self.assertRaises(ValueError):
-                mouse.click(9999, 5)                       # off screen: never sent to xdotool
+                mouse.click(9999, 5)                                           # off screen: nothing is sent to Windows
             with self.assertRaises(ValueError):
                 mouse.click(5, 5, button=9)
             with self.assertRaises(ValueError):
                 mouse.scroll("sideways")
+            self.assertEqual(len(u.calls), n)
             self.assertIn("scrolled down 30", mouse.scroll("down", 500))
+            self.assertEqual(u.calls[-1], ("ev", 0x800, 0, 0, (-120 * 30) & 0xFFFFFFFF))
         finally:
-            mouse._xdo = orig
+            mouse._u32 = orig
 
 
 class ScreenAgentLoop(PMCase):

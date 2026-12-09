@@ -740,26 +740,16 @@ class Updating(unittest.TestCase):
 
 
 class Compat(unittest.TestCase):
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_linux_behaviour_is_unchanged(self):
-        self.assertFalse(compat.IS_WIN)
-        self.assertEqual(compat.child_flags(), {"start_new_session": True})
-        self.assertTrue(compat.pid_alive(os.getpid()))
-        self.assertFalse(compat.pid_alive(0))
-
     def test_windows_flags(self):
-        with mock.patch.object(compat, "IS_WIN", True):
-            f = compat.child_flags()
+        import posix_harness
+        f = posix_harness.product("child_flags")()
         self.assertTrue(f["creationflags"] & compat.CREATE_NO_WINDOW)
         self.assertNotIn("start_new_session", f)
 
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_shell_is_powershell_on_windows_and_bash_on_linux(self):
-        from pacman_ai.computer import terminal
-        self.assertEqual(terminal.shell_argv("ls")[0], "bash")
-        with mock.patch.object(terminal, "IS_WIN", True):
-            a = terminal.shell_argv("Get-Date")
-        self.assertEqual(a[0], "powershell.exe")
+    def test_shell_is_powershell(self):
+        import posix_harness
+        a = posix_harness.product("shell_argv")("Get-Date")
+        self.assertEqual(a[:4], ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive"])
         self.assertEqual(a[-1], "Get-Date")
 
     def test_file_lock_is_exclusive(self):
