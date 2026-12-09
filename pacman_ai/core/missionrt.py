@@ -29,7 +29,7 @@ import time
 
 from ..util import redact, short
 from . import specialists as SP
-from .actions import (ActionSpec, ExecutionResult, MissionState as MS, StepState as SS, VerificationResult, can_move,
+from .actions import (ActionSpec, ExecutionResult, MissionState as MS, RetryPolicy, StepState as SS, VerificationResult, can_move,
                       canonical_args, classify_error)
 
 MAX_STEPS = 25
@@ -68,7 +68,10 @@ class MissionRuntime:
         self.db.run("INSERT INTO op_journal(mission_id,step_id,ts,event,data) VALUES(?,?,?,?,?)",
                     (mid, sid, self.now(), event, redact(json.dumps(data, default=str))[:2000]))
         if self.audit:
-            self.audit.log("mission_" + event, mission=mid, step=sid, **{k: (short(redact(str(v)), 200) if isinstance(v, str) else v) for k, v in data.items()})
+            try:                                     # the op_journal row above is the mission's own record; the audit copy is best effort
+                self.audit.log("mission_" + event, mission=mid, step=sid, **{k: (short(redact(str(v)), 200) if isinstance(v, str) else v) for k, v in data.items()})
+            except OSError:
+                pass
 
     def _m(self, mid: int) -> dict | None:
         return self.db.one("SELECT * FROM op_missions WHERE id=?", (int(mid),))
@@ -127,6 +130,8 @@ class MissionRuntime:
         spec_obj = SP.get(specialist)
         specs = self._normalize(list(steps), spec_obj.id)
         probs = [p for i, s in enumerate(specs, 1) for p in s.validate(self.registry, i)]
+        probs += [f"step {i}: '{s.tool}' is outside the {spec_obj.label}'s tools" for i, s in enumerate(specs, 1)
+                  if s.kind == "tool" and self.registry.get(s.tool) is not None and not spec_obj.allows(s.tool)]
         if probs:
             raise ValueError("; ".join(probs[:6]))
         b = dict(budget or {})
@@ -494,9 +499,9 @@ class MissionRuntime:
                                                               "it will NOT be repeated automatically.", error_kind=res.error_kind, ended=self.now())
                 self._journal(mid, sid, "step_uncertain", why=res.error_kind)
                 return
-            retryable = spec.idempotent and res.error_kind in ("transient", "timeout") and attempt <= spec.max_retries
-            if retryable and not cancel.is_set():
-                wait = min(30.0, self.backoff_base * (2 ** (attempt - 1)))
+            policy = RetryPolicy(spec.max_retries + 1, self.backoff_base)
+            if policy.should_retry(attempt, res.error_kind, spec.idempotent) and not cancel.is_set():
+                wait = policy.delay(attempt)
                 self._journal(mid, sid, "step_retry", attempt=attempt, wait=wait, why=short(res.output, 160))
                 if cancel.wait(wait):
                     self._fail(mid, sid, "cancelled while waiting to retry", "cancelled")
@@ -660,10 +665,12 @@ class MissionRuntime:
                 return
             why = "; ".join(problems) if problems else out
             kind = "constraint" if problems else classify_error(out)
-            if spec.idempotent and attempt <= spec.max_retries and not cancel.is_set():
+            policy = RetryPolicy(spec.max_retries + 1, self.backoff_base)
+            # a read-only specialist's answer that missed a constraint is worth one more (different) try, like a transient error
+            if policy.should_retry(attempt, "transient" if kind == "constraint" else kind, spec.idempotent) and not cancel.is_set():
                 self._journal(mid, sid, "step_retry", attempt=attempt, why=short(why, 160))
                 prompt += f"\n\nA previous attempt was not accepted: {short(why, 300)}. Try a different approach."
-                if cancel.wait(min(30.0, self.backoff_base * (2 ** (attempt - 1)))):
+                if cancel.wait(policy.delay(attempt)):
                     return
                 continue
             self._set_step(sid, result=short(redact(out), 4000))

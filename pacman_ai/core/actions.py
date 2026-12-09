@@ -105,6 +105,35 @@ def classify_error(output: str, denied: bool = False) -> str:
     return "transient" if _TRANSIENT.search(output or "") else "error"
 
 
+# ---------------------------------------------------------------- retry policy (shared by core/missions.py and core/missionrt.py)
+
+
+@dataclass(frozen=True)
+class RetryPolicy:
+    """One explicit rule for every automatic retry in Pakman's mission layers.
+
+    * only IDEMPOTENT work is retried automatically (a non-idempotent step/part is never auto-repeated)
+    * only transient failures (timeouts, rate limits, connection resets...) count; a refusal, denial or a real error does not
+    * attempts are bounded (`max_attempts` counts the first run); backoff doubles from `base_s` up to `cap_s`
+    * an explicit retry the user asks for is still bounded by `hard_cap` attempts in total"""
+    max_attempts: int = 1
+    base_s: float = 1.0
+    cap_s: float = 30.0
+    hard_cap: int = 5
+
+    def __post_init__(self):
+        object.__setattr__(self, "max_attempts", max(1, min(int(self.max_attempts), int(self.hard_cap))))
+
+    def should_retry(self, attempts_so_far: int, error_kind: str, idempotent: bool) -> bool:
+        return bool(idempotent) and error_kind in ("transient", "timeout") and int(attempts_so_far) < self.max_attempts
+
+    def delay(self, attempts_so_far: int) -> float:
+        return min(self.cap_s, self.base_s * (2 ** max(0, int(attempts_so_far) - 1)))
+
+    def may_retry_explicitly(self, attempts_so_far: int) -> bool:
+        return int(attempts_so_far) < self.hard_cap
+
+
 # ---------------------------------------------------------------- contracts
 
 
@@ -140,7 +169,10 @@ class VerifySpec:
             raise ValueError("verify.args must be an object")
         expect = str(d.get("expect") or "")
         if expect:
-            re.compile(expect)                                   # fail at creation, not mid-mission
+            try:
+                re.compile(expect)                               # fail at creation, not mid-mission
+            except re.error as e:
+                raise ValueError(f"verify.expect is not a valid pattern: {e}") from None
         return cls(kind, str(d.get("tool") or ""), dict(args), expect, str(d.get("path") or ""), str(d.get("text") or ""))
 
 

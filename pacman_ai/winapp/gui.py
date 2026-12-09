@@ -346,7 +346,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
-                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
+                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -356,7 +356,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b)}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -543,6 +543,48 @@ class GuiApi:
                 raise ValueError("say what Pakman should do")
             return {"ok": True, "id": a.background.start(what[:500], source="user")}
         raise ValueError("unknown schedule action")
+
+    def opmissions_view(self) -> dict:
+        """Operator missions and standing agents straight from the runtime's database (nothing invented)."""
+        a = self.app
+        return {"missions": a.opmissions.list(15), "agents": a.standing.list()}
+
+    def opmissions_action(self, b: dict) -> dict:
+        """The user's own decisions on the Agents page. Approvals are issued here (never by a model tool)."""
+        a, act = self.app, str(b.get("action") or "")
+        rt, st = a.opmissions, a.standing
+        step = int(b["step"]) if str(b.get("step") or "").isdigit() else None
+        if act in ("approve", "reject", "cancel", "resume", "resolve"):
+            mid = int(b.get("id"))
+            if act == "approve":
+                msg = rt.approve(mid, step, by="user (Agents page)")
+            elif act == "reject":
+                msg = rt.reject(mid, step)
+            elif act == "cancel":
+                msg = rt.cancel(mid)
+            elif act == "resume":
+                msg = rt.start(mid)
+            else:
+                msg = rt.resolve(mid, step or 0, str(b.get("how") or ""))
+            return {"ok": True, "message": msg}
+        if act == "agent_create":
+            trig = str(b.get("trigger") or "").strip()
+            t = {"schedule": trig} if re.match(r"^(?:daily|weekdays|weekly|every):", trig) else {"event": trig}
+            aid = st.create(str(b.get("name") or ""), str(b.get("purpose") or ""), [t], specialist=str(b.get("specialist") or "researcher"),
+                            task=str(b.get("task") or ""))
+            return {"ok": True, "message": f"Created standing agent #{aid}."}
+        agent = b.get("agent")
+        if act == "agent_pause":
+            return {"ok": True, "message": st.set_state(agent, "paused")}
+        if act == "agent_on":
+            return {"ok": True, "message": st.set_state(agent, "on")}
+        if act == "agent_disabled":
+            return {"ok": True, "message": st.set_state(agent, "disabled")}
+        if act == "agent_delete":
+            return {"ok": True, "message": st.delete(agent)}
+        if act == "agent_run":
+            return {"ok": True, "message": st.run_now(agent)}
+        raise ValueError("unknown mission action")
 
     QUICK_PERMS = {"files": ("fs.*", "files.*"), "browser": ("browser.*", "web.*"), "commands": ("terminal.*",), "apps": ("app.*",)}
 
