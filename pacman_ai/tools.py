@@ -221,6 +221,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         except Exception as e:  # noqa: BLE001
             body = f"(couldn't read the window's contents: {e})"
         return head + "\nWhat's in it (untrusted, from the window itself):\n<untrusted_content>\n" + body + "\n</untrusted_content>"
+    def _notes(app_name="", minutes=240):
+        from .winapp import notifications as wn
+        if not cfg.get("notifications.read", False):
+            return ("I'm not allowed to read your Windows notifications yet. Say 'you can read my notifications' (or turn it on in Settings) "
+                    "and I'll ask you once. They stay on this PC.")
+        return wn.summary(wn.read(_num(minutes, 240, float), 30, str(app_name or "")))
+
+    def _notes_allow(on=True):
+        cfg.set("notifications.read", _truthy(on))
+        app.audit.log("notifications_permission", on=_truthy(on))
+        return "OK, I can read your Windows notifications now (on this PC only)." if _truthy(on) else "OK, I won't read your notifications any more."
+    T("notifications.recent", "Who messaged me / what did I miss: recent Windows notifications (Discord, WhatsApp, Teams, Outlook, Telegram, websites...)",
+      {"app?": "only this app, e.g. discord", "minutes?": "how far back (default 240)"}, _notes, 1, untrusted=True)
+    T("notifications.allow", "Allow (or stop) Pakman reading your Windows notifications (asks you first)", {"on?": "true to allow, false to stop"},
+      _notes_allow, lambda a: (3 if _truthy(a.get("on", True)) else 1, "let Pakman read your Windows notifications (stays on this PC)"))
     T("screen.context", "What am I looking at? The app/file/page/error in front plus its visible text and controls (UI Automation, no screenshot). "
       "Use for 'this', 'here', 'fix this', 'what does this mean'", {}, _screen_context, 1, untrusted=True)
     T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; Windows UI Automation)", {"name": "label, e.g. Save", "double?": "true to double-click"},

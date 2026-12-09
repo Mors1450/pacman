@@ -267,65 +267,7 @@ class RunWrapper(PMCase):
 
     def test_explain_last_with_nothing(self):
         out = tw.explain_last(tw.EventLog(Path(self.home) / "none.tsv"))
-        self.assertIn("shell-hook --install", out)
-
-
-class Hooks(PMCase):
-    def test_install_is_idempotent_and_removable(self):
-        home = Path(self.home) / "h"
-        home.mkdir()
-        rc = home / ".bashrc"
-        rc.write_text("alias ll='ls -l'\n", encoding="utf-8")
-        self.assertIn("Installed", tw.install_hook("bash", home))
-        self.assertIn("Already", tw.install_hook("bash", home))
-        text = rc.read_text(encoding="utf-8")
-        self.assertEqual(text.count(tw.MARK), 1)
-        self.assertIn("alias ll", text)
-        self.assertTrue(tw.hook_file("bash").exists())
-        self.assertIn("Removed", tw.uninstall_hook("bash", home))
-        self.assertEqual(rc.read_text(encoding="utf-8"), "alias ll='ls -l'\n")
-        self.assertIn("wasn't installed", tw.uninstall_hook("bash", home))
-        self.assertIn("fish", tw.install_hook("fish", home))
-        self.assertTrue((home / ".config/fish/conf.d/pacman.fish").exists())
-        tw.uninstall_hook("fish", home)
-        with self.assertRaises(ValueError):
-            tw.install_hook("tcsh", home)
-
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_bash_hook_really_records(self):
-        import shutil
-        if not shutil.which("bash"):
-            self.skipTest("no bash")
-        ev = Path(self.home) / "shell_events.tsv"
-        ev.touch()
-        hook = Path(self.home) / "hook.bash"
-        hook.write_text(tw.BASH, encoding="utf-8")
-        script = f'''export PACMAN_HOME="{self.home}"; . "{hook}"
-set -o history
-__run() {{ history -s "$1"; eval "$1"; __pacman_record; }}
-__run 'false'
-__run 'echo   hi\tthere'
-__run 'echo ok'
-'''
-        subprocess.run(["bash", "-c", script], check=True, capture_output=True, timeout=20)
-        lines = ev.read_text(encoding="utf-8").splitlines()
-        self.assertGreaterEqual(len(lines), 3, lines)
-        rows = [ln.split("\t") for ln in lines]
-        self.assertEqual((rows[0][1], rows[0][3]), ("1", "false"))
-        self.assertEqual(rows[-1][1], "0")
-        self.assertTrue(all(len(r) == 4 for r in rows))
-
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_hook_scripts_pass_syntax_checks(self):
-        import shutil
-        for sh, text in (("bash", tw.BASH), ("zsh", tw.ZSH), ("fish", tw.FISH)):
-            if not shutil.which(sh):
-                continue
-            f = Path(self.home) / f"h.{sh}"
-            f.write_text(text, encoding="utf-8")
-            flag = "-n" if sh != "fish" else "--no-execute"
-            r = subprocess.run([sh, flag, str(f)], capture_output=True, text=True, timeout=20)
-            self.assertEqual(r.returncode, 0, f"{sh}: {r.stderr}")
+        self.assertIn("pacman-ai run --", out)                                    # Windows: run it through Pakman (no bash/zsh hooks)
 
 
 class Repos(PMCase):
@@ -441,10 +383,6 @@ class Wiring(PMCase):
         app.termlog.append(127, "/", "nmapp -sV 1.2.3.4")
         r = app.ask("why did that fail")
         self.assertIn("nmapp", r.answer)
-
-    def test_cli_shell_hook_prints(self):
-        from pacman_ai import cli
-        self.assertEqual(cli.main(["shell-hook", "bash"]), 0)
 
 
 if __name__ == "__main__":
