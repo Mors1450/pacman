@@ -1,6 +1,6 @@
 # Getting PacMan-Setup.exe
 
-I could not build the `.exe` where I work (a Linux machine has no Windows toolchain), so the project ships with a one-click build.
+PakMan is a Windows 10/11 application. Build and package it with the Windows PowerShell build script or the Windows GitHub Actions workflow.
 Pick ONE way:
 
 ## A. On your Windows PC (no GitHub needed)
