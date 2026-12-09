@@ -3,8 +3,6 @@ normal approval flow)."""
 from __future__ import annotations
 
 import os
-import shutil
-import subprocess
 import time
 from pathlib import Path
 
@@ -56,27 +54,6 @@ def top(path: str = "~", n: int = 12, seconds: float = 20.0) -> str:
 
 
 def cleanup_report() -> str:
-    home = Path.home()
-    deadline = time.time() + 25
-    cands = []
-    for label, p in (("~/.cache (app caches - safe to clear, apps rebuild them)", home / ".cache"),
-                     ("Trash", home / ".local/share/Trash"),
-                     ("Pakman's own screenshots", home / ".pacman/screens"),
-                     ("apt package cache (sudo apt clean)", Path("/var/cache/apt/archives"))):
-        if p.exists():
-            cands.append((dir_size(p, deadline), label))
-    dl = home / "Downloads"
-    if dl.is_dir():
-        cutoff = time.time() - 90 * 86400
-        old = [f for f in dl.iterdir() if f.is_file() and f.stat().st_mtime < cutoff]
-        if old:
-            cands.append((sum(f.stat().st_size for f in old), f"{len(old)} files in ~/Downloads untouched for 90+ days"))
-    if shutil.which("journalctl"):
-        r = subprocess.run(["journalctl", "--disk-usage"], capture_output=True, text=True, timeout=10)
-        if r.returncode == 0 and r.stdout.strip():
-            cands.append((0, "systemd journal: " + r.stdout.strip().split("take up")[-1].strip(" .") + " (sudo journalctl --vacuum-time=14d)"))
-    cands.sort(reverse=True)
-    du = shutil.disk_usage("/")
-    head = f"Disk: {human_bytes(du.used)} used of {human_bytes(du.total)} ({du.used * 100 // du.total}%), {human_bytes(du.free)} free."
-    body = "\n".join(f"{human_bytes(s):>9}  {l}" if s else f"{'':>9}  {l}" for s, l in cands) or "nothing obvious to clean."
-    return head + "\nCleanup candidates (nothing has been deleted):\n" + body
+    """Windows cleanup PROPOSAL (temp files, old downloads, Recycle Bin, large files). Nothing is deleted."""
+    from ..winapp.storage_win import Storage
+    return Storage().proposal()

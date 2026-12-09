@@ -117,6 +117,27 @@ _SERVICES = {"print spooler": "Spooler", "printer": "Spooler", "spooler": "Spool
              "search": "WSearch", "windows search": "WSearch"}
 
 
+_KNOWN_FOLDERS = {"downloads": "~/Downloads", "documents": "~/Documents", "desktop": "~/Desktop", "pictures": "~/Pictures", "photos": "~/Pictures",
+                  "music": "~/Music", "videos": "~/Videos", "home folder": "~", "user folder": "~"}
+
+
+def _folder_arg(s: str) -> str:
+    """'downloads folder' -> '~/Downloads'; an explicit path is kept as typed."""
+    t = re.sub(r"\s+folder$", "", (s or "").strip(), flags=re.I)
+    return _KNOWN_FOLDERS.get(t.lower(), t)
+
+
+def _audio_default(kind: str, name: str, whole: str):
+    n = (name or "").strip()
+    n = re.sub(r"\s+(?:for|as) (?:sound|audio|(?:my |the )?(?:speakers?|output))$", "", n, flags=re.I).strip()
+    low = whole.lower()
+    if low.startswith(("use ", "play ")) and not re.search(r"\b(?:for|as) (?:sound|audio|(?:my |the )?(?:speakers?|output))$|^play (?:sound|audio)", low):
+        return None                                   # "use chrome" is not an audio request
+    if not n or n.lower() in ("it", "that", "this"):
+        return None
+    return _tool("audio.set_default", {"kind": kind, "name": n})
+
+
 def _theme_mode(m) -> str:
     t = m.group(0).lower()
     if t.startswith(("is ", "which ")):
@@ -164,6 +185,66 @@ def intent(text: str) -> dict | None:
         (r"^(?:list|show) (?:my |the )?(?:skill registry|workflow skills|code skills|skill library)$", lambda m: _tool("skills.list", {})),
         (r"^(?:list|show) (?:my |the )?mcp(?: servers?)?$|^what mcp servers do i have\??$", lambda m: _tool("mcp.servers", {})),
         (r"^(?:list|show) (?:the )?tools (?:on|of|from) (?:the |my )?([a-z0-9][a-z0-9_-]{0,31}) (?:mcp )?server$", lambda m: _tool("mcp.tools", {"server": m.group(1)})),
+        # ---- devices (devicetools.py): displays, layouts, audio endpoints, bluetooth, printers, scanners, cameras, storage
+        (r"^(?:list|show|what are)(?: me)? (?:my |the |all )?(?:monitors|displays|screens)(?: i have)?$|^(?:what|which) (?:monitors|displays|screens) (?:do i have|are (?:connected|plugged in))$|^what(?:'s| is) my (?:screen |display |monitor )?resolution$|^how many (?:monitors|displays|screens) do i have$",
+         lambda m: _tool("display.list", {})),
+        (r"^(?:what|which|list|show)(?: me)? (?:the )?(?:resolutions|display modes|refresh rates)(?: (?:can|does) (?:my )?(?:display|monitor|screen) (?:do|support))?$",
+         lambda m: _tool("display.modes", {})),
+        (r"^(?:set|change|switch|make) (?:the |my )?(?:screen |display |monitor )?resolution (?:of |on |for )?(?:(?:display|monitor|screen) (\d) )?to (\d{3,5}) ?[x\u00d7*] ?(\d{3,5})(?: (?:at |@ ?)?(\d{2,3}) ?hz)?(?: on (?:display|monitor|screen) (\d))?$",
+         lambda m: _tool("display.set", {"display": m.group(1) or m.group(5) or "", "width": int(m.group(2)), "height": int(m.group(3)),
+                                         **({"hz": int(m.group(4))} if m.group(4) else {})})),
+        (r"^(?:set|change|switch|make) (?:the |my )?(?:screen |display |monitor )?refresh rate (?:of |on )?(?:(?:display|monitor|screen) (\d) )?to (\d{2,3}) ?(?:hz|hertz)?(?: on (?:display|monitor|screen) (\d))?$",
+         lambda m: _tool("display.set", {"display": m.group(1) or m.group(3) or "", "hz": int(m.group(2))})),
+        (r"^(?:rotate|turn|flip|set) (?:my |the )?(?:screen|display|monitor)(?: (\d))? (?:to )?(landscape|portrait)(?: (?:mode|orientation))?$",
+         lambda m: _tool("display.set", {"display": m.group(1) or "", "orientation": m.group(2)})),
+        (r"^keep (?:the |these |this )?(?:new )?(?:display|screen|monitor|resolution)(?: settings?| changes?| mode)?$|^keep this resolution$",
+         lambda m: _tool("display.keep", {})),
+        (r"^(?:undo|revert|put back) (?:the )?(?:display|screen|resolution|monitor)(?: settings?| changes?)?$|^(?:go back to|change back to) (?:the )?(?:old|previous) resolution$",
+         lambda m: _tool("display.undo", {})),
+        (r"^(?:make|set) (?:display|monitor|screen) (\d)(?: as)? (?:my |the )?(?:main|primary)(?: display| monitor| screen)?$|^(?:make|set) (?:my |the )?(left|right) (?:display|monitor|screen)(?: as)? (?:my |the )?(?:main|primary)(?: display| monitor| screen)?$",
+         lambda m: _tool("display.primary", {"display": m.group(1) or m.group(2)})),
+        (r"^(?:move|send|put|throw) (?:(?:it|this|that)(?: window)?|(.{2,40}?)) (?:to|on|onto) (?:display|monitor|screen) (\d)$|^(?:move|send|put|throw) (?:(?:it|this|that)(?: window)?|(.{2,40}?)) (?:to|on|onto) (?:my |the )?(main|primary|left|right) (?:display|monitor|screen)$",
+         lambda m: _tool("window.to_display", {"display": m.group(2) or m.group(4), **({"title": (m.group(1) or m.group(3)).strip()} if (m.group(1) or m.group(3)) else {})})),
+        (r"^save (?:this|my|the current|the|these)? ?(?:window )?(?:layout|window arrangement|windows) as (?:my |the |a )?([a-z0-9][\w -]{0,30}?)(?: layout)?$",
+         lambda m: _tool("layout.save", {"name": m.group(1)})),
+        (r"^(?:restore|load|apply|use|go back to) (?:my |the )?([a-z0-9][\w -]{0,30}?) (?:window )?layout$",
+         lambda m: _tool("layout.restore", {"name": m.group(1)})),
+        (r"^(?:list|show)(?: me)? (?:my |the )?(?:saved )?(?:window )?layouts$|^what layouts (?:do i have|have i saved)$",
+         lambda m: _tool("layout.list", {})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?(?:audio|sound|playback|recording|output|input) devices$|^(?:what|which) (?:speakers|microphones|mics|audio devices|sound devices|headphones) (?:do i have|are (?:connected|plugged in))$|^(?:which|what) (?:speaker|microphone|mic|audio device) is (?:the )?default$",
+         lambda m: _tool("audio.devices", {})),
+        (r"^(?:switch|change|set) (?:the |my )?(?:audio|sound|output|playback|speaker|speakers)(?: output| device)? to (?:my |the )?(.{2,50})$|^(?:use|play (?:sound|audio) (?:through|on|from)) (?:my |the )?(.{2,50}?)(?: (?:for|as) (?:sound|audio|(?:my |the )?(?:speakers?|output)))?$",
+         lambda m: _audio_default("output", m.group(1) or m.group(2), m.group(0))),
+        (r"^(?:switch|change|set) (?:the |my )?(?:mic|microphone|input|recording)(?: device)? to (?:my |the )?(.{2,50})$|^use (?:my |the )?(.{2,50}?) as (?:my |the )?(?:mic|microphone|input)$",
+         lambda m: _tool("audio.set_default", {"kind": "input", "name": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:play )?(?:a )?test (?:tone|beep)(?: (?:on|through) (?:my |the )?(.{2,50}))?$|^beep (?:on )?(?:my |the )?(.{2,50})$",
+         lambda m: _tool("audio.test_tone", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?(?:paired |connected )?bluetooth devices$|^(?:what|which) (?:bluetooth devices|devices) (?:are|is) (?:connected|paired)(?: (?:over|by|via) bluetooth)?$|^what(?:'s| is) connected (?:over|by|via) bluetooth$|^(?:what(?:'s| is) )?(?:the )?battery (?:level )?(?:of|on|for) my (?:headphones|earbuds|headset|mouse|keyboard|controller)$|^how much battery (?:do|does) my (?:headphones|earbuds|headset|mouse|keyboard|controller) have(?: left)?$",
+         lambda m: _tool("bluetooth.devices", {})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?printers$|^(?:what|which) printers? (?:do i have|is (?:the )?default)$|^(?:what(?:'s| is) )?my default printer$",
+         lambda m: _tool("printer.list", {})),
+        (r"^(?:list|show|check)(?: me)? (?:the |my )?print(?:er)? (?:queue|jobs)(?: (?:on|for) (.{2,50}))?$|^(?:what(?:'s| is)|is anything) (?:printing|in the print queue)$",
+         lambda m: _tool("printer.jobs", {**({"printer": m.group(1).strip()} if m.group(1) else {})})),
+        (r"^(pause|resume|cancel|delete) (?:the )?print(?:er)? job #?(\d+)(?: on (.{2,50}))?$",
+         lambda m: _tool("printer.job", {"action": m.group(1).lower(), "job": int(m.group(2)), **({"printer": m.group(3).strip()} if m.group(3) else {})})),
+        (r"^(?:make|set) (?:the )?(.{2,60}?) (?:as )?(?:my |the )?default printer$|^(?:set|change) (?:my |the )?default printer to (?:the )?(.{2,60})$",
+         lambda m: _tool("printer.set_default", {"name": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:list|show)(?: me)? (?:my |the )?scanners$|^do i have a scanner$|^(?:what|which) scanners? do i have$",
+         lambda m: _tool("scanner.list", {})),
+        (r"^scan (?:a |one |this )?(?:page|document|photo|paper)$",
+         lambda m: _tool("scanner.scan", {})),
+        (r"^(?:list|show)(?: me)? (?:my |the )?(?:cameras|webcams)$|^(?:what|which) (?:cameras|webcams) do i have$|^is (?:my |the )?(?:camera|webcam) (?:blocked|allowed|on|in use|being used)$|^(?:is anything|is any app|what(?:'s| is)|which app is) using (?:my |the )?(?:camera|webcam)$",
+         lambda m: _tool("camera.list", {})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?(?:drives|disks|hard drives)$|^(?:how much (?:free )?space is (?:left )?on (?:each|my) drives?|what drives do i have)$",
+         lambda m: _tool("storage.drives", {})),
+        (r"^(?:find|show|list)(?: me)? (?:the )?(?:biggest|largest) files (?:in|inside|under) (?:my )?(.{2,80})$",
+         lambda m: _tool("storage.largest", {"path": _folder_arg(m.group(1))})),
+        (r"^(?:find|show|list|look for)(?: me)? (?:any )?duplicate (?:files|photos|pictures|videos)(?: (?:in|inside|under) (?:my )?(.{2,80}))?$",
+         lambda m: _tool("storage.duplicates", {**({"path": _folder_arg(m.group(1))} if m.group(1) else {})})),
+        (r"^(?:how (?:full|big) is|what(?:'s| is) in|check) (?:my |the )?recycle bin$|^recycle bin (?:size|status)$",
+         lambda m: _tool("storage.recycle_bin", {})),
+        (r"^(?:move|send|put) ((?:[a-z]:\\|~[\\/]).+?) to (?:the )?recycle bin$|^recycle ((?:[a-z]:\\|~[\\/]).+)$",
+         lambda m: _tool("storage.recycle", {"paths": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:what|which) (?:app|program|window|file|page|tab) (?:am i|is this|is that|i'm|im)(?: in| on| looking at| using)?(?: right now)?$",
          lambda m: _tool("screen.context", {})),
         (r"^(?:my|the) ([a-z][\w ]{1,28}?) (?:site|page|website|portal) is (?:at )?((?:https?://)?[\w-]+(?:\.[\w-]+)+\S*)$",

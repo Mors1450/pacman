@@ -705,7 +705,29 @@ class GuiApi:
         # Hardware inventory is read-only; each Windows subsystem reports its own
         # error so a missing printer/camera cmdlet cannot hide audio or storage.
         result["hardware"] = device_inventory.inventory()
+        if os.name == "nt":
+            self._live_device_details(result["hardware"])
         return result
+
+    @staticmethod
+    def _live_device_details(hw: dict) -> None:
+        """Per-monitor facts (Win32_VideoController only knows the GPU's mode) and the camera privacy state. Fast ctypes/registry reads."""
+        errors = hw.setdefault("errors", {})
+        try:
+            from . import displays
+            hw["displays"] = [{"name": f"Display {d['number']}{' (primary)' if d['primary'] else ''}: {d['name']}", "width": d["width"], "height": d["height"],
+                               "refresh_hz": d["hz"], "scale_pct": d["scale_pct"], "orientation": d["orientation"], "primary": d["primary"]}
+                              for d in displays.service().list(False)]
+        except Exception as e:  # noqa: BLE001
+            errors["displays_live"] = f"{type(e).__name__}: {e}"[:200]
+        try:
+            from . import cameras
+            st = cameras.status()
+            hw["camera_privacy"] = st
+            if st.get("supported") and st["privacy"]["blocked"]:
+                errors["cameras"] = "Blocked by Windows privacy settings: " + st["privacy"]["why"]
+        except Exception as e:  # noqa: BLE001
+            errors["camera_privacy"] = f"{type(e).__name__}: {e}"[:200]
 
     def voices(self) -> dict:
         v = self.app.voice
