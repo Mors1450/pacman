@@ -1555,6 +1555,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda: __import__("pacman_ai.core.briefing", fromlist=["build"]).build(app)[1], 0)
     T("status.overview", "Overall Pakman status", {}, lambda: json.dumps(app.status_dict(), indent=1, default=str)[:3500], 0)
 
+    # ============================================================ CONNECTORS + EVENTS (ext/connectors/setup.py, automation/eventrules.py)
+    from .ext.connectors.setup import register as _connector_tools
+    from .automation.eventrules import register as _event_tools
+    _connector_tools(app, T)
+    _event_tools(app, T)
+
 
 # ====================================================================== helpers
 

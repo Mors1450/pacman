@@ -268,6 +268,7 @@ class Connector:
     hosts: tuple[str, ...] = ()
     setup_help = ""
     vault_keys: tuple[str, ...] = ()
+    default_grants: tuple[str, ...] | None = None     # None = every read scope (least privilege); writes always need a grant
 
     def __init__(self, manager: "ConnectorManager"):
         self.m = manager
@@ -285,6 +286,9 @@ class Connector:
     def check(self) -> str:
         """One cheap real call proving the credentials work. Returns a short identity string."""
         raise NotImplementedError
+
+    def on_scope_change(self, scope: str, granted: bool) -> None:
+        """Hook: keep a connector's own settings in step with a grant/revoke."""
 
     def revoke_remote(self) -> str:
         """Revoke at the provider when the provider offers it. Returns what happened (honestly)."""
@@ -350,6 +354,8 @@ class ConnectorManager:
         c = self.connectors[cid]
         stored = self.cfg.get(f"connectors.{cid}.granted", None)
         if stored is None:
+            if c.default_grants is not None:
+                return set(c.default_grants)
             return {s.name for s in c.scopes if not s.write}           # least privilege: read-only until you grant more
         valid = {s.name for s in c.scopes}
         return {s for s in stored if s in valid}
@@ -359,6 +365,7 @@ class ConnectorManager:
         s = c.scope(scope)
         g = self.granted(c.id) | {s.name}
         self.cfg.set(f"connectors.{c.id}.granted", sorted(g))
+        c.on_scope_change(s.name, True)
         self.record(c.id, "grant", s.name, True)
         extra = " Each use still asks you first." if s.write else ""
         oauth = " This needs a fresh sign-in so the service grants it too: run connector.connect again." if s.provider else ""
@@ -369,6 +376,7 @@ class ConnectorManager:
         s = c.scope(scope)
         g = self.granted(c.id) - {s.name}
         self.cfg.set(f"connectors.{c.id}.granted", sorted(g))
+        c.on_scope_change(s.name, False)
         self.record(c.id, "revoke", s.name, True)
         return f"Revoked {c.title} '{s.name}'. It is refused from now on."
 

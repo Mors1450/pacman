@@ -317,7 +317,7 @@ class Triage(PMCase):
         self.assertLess(text.index("suspicious"), text.index("Needs you soon"))
         self.assertLess(text.index("Needs you soon"), text.index("Can wait"))
         self.assertIn("trying to instruct an AI", text)
-        self.assertIn("I never send email", text)
+        self.assertIn("I never send email without your OK", text)
 
     def test_empty_inbox(self):
         from pacman_ai.db import Database
