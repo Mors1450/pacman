@@ -4,7 +4,7 @@ system-tray icon and an optional global push-to-talk hotkey.
 Layout of this file (so it stays testable on a machine with no screen):
   DesktopController  - ALL the behaviour (sending, approvals, push-to-talk, emergency stop). Pure Python, unit-tested.
   Hotkey helpers     - parse "<ctrl>+<alt>+space" style strings.
-  run_window()       - a thin Tk view over the controller. Needs `sudo apt install python3-tk`.
+  run_window()       - an optional legacy Tk view over the controller (Tk must be present in the Python install).
   start_tray()       - optional tray icon (needs `pip install pystray pillow`).
   start_hotkey()     - optional global hotkey (needs `pip install pynput`; X11 only - on Wayland bind `pacman-ai ptt` in your desktop's keyboard settings).
 """
@@ -262,7 +262,7 @@ def run_window(app) -> int:
         import tkinter as tk
         from tkinter import messagebox, scrolledtext
     except ImportError:
-        print("  The window needs Tk: sudo apt install python3-tk\n  Opening the web dashboard instead (pacman-ai hud)...")
+        print("  The optional Tk window is unavailable in this Python install.\n  Opening the web dashboard instead (pacman-ai hud)...")
         from .. import cli
         return cli.cmd_hud(type("A", (), {"port": None})())
 

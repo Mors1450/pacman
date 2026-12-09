@@ -443,7 +443,6 @@ def cmd_explain(args):
 
 def cmd_voice_enroll(args):
     """Teach Pakman the sound of your voice (six sentences) so it can ignore other voices."""
-    import shutil
     import subprocess
     from .interface.voice import Voice
     from .security.voiceprint import ENROLL_SENTENCES, VoicePrint, capture_pcm
@@ -461,8 +460,9 @@ def cmd_voice_enroll(args):
             return capture_pcm(lambda: p.stdout.read(3200), max_secs)
         finally:
             p.kill()
-    if not (shutil.which("arecord") or shutil.which("parecord")):
-        print(f"  {RED}no way to record audio:{OFF} sudo apt install alsa-utils")
+    ok, why = v.check()
+    if not ok:
+        print(f"  {RED}voice input unavailable:{OFF} {why}")
         return 1
     if args.test:
         if not vp.enrolled():
@@ -525,16 +525,16 @@ def cmd_audit_self(args):
 
 def cmd_voice_tune(args):
     """Calibrate the microphone: measure the room's noise and your voice, then set how loud counts as speech."""
-    import shutil
     import subprocess
     from .config import Config
     from .interface.voice import Voice
     from .interface.voicetune import CHUNK, chunk_peaks, pauses, recommend, silence_secs_for
-    if not (shutil.which("arecord") or shutil.which("parecord")):
-        print(f"  {RED}no way to record audio:{OFF} sudo apt install alsa-utils")
-        return 1
     cfg = Config()
     v = Voice(cfg, lambda t: None)
+    ok, why = v.check()
+    if not ok:
+        print(f"  {RED}voice input unavailable:{OFF} {why}")
+        return 1
 
     def record(secs):
         p = subprocess.Popen(v._recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

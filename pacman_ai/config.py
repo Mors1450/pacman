@@ -130,7 +130,7 @@ DEFAULTS: dict = {
         "sapi_voice": "",                    # Windows built-in voice name (blank = the Windows default)
         "force_windows_voice": False,        # Settings > Voice: use the built-in Windows voice instead of Piper
         "hear_confirmed": False,             # you pressed Yes on "Can you hear me?" (until then the Pakman screen asks once per launch)
-        "piper_voice": "",                   # name of an installed voice in ~/.pacman/voices (see: pacman-ai voice-setup --list)
+        "piper_voice": "",                   # name of an installed voice in %APPDATA%\PacMan\voices (see: pacman-ai voice-setup --list)
         "speed": 1.0,                        # speaking speed (0.5 - 2.0); 1.0 is a calm, unhurried Jarvis pace
         "volume": 1.0, "pause": 0.14,        # voice loudness (0.05-1) and the gap between sentences (seconds)
         "vad_sensitivity": 6, "interrupt_sensitivity": 6,   # 1-10: how readily it notices you speaking / talking over it
