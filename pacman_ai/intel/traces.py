@@ -137,4 +137,8 @@ class Traces:
         return out
 
     def clear(self) -> int:
-        return self.db.run("DELETE FROM traces")
+        """Clear both training examples and detailed execution telemetry."""
+        count = self.db.run("DELETE FROM traces")
+        self.db.run("DELETE FROM trace_steps")
+        self.db.run("DELETE FROM trace_runs")
+        return count
