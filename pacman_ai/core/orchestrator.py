@@ -497,10 +497,14 @@ class Orchestrator:
                                  {"role": "assistant", "content": truncate(answer, 1500)}]
                 self.history[:] = self.history[-24:]
         try:
+            task_elapsed = time.time() - t0
             if self.traces:
                 self.traces.record_run(task.id, source, original, answer, ok, backend, model=model_used,
                                         agent=agent_choice.id, complexity=profile.complexity, domain=profile.domain,
-                                        elapsed=time.time() - t0, model_calls=calls, steps=steps)
+                                        elapsed=task_elapsed, model_calls=calls, steps=steps)
+            strategy = getattr(self.router, "strategy", None)
+            if strategy is not None and backend and backend != "offline":
+                strategy.record_task_arm(profile.complexity, backend, ok, task_elapsed)
             trusted_learning = source in LEARNING_SOURCES
             if trusted_learning:
                 self.memory.add_episode(source, prompt, answer, [s["tool"] for s in steps], ok)
