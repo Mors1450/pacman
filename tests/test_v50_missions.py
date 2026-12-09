@@ -2,6 +2,7 @@ import json
 import threading
 import time
 import unittest
+from unittest import mock
 
 from base import AlwaysYes, PMCase, Scripted
 from pacman_ai.core import offline
@@ -122,6 +123,22 @@ class Running(PMCase):
         self.assertEqual(after["parts"][0]["result"], "good checkpoint")
         self.assertEqual(after["parts"][1]["attempts"], 2)
         self.assertEqual(after["parts"][1]["result"], "recovered bad part")
+
+    def test_mission_parts_receive_specialist_role_ownership(self):
+        app = self.make_app()
+        with mock.patch.object(app.background, "start", side_effect=[901, 902]):
+            mission = app.missions.start(
+                "delegate specialist work",
+                ["research latest Windows security guidance", "debug this Python function"],
+            )
+        parts = app.missions.get(mission["id"])["parts"]
+        self.assertEqual(parts[0]["role_id"], "research_agent")
+        self.assertEqual(parts[0]["role_name"], "Research Agent")
+        self.assertEqual(parts[1]["role_id"], "software_engineer")
+        self.assertEqual(parts[1]["role_name"], "Software Engineer")
+        status = app.missions.status_text(mission["id"])
+        self.assertIn("<Research Agent>", status)
+        self.assertIn("<Software Engineer>", status)
 
     def test_unsplittable_runs_as_single(self):
         app = self.make_app()
