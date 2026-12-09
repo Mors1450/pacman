@@ -13,6 +13,8 @@ import threading
 import time
 
 from ..util import short
+from .agents import AgentDirector
+from .agent_team import role_for_choice
 
 MAX_PARTS = 5
 
@@ -47,6 +49,7 @@ def parse_plan(text: str) -> list[str]:
 class Missions:
     def __init__(self, db, background, router, bus, notifier=None):
         self.db, self.bg, self.router, self.bus, self.notifier = db, background, router, bus, notifier
+        self.agent_director = AgentDirector()
         self._lock = threading.Lock()
         self.live: dict[int, dict] = {}
         db.script("""CREATE TABLE IF NOT EXISTS missions(id INTEGER PRIMARY KEY, goal TEXT, status TEXT, result TEXT, parts TEXT, ts REAL);""")
@@ -77,7 +80,9 @@ class Missions:
             elif isinstance(item, dict) and str(item.get("prompt", "")).strip():
                 part = {"prompt": str(item["prompt"]), "bid": item.get("bid"), "status": str(item.get("status", "queued")),
                         "result": str(item.get("result", "")), "attempts": int(item.get("attempts", 0) or 0),
-                        "checkpoint": str(item.get("checkpoint", item.get("status", "queued")))}
+                        "checkpoint": str(item.get("checkpoint", item.get("status", "queued"))),
+                        "specialist_id": str(item.get("specialist_id", "")),
+                        "role_id": str(item.get("role_id", "")), "role_name": str(item.get("role_name", ""))}
                 out.append(part)
         return out
 
@@ -125,6 +130,12 @@ class Missions:
     def _launch(self, mission: dict, parts: list[dict]) -> int:
         launched = 0
         for part in parts:
+            if not part.get("role_id"):
+                choice = self.agent_director.select(part["prompt"])
+                role = role_for_choice(choice.id)
+                part["specialist_id"] = choice.id
+                if role is not None:
+                    part["role_id"], part["role_name"] = role.id, role.name
             if part["status"] not in ("queued", "interrupted"):
                 continue
             part["status"], part["checkpoint"], part["bid"] = "running", "launched", None
@@ -220,7 +231,8 @@ class Missions:
         sections = []
         for i, p in enumerate(m["parts"], 1):
             mark = {"done": "", "failed": " (FAILED)", "running": " (unfinished)"}.get(p["status"], "")
-            sections.append(f"[{i}] {short(p['prompt'], 90)}{mark}\n{p['result'].strip() or '(no result)'}")
+            owner = f" [{p['role_name']}]" if p.get("role_name") else ""
+            sections.append(f"[{i}]{owner} {short(p['prompt'], 90)}{mark}\n{p['result'].strip() or '(no result)'}")
         body = "\n\n".join(sections)
         if len(m["parts"]) > 1 and sum(len(p["result"]) for p in m["parts"]) > 400:
             try:
@@ -256,7 +268,8 @@ class Missions:
             return f"No mission #{mid}."
         lines = [f"Mission #{m['id']} [{m['status']}]: {short(m['goal'], 100)}"]
         for i, p in enumerate(m["parts"], 1):
-            lines.append(f"  {i}. [{p['status']}] {short(p['prompt'], 80)}")
+            owner = f" <{p['role_name']}>" if p.get("role_name") else ""
+            lines.append(f"  {i}. [{p['status']}]{owner} {short(p['prompt'], 80)}")
         if m["status"] != "running" and m.get("result"):
             lines += ["", m["result"]]
         return "\n".join(lines)
