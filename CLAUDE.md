@@ -215,3 +215,7 @@ Automate safe tests in a disposable Windows user session and verify actual state
 - New tool: add `T(...)` in `tools.py`, a test, an exam phrase in `core/exam.py`, and (if instant and safe) `FAST_TOOLS`. Offline rules go right after `rules = [` in `core/offline.py`; run the whole suite because earlier rules win and steal phrases.
 - New UI behaviour: edit `winapp/ui/*`, then run the browser test and look at a screenshot.
 - Every release: changelog line in `docs/ASSESSMENT.md`, tests green, commit with the attribution trailer, push, watch CI.
+
+## Shared engineering handoff
+
+Before making changes, read `docs/PAKMAN_ENGINEERING_HANDOFF.md`. It captures the current branch state, collaboration rules, privacy contract for execution traces, and the next tested engineering priorities. Fetch the latest branch head before editing because multiple contributors may be working on this PR.
