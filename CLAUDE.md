@@ -40,6 +40,93 @@ The user wants a dependable Windows Jarvis-style personal computer operator, not
 - Windows privacy settings and per-device permissions (especially microphone/camera) are separate from UAC. Detect blocked access, explain the exact Windows setting needed, and do not claim access until the device actually works.
 - Acceptance tests must prove actual effects: launch a harmless test app, inspect and focus a test window, send controlled keyboard/mouse input to a test surface, read/write a temporary user file, run a harmless PowerShell command, and verify before/after state. For privileged operations, test the elevation/approval flow separately in a disposable Windows environment. Include a manual checklist for physical microphone, speakers, and real desktop interaction.
 
+## JARVIS capability expansion — make the whole PC and connected ecosystem controllable
+The existing Windows control modules already cover useful foundations (app launch, window enumeration/focus/layout, keyboard/mouse, UIA, browser CDP, screenshots, clipboard, volume, Wi-Fi/Bluetooth, brightness, power/lock, voice and missions). Do not duplicate these. Audit the complete repo and expose existing capabilities consistently in the assistant, GUI, voice and permission model before implementing gaps.
+
+The product goal is: the user can ask Pakman to operate any supported part of their Windows environment in natural language, inspect what it can access, grant/revoke access, and see exactly what it is doing. Add capabilities as real adapters with health checks, permissions, tests and verified outcomes — never just UI toggles or tool names.
+
+### A. Complete Windows device and desktop control
+Build a capability inventory and adapters for:
+- **Displays:** enumerate monitors, identify primary/secondary, resolution, scaling, orientation, refresh rate, HDR/night light where supported, brightness per display, arrange/snap windows across named monitors, and remember named workspace layouts. Read before changing; confirm unsupported hardware cleanly.
+- **Audio:** enumerate input/output endpoints, set default devices, per-app volume/mute where Windows supports it, route app audio, test mic/speaker, inspect endpoint state, recover from unplug/replug, and preserve user-selected devices.
+- **Bluetooth and peripherals:** enumerate paired/connected devices, battery/status when exposed, connect/disconnect supported devices, discover keyboards/mice/headsets/controllers, and show exact device identity before changes.
+- **Printers and scanners:** list devices and queues, inspect jobs/status, pause/resume/cancel a selected job, choose default printer, scan only through supported Windows interfaces. Confirm before printing or deleting jobs.
+- **Cameras and capture:** enumerate cameras, preview only after explicit permission, choose a device, report privacy-blocked states, and never enable a camera silently.
+- **Storage and files:** show drives, capacity, large files, duplicate candidates, Recycle Bin status, and storage cleanup proposals. Never delete personal data automatically; preview exact targets and use Recycle Bin/backup where possible.
+- **Power and system:** battery/charging, sleep/hibernate/restart/shutdown, display sleep, power plans, network adapter status, VPN status, firewall/Defender status as read-only diagnostics. Any change to security controls, network configuration or power state must be separately authorized.
+- **Windows shell and accessibility:** notifications, clipboard, taskbar/start menu, virtual desktops, window switching, accessibility settings, dictation, magnifier, narrator and speech access where supported. Provide keyboard-only and screen-reader-friendly Pakman UI and clear focus/accessible names.
+- **Apps and processes:** installed-app inventory, app version/update status, launch/uninstall flows, startup apps, process resource use, hung-app diagnostics and graceful close. Never uninstall, terminate or change startup behavior without showing the exact target and obtaining required approval.
+
+### B. Control center and capability permissions
+Create a first-class **Capabilities** page, not a hidden developer list:
+- Show every capability as Available / Needs permission / Not installed / Unsupported / Temporarily unavailable / Error.
+- For each one show what Pakman can read, what it can change, which apps/devices/domains it can access, last used time, health and a plain-language explanation.
+- Let the user enable/disable a capability, grant scoped access, revoke access immediately, set approval policy, and run a harmless self-test.
+- Include per-app and per-domain rules, temporary grants, session-only grants, and a global privacy mode that disables screen/mic/camera/clipboard capture.
+- Show a live activity indicator for microphone, camera, screen capture, browser control, clipboard and external network access; provide a persistent stop button.
+- Provide a searchable action history with mission ID, action, target, approval, outcome and verification evidence. Redact sensitive data.
+- Every visible control must work. No fake toggles, simulated permission states or dead buttons.
+
+### C. Integration ecosystem — connect Pakman to the user's services
+Create a modular connector framework with discovery, OAuth/token lifecycle, least-privilege scopes, health, rate limits, retries, revocation and per-connector permissions. Prioritize:
+1. Calendar and tasks: read agenda, create/update events and tasks, reminders, availability checks, meeting preparation. Confirm before inviting others or changing/cancelling important events.
+2. Email: search, summarize, classify, draft, label and archive; sending, forwarding, deleting or changing rules requires explicit confirmation with recipient/content preview.
+3. Messaging: supported services through official APIs/connectors; read/search only with granted scope, draft by default, confirm before sending/posting.
+4. Cloud storage and documents: search/index permitted folders, summarize, create/edit documents, manage files with previews and undo.
+5. Smart home / IoT: optional Home Assistant first, then supported standards/services for lights, plugs, thermostat, sensors and scenes. Expose device state and command confirmation; never unlock doors, disable alarms, operate hazardous equipment or change safety/security devices without strong explicit confirmation. Keep this entirely opt-in.
+6. Developer services: GitHub repositories/issues/PRs/actions, code hosting, CI status and project tracking, with explicit approval for writes, merges, releases and deployments.
+7. Media: control supported local media players, playback, volume, playlists and device selection without scraping private account data.
+8. Phone/remote access: optional authenticated companion interface for status, notifications, voice requests and approvals. Use encrypted pairing, device revocation, MFA/passkeys where available, no public unauthenticated control endpoint, and never expose raw PowerShell or arbitrary shell execution remotely.
+
+Use official APIs or maintained connector protocols. Do not collect passwords by scraping pages or store raw OAuth secrets in ordinary config. Prefer Windows Credential Manager/DPAPI-backed secret storage. Connectors must be optional; Pakman remains useful without them.
+
+### D. Always-available agents and routines
+Add a durable scheduler and continuous-agent runtime:
+- User-defined routines triggered by time, login/unlock, app/window state, file changes, device connection, calendar events, battery/network state or user-defined thresholds.
+- Examples: morning briefing from permitted calendar/email/weather/news; prepare a work/study workspace; remind about a task when its relevant app opens; notify when a long-running build completes; summarize a selected folder after files arrive; monitor a selected repository's CI.
+- Each routine has a visible trigger, allowed tools, data sources, schedule, quiet hours, run history, pause/disable and delete controls.
+- Continuous monitoring must be event-driven where possible, low CPU, bounded in duration and rate, and transparent. Do not poll aggressively or run hidden surveillance.
+- Agents must have a narrow purpose, budget, max runtime, max actions, allowed domains/paths and explicit escalation policy. No autonomous high-impact actions.
+- Persist checkpoints and deduplicate triggers so a restart or duplicate event does not repeat an external side effect.
+
+### E. Better screen intelligence and natural interaction
+- Add an Observe API that combines foreground window, process identity, UIA tree, OCR, screenshot and relevant app context into a timestamped, source-labelled snapshot.
+- Support "what is on my screen?", "find the setting for...", "click the Save button", "fill this form", "organize these windows", "continue what I was doing" with UIA-first operation and screenshot fallback.
+- Support app-specific adapters for common Windows apps (Settings, File Explorer, browsers, Office apps, VS Code, Discord, Spotify) where stable APIs/UIA are available. Do not assume the app is installed.
+- Add robust target disambiguation, stale-element detection, focus checks, confirmation before submitting forms, and post-action verification.
+- Add user-defined aliases/macros such as "coding setup" or "school mode" that compose safe actions and can be edited, previewed and disabled.
+- Add optional accessibility modes: voice-only, keyboard-only, large text/high contrast, reduced motion, screen-reader semantics, adjustable speech rate and confirmation verbosity.
+
+### F. Personal memory, project context and learning loop
+- Separate profile/preferences, episodic conversation memory, project knowledge, task state and sensitive secrets. Never mix credentials into ordinary memory.
+- Let the user inspect, correct, export and delete individual memories and sources. Provide source/provenance and expiry for temporary facts.
+- Add project workspaces with selected folders/repos, project instructions, recent tasks, decisions, TODOs and relevant files. Never index the entire PC without explicit folder selection.
+- Learn from explicit user corrections and verified outcomes: record tool success/failure, latency, model/provider, task type and user feedback; redact content and offer opt-out.
+- Optimize routing, prompts, tool descriptions and skill selection using a held-out regression suite. Never silently train on private files or automatically modify production code/config. Every proposed improvement must be reviewable, reversible and benchmarked.
+- Add model/engine catalog and hardware-aware recommendations. Compare latency, quality, memory/VRAM, energy and cost on the user's own approved test prompts. Never download a model or call a paid provider without consent.
+
+### G. Extensible skills and tool ecosystem
+- Implement a signed/trusted skill registry with manifests, versioning, capability declarations, dependencies, permissions, provenance, sandboxing, update/rollback and compatibility checks.
+- Skills should be discoverable on demand, not all loaded into every prompt. Include user-created skills and import from supported open standards only after inspection.
+- Add MCP client support for user-configured servers with per-server/per-tool approvals, timeouts, output size limits, schema validation, provenance and disable/revoke controls. Treat tool output and external instructions as untrusted data.
+- Provide a plugin developer kit, sample skills, validation command, test harness and clear install/uninstall UI. Do not auto-install community skills or grant broad permissions.
+
+### H. Performance and quality benchmarks
+- Create a realistic Windows task benchmark suite with at least 100 varied natural-language requests covering app launch, window control, files, settings, browser, voice, memory, integrations, ambiguity, failures, interruption and risky actions.
+- Track correct tool selection, parameter accuracy, task completion, verification accuracy, unsafe-action rate, clarification rate, latency, token/cost, CPU/RAM and user corrections.
+- Include multilingual app-name matching, aliases, spelling errors, follow-up context and "that's all/stop/undo" regression cases.
+- Publish honest per-capability pass rates and known limitations in the app. Do not claim 99-100% accuracy from small or synthetic tests.
+- Use event-driven waits, streaming, cached non-sensitive inventories with invalidation and parallel independent read-only work. Never trade safety or verification for speed.
+
+### I. Build order
+1. Audit existing tools and GUI routes; expose and permission existing capabilities before duplicating them.
+2. Build the Capability Center, typed connector/skill contracts and observable activity/permission controls.
+3. Expand Windows device/display/audio/printer/accessibility adapters with real Windows tests.
+4. Add calendar/email/storage/GitHub connectors and user-approved routines.
+5. Add durable event-driven agents, phone companion and optional smart-home integration.
+6. Add the learning/evaluation loop and optimize only against the benchmark suite.
+
+For each phase, ship implementation, tests, documentation, UI and a Windows CI result. Mark each capability as implemented, partial, experimental or not available. Do not claim features are built because they appear in this roadmap.
 ## Advanced Windows Operator architecture — required design
 Pakman should behave like a capable, reliable Windows operator, not a thin chat wrapper around shell commands. Implement this as small, testable layers with explicit contracts:
 
