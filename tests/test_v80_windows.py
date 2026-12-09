@@ -244,7 +244,7 @@ class WindowsVoice(PMCase):
 
     def test_recorder_and_player_are_our_helpers_with_the_chosen_devices(self):
         vmod, v = self.voice()
-        with mock.patch.object(vmod, "IS_WIN", True):
+        with mock.patch.dict(os.environ, {}):
             rec = v._recorder()
             play = v._player(22050, 0.7)
         self.assertIn("record", rec)
@@ -256,7 +256,7 @@ class WindowsVoice(PMCase):
 
     def test_without_piper_it_uses_the_windows_voice_so_it_is_never_mute(self):
         vmod, v = self.voice()
-        with mock.patch.object(vmod, "IS_WIN", True):
+        with mock.patch.dict(os.environ, {}):
             self.assertEqual(v.engine(), "sapi")
             cmd, player = v._tts_cmds("hi")
         self.assertIsNone(player)
@@ -274,7 +274,7 @@ class WindowsVoice(PMCase):
 
     def test_check_asks_for_the_audio_library_not_linux_tools(self):
         vmod, v = self.voice()
-        with mock.patch.object(vmod, "IS_WIN", True), mock.patch.dict(sys.modules, {"sounddevice": None}):
+        with mock.patch.dict(os.environ, {}), mock.patch.dict(sys.modules, {"sounddevice": None}):
             ok, why = v.check()
         self.assertNotIn("alsa", why)
         self.assertIn("audio library", why)
@@ -297,7 +297,7 @@ class WindowsVoice(PMCase):
 
         v.engine = lambda: "piper"
         v._tts_cmds = lambda text: (["piper.exe"], ["Pakman.exe", "--pm-helper", "play"])
-        with mock.patch.object(vmod, "IS_WIN", True), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
+        with mock.patch.dict(os.environ, {}), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
             v._say_now("hello")
         self.assertIn("powershell.exe", calls)
         self.assertIn("used the Windows voice", v.last_error)
@@ -318,7 +318,7 @@ class WindowsVoice(PMCase):
             def kill(self): pass
 
         v._tts_cmds = lambda text: (["piper.exe"], ["Pakman.exe", "--pm-helper", "play"])
-        with mock.patch.object(vmod, "IS_WIN", True), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
+        with mock.patch.dict(os.environ, {}), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
             v._say_now("hello")
         self.assertNotIn("powershell.exe", calls)
 

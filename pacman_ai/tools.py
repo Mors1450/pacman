@@ -1335,7 +1335,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 f"Open alerts (24h): {s['alerts'] or 'none'}  |  processes: {s['processes']}  |  listening ports: {s['listeners']}\n"
                 f"Sandbox: {app.sandbox.describe()}  |  vault: {s['vault']}  |  autonomy: {cfg.get('security.autonomy')}")
     T("security.status", "Guardian status and open alerts", {}, _status, 0)
-    T("security.scan", "Quick security/hardening audit of this machine", {},
+    T("security.scan", "Security check of this PC: Defender, Windows Firewall, UAC, Remote Desktop, Guest account, updates, open ports", {},
       lambda: scans.format_audit(scans.quick_audit(app.security.net, app.vault, app.audit, app.sandbox)), 1)
     T("security.scan_files", "Scan folders for suspicious files (temp executables, droppers, SUID, EICAR...)", {"paths?": "comma-separated folders (default: configured)", "deep?": "true to also run ClamAV"},
       lambda paths="", deep=False: _scan_files(app, paths, _truthy(deep)), 1)

@@ -99,6 +99,7 @@ class Detection(PMCase):
         app.security.ack()
         self.assertEqual(app.security.status()["level"], "GREEN")
 
+    @unittest.skipUnless(os.name == "nt", "real Windows process/network monitors (Unit-Windows evidence)")
     def test_network_and_process_monitors_run(self):
         app = self.make_app()
         app.security.tick()
