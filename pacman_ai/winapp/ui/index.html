@@ -319,6 +319,17 @@
           <label class="check"><input type="checkbox" id="ph-push"> Send alerts to my phone</label>
           <div class="row"><input id="ph-time" placeholder="Morning briefing time, like 08:00"><button id="ph-set" class="primary">Save</button><button id="ph-brief" class="ghost">Send briefing now</button></div>
           <div id="ph-msg" class="small"></div></div>
+        <div class="card"><h3>Wi-Fi companion (phone page)</h3>
+          <div class="dim small">Off by default. When on, Pakman serves a private HTTPS page on your home network only (not the internet). A paired phone can see tasks and alerts, ask Pakman things, approve or deny each risky action, and press Emergency Stop. It can never run commands, administrator jobs or anything with your secrets, and it can't resume after a stop.</div>
+          <div class="row"><button id="rc-on" class="primary">Turn on</button><button id="rc-off" class="ghost">Turn off</button><button id="rc-pair" class="primary">Get pairing code</button></div>
+          <div id="rc-state" class="big"></div>
+          <div id="rc-url" class="small"></div>
+          <div id="rc-fp" class="small"></div>
+          <div id="rc-code" class="big"></div>
+          <div class="dim small">On the phone open the address above, check the certificate fingerprint matches, then type the code (valid 5 minutes, one use).</div>
+          <div id="rc-devs"></div>
+          <div class="row"><button id="rc-revall" class="ghost">Unpair every phone</button><button id="rc-cert" class="ghost">New certificate</button></div>
+          <div id="rc-msg" class="small"></div></div>
         <div class="card"><h3>AI calls for you</h3>
           <div class="dim small">An AI voice phones a business for you (book a table, ask opening hours, move an appointment) and tells you what was agreed. It says it's an AI assistant calling for you, never gives payment details, and Pakman asks you before every call. Needs a Bland AI account (bland.ai, about 9 cents a minute).</div>
           <div class="row"><input id="ac-key" type="password" placeholder="Bland API key" autocomplete="off"><button id="ac-save">Save key</button></div>

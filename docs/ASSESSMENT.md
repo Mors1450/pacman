@@ -42,6 +42,7 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- Phone companion (docs/COMPANION.md): off-by-default HTTPS page on your Wi-Fi with one-time pairing codes, hashed per-device secrets, HMAC-signed requests (replay + clock-skew checks), lockout, instant revoke/panic. The remote policy never allows shell/sandbox/admin/secret/deferred-job tools from a phone. Approvals are bound to one request id + action digest + expiry. The Telegram bot shares the device list and gets inline Allow/Deny buttons. Evidence: Unit (real TLS on 127.0.0.1); unproven on a real phone/Wi-Fi.
 - Echo cancellation, mic auto-gain, voice doctor, find-my-mic, quiet mode, dictation.
 - Quieter security alerts, Windows masquerade detection, grouped scan results.
 - Memory tab (view/edit/forget), abilities list, tool test grid, Jarvis exam, daily self-exam.
