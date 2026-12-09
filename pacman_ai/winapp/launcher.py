@@ -98,6 +98,7 @@ class Runtime:
                          lambda: bool(self.app.cfg.get("voice.enabled")))
         has_tray = self.tray.start()
         self._start_hotkey()
+        self._start_orb()
         hidden = has_tray and (self.background or bool(self.app.cfg.get("app.start_minimized", False)))
         if not hidden:                                     # no tray means no way to get a hidden window back, so it is always shown then
             self.show()
@@ -227,6 +228,19 @@ class Runtime:
         if self.tray and ev.get("kind") in ("alert", "reminder", "proactive") and not (self.window and self.window.poll() is None):
             self.tray.notify(str(ev.get("message") or ev.get("text") or ""))
 
+    def _start_orb(self) -> None:
+        """The always-on-top status pill (mic light, what Pakman is doing, STOP). Settings > Status orb hides/shows it live."""
+        from .orb import Orb
+
+        def stop_or_resume():
+            if self.app.guardian.estopped:
+                self.gui.ctl.resume()
+            else:
+                self.gui.ctl.emergency_stop()
+        self.orb = Orb(self.gui.orb_state, stop_or_resume, self.show, visible=lambda: bool(self.app.cfg.get("app.orb", True)))
+        ok = self.orb.start()
+        self.app.audit.log("orb", ok=ok, note=self.orb.error)
+
     def quit(self) -> None:
         self.stop.set()
         if getattr(self, "morning", None):
@@ -240,6 +254,8 @@ class Runtime:
                 self.hud.stop()
             if self.hotkey:
                 self.hotkey.stop()
+            if getattr(self, "orb", None):
+                self.orb.stop()
             if self.tray:
                 self.tray.stop()
             if self.window is not None and self.window.poll() is None:

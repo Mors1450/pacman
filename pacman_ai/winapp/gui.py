@@ -25,7 +25,7 @@ PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"
 
 # setting key -> (kind, extra).  Only these can be changed from the page; everything is validated.
 SETTINGS: dict[str, tuple[str, object]] = {
-    "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.openai_compatible_url": ("url", 240),
+    "app.orb": ("bool", None), "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.openai_compatible_url": ("url", 240),
     "brain.openai_compatible_model": ("str", 120), "brain.openai_compatible_vision": ("bool", None),
     "brain.openai_url": ("url", 240), "brain.openai_model": ("str", 120), "brain.openai_vision": ("bool", None),
     "brain.gemini_url": ("url", 240), "brain.gemini_model": ("str", 120), "brain.gemini_vision": ("bool", None),
@@ -653,6 +653,31 @@ class GuiApi:
             return f"Hearing: Vosk only ({why})"
         except Exception:  # noqa: BLE001
             return ""
+
+    def orb_state(self) -> dict:
+        """The cheap status the always-on-top orb polls twice a second (no transcripts, no dashboard)."""
+        a = self.app
+        v = getattr(a, "voice", None)
+        speaking = False
+        try:
+            speaking = bool(v.is_busy()) if v else bool(getattr(a, "_tts", None) and a._tts.is_busy())
+        except Exception:  # noqa: BLE001
+            pass
+        wb = getattr(a, "webagent", None)
+        try:
+            browser = bool(wb is not None and wb.alive() and wb.url)
+        except Exception:  # noqa: BLE001
+            browser = False
+        try:
+            n = len(a.broker.pending())
+        except Exception:  # noqa: BLE001
+            n = 0
+        n += 1 if self.ctl.pending_approval() else 0
+        mic_on = bool(v is not None and getattr(v, "_thread", None) and v._thread.is_alive())
+        return {"estop": a.guardian.estopped, "listening": mic_on,
+                "hearing": bool(v is not None and getattr(v, "listening", False)), "speaking": speaking,
+                "busy": bool(self._busy) or self.ctl.busy, "status": self.ctl.status_line(), "approvals": n, "browser": browser,
+                "screen": bool(getattr(a, "screen_watching", False))}
 
     def state(self) -> dict:
         a = self.app
