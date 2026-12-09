@@ -94,6 +94,27 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "needs review"):
             restored.retry("action")
 
+    def test_failed_dependencies_block_descendants_and_recover_after_retry(self):
+        graph = MissionGraph([
+            AgentTask("research", "research_agent", "Gather evidence", max_attempts=2),
+            AgentTask("analyze", "intelligence_analyst", "Analyze evidence", ("research",)),
+            AgentTask("verify", "verification_agent", "Verify analysis", ("analyze",)),
+        ])
+        graph.start("research")
+        graph.finish("research", ok=False, error="source unavailable")
+        self.assertEqual(graph.ready(), [])
+        self.assertEqual(graph.tasks["analyze"].status, "blocked")
+        self.assertEqual(graph.tasks["verify"].status, "blocked")
+
+        graph.retry("research")
+        graph.start("research")
+        graph.finish("research", ok=True, result="Evidence recovered")
+        self.assertEqual([task.id for task in graph.ready()], ["analyze"])
+        self.assertEqual(graph.tasks["verify"].status, "blocked")
+        graph.start("analyze")
+        graph.finish("analyze", ok=True, result="Analysis complete")
+        self.assertEqual([task.id for task in graph.ready()], ["verify"])
+
     def test_cannot_start_blocked_or_over_limit_tasks(self):
         graph = MissionGraph([
             AgentTask("one", "research_agent", "One"),
