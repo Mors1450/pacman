@@ -220,8 +220,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda goal, max_steps=40: app.screen_agent.run(goal, _num(max_steps, 40, int)),
       lambda a: (3, "Pakman will control your mouse and keyboard to: " + short(str(a.get("goal", "")), 120)))
     T("school.sync", "Pull assignments and grades from the school's Canvas and list what is due", {},
-      lambda: app.school.sync() if app.school.configured() else
-      ("Canvas isn't connected (pacman-ai school setup), so this is just the homework I have on record:\n" + app.school.format_open()), 1, untrusted=True)
+      lambda: app.school.sync() if app.school.configured() else (_web_find("school", "homework") if "school" in (cfg.get("browser.sites", {}) or {}) else
+      ("I don't know your school site yet. Tell me once, like: 'my school site is classroom.google.com', and I'll go on it, find your homework and read it.\n"
+       "Homework I have on record:\n" + app.school.format_open())), 1, untrusted=True)
     T("school.homework", "List open homework sorted by due date", {}, lambda: app.school.format_open(), 0)
     T("school.grades", "Show current course grades (from the last sync)", {}, lambda: app.school.grades_text(), 0)
     T("school.add", "Record a homework item (e.g. found on a school page)", {"course": "class name", "title": "assignment", "due?": "e.g. 'friday 5pm'"},
@@ -1065,6 +1066,37 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("browser.back", "Go back a page in Pakman's browser", {}, lambda: _wb().back(), 1, untrusted=True)
     T("browser.snap", "Screenshot the page in Pakman's browser (returns the file path)", {}, lambda: "saved " + _wb().screenshot(), 1)
     T("browser.close", "Close Pakman's browser window", {}, lambda: _wb().close(), 1)
+    def _scroll(direction="down", screens=0.85):
+        s = getattr(app, "webagent", None)
+        if s is not None and s.alive() and s.url:                     # Pakman's own browser is open: scroll that page
+            return s.scroll(str(direction), _num(screens, 0.85, float))
+        d = str(direction).lower()
+        if d not in ("up", "down"):
+            raise ValueError("I can only scroll up or down in the window in front (top/bottom works in Pakman's browser)")
+        return mouse.scroll(d, max(1, int(_num(screens, 0.85, float) * 5)))   # otherwise the window in front, like the mouse wheel
+    T("browser.scroll", "Scroll the page you're looking at (Pakman's browser if it's open, else the window in front)",
+      {"direction?": "down|up|top|bottom", "screens?": "how far, in screens (default 0.85)"}, _scroll, 1)
+    T("browser.read_all", "Read the WHOLE page in Pakman's browser, scrolling down through it as it reads (long pages, feeds, lists)", {"max_chars?": "limit"},
+      lambda max_chars=12000: _wb().read_all(_num(max_chars, 12000, int)), 1, untrusted=True)
+    T("browser.open_link", "Open the link or tab on the current page by its name ('assignments', 'order history', 'standings'); never submit/buy/send buttons",
+      {"name": "words on the link"}, lambda name: _wb().open_link(str(name)), 1, untrusted=True)
+
+    def _web_find(site, what=""):
+        from .computer import webtask
+
+        def say(t):
+            if t.startswith("Please sign in") and cfg.get("voice.speak_replies", True):
+                try:
+                    app.mouth().speak(t, follow=True)
+                except Exception:  # noqa: BLE001
+                    pass
+        return webtask.find(_wb(), cfg, str(site), str(what or ""), say, _num(cfg.get("browser.sign_in_wait", 180), 180, float))
+    T("browser.find", "Go on a website (saved nickname like 'school' or an address), wait for you to sign in if needed, open the part matching "
+      "WHAT (homework, orders, grades, messages, scores...), scroll through it reading everything, and return it so you can answer or help. Read-only",
+      {"site": "saved site name or address", "what?": "what to look for there"}, _web_find, 1, untrusted=True)
+    T("browser.site_save", "Remember a website by a nickname ('my school site is classroom.google.com')", {"name": "nickname", "url": "address"},
+      lambda name, url: __import__("pacman_ai.computer.webtask", fromlist=["x"]).save_site(cfg, name, url), 1)
+    T("browser.sites", "List the websites saved by nickname", {}, lambda: __import__("pacman_ai.computer.webtask", fromlist=["x"]).list_sites(cfg), 0)
     T("browser.open", "Open a URL in your real web browser", {"url": "http(s) URL"}, lambda url: browser.open_url(url), 1)
     T("browser.fetch", "Read a web page as text", {"url": "http(s) URL", "max_chars?": "limit"},
       lambda url, max_chars=8000: browser.read_page(url, _num(max_chars, 8000, int)), 1, untrusted=True)

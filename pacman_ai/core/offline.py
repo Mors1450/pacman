@@ -149,6 +149,15 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:my|the) ([a-z][\w ]{1,28}?) (?:site|page|website|portal) is (?:at )?((?:https?://)?[\w-]+(?:\.[\w-]+)+\S*)$",
+         lambda m: _tool("browser.site_save", {"name": m.group(1), "url": m.group(2)})),
+        (r"^(?:go|get|hop) (?:on|onto|to|into) (?:my |the )?(.+?) (?:and|then|to) (?:check|find|look at|look for|read|see|show me|get|tell me)(?: me)?(?: what)? (?:my |the |what |what's |whats )?(.+?)(?: is| are)?$",
+         lambda m: _tool("browser.find", {"site": m.group(1), "what": m.group(2)}, "On it")),
+        (r"^(?:go on|go to|open|pull up) my ([a-z][\w ]{1,28}?) (?:page|site|website|portal)$", lambda m: _tool("browser.find", {"site": m.group(1)}, "On it")),
+        (r"^scroll (up|down)(?: a (?:bit|little)| more| some)?$|^scroll (?:to )?the (top|bottom)$|^(?:go to )?the (top|bottom) of the page$",
+         lambda m: _tool("browser.scroll", {"direction": m.group(1) or m.group(2) or m.group(3)})),
+        (r"^read (?:me )?(?:the )?(?:whole|entire|full|rest of the) page$|^read (?:the )?(?:whole|entire) thing$", lambda m: _tool("browser.read_all", {})),
+        (r"^(?:open|click|go to) (?:the )?(.{2,40}?) (?:tab|link|section)$", lambda m: _tool("browser.open_link", {"name": m.group(1)})),
         (r"^(block|unblock) (?:the )?(?:website |site )?(?:https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})/?(?: on (?:this|my) (?:pc|computer|laptop))?$",
          lambda m: _tool("admin.block_site", {"domain": m.group(2), **({"unblock": True} if m.group(1) == "unblock" else {})})),
         (r"^(restart|stop|start) (?:the )?(.{2,40}?) service$", lambda m: _tool("admin.service", {"name": _SERVICES.get(m.group(2).lower(), m.group(2)), "action": m.group(1)})),

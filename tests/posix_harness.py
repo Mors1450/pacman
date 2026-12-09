@@ -80,6 +80,9 @@ def install() -> None:
     from pacman_ai.dev import sandbox
     ORIGINAL.setdefault("_job", sandbox._job)
     sandbox._job = lambda mem_mb: NoJob()
+    if hasattr(os, "geteuid") and os.geteuid() == 0:   # containers run as root: Chromium needs --no-sandbox there (tests only)
+        from pacman_ai.computer import autobrowser
+        autobrowser.Session.EXTRA_ARGS = ["--no-sandbox"]
     from pacman_ai.computer import terminal
     ORIGINAL.setdefault("shell_argv", terminal.shell_argv)
     terminal.shell_argv = lambda command: ["sh", "-c", command]
