@@ -45,8 +45,16 @@ ROLE_ALIASES = {
     "screen_operator": "windows_operator",
     "computer_operator": "windows_operator",
     "vision_analyst": "intelligence_analyst",
+    "music_operator": "windows_operator",
     "generalist": "mission_director",
 }
+
+
+
+def role_for_choice(choice_id: str) -> RoleManifest | None:
+    """Resolve an existing specialist selector to its canonical seven-role contract."""
+    canonical = ROLE_ALIASES.get(str(choice_id), str(choice_id))
+    return ROLE_BY_ID.get(canonical)
 
 
 @dataclass
