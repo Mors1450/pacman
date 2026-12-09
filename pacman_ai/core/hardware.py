@@ -35,7 +35,8 @@ class Hardware:
 def _run(argv, timeout=6) -> str:
     try:
         from ..compat import CREATE_NO_WINDOW
-        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, creationflags=CREATE_NO_WINDOW).stdout
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+                              creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0).stdout   # 0 only for the unit-test container
     except (OSError, subprocess.SubprocessError, ImportError):
         return ""
 

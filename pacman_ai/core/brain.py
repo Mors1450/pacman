@@ -293,8 +293,9 @@ class OllamaBackend(Backend):
         so this never adds a detection delay to a request; with no usable GPU nothing changes (a bigger model on the CPU is slower,
         not smarter-in-practice)."""
         want = str(self.cfg.get("brain.hard_model", "") or "")
-        if want:
-            hit = next((m for m in models if m == want or m.split(":")[0] == want.split(":")[0]), None)
+        if want:                                     # exact tag first: "qwen2.5:32b" must not resolve to an installed qwen2.5:14b
+            hit = next((m for m in models if m == want), None) or \
+                (next((m for m in models if m.split(":")[0] == want), None) if ":" not in want else None)
             return hit if hit and hit != configured else None
         if not self.cfg.get("brain.auto_strong", True) or not configured:
             return None
