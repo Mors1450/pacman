@@ -113,6 +113,20 @@ class ParallelMissionCheckpoints(PMCase):
         self.assertEqual([p["attempts"] for p in m["parts"]], [1, 2])
         self.assertEqual(m["parts"][1]["result"], "flaky recovered")
 
+    def test_read_only_parts_are_retry_safe_across_restart(self):
+        app = self.make_app()
+        self.script(app, [{"final": "a"}, {"final": "b"}])
+        parts = [{"prompt": "look up a", "bid": 3, "status": "running", "result": "", "attempts": 1, "checkpoint": "launched", "retry_safe": True},
+                 {"prompt": "look up b", "bid": 4, "status": "done", "result": "kept", "attempts": 1, "checkpoint": "completed", "retry_safe": True}]
+        mid = app.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)", ("g", "running", "", json.dumps(parts), time.time()))
+        app2 = self.make_app()
+        self.script(app2, [{"final": "a again"}])
+        self.assertIn("restarted 1", app2.missions.resume(mid))                    # explicit retry_safe boolean: no extra flag needed
+        self.wait(app2, mid)
+        done = app2.missions.get(mid)
+        self.assertEqual([p["result"] for p in done["parts"]], ["a again", "kept"])
+        self.assertTrue(all(p["bid"] is None or p["status"] == "done" for p in done["parts"]))
+
     def test_parts_with_side_effects_are_not_auto_retried(self):
         app = self.make_app()
         from pacman_ai.core.missions import Missions
@@ -193,7 +207,9 @@ class ParallelMissionCheckpoints(PMCase):
         seen2 = []
         orig2 = app2.background.orch.run
         app2.background.orch.run = lambda prompt, **k: (seen2.append(prompt), orig2(prompt, **k))[1]
-        self.assertIn("restarted 1", app2.missions.resume(r["id"]))
+        self.assertIn("retry_interrupted=true", app2.missions.resume(r["id"]))      # not retry-safe: never re-run implicitly
+        self.assertEqual(seen2, [])
+        self.assertIn("restarted 1", app2.missions.resume(r["id"], retry_interrupted=True))
         end = time.time() + 10
         while app2.missions.get(r["id"])["status"] == "running" and time.time() < end:
             time.sleep(0.05)
