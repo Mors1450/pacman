@@ -65,6 +65,32 @@ class Running(PMCase):
         self.assertEqual(m["status"], "partial")
         self.assertIn("FAILED", m["result"])
 
+    def test_interrupted_mission_keeps_completed_checkpoints_and_can_resume(self):
+        app = self.make_app()
+        self.script(app, [{"final": "resumed successfully"}] * 2)
+        parts = [
+            {"prompt": "already finished", "bid": None, "status": "done", "result": "kept result",
+             "attempts": 1, "checkpoint": "completed"},
+            {"prompt": "finish remaining work", "bid": 9999, "status": "running", "result": "",
+             "attempts": 1, "checkpoint": "launched"},
+        ]
+        mid = app.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)",
+                         ("recover this mission", "running", "", json.dumps(parts), time.time()))
+        from pacman_ai.core.missions import Missions
+        app.missions = Missions(app.db, app.background, app.router, app.bus, app.notifier)
+        recovered = app.missions.get(mid)
+        self.assertEqual(recovered["status"], "interrupted")
+        self.assertEqual(recovered["parts"][0]["result"], "kept result")
+        self.assertEqual(recovered["parts"][1]["status"], "interrupted")
+        message = app.missions.resume(mid)
+        self.assertIn("restarted 1", message)
+        self.wait(app, mid)
+        finished = app.missions.get(mid)
+        self.assertEqual(finished["status"], "done")
+        self.assertIn("kept result", finished["result"])
+        self.assertIn("resumed successfully", finished["result"])
+        self.assertIsNotNone(app.registry.get("mission.resume"))
+
     def test_unsplittable_runs_as_single(self):
         app = self.make_app()
         self.script(app, [{"final": "ok"}] * 3)
