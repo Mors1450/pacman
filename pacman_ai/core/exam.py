@@ -51,6 +51,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("type pizza near me into 2", {"browser.type"}), ("read this page", {"browser.page"}),
     ("send my morning briefing to my phone", {"phone.push_briefing"}), ("message my phone saying the build finished", {"phone.push"}),
     ("install skill https://github.com/o/r/blob/main/SKILL.md", {"skillpack.install"}),
+    ("what accounts are connected", {"connector.list"}), ("show my event rules", {"eventrule.list"}), ("what are you watching", {"events.status"}),
     ("who just messaged me", {"notifications.recent"}), ("any new messages on discord", {"notifications.recent"}), ("what did i miss", {"notifications.recent"}),
     ("you can read my notifications", {"notifications.allow"}),
     ("review skill github:o/r@0123456789abcdef0123456789abcdef01234567/focus", {"skills.inspect"}), ("run the focus-setup skill", {"skills.run"}),

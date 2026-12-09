@@ -223,6 +223,10 @@ def _intent(text: str) -> dict | None:
         (r"^(?:find|show me|where is) (?:the )?(.{2,40}?) (?:button|link|box|field) on (?:this|the) page$", lambda m: _tool("browser.controls", {"kind": "all"})),
         (r"^skip (?:this|that) one$", lambda m: _tool("media.control", {"action": "next"}, "Skipping to the next song.")),
         (r"^what(?:'s| is) my (favou?rite [a-z ]{3,30}|[a-z]+'?s? (?:name|birthday))$", lambda m: _tool("memory.search", {"query": m.group(1)})),
+        (r"^(?:what|which) (?:services|accounts) (?:are|have you got|do you have) (?:connected|linked)(?: to you)?$|^(?:show )?(?:my )?connectors?(?: status)?$"
+         r"|^connector status$", lambda m: _tool("connector.list", {})),
+        (r"^(?:list|show)(?: me)? (?:my )?event rules$|^what event rules do i have$", lambda m: _tool("eventrule.list", {})),
+        (r"^what are you watching(?: for)?(?: right now)?$|^(?:show )?event (?:watchers|status)$", lambda m: _tool("events.status", {})),
         (r"^(?:who|anyone|anybody|did anyone|did anybody)(?: just| recently)? (?:message|messaged|text|texted|dm|dmed|dm'd|ping|pinged|email|emailed|call|called|wrote to|write to|tag|tagged) me(?: on ([a-z]+))?$"
          r"|^(?:any|got any) (?:new )?(?:messages|notifications|texts|dms)(?: on ([a-z]+))?$|^what did i miss$|^(?:read|check|show) (?:me )?my notifications$"
          r"|^any(?:thing)? new on ([a-z]+)$",
