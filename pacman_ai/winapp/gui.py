@@ -670,11 +670,15 @@ class GuiApi:
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
 
     def devices(self) -> dict:
-        from . import audio
+        from . import audio, device_inventory
         try:
-            return audio.list_devices()
+            result = audio.list_devices()
         except Exception as e:  # noqa: BLE001
-            return {"inputs": [], "outputs": [], "error": f"{type(e).__name__}: {e}"}
+            result = {"inputs": [], "outputs": [], "audio_error": f"{type(e).__name__}: {e}"}
+        # Hardware inventory is read-only; each Windows subsystem reports its own
+        # error so a missing printer/camera cmdlet cannot hide audio or storage.
+        result["hardware"] = device_inventory.inventory()
+        return result
 
     def voices(self) -> dict:
         v = self.app.voice
