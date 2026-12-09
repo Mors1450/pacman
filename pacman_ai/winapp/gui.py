@@ -47,7 +47,6 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "briefing.morning": ("enum", ("off", "time", "wake")), "briefing.morning_time": ("hhmm", 5),
     "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "app.hotkey_opens": ("enum", ("mini", "main")), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None),
     "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
-    "learning.record_execution_details": ("bool", None),   # opt-in detailed task traces (handoff trace privacy contract)
 }
 RESTART_VOICE = {"voice.vosk_model", "voice.vad_sensitivity", "voice.interrupt_sensitivity", "voice.barge_in", "voice.enabled", "audio.input_device", "audio.output_device", "audio.mic_gain", "voice.wake_words", "voice.speaker_mode", "voice.wake_free"}
 POLICIES = ("allow", "ask", "deny")
