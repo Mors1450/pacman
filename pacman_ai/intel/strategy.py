@@ -53,11 +53,12 @@ class StrategyOptimizer:
         priors = priors or {}
         rows = {r["arm"]: r for r in self.db.query("SELECT * FROM arm_stats WHERE ctx=?", (ctx,))}
         task_rows = {r["arm"]: r for r in self.db.query("SELECT * FROM task_arm_stats WHERE ctx=?", (ctx,))}
-        total = sum(r["n"] for r in task_rows.values()) or sum(r["n"] for r in rows.values())
+        use_task_outcomes = bool(task_rows)
+        total = sum(r["n"] for r in task_rows.values()) if use_task_outcomes else sum(r["n"] for r in rows.values())
         scored = []
         for a in arms:
-            # Prefer whole-task outcomes when available; legacy per-tool feedback remains the cold-start prior.
-            r = task_rows.get(a) or rows.get(a, {"n": 0, "ok": 0})
+            # Once whole-task outcomes exist, every provider is compared on that same signal.
+            r = task_rows.get(a, {"n": 0, "ok": 0}) if use_task_outcomes else rows.get(a, {"n": 0, "ok": 0})
             rate = (r["ok"] + 1) / (r["n"] + 2)                      # Laplace-smoothed success rate
             explore = 0.25 * math.sqrt(math.log(total + 1) / (r["n"] + 1))
             scored.append((priors.get(a, 0.0) + rate - 0.5 + explore, a))
