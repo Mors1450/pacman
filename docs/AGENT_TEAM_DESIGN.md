@@ -69,6 +69,7 @@ The repository now contains `pacman_ai/core/agent_team.py`, which provides:
 - A shared `AgentTask` contract with role, objective, dependencies, status, attempt budget, result and evidence.
 - A deterministic dependency graph that rejects unknown roles, missing dependencies, duplicate IDs and cycles, and maps existing specialist choices to canonical team roles in the orchestrator.
 - A ready-task scheduler with a hard concurrency ceiling of five (default three).
+- Existing mission subtasks receive a canonical specialist/team-role owner, persisted in mission checkpoints and shown in mission status.
 - Explicit start, finish, bounded retry, pending-task cancellation and serializable snapshots with checkpoint restoration; interrupted work is never silently re-executed and requires an explicit retry-safe policy.
 
 This is the coordination foundation, not the complete seven-worker runtime. It does not create separate model sessions, dispatch worker tools, or persist graph snapshots to the mission database yet. Independent real-world verification is still a planned role workflow, not an automated guarantee. The existing orchestrator remains the sole model/tool execution path; Guardian, approvals, audit and Emergency Stop remain authoritative. Do not present this foundation as seven autonomous agents already operating.
