@@ -826,7 +826,12 @@ class GuiApi:
         if latency is None:
             return {"summary": {"requests": 0}, "advice": ["Performance telemetry is not available in this runtime."],
                     "text": "Performance telemetry is not available in this runtime."}
-        return {"summary": latency.summary(), "advice": latency.advice(), "text": latency.text()}
+        traces = getattr(getattr(self.app, "traces", None), "run_report", None)
+        try:
+            trace_report = traces() if callable(traces) else {"total": 0, "completed": 0, "failed": 0, "by_provider": [], "recent": []}
+        except Exception:
+            trace_report = {"total": 0, "completed": 0, "failed": 0, "by_provider": [], "recent": []}
+        return {"summary": latency.summary(), "advice": latency.advice(), "text": latency.text(), "traces": trace_report}
 
     def activity(self) -> dict:
         a = self.app
