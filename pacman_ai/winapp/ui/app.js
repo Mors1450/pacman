@@ -723,6 +723,41 @@ async function loadSystem(){
 }
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{ clearInterval(sysTimer); sysTimer=null; if(b.dataset.tab==='health'){ loadSystem(); sysTimer=setInterval(loadSystem,3000) } }));
 
+// ---- Capability Center: read-only inventory; policy edits remain in Security
+let capabilityRows = [];
+async function loadCapabilities(){
+  const summary=$('cap-summary'), state=$('cap-state'), cats=$('cap-categories');
+  if(!summary || !state || !cats) return;
+  summary.textContent='Loading registered capabilities…'; state.textContent='';
+  try{
+    const data=await api('/api/app/capabilities');
+    capabilityRows=data.tools||[];
+    summary.textContent=data.tool_count+' registered tools · '+data.category_count+' categories';
+    state.textContent='Platform: '+data.platform+' · Autonomy: '+data.autonomy+' · Emergency stop: '+(data.emergency_stop?'ACTIVE':'off');
+    clear(cats);
+    for(const row of data.categories||[]) cats.append(el('div','secrow',row.name+' · '+row.count));
+    renderCapabilities();
+  }catch(e){ summary.textContent='Could not load capability inventory'; state.textContent=e.message; state.className='small bad' }
+}
+function renderCapabilities(){
+  const box=$('cap-tools'); if(!box) return; clear(box);
+  const q=($('cap-filter').value||'').trim().toLowerCase(), risk=$('cap-risk').value;
+  const rows=capabilityRows.filter(t=>(!risk||t.risk===risk)&&(!q||[t.name,t.category,t.description].join(' ').toLowerCase().includes(q)));
+  if(!rows.length){ box.append(el('div','dim small','No capabilities match this filter.')); return }
+  for(const t of rows){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',t.name),el('div','small dim',t.category+' · '+t.risk+' risk · policy: '+t.policy));
+    body.append(el('div','small',t.description));
+    body.append(el('div','small dim','Required: '+(t.required.length?t.required.join(', '):'none')+' · Optional: '+(t.optional.length?t.optional.join(', '):'none')+' · Output: '+(t.untrusted_output===true?'untrusted/externally sourced':t.untrusted_output==='conditional'?'conditional trust':'not marked untrusted')));
+    row.append(body); box.append(row);
+  }
+  $('cap-summary').textContent=rows.length+' of '+capabilityRows.length+' tools shown';
+}
+$('cap-refresh').onclick=loadCapabilities;
+$('cap-filter').oninput=renderCapabilities;
+$('cap-risk').onchange=renderCapabilities;
+document.querySelector('[data-tab=capabilities]').addEventListener('click',loadCapabilities);
+
 // ---- Security center
 const QUICK_LABEL={files:'Files (read, write, move)',browser:'Pakman\'s browser and web',commands:'Running commands',apps:'Opening and closing programs'};
 async function loadSecurity(){
