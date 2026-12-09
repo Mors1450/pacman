@@ -147,7 +147,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     # ============================================================ COMPUTER
     def _term(command, cwd=None, timeout=30):
         return app.terminal.run(command, cwd, _num(timeout, 30))
-    T("terminal.run", "Run a shell command (bash) and get its output", {"command": "the command line", "cwd?": "working directory", "timeout?": "seconds (default 30)"},
+    T("terminal.run", "Run a command in PowerShell and get its output", {"command": "the command line", "cwd?": "working directory", "timeout?": "seconds (default 30)"},
       _term, lambda a: g.command_risk(a.get("command", "")), untrusted=lambda a: bool(NETWORKY.search(a.get("command", ""))))
 
     T("fs.read", "Read a text file", {"path": "file path", "start?": "char offset", "max_chars?": "limit"},

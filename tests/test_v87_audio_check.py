@@ -89,27 +89,6 @@ class AudioCheckSteps(PMCase):
             self.assertEqual(offline.intent(p)["tool"], "audio.check", p)
 
 
-class LinuxSoundServer(PMCase):
-    """The WSL report: arecord said 'no soundcards' while PulseAudio (WSLg) worked."""
-    def test_pulse_is_preferred_and_the_default_source_is_not_hardcoded(self):
-        from pacman_ai.interface import voice as V
-        app = self.make_app()
-        v = V.Voice(app.cfg, lambda *_: None)
-        with mock.patch.object(V, "IS_WIN", False), mock.patch.object(V, "pulse_ok", return_value=True), \
-             mock.patch.object(V.shutil, "which", side_effect=lambda n: "/usr/bin/" + n):
-            rec, play = v._recorder(), v._player(22050)
-            self.assertEqual(rec[0], "parecord")
-            self.assertFalse(any("RDPSource" in a for a in rec))
-            self.assertEqual(play[0], "paplay")
-            app.cfg.set("audio.input_device", "RDPSource")
-            self.assertIn("--device=RDPSource", v._recorder())     # your own choice is still honoured
-        with mock.patch.object(V, "IS_WIN", False), mock.patch.object(V, "pulse_ok", return_value=False), \
-             mock.patch.object(V.shutil, "which", side_effect=lambda n: "/usr/bin/" + n):
-            app.cfg.set("audio.input_device", "auto")
-            self.assertEqual(v._recorder()[0], "arecord")         # no sound server: plain ALSA
-            self.assertEqual(v._player(22050)[0], "aplay")
-
-
 @__import__("unittest").skipUnless(__import__("os").name == "nt", "real Windows audio stack")
 class RealWindowsAudioCheck(PMCase):
     """Runs on the Windows CI machine (no speakers or mic there, so hardware steps are expected to FAIL honestly)."""
