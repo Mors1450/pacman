@@ -78,7 +78,8 @@ class StrategyOptimizer:
         if not rows:
             rows = self.db.query("SELECT * FROM arm_stats ORDER BY ctx, n DESC")
         for r in rows:
-            r["rate"] = r["ok"] / r["n"] if r["n"] else 0
+            r["rate"] = r["ok"] / r["n"] if r["n"] else 0            # what really happened (shown to the user)
+            r["score"] = (r["ok"] + 1) / (r["n"] + 2)               # the Laplace-smoothed rate the ranking uses
             r["avg"] = r["secs"] / r["n"] if r["n"] else 0
         return rows
 
