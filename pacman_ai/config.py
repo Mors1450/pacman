@@ -9,6 +9,14 @@ from pathlib import Path
 
 from . import paths
 
+# Windows 10/11 is the only supported product platform. Keep security and scan defaults
+# aligned with the real per-user locations used by the installer and runtime.
+_USER_PROFILE = Path.home()
+_ROAMING_APP_DATA = Path(os.environ.get("APPDATA") or (_USER_PROFILE / "AppData" / "Roaming"))
+_LOCAL_APP_DATA = Path(os.environ.get("LOCALAPPDATA") or (_USER_PROFILE / "AppData" / "Local"))
+_TEMP_DIR = Path(os.environ.get("TEMP") or (_LOCAL_APP_DATA / "Temp"))
+_PAKMAN_DATA = _ROAMING_APP_DATA / "PacMan"
+
 DEFAULTS: dict = {
     "name": "Pakman",
     "user_name": "",
@@ -67,11 +75,11 @@ DEFAULTS: dict = {
     "security": {
         "autonomy": "balanced",              # cautious | balanced | autonomous
         "approval_timeout": 120,
-        "fs_roots": [str(Path.home()), "/tmp"],
-        "protected_paths": ["/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/var/lib",
-                            "~/.ssh", "~/.gnupg", "~/.pacman/vault.enc", "~/.pacman/audit.log",
-                            "~/.pacman/config.json"],
-        "scan_paths": ["/tmp", "/var/tmp", "/dev/shm", "~/Downloads", "~"],
+        "fs_roots": [str(_USER_PROFILE)],
+        "protected_paths": [str(_USER_PROFILE / ".ssh"), str(_USER_PROFILE / ".gnupg"),
+                            str(_PAKMAN_DATA / "vault.enc"), str(_PAKMAN_DATA / "audit.log"),
+                            str(_PAKMAN_DATA / "config.json")],
+        "scan_paths": [str(_TEMP_DIR), str(_USER_PROFILE / "Downloads"), str(_USER_PROFILE)],
         "monitor_interval": 3,
         "file_scan_interval": 900,
         "integrity_interval": 3600,
@@ -113,7 +121,7 @@ DEFAULTS: dict = {
         "wake_words": ["pac man", "pacman", "hey pac man", "hey pakman"],
         "vosk_model": "",                    # path to an unpacked Vosk model directory
         "speak_replies": True,
-        "piper_model": "",                   # path to a Piper .onnx voice (much nicer than espeak); auto-detected in ~/.pacman/voices
+        "piper_model": "",                   # path to a Piper .onnx voice (much nicer than espeak); auto-detected in %APPDATA%\\PacMan\\voices
         "rate": 165,                         # espeak words per minute
         "follow_up_secs": 8,
         "hot_max_minutes": 30,                 # after answering, keep listening this long without needing the wake word
