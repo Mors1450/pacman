@@ -40,6 +40,57 @@ The user wants a dependable Windows Jarvis-style personal computer operator, not
 - Windows privacy settings and per-device permissions (especially microphone/camera) are separate from UAC. Detect blocked access, explain the exact Windows setting needed, and do not claim access until the device actually works.
 - Acceptance tests must prove actual effects: launch a harmless test app, inspect and focus a test window, send controlled keyboard/mouse input to a test surface, read/write a temporary user file, run a harmless PowerShell command, and verify before/after state. For privileged operations, test the elevation/approval flow separately in a disposable Windows environment. Include a manual checklist for physical microphone, speakers, and real desktop interaction.
 
+## Advanced Windows Operator architecture — required design
+Pakman should behave like a capable, reliable Windows operator, not a thin chat wrapper around shell commands. Implement this as small, testable layers with explicit contracts:
+
+### 1. Observe → plan → authorize → execute → verify → report
+- **Observe:** collect only the state needed for the request (foreground app/window, UI Automation tree, screenshot/OCR when useful, relevant process/device/file state). Mark stale observations with timestamps; never assume the screen is unchanged after an action.
+- **Plan:** convert natural language into a typed sequence of small actions with target, arguments, expected postcondition, risk, reversibility, timeout and dependencies. Resolve ambiguous targets before acting; do not guess which window/file/account the user meant.
+- **Authorize:** evaluate every action through Guardian/permissions. Read-only and reversible low-risk actions may proceed within configured policy. Destructive, external, financial, security-sensitive, privacy-sensitive or administrator actions require explicit, scoped approval. Approval is bound to exact action/arguments and expires; changing the target or arguments requires a new approval.
+- **Execute:** use native Windows APIs/PowerShell/UI Automation and existing typed tools. Prefer structured APIs over shell commands. Never build shell strings by interpolating untrusted user/page/file text; pass argument arrays or safely encoded script parameters.
+- **Verify:** check the expected postcondition from an independent observation (process exists, window appeared, file hash/size changed as expected, setting reads back, UI element state changed, etc.). A zero exit code or tool message alone is not proof. Retry only when safe and idempotent; otherwise stop and ask.
+- **Report:** say exactly what succeeded, failed, was skipped, or needs approval. Include useful evidence and never say "done" for an unverified action.
+
+### 2. Typed action engine and mission state
+- Represent actions as typed data, not free-form command strings: ActionSpec, RiskDecision, ApprovalGrant, ExecutionResult, VerificationResult, MissionState.
+- Every action has a unique ID, schema-validated parameters, risk category, capability requirement, target identity, timeout, cancellation token, expected result and verification procedure.
+- Mission states: drafted → awaiting approval → running → verifying → completed / partially completed / blocked / cancelled / failed. Persist state and checkpoints so a restart does not repeat completed non-idempotent actions.
+- Add cancellation propagation, per-step timeouts, bounded retries, backoff for transient errors, dependency checks and compensation/rollback for reversible operations. Never auto-repeat payments, messages, deletion, purchases, submissions or other non-idempotent external effects.
+- Show a concise plan for multi-step or consequential tasks. Keep the user informed at meaningful milestones, not with fake filler messages.
+
+### 3. Native Windows capability layer
+- Build first-class adapters for Win32 window/process APIs, UI Automation (UIA), PowerShell, filesystem, browser automation, Windows audio endpoints, notifications, clipboard and device discovery.
+- UIA selectors should prefer stable AutomationId/control type/name and scoped ancestry; use coordinates only as a fallback. Before clicking, confirm the element is visible, enabled, belongs to the intended app/window, and is still at the observed location/state.
+- Screen understanding must distinguish screenshot/OCR guesses from UIA-grounded facts. Protect passwords, tokens, private messages and sensitive windows from unnecessary capture or model transmission.
+- Process control must identify the executable, PID, signer/path where available and parent context. Never kill a process based on a fuzzy name match alone; show the exact target and require approval for disruptive actions.
+- File actions must resolve canonical paths, detect reparse points/symlinks, prevent path traversal, respect protected directories, and support safe temp-file + atomic replace for writes. Offer undo/backup for reversible edits.
+- Browser automation should use a dedicated profile/session boundary, surface the active domain and account context, and require approval before submitting forms, sending messages, purchasing, uploading, downloading executable content, or changing account/security settings.
+
+### 4. Permission and trust model
+- Define separate permissions for screen read, microphone, camera, clipboard read/write, file read/write, app launch, UI input, browser read/action, network access, code execution, process control, system settings, administrator operations and external side effects.
+- Permission grants are least-privilege, per capability, optionally scoped to app/path/domain, time-limited, revocable and auditable. No blanket "allow everything" default.
+- Add clear privacy indicators when microphone/camera/screen capture is active, plus a persistent stop control. Respect Windows privacy controls and report denied access without attempting bypasses.
+- UAC is used only for a specific approved elevated action. Do not keep the whole assistant elevated. Never store credentials, bypass consent, weaken Defender/UAC/firewall, or silently modify startup/security settings.
+- Emergency Stop must cancel queued and running actions, stop input injection/audio capture where possible, prevent new actions until resumed, and preserve an audit record.
+
+### 5. Reliability, observability and recovery
+- Structured logs per mission/action: correlation ID, timestamps, capability, target, approval decision, result, verification and error category. Redact secrets and sensitive content before persistence.
+- Add health checks for UIA, desktop session, PowerShell, browser driver, audio endpoints, microphone permissions and model providers. Distinguish unavailable, denied, unsupported and transient states.
+- Self-repair may diagnose and propose fixes; it must not silently change security policy, install software, elevate, kill processes or overwrite user data.
+- Performance targets must be measured on Windows hardware: time-to-first-response, speech latency, action latency, UIA discovery time, memory use and idle CPU. Profile before optimizing; no arbitrary sleeps where event-based waits are possible.
+- Provide a diagnostic bundle that the user can inspect before sharing; exclude API keys, tokens, passwords, private documents, raw microphone recordings and unrelated screen contents by default.
+
+### 6. Minimum Windows end-to-end acceptance matrix
+Automate safe tests in a disposable Windows user session and verify actual state changes:
+- Launch Notepad, identify its PID/window, focus it, type a test string into a controlled test document, read it back, save to a temporary folder and verify file contents/hash.
+- Use UIA to inspect a test window, find a stable control, read its state, click it and verify the resulting state; test stale-element handling.
+- Run a harmless PowerShell command through a structured invocation, capture stdout/stderr/exit code, enforce timeout and verify no shell injection with hostile argument strings.
+- Read/write/replace a temporary file safely; test traversal, protected paths and symlink/reparse-point defenses.
+- Test a denied action, an approval-required action, approval expiry/argument mismatch, cancellation during execution, Emergency Stop and audit-chain verification.
+- Test UAC elevation only in an isolated disposable VM and only for a harmless scoped operation; verify cancellation and denial are handled correctly.
+- Test physical microphone, speaker, selected-device persistence, unplug/replug recovery, barge-in and audio focus manually on the user's actual Windows PC.
+- Every acceptance case must report evidence and failure details. Mocks are useful for unit tests but do not count as end-to-end acceptance.
+
 ## Architecture (where things live, `pacman_ai/`)
 | Area | Files | Notes |
 |---|---|---|
