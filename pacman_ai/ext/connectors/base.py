@@ -155,7 +155,7 @@ class Http:
                 data: bytes | None = None, etag: bool = False, retry: bool | None = None, ok=(200, 201, 202, 204)) -> Response:
         method = method.upper()
         if params:
-            url += ("&" if "?" in url else "?") + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
+            url += ("&" if "?" in url else "?") + urllib.parse.urlencode({k: v for k, v in params.items() if v is not None}, doseq=True)
         p = self.check_url(url)
         hdrs = {"User-Agent": UA, "Accept": "application/json", **(headers or {})}
         body = data

@@ -267,6 +267,16 @@ class Microsoft(Connector):
             raise ConnectorError("Outlook didn't confirm the draft", "http")
         return r["id"]
 
+    def send(self, to: str, subject: str, body: str) -> str:
+        self.require("mail.send")
+        rec = addresses(to)
+        if not rec:
+            raise ConnectorError("who should it go to?", "invalid")
+        r = self.http.request("POST", GRAPH + "/me/sendMail", headers=self._h(), ok=(202,), json_body={
+            "message": {"subject": re.sub(r"[\r\n]+", " ", subject or "")[:250], "body": {"contentType": "text", "content": (body or "")[:50000]},
+                        "toRecipients": [{"emailAddress": {"address": a}} for a in rec]}, "saveToSentItems": True})
+        return f"Outlook accepted the message to {', '.join(rec)} for delivery (HTTP {r.status}; a copy goes to Sent Items)."
+
     def send_draft(self, draft_id: str) -> str:
         self.require("mail.send")
         r = self.http.request("POST", f"{GRAPH}/me/messages/{check_id(draft_id, 'draft id')}/send", headers=self._h(), ok=(202, 200, 204))
