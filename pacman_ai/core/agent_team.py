@@ -75,7 +75,7 @@ class AgentTask:
 class MissionGraph:
     """A deterministic, bounded dependency graph shared by specialist workers."""
 
-    TERMINAL = frozenset({"done", "failed", "cancelled"})
+    TERMINAL = frozenset({"done", "failed", "cancelled", "blocked"})
 
     def __init__(self, tasks: Iterable[AgentTask], max_concurrency: int = 3):
         if not 1 <= int(max_concurrency) <= 5:
@@ -93,7 +93,7 @@ class MissionGraph:
                 raise ValueError(f"task {task.id} has an empty objective")
             if task.max_attempts < 1:
                 raise ValueError(f"task {task.id} max_attempts must be positive")
-            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled"}:
+            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled", "blocked"}:
                 raise ValueError(f"task {task.id} has invalid status: {task.status}")
             self.tasks[task.id] = task
         self._validate_dependencies()
@@ -127,8 +127,24 @@ class MissionGraph:
         for task_id in self.tasks:
             visit(task_id)
 
+    def refresh_dependencies(self) -> int:
+        """Block descendants of failed/cancelled work and release them after dependencies recover."""
+        changed = 0
+        for task in self.tasks.values():
+            dependency_states = [self.tasks[dep].status for dep in task.depends_on]
+            if task.status == "queued" and any(state in {"failed", "cancelled", "blocked"} for state in dependency_states):
+                task.status = "blocked"
+                task.error = "blocked by an unsuccessful dependency"
+                changed += 1
+            elif task.status == "blocked" and all(state == "done" for state in dependency_states):
+                task.status = "queued"
+                task.error = ""
+                changed += 1
+        return changed
+
     def ready(self) -> list[AgentTask]:
         """Return dependency-satisfied tasks while respecting the concurrency ceiling."""
+        self.refresh_dependencies()
         running = sum(task.status == "running" for task in self.tasks.values())
         slots = max(0, self.max_concurrency - running)
         if slots == 0:
@@ -178,6 +194,7 @@ class MissionGraph:
             if task.status == "queued":
                 task.status = "cancelled"
                 count += 1
+        self.refresh_dependencies()
         return count
 
     def snapshot(self) -> dict:
