@@ -25,7 +25,7 @@ PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"
 
 # setting key -> (kind, extra).  Only these can be changed from the page; everything is validated.
 SETTINGS: dict[str, tuple[str, object]] = {
-    "app.orb": ("bool", None), "awareness.enabled": ("bool", None), "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.openai_compatible_url": ("url", 240),
+    "app.orb": ("bool", None), "awareness.enabled": ("bool", None), "notifications.read": ("bool", None), "brain.ollama_model": ("str", 80), "brain.ollama_url": ("url", 200), "brain.openai_compatible_url": ("url", 240),
     "brain.openai_compatible_model": ("str", 120), "brain.openai_compatible_vision": ("bool", None),
     "brain.openai_url": ("url", 240), "brain.openai_model": ("str", 120), "brain.openai_vision": ("bool", None),
     "brain.gemini_url": ("url", 240), "brain.gemini_model": ("str", 120), "brain.gemini_vision": ("bool", None),

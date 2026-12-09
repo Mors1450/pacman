@@ -50,7 +50,7 @@ class Missions:
     def __init__(self, db, background, router, bus, notifier=None):
         self.db, self.bg, self.router, self.bus, self.notifier = db, background, router, bus, notifier
         self.agent_director = AgentDirector()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()                     # re-entrant: _persist takes it, and callers may already hold it
         self.live: dict[int, dict] = {}
         db.script("""CREATE TABLE IF NOT EXISTS missions(id INTEGER PRIMARY KEY, goal TEXT, status TEXT, result TEXT, parts TEXT, ts REAL);""")
         # A running worker lives only in this process. On restart its job ID is stale;
@@ -88,9 +88,10 @@ class Missions:
         return out
 
     def _persist(self, mission: dict) -> None:
-        self.db.run("UPDATE missions SET status=?, result=?, parts=? WHERE id=?",
-                    (mission["status"], mission.get("result", "")[:20000],
-                     json.dumps(mission["parts"], ensure_ascii=False), mission["id"]))
+        with self._lock:                                    # read-and-write together: a late writer can never put "running" back over "done"
+            self.db.run("UPDATE missions SET status=?, result=?, parts=? WHERE id=?",
+                        (mission["status"], mission.get("result", "")[:20000],
+                         json.dumps(mission["parts"], ensure_ascii=False), mission["id"]))
 
     # ---- planning
     def plan(self, goal: str) -> list[str]:
@@ -235,12 +236,16 @@ class Missions:
 
     def _check_done(self, m: dict) -> None:
         with self._lock:
-            if m["status"] != "running" or any(p["status"] in ("running", "queued", "interrupted") for p in m["parts"]):
+            if m["status"] != "running" or m.get("_finishing") or any(p["status"] in ("running", "queued", "interrupted") for p in m["parts"]):
                 return
+            m["_finishing"] = True                          # only one worker merges, even if two finish at the same moment
             ok = sum(1 for p in m["parts"] if p["status"] == "done")
-            m["status"] = "done" if ok == len(m["parts"]) else ("failed" if ok == 0 else "partial")
-        m["result"] = self._merge(m)
-        self._persist(m)
+            final = "done" if ok == len(m["parts"]) else ("failed" if ok == 0 else "partial")
+        result = self._merge(m)
+        with self._lock:                                    # status, result and the saved row change together: nobody sees "done" in memory
+            m["result"], m["status"] = result, final        # while the database (and a restart) still says "running"
+            m.pop("_finishing", None)
+            self._persist(m)
         self.bus.publish("mission_done", id=m["id"], status=m["status"], goal=short(m["goal"], 80))
         if self.notifier:
             self.notifier.send("Mission finished", f"{short(m['goal'], 60)}: {m['status']}", "normal")

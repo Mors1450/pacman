@@ -149,6 +149,13 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:who|anyone|anybody|did anyone|did anybody)(?: just| recently)? (?:message|messaged|text|texted|dm|dmed|dm'd|ping|pinged|email|emailed|call|called|wrote to|write to|tag|tagged) me(?: on ([a-z]+))?$"
+         r"|^(?:any|got any) (?:new )?(?:messages|notifications|texts|dms)(?: on ([a-z]+))?$|^what did i miss$|^(?:read|check|show) (?:me )?my notifications$"
+         r"|^any(?:thing)? new on ([a-z]+)$",
+         lambda m: _tool("notifications.recent", {"app": next((g for g in m.groups() if g), "")} if any(m.groups()) else {})),
+        (r"^(?:you can|go ahead and|you're allowed to|you are allowed to) read my notifications(?: from now on)?$|^allow (?:you to read )?(?:my )?notifications$",
+         lambda m: _tool("notifications.allow", {"on": True})),
+        (r"^(?:stop|don'?t|do not) read(?:ing)? my notifications$", lambda m: _tool("notifications.allow", {"on": False})),
         (r"^(?:what|which) (?:app|program|window|file|page|tab) (?:am i|is this|is that|i'm|im)(?: in| on| looking at| using)?(?: right now)?$",
          lambda m: _tool("screen.context", {})),
         (r"^(?:my|the) ([a-z][\w ]{1,28}?) (?:site|page|website|portal) is (?:at )?((?:https?://)?[\w-]+(?:\.[\w-]+)+\S*)$",

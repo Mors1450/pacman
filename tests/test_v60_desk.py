@@ -197,7 +197,7 @@ class Controller(PMCase):
                 self.assertEqual(D.run_window(app), 0)
         finally:
             cli.cmd_hud = real
-        self.assertIn("python3-tk", buf.getvalue())
+        self.assertIn("web dashboard", buf.getvalue())                           # falls back honestly, no Linux package hint
         self.assertEqual(called, [1])
 
 

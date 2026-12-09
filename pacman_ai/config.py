@@ -1,6 +1,8 @@
 """Configuration system: JSON file with defaults, dotted get/set, atomic saves."""
 from __future__ import annotations
 
+import tempfile
+
 import copy
 import json
 import os
@@ -16,6 +18,17 @@ _ROAMING_APP_DATA = Path(os.environ.get("APPDATA") or (_USER_PROFILE / "AppData"
 _LOCAL_APP_DATA = Path(os.environ.get("LOCALAPPDATA") or (_USER_PROFILE / "AppData" / "Local"))
 _TEMP_DIR = Path(os.environ.get("TEMP") or (_LOCAL_APP_DATA / "Temp"))
 _PAKMAN_DATA = _ROAMING_APP_DATA / "PacMan"
+
+
+def _outside_profile(p: str) -> list[str]:
+    try:
+        Path(p).resolve().relative_to(_USER_PROFILE.resolve())
+        return []
+    except ValueError:
+        return [p]
+
+
+_TEMP_ROOT = _outside_profile(tempfile.gettempdir())
 
 DEFAULTS: dict = {
     "name": "Pakman",
@@ -75,7 +88,7 @@ DEFAULTS: dict = {
     "security": {
         "autonomy": "balanced",              # cautious | balanced | autonomous
         "approval_timeout": 120,
-        "fs_roots": [str(_USER_PROFILE)],
+        "fs_roots": [str(_USER_PROFILE)] + _TEMP_ROOT,   # + %TEMP% only when it is redirected outside the profile
         "protected_paths": [str(_USER_PROFILE / ".ssh"), str(_USER_PROFILE / ".gnupg"),
                             str(_PAKMAN_DATA / "vault.enc"), str(_PAKMAN_DATA / "audit.log"),
                             str(_PAKMAN_DATA / "config.json")],
@@ -163,6 +176,7 @@ DEFAULTS: dict = {
     "audio": {"input_device": "auto", "output_device": "auto", "mic_gain": "auto"},       # "auto" = whatever Windows has selected in Sound settings
     "config_version": 3,                     # see migrate(): bumps change old shipped defaults in saved configs
     "awareness": {"enabled": True},
+    "notifications": {"read": False},
     "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "orb": True, "check_updates": True, "update_url": "https://github.com/Mors1450/pacman/releases/download/v4-latest/latest.json", "update_skip": "", "setup_done": False, "hotkey": "ctrl+alt+space", "hotkey_opens": "mini"},
     "routines": {"enabled": True},
     "lectures": {"local_only": True, "keep_audio": False, "reminder_minutes": 20, "max_hours": 3},

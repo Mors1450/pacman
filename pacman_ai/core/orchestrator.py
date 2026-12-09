@@ -572,8 +572,8 @@ class Orchestrator:
         total = time.time() - t0
         try:
             if self.traces:
-                self.traces.record_run(task.id, source, prompt, answer, res.ok, "fast", agent="fastpath",
-                                        complexity="simple", domain="fast", elapsed=total, model_calls=0, steps=steps)
+                self.traces.record_run(task.id, source, prompt, answer, True, "fast", agent="fastpath",
+                                        complexity="simple", domain="fast", elapsed=total, model_calls=0, steps=[])   # an answer with no tool steps
         except Exception:  # noqa: BLE001 - diagnostics must never break a user task
             pass
         self.latency.add(path=path, total=round(total, 3), calls=0)
