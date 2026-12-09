@@ -1,7 +1,7 @@
 # Pakman v4.2.0 — final verification answers (with evidence)
 
 Evidence levels: **CI-Windows** = ran on GitHub's real Windows machine (install, launch, self-test, upgrade, uninstall, full unit suite) ·
-**Browser** = real Chromium driving the real Pakman server · **Unit** = automated test on Linux (hardware/network replaced by labelled fakes) ·
+**Browser-Windows** = real Chromium driving the real Pakman server on Windows · **Unit-Windows** = automated tests on the Windows runner (hardware/network replaced by labelled fakes) ·
 **Unproven on your PC** = needs your microphone, speakers, GPU, accounts.
 
 | Question | Answer | Evidence |
