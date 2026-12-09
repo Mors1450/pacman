@@ -177,7 +177,7 @@ DEFAULTS: dict = {
     "home": {"url": "", "allow_sensitive": False, "timeout": 10},
     "hud": {"port": 8765, "allow_actions": False},
     "translate": {"local_only": False},
-    "learning": {"auto_reflect": True, "phrases": True, "reflect_min_steps": 1, "auto_skills": True, "record_traces": True,
+    "learning": {"auto_reflect": True, "phrases": True, "reflect_min_steps": 1, "auto_skills": True, "record_traces": True, "record_execution_details": False,
                  "interests": [],                                   # e.g. ["rust", "kali linux tools"]: topics Pakman studies on its own
                  "web": {"enabled": True, "max_topics_per_day": 6, "use_goals": False}},
     "research": {"max_sources": 5, "timeout": 15, "search_backend": "ddg", "searxng_url": ""},

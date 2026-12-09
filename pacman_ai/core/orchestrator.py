@@ -637,6 +637,13 @@ class Orchestrator:
         except Exception:  # noqa: BLE001
             pass
         total = time.time() - t0
+        try:
+            if self.traces:
+                self.traces.record_run(task.id, source, prompt, answer, res.ok, "fast",
+                                       agent="fastpath", complexity="simple", domain="fast",
+                                       elapsed=total, model_calls=0, steps=steps)
+        except Exception:  # noqa: BLE001 - telemetry must never break a completed user task
+            pass
         self.latency.add(path=path, total=round(total, 3), calls=0)
         if path != "carry" and len(steps) == 1:
             self._remember_phrase(prompt, steps, res.ok, path, total, source)

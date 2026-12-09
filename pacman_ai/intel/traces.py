@@ -61,7 +61,8 @@ class Traces:
         Untrusted tool output is deliberately omitted. Recording follows the existing local
         learning opt-in and never sends telemetry off-device.
         """
-        if not self.cfg.get("learning.record_traces", True):
+        # Detailed task capture is a separate, explicit opt-in because it stores prompts and answers.
+        if not self.cfg.get("learning.record_execution_details", False):
             return None
         source = str(source)[:32]
         if source not in ("user", "voice", "chat", "api", "phone", "desktop"):
@@ -78,7 +79,9 @@ class Traces:
         for index, step in enumerate((steps or [])[:32]):
             untrusted = bool(step.get("untrusted"))
             args = step.get("args") if isinstance(step.get("args"), dict) else {}
-            safe_args = redact(json.dumps(args, ensure_ascii=False, default=str))[:1200]
+            # Keep argument shape for diagnostics, never persist raw values such as paths, queries or message text.
+            arg_shape = {str(key)[:80]: type(value).__name__ for key, value in args.items()}
+            safe_args = json.dumps(arg_shape, ensure_ascii=False)[:1200]
             result = "" if untrusted else redact(str(step.get("summary", "")))[:1200]
             self.db.run(
                 "INSERT INTO trace_steps(run_id,step_index,tool,ok,elapsed,args,result,untrusted) VALUES(?,?,?,?,?,?,?,?)",

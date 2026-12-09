@@ -1,11 +1,13 @@
 """Detailed, local-only task telemetry tests."""
+import json
+
 from base import PMCase
 
 
 class TraceTelemetryTests(PMCase):
     def test_records_success_failure_provider_and_tool_steps(self):
         app = self.make_app()
-        app.cfg.set("learning.record_traces", True)
+        app.cfg.set("learning.record_execution_details", True)
         run_id = app.traces.record_run(
             "task-123", "user", "open the project", "Opened the project", True, "ollama", model="qwen3:8b",
             agent="computer_operator", complexity="medium", domain="desktop", elapsed=2.5, model_calls=1,
@@ -26,6 +28,9 @@ class TraceTelemetryTests(PMCase):
         self.assertEqual(steps[1]["ok"], 0)
         self.assertEqual(steps[2]["result"], "")
         self.assertEqual(steps[2]["untrusted"], 1)
+        # Argument names/types are useful; potentially sensitive values are never persisted.
+        self.assertEqual(json.loads(steps[0]["args"]), {"name": "str"})
+        self.assertNotIn("editor", steps[0]["args"])
 
         failed_id = app.traces.record_run("task-124", "desktop", "change setting", "Action failed", False, "gemini",
                                           elapsed=4.0, steps=[])
@@ -38,7 +43,7 @@ class TraceTelemetryTests(PMCase):
 
     def test_clear_removes_training_and_detailed_trace_history(self):
         app = self.make_app()
-        app.cfg.set("learning.record_traces", True)
+        app.cfg.set("learning.record_execution_details", True)
         app.traces.record_run("task-clear", "user", "request", "answer", True, "ollama",
                               steps=[{"tool": "system.time", "ok": True, "summary": "12:00"}])
         app.traces.record("user", "request", "system", [{"role": "user", "content": "request"}],
@@ -48,9 +53,16 @@ class TraceTelemetryTests(PMCase):
         self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_steps")["n"], 0)
         self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM traces")["n"], 0)
 
+    def test_detailed_capture_is_disabled_by_default(self):
+        app = self.make_app()
+        self.assertFalse(app.cfg.get("learning.record_execution_details", False))
+        result = app.traces.record_run("task-default", "user", "private request", "answer", True, "ollama")
+        self.assertIsNone(result)
+        self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_runs")["n"], 0)
+
     def test_trace_opt_out_prevents_detailed_capture(self):
         app = self.make_app()
-        app.cfg.set("learning.record_traces", False)
+        app.cfg.set("learning.record_execution_details", False)
         result = app.traces.record_run("task-125", "user", "private request", "answer", False, "cloud")
         self.assertIsNone(result)
         self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_runs")["n"], 0)
