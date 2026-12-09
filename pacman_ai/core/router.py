@@ -23,6 +23,8 @@ class Completion:
     complexity: str
     model: str = ""            # concrete model used (Ollama), if known
     native: bool = False       # answered via native tool calling
+    reason: str = ""           # why this provider/model answered (shown on the Providers page; "what model did you use?")
+    usage: dict | None = None  # the provider's own token counts for this call, when it sent them
 
 
 HARD = re.compile(r"research|analy[sz]e|debug|refactor|write (?:a |the |me )?(?:code|script|program|function|class)|"
@@ -38,6 +40,8 @@ class ModelRouter:
         self.last: Completion | None = None
         self.last_profile: TaskProfile | None = None
         self.last_privacy = 0                               # private blocks held back from the last cloud call
+        self.stats: dict[str, dict] = {}                    # per provider: calls, failures, last success/error, latency (health view)
+        self.last_errors: list[str] = []
 
     def profile(self, text: str, has_images: bool = False, history_len: int = 0) -> TaskProfile:
         return analyze(text, has_images, history_len)
@@ -116,26 +120,35 @@ class ModelRouter:
         for arm in order:                                   # fallback keeps the SAME messages: no context is lost on a switch
             b = self.backends[arm]
             t0 = time.time()
+            if b.kind == "cloud" and self.usage is not None:    # spending limits are checked before EVERY cloud call
+                model_now = (route_model if arm == route_arm and route_model else "") or self._model_of(b)
+                chars = len(system) + sum(len(str(m.get("content", ""))) for m in messages)
+                why = self.usage.check(arm, model_now, chars)
+                if why:
+                    errors.append(f"{arm}: {why}")
+                    continue
             if hasattr(b, "want"):
                 b.want = {"complexity": complexity, "domain": domain, "lean": bool(profile and getattr(profile, "lean", False))}
             kw = {"tools": tools} if (tools and getattr(b, "native_tools", False)) else {}
             if stream is not None and getattr(b, "streams", False):
                 kw["stream"] = stream
-            sys_used = system
+            sys_used, msgs_used = system, messages
             if b.kind == "cloud":                           # privacy: memories, documents and PC details stay home (core/privacy.py)
-                from .privacy import for_cloud
+                from .privacy import for_cloud, messages_for_cloud
                 sys_used, self.last_privacy = for_cloud(system, self.private_blocks(), self.cfg)
+                msgs_used = messages_for_cloud(messages)
             had = getattr(b, "override_model", None)
             if arm == route_arm and route_model and had is not None:
                 b.override_model = route_model
             try:
-                text = b.complete(messages, sys_used,
+                text = b.complete(msgs_used, sys_used,
                                   max_tokens or int(self.cfg.get("brain.max_tokens", 2048)),
                                   temperature if temperature is not None else float(self.cfg.get("brain.temperature", 0.3)),
                                   images, json_mode, **kw)
             except BackendError as e:
                 errors.append(f"{arm}: {e}")
                 self.strategy.record_arm(complexity, arm, False, time.time() - t0)
+                self._stat(arm, False, time.time() - t0, str(e))
                 continue
             finally:
                 if had is not None:
@@ -143,8 +156,11 @@ class ModelRouter:
             self._record_usage(arm, b, sys_used, messages, text)
             if b.kind == "cloud":
                 self.strategy.count_call("cloud:" + arm)
+            self._stat(arm, True, time.time() - t0)
             self.last = Completion(text, arm, time.time() - t0, complexity,
-                                   getattr(b, "last_model", ""), bool(getattr(b, "last_native", False)))
+                                   getattr(b, "last_model", ""), bool(getattr(b, "last_native", False)),
+                                   self._reason(arm, b, complexity, domain, route_arm, errors), getattr(b, "last_usage", None))
+            self.last_errors = errors
             return self.last
         self.last_errors = errors
         if errors and self.audit:
@@ -153,6 +169,39 @@ class ModelRouter:
         t0 = time.time()
         self.last = Completion(off.complete(messages, system), "offline", time.time() - t0, complexity)
         return self.last
+
+    @staticmethod
+    def _model_of(b) -> str:
+        try:
+            return str(b._model()) if hasattr(b, "_model") else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _stat(self, arm: str, ok: bool, secs: float, error: str = "") -> None:
+        s = self.stats.setdefault(arm, {"calls": 0, "failures": 0, "last_ok": 0.0, "last_error": "", "last_error_at": 0.0, "latency_s": None})
+        s["calls"] += 1
+        if ok:
+            s["last_ok"] = time.time()
+            prev = s["latency_s"]
+            s["latency_s"] = round(secs if prev is None else prev * 0.7 + secs * 0.3, 2)   # smoothed, so one slow call doesn't dominate
+        else:
+            s["failures"] += 1
+            s["last_error"], s["last_error_at"] = error[:200], time.time()
+
+    def _reason(self, arm, b, complexity, domain, route_arm, errors) -> str:
+        parts = []
+        if arm == route_arm:
+            parts.append(f"your route for {domain} tasks")
+        elif str(self.cfg.get("brain.preferred_provider", "auto") or "auto") == arm:
+            parts.append("your preferred provider")
+        else:
+            parts.append(f"best available for a {complexity} {domain} task")
+        pick = getattr(b, "last_pick_reason", "")
+        if pick:
+            parts.append(pick)
+        if errors:
+            parts.append("fallback after " + ", ".join(e.split(":", 1)[0] for e in errors) + " failed")
+        return "; ".join(parts)
 
     def route_for(self, domain: str, eligible: list[str]) -> tuple[str, str]:
         """brain.routes = {"code": "deepseek:deepseek-v4-pro", "general": "ollama", ...}: (provider, model) when that provider
@@ -218,6 +267,9 @@ class ModelRouter:
             except Exception as e:  # provider diagnostics must not take down the assistant
                 out[name] = {"ok": False, "provider": name, "kind": backend.kind,
                              "error": f"{type(e).__name__}: {str(e)[:200]}"}
+            out[name]["state"] = provider_state(backend, self.cfg)
+            if name in self.stats:
+                out[name]["observed"] = dict(self.stats[name])   # what real requests saw, not just the probe
         return out
 
     def model_catalog(self) -> list[dict]:
@@ -250,12 +302,40 @@ class ModelRouter:
         return "offline"
 
 
+def provider_state(b, cfg) -> str:
+    """One honest word for the Providers page, without contacting the provider:
+    ready | disabled | needs_key | bad_key | cooling_down | no_model | not_running | offline."""
+    if b.kind == "offline":
+        return "offline"
+    name = getattr(b, "name", "")
+    if not cfg.get(f"brain.providers.{name}.enabled", True):
+        return "disabled"
+    if getattr(b, "_bad_key", False):
+        return "bad_key"
+    if time.time() < float(getattr(b, "_down_until", 0.0) or 0.0):
+        return "cooling_down"
+    try:
+        if b.available():
+            return "ready"
+        has_key = bool(b._key()) if hasattr(b, "_key") else True
+    except Exception:  # noqa: BLE001
+        has_key = False
+    if b.kind == "cloud" and not has_key:
+        return "needs_key"
+    if hasattr(b, "_model") and not b._model():
+        return "no_model"
+    return "not_running"
+
+
 def why_no_model(router) -> str:
     """Explain the configured provider failure without assuming every installation uses Ollama."""
     raw = list(getattr(router, "last_errors", None) or [])
     errs = " ".join(raw).lower()
     if "repeat" in errs:
         return "my AI got stuck repeating itself on that one (I already retried with different settings). Ask again, or ask for a smaller piece"
+    if "budget reached" in errs:
+        why = next(e.split(":", 1)[1].strip() for e in raw if "budget reached" in e.lower())
+        return f"the cloud spending limit you set stopped me: {why}. Raise it on the AI providers page, or use a local model"
     if "timed out" in errs or "timeout" in errs:
         return "my AI took too long. A smaller or faster model may help"
     if raw:

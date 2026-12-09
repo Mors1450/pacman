@@ -313,5 +313,8 @@ input,select,textarea{background:#0f1213}
 .aiptable td{vertical-align:top;padding:8px 4px;border-bottom:1px solid rgba(255,255,255,.06)}
 .aiptable input{max-width:220px}
 .aiptable td.ok,.aiptable .ok{color:#3ee6a0}.aiptable .bad{color:#ff5c7a}
+.aipriv{margin-top:3px;opacity:.85}.aipriv.local{color:#3ee6a0}.aipriv.cloud{color:#ffc94d}
+.aiprec{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)}.aiprec button{margin-left:8px}
+#aip-hw-out .warn{color:#ffc94d;margin:4px 0}
 .aiproutes{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:6px 0 10px}
 @media (max-width:760px){.aiptable thead{display:none}.aiptable tr{display:block;padding:8px 0}.aiptable td{display:block;border:0;padding:3px 0}}

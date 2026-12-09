@@ -1712,7 +1712,8 @@ class GuiApi:
 
     def ai_providers_view(self, q=None) -> dict:
         """Everything the Providers card shows, without contacting any provider (that only happens on Test / Load models)."""
-        from ..core import catalog
+        from ..core import catalog, privacy
+        from ..core.router import provider_state
         a = self.app
         rows = []
         for name, b in a.router.backends.items():
@@ -1729,13 +1730,18 @@ class GuiApi:
                          "needs_key": b.kind == "cloud", "key_name": key_name, "model": model,
                          "default_model": sp.default_model if sp else "", "enabled": bool(a.cfg.get(f"brain.providers.{name}.enabled", True)),
                          "catalog": bool(sp), "note": sp.note if sp else "", "docs": sp.docs if sp else "",
-                         "price": catalog.price(a.cfg, name, model) if b.kind == "cloud" else (0.0, 0.0)})
+                         "price": catalog.price(a.cfg, name, model) if b.kind == "cloud" else (0.0, 0.0),
+                         "state": provider_state(b, a.cfg), "privacy": privacy.label(name, b, a.cfg),
+                         "observed": dict(getattr(a.router, "stats", {}).get(name, {}))})
         u = getattr(a, "usage", None)
         return {"providers": rows, "mode": a.cfg.get("brain.mode", "auto"), "allow_paid": bool(a.cfg.get("brain.allow_paid_calls", False)),
                 "budget": u.budget() if u else 0.0, "spent_today": round(u.spend_today(), 4) if u else 0.0, "usage": u.today() if u else [],
                 "routes": dict(a.cfg.get("brain.routes", {}) or {}), "share_context": bool(a.cfg.get("brain.cloud_share_context", False)),
                 "tasks": [list(t) for t in self.ROUTE_TASKS], "prices_as_of": catalog.PRICES_AS_OF, "vault_locked": bool(getattr(a.vault, "locked", True)),
-                "last": {"provider": a.router.last.backend, "model": a.router.last.model} if a.router.last else None}
+                "budget_month": u.budget_month() if u else 0.0, "spent_month": round(u.spend_month(), 4) if u else 0.0,
+                "month": u.month() if u else [],
+                "last": {"provider": a.router.last.backend, "model": a.router.last.model,
+                         "reason": getattr(a.router.last, "reason", "")} if a.router.last else None}
 
     def ai_providers_action(self, b: dict) -> dict:
         from ..core import catalog
@@ -1789,6 +1795,26 @@ class GuiApi:
                 raise ValueError("budget must be between 0 and 1000 dollars a day")
             a.cfg.set("brain.cloud_budget_usd_day", v)
             return {"ok": True}
+        if act == "budget_month":
+            v = float(b.get("usd", 0))
+            if not 0 <= v <= 10000:
+                raise ValueError("budget must be between 0 and 10000 dollars a month")
+            a.cfg.set("brain.cloud_budget_usd_month", v)
+            return {"ok": True}
+        if act == "hardware":                               # measured on THIS PC (core/hardware + core/modelrec); downloads nothing
+            from ..core import hardware, modelrec
+            hw = hardware.detect() if b.get("refresh") else hardware.detect_cached()
+            be = a.router.backends.get("ollama")
+            installed = list(be._models()) if be is not None and hasattr(be, "_models") else []
+            return dict(modelrec.recommend(hw, installed, str(a.cfg.get("brain.ollama_model") or ""), int(a.cfg.get("brain.num_ctx", 8192))),
+                        ok=True, ollama_running=bool(installed) or bool(be and be.available()))
+        if act == "pull":                                   # only after the user pressed Download AND confirmed the size
+            if b.get("confirm") is not True:
+                raise ValueError("downloading a model needs your confirmation")
+            model = str(b.get("model", "")).strip()
+            r = self.ollama_action({"action": "pull", "model": model})
+            a.audit.log("model_download_consented", model=model[:80], started=bool(r.get("ok")))
+            return r
         if act == "share":
             a.cfg.set("brain.cloud_share_context", bool(b.get("on")))
             a.audit.log("cloud_share_context", on=bool(b.get("on")))
