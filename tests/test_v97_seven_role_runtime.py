@@ -84,6 +84,15 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         self.assertEqual(restored.tasks["safe"].status, "queued")
         self.assertEqual(restored.tasks["safe"].attempts, 1)
 
+    def test_string_false_never_grants_retry_safe_permission(self):
+        graph = MissionGraph([AgentTask("action", "windows_operator", "Change a setting", max_attempts=2)])
+        graph.start("action")
+        snapshot = graph.snapshot()
+        snapshot["tasks"][0]["retry_safe"] = "false"
+        restored = MissionGraph.from_snapshot(snapshot)
+        with self.assertRaisesRegex(ValueError, "needs review"):
+            restored.retry("action")
+
     def test_cannot_start_blocked_or_over_limit_tasks(self):
         graph = MissionGraph([
             AgentTask("one", "research_agent", "One"),
