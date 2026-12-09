@@ -117,6 +117,19 @@ class Running(PMCase):
         self.assertEqual(finished["parts"][0]["attempts"], 2)
         self.assertIn("rerun only after explicit request", finished["result"])
 
+    def test_lost_same_process_worker_is_marked_interrupted_not_replayed(self):
+        app = self.make_app()
+        with mock.patch.object(app.background, "start", return_value=777):
+            mission = app.missions.start("check recovery state", ["possibly mutating task"])
+        app.background.jobs.pop(777, None)
+
+        message = app.missions.resume(mission["id"])
+        recovered = app.missions.get(mission["id"])
+        self.assertIn("retry_interrupted=true", message)
+        self.assertEqual(recovered["status"], "interrupted")
+        self.assertEqual(recovered["parts"][0]["status"], "interrupted")
+        self.assertEqual(recovered["parts"][0]["attempts"], 1)
+
     def test_failed_parts_retry_only_when_requested_and_keep_completed_checkpoints(self):
         app = self.make_app()
         original_run = app.background.orch.run
