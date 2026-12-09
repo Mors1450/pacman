@@ -18,6 +18,19 @@ class Traces:
                                           steps INTEGER, rating INTEGER DEFAULT 0, agent TEXT DEFAULT 'generalist',
                                           provider TEXT DEFAULT '', elapsed REAL DEFAULT 0);
         """)
+        db.script("""
+        CREATE TABLE IF NOT EXISTS trace_runs(
+            id INTEGER PRIMARY KEY, ts REAL NOT NULL, task_id TEXT, source TEXT, prompt TEXT, answer TEXT,
+            status TEXT, provider TEXT, agent TEXT, complexity TEXT, domain TEXT, elapsed REAL,
+            model_calls INTEGER DEFAULT 0, step_count INTEGER DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS trace_steps(
+            id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL, step_index INTEGER, tool TEXT, ok INTEGER,
+            elapsed REAL, args TEXT, result TEXT, untrusted INTEGER DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_trace_runs_ts ON trace_runs(ts);
+        CREATE INDEX IF NOT EXISTS idx_trace_steps_run ON trace_steps(run_id);
+        """)
         # Existing installs are upgraded in place; no trace history is discarded.
         columns = {r["name"] for r in db.query("PRAGMA table_info(traces)")}
         for name, declaration in (("agent", "TEXT DEFAULT 'generalist'"), ("provider", "TEXT DEFAULT ''"), ("elapsed", "REAL DEFAULT 0")):
@@ -36,6 +49,55 @@ class Traces:
                            str(agent)[:40], str(provider)[:40], max(0.0, float(elapsed))))
         self.db.run("DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY id DESC LIMIT 5000)")
         return tid
+
+    def record_run(self, task_id: str, source: str, prompt: str, answer: str, ok: bool, provider: str,
+                   agent: str = "generalist", complexity: str = "", domain: str = "",
+                   elapsed: float = 0.0, model_calls: int = 0, steps: list[dict] | None = None) -> int | None:
+        """Store a redacted execution trace, including failures, for local diagnostics and benchmarks.
+
+        Untrusted tool output is deliberately omitted. Recording follows the existing local
+        learning opt-in and never sends telemetry off-device.
+        """
+        if not self.cfg.get("learning.record_traces", True):
+            return None
+        source = str(source)[:32]
+        if source not in ("user", "voice", "chat", "api", "phone", "desktop"):
+            return None
+        clean_prompt = redact(str(prompt))[:800]
+        clean_answer = redact(str(answer))[:1200]
+        run_id = self.db.run(
+            "INSERT INTO trace_runs(ts,task_id,source,prompt,answer,status,provider,agent,complexity,domain,elapsed,model_calls,step_count) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (time.time(), str(task_id)[:80], source, clean_prompt, clean_answer,
+             "done" if ok else "failed", str(provider)[:80], str(agent)[:40],
+             str(complexity)[:32], str(domain)[:48], max(0.0, float(elapsed)),
+             max(0, int(model_calls)), len(steps or [])))
+        for index, step in enumerate((steps or [])[:32]):
+            untrusted = bool(step.get("untrusted"))
+            args = step.get("args") if isinstance(step.get("args"), dict) else {}
+            safe_args = redact(json.dumps(args, ensure_ascii=False, default=str))[:1200]
+            result = "" if untrusted else redact(str(step.get("summary", "")))[:1200]
+            self.db.run(
+                "INSERT INTO trace_steps(run_id,step_index,tool,ok,elapsed,args,result,untrusted) VALUES(?,?,?,?,?,?,?,?)",
+                (run_id, index, str(step.get("tool", ""))[:100], int(bool(step.get("ok"))),
+                 max(0.0, float(step.get("elapsed", 0.0) or 0.0)), safe_args, result, int(untrusted)))
+        self.db.run("DELETE FROM trace_runs WHERE id NOT IN (SELECT id FROM trace_runs ORDER BY id DESC LIMIT 5000)")
+        self.db.run("DELETE FROM trace_steps WHERE run_id NOT IN (SELECT id FROM trace_runs)")
+        return run_id
+
+    def run_report(self, limit: int = 100) -> dict:
+        rows = self.db.query(
+            "SELECT status, provider, COUNT(*) AS n, AVG(elapsed) AS avg_secs "
+            "FROM trace_runs GROUP BY status, provider ORDER BY n DESC")
+        recent = self.db.query(
+            "SELECT id,ts,task_id,status,provider,agent,complexity,domain,elapsed,model_calls,step_count "
+            "FROM trace_runs ORDER BY id DESC LIMIT ?", (max(1, min(int(limit), 500)),))
+        totals = self.db.one(
+            "SELECT COUNT(*) AS n, SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) AS ok, "
+            "AVG(elapsed) AS avg_secs FROM trace_runs")
+        return {"total": int(totals["n"] or 0), "completed": int(totals["ok"] or 0),
+                "failed": int((totals["n"] or 0) - (totals["ok"] or 0)),
+                "avg_secs": float(totals["avg_secs"] or 0), "by_provider": rows, "recent": recent}
 
     def rate_last(self, rating: int) -> None:
         self.db.run("UPDATE traces SET rating=? WHERE id=(SELECT MAX(id) FROM traces)", (int(rating),))
