@@ -194,6 +194,9 @@ class Missions:
             if any(p["status"] == "interrupted" for p in mission["parts"]):
                 notes.append("interrupted parts may have already performed actions; review them and pass retry_interrupted=true to rerun")
             suffix = " " + "; ".join(notes) + "." if notes else ""
+            if any(p["status"] == "interrupted" for p in mission["parts"]) and mission["status"] == "running":
+                mission["status"] = "interrupted"
+                self._persist(mission)
             return f"Mission #{mid} has no safe unfinished parts to resume.{suffix}"
         mission["status"] = "running"
         mission["result"] = ""
