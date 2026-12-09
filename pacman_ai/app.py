@@ -479,9 +479,8 @@ class PacMan:
         for r in self.db.query("SELECT name FROM contacts"):
             words += re.findall(r"[a-z']+", str(r["name"]).lower())
         try:
-            from .computer import apps as _apps
-            from .winapp.desktop_win import APP_ALIASES
-            words += [w for k in list(APP_ALIASES) + [e for e in _apps._desktop_entries()] for w in re.findall(r"[a-z']+", k.lower())]
+            from .winapp.desktop_win import APP_ALIASES, start_menu_apps
+            words += [w for k in list(APP_ALIASES) + list(start_menu_apps()) for w in re.findall(r"[a-z']+", k.lower())]
         except Exception:  # noqa: BLE001
             pass
         words += [w for r in self.db.query("SELECT alias FROM app_aliases") for w in re.findall(r"[a-z']+", str(r["alias"]).lower())]

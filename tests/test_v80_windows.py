@@ -785,9 +785,9 @@ class DesktopWin(unittest.TestCase):
         self.assertEqual(d.resolve_app("spotfy", apps), ("lnk", "C:\\x\\Spotify.lnk"))
         self.assertIsNone(d.resolve_app("zzzzzz", apps))
 
-    def test_linux_tools_route_to_windows_code_when_on_windows(self):
-        from pacman_ai.computer import apps, clipboard
-        with mock.patch.object(apps, "IS_WIN", True), mock.patch("pacman_ai.winapp.desktop_win.open_app", lambda n, a="": f"win:{n}"):
+    def test_app_tools_use_the_windows_code(self):
+        from pacman_ai.computer import apps
+        with mock.patch("pacman_ai.winapp.desktop_win.open_app", lambda n, a="": f"win:{n}"):
             self.assertEqual(apps.open_app("notepad"), "win:notepad")
 
 

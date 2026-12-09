@@ -111,11 +111,11 @@ class Control(unittest.TestCase):
 
 
 class Dispatch(PMCase):
-    """On Windows the desk tools go to control_win; on Linux they keep their own routes."""
+    """The desk tools go to the Windows implementations in control_win."""
 
     def test_desk_routes_to_windows_functions(self):
         from pacman_ai.computer import desk
-        with mock.patch.object(desk, "IS_WIN", True), mock.patch.object(cw, "lock", return_value="screen locked"), \
+        with mock.patch.object(cw, "lock", return_value="screen locked"), \
                 mock.patch.object(cw, "window", return_value="left done") as w, mock.patch.object(cw, "wifi", return_value="Wi-Fi off") as wf, \
                 mock.patch.object(cw, "power", return_value="x"), mock.patch.object(cw, "running", return_value="r"):
             self.assertEqual(desk.lock(), "screen locked")
