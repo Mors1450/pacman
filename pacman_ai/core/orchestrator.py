@@ -342,7 +342,7 @@ class Orchestrator:
             limit = max(limit, max(5, min(mission_budget, 50)))
         steps: list[dict] = []
         seen: dict[str, int] = {}
-        answer, ok, bad_format, backend = "", True, 0, ""
+        answer, ok, bad_format, backend, model_used = "", True, 0, "", ""
         nudged, repaired, avoid_hits, unverified = False, 0, 0, False
         promised = 0
 
@@ -368,6 +368,7 @@ class Orchestrator:
             calls += 1
             slowest = max(slowest, dt)
             backend = comp.backend
+            model_used = comp.model or model_used
             action, how = parse_action(comp.text)
             if how in ("repaired", "prose"):
                 repaired += 1
@@ -497,7 +498,7 @@ class Orchestrator:
                 self.history[:] = self.history[-24:]
         try:
             if self.traces:
-                self.traces.record_run(task.id, source, original, answer, ok, backend,
+                self.traces.record_run(task.id, source, original, answer, ok, backend, model=model_used,
                                         agent=agent_choice.id, complexity=profile.complexity, domain=profile.domain,
                                         elapsed=time.time() - t0, model_calls=calls, steps=steps)
             trusted_learning = source in LEARNING_SOURCES
