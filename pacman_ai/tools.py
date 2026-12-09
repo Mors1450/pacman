@@ -24,7 +24,6 @@ from .security.filescan import format_findings
 from .security.monitor import ProcessMonitor
 from .util import human_bytes, iso, short
 
-UNTRUSTED_DIRS = ("Downloads", "/tmp", "/var/tmp", "/media", "/mnt", "/dev/shm")
 NETWORKY = re.compile(r"\b(curl|wget|ssh|scp|rsync|git\s+(clone|pull|fetch)|ftp|nc|ncat|pip\s+download|apt\s+(show|search)|dig|nslookup)\b|Downloads|/tmp/")
 
 
@@ -113,8 +112,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return f
 
     def untrusted_path(a):
-        p = os.path.realpath(os.path.expanduser(str(a.get("path", ""))))
-        return any(f"/{d}" in p or p.startswith(d) for d in UNTRUSTED_DIRS) or not p.startswith(str(Path.home()))
+        from .security.trust import is_untrusted_path
+        return is_untrusted_path(a.get("path", ""))
 
     # ============================================================ CORE: memory, knowledge, goals
     T("memory.add", "Remember a fact/preference for later (near-duplicates merge; 'actually...' corrections replace the old fact)",
