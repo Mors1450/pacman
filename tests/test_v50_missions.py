@@ -94,10 +94,13 @@ class Running(PMCase):
 
     def test_unsafe_interrupted_mission_requires_explicit_retry(self):
         app = self.make_app()
-        self.script(app, [{"final": "rerun only after explicit request"}])
+        self.script(app, [{"final": "rerun only after explicit request"},
+                           {"final": "string retry flag was not trusted"}])
         parts = [
             {"prompt": "possibly already performed an action", "bid": None, "status": "running", "result": "",
              "attempts": 1, "checkpoint": "launched", "retry_safe": False},
+            {"prompt": "untrusted string retry flag", "bid": None, "status": "running", "result": "",
+             "attempts": 1, "checkpoint": "launched", "retry_safe": "true"},
         ]
         mid = app.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)",
                          ("recover cautiously", "running", "", json.dumps(parts), time.time()))
@@ -106,16 +109,17 @@ class Running(PMCase):
 
         message = app.missions.resume(mid)
         self.assertIn("retry_interrupted=true", message)
-        self.assertEqual(app.missions.get(mid)["parts"][0]["status"], "interrupted")
-        self.assertEqual(app.missions.get(mid)["parts"][0]["attempts"], 1)
+        self.assertEqual([p["status"] for p in app.missions.get(mid)["parts"]], ["interrupted", "interrupted"])
+        self.assertEqual([p["attempts"] for p in app.missions.get(mid)["parts"]], [1, 1])
 
         message = app.missions.resume(mid, retry_interrupted=True)
         self.assertIn("explicitly retried interrupted", message)
         self.wait(app, mid)
         finished = app.missions.get(mid)
         self.assertEqual(finished["status"], "done")
-        self.assertEqual(finished["parts"][0]["attempts"], 2)
+        self.assertEqual([p["attempts"] for p in finished["parts"]], [2, 2])
         self.assertIn("rerun only after explicit request", finished["result"])
+        self.assertIn("string retry flag was not trusted", finished["result"])
 
     def test_lost_same_process_worker_is_marked_interrupted_not_replayed(self):
         app = self.make_app()
