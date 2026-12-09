@@ -1106,6 +1106,59 @@ class GuiApi:
 
     MEMORY_KINDS = ("preference", "fact", "instruction", "project", "lesson")
 
+    def capabilities(self) -> dict:
+        """Unified, truthful inventory for the Capability Center.
+
+        This is deliberately read-only: it describes registered tools and existing
+        permission overrides. It never grants access or runs tools while rendering.
+        """
+        registry = self.app.registry
+        overrides = self.app.permissions.all()
+        rows = []
+        for tool in registry.all():
+            risk = tool.risk
+            if callable(risk):
+                risk_state = "dynamic"
+                risk_level = None
+            else:
+                risk_level = risk[0] if isinstance(risk, tuple) else risk
+                risk_state = {0: "read-only", 1: "low", 2: "medium", 3: "high", 4: "blocked"}.get(risk_level, "unknown")
+            policy = "default"
+            # Permission overrides are wildcard patterns; report the closest
+            # matching prefix without attempting to predict Guardian decisions.
+            for pattern, value in sorted(overrides.items(), key=lambda item: len(item[0]), reverse=True):
+                prefix = pattern.rstrip("*")
+                if pattern == tool.name or (pattern.endswith("*") and tool.name.startswith(prefix)):
+                    policy = value
+                    break
+            rows.append({
+                "name": tool.name,
+                "category": str(tool.category or tool.name.split(".")[0]),
+                "description": str(tool.description or "")[:240],
+                "required": tool.required(),
+                "optional": [p[:-1] for p in tool.params if p.endswith("?")],
+                "risk": risk_state,
+                "risk_level": risk_level,
+                "risk_dynamic": callable(tool.risk),
+                "policy": policy,
+                "untrusted_output": bool(tool.untrusted) if not callable(tool.untrusted) else "conditional",
+            })
+        rows.sort(key=lambda row: (row["category"], row["name"]))
+        counts = {}
+        for row in rows:
+            counts[row["category"]] = counts.get(row["category"], 0) + 1
+        return {
+            "platform": "windows" if os.name == "nt" else "test-host",
+            "read_only": True,
+            "autonomy": self.app.cfg.get("security.autonomy", "balanced"),
+            "emergency_stop": bool(getattr(self.app.guardian, "estopped", False)),
+            "tool_count": len(rows),
+            "category_count": len(counts),
+            "categories": [{"name": name, "count": count} for name, count in sorted(counts.items())],
+            "tools": rows,
+            "note": "Inventory only. A listed tool may still require input, a configured dependency, or Guardian approval. No permissions were changed.",
+        }
+
     def permissions(self) -> dict:
         return {"overrides": self.app.permissions.all(), "autonomy": self.app.cfg.get("security.autonomy"), "policies": list(POLICIES)}
 
