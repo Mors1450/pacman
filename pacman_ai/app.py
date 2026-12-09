@@ -219,6 +219,8 @@ class PacMan:
         from .ext.phone import PhoneBridge
         self.home = HomeAssistant(self.cfg, self.vault)
         self.phone = PhoneBridge(self)
+        from .ext.companion.server import RemoteCompanion
+        self.remote = RemoteCompanion(self)          # phone companion on your Wi-Fi: off until you turn it on (Phone page)
         from .core.bench import Bench
         self.bench = Bench(self)
         from .security.hardening import SecurityPass
@@ -448,6 +450,11 @@ class PacMan:
             self.api.start()
         if self.cfg.get("phone.enabled", False):
             self.phone.start()
+        if self.cfg.get("remote.enabled", False):
+            try:
+                self.remote.start()
+            except Exception as e:  # noqa: BLE001 - no network / port taken: say so, keep running
+                self.audit.log("companion_start_failed", error=str(e)[:200])
         self.history.start()                 # no-op unless you turned clipboard/screen history on
         if self.cfg.get("presence.enabled", True) and (self.cfg.get("voice.wake_free", False) or self.cfg.get("nudges.breaks", True)):
             self.presence.start()            # one cheap idle-time reading every 30 s (needs xprintidle)
@@ -461,6 +468,7 @@ class PacMan:
         self.history.stop()
         self.activity.stop()
         self.phone.stop()
+        self.remote.stop()
         if getattr(self, "_bsearch", None):
             try:
                 self._bsearch.close()

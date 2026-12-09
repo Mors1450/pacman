@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Pakman companion</title><link rel="stylesheet" href="/phone.css"></head>
+<body>
+<header><h1>Pakman</h1><span id="conn" class="pill">not paired</span></header>
+<main>
+  <section id="pair" hidden>
+    <h2>Pair this phone</h2>
+    <p class="dim">On the PC open Pakman &gt; Phone &gt; Wi-Fi companion and press “Get pairing code”. Before typing it, check that the
+      certificate fingerprint your browser shows for this page matches the one on the PC.</p>
+    <label>Pairing code<input id="p-code" autocomplete="off" autocapitalize="characters" maxlength="9" placeholder="ABCD-EFGH"></label>
+    <label>Name for this phone<input id="p-name" autocomplete="off" maxlength="40" placeholder="My phone"></label>
+    <button id="p-go" class="primary">Pair</button>
+    <div id="p-out" class="msg" role="status"></div>
+  </section>
+  <section id="main" hidden>
+    <button id="estop" class="danger">EMERGENCY STOP</button>
+    <div id="estop-state" class="msg" role="status"></div>
+    <h2>Waiting for you</h2>
+    <div id="approvals"><div class="dim">Nothing to approve.</div></div>
+    <h2>Ask Pakman</h2>
+    <div class="row"><input id="ask" maxlength="2000" autocomplete="off" placeholder="What should Pakman do?"><button id="ask-go" class="primary">Send</button></div>
+    <div id="answers"></div>
+    <h2>Tasks</h2>
+    <div id="tasks" class="dim">No tasks yet.</div>
+    <h2>Notifications</h2>
+    <div id="notes" class="dim">Nothing new.</div>
+    <h2>This phone</h2>
+    <div class="row"><button id="unpair">Unpair this phone</button><button id="panic" class="danger">Panic: stop + unpair every phone</button></div>
+    <div id="me" class="dim"></div>
+  </section>
+</main>
+<script src="/phone.js"></script>
+</body></html>

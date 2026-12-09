@@ -202,6 +202,7 @@ DEFAULTS: dict = {
     "index": {"folders": [], "packs": {}, "max_files": 20000},
     "focus": {"distractions": [], "suggest_cards": True},
     "phone": {"enabled": False, "chat_ids": [], "allow_high": False, "push_notifications": False, "rate_per_minute": 12, "approval_timeout": 120},
+    "remote": {"enabled": False, "bind": "", "port": 8766, "skew": 60, "approval_ttl": 120, "rate_per_minute": 120, "asks_per_minute": 6},
     "home": {"url": "", "allow_sensitive": False, "timeout": 10},
     "hud": {"port": 8765, "allow_actions": False},
     "translate": {"local_only": False},

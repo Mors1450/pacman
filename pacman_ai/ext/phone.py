@@ -3,10 +3,15 @@
 No server, no port forwarding: Pakman polls Telegram outward, like a browser. Safety design:
  * PAIRING: `pacman-ai phone pair` shows a one-time code on your PC (valid 10 minutes, single use, 5 wrong tries locks it for 15 minutes).
    Send `/pair CODE` to your bot from your phone. Only that private chat is then allowed. Everyone else is silently ignored.
- * Messages from the phone run with source="phone": they NEVER go through private-talk mode, and HIGH-risk actions (level 3) are
-   refused unless you set `phone.allow_high`. Medium-risk (level 2) actions are approved by typing `YES <code>` with a fresh random
-   code from the question, so a stray 'ok' (or a replayed message) can't approve anything. Unanswered requests expire into DENY.
- * `/stop` (or "emergency stop") halts everything immediately. Rate limited. Replies are redacted and length-capped.
+ * Each paired chat is a DEVICE (id tg-<chat>) in the same list as the Wi-Fi companion (ext/companion): it shows on the Phone page
+   and can be revoked there instantly. Every remote tool call is audited with that device id.
+ * Messages from the phone run with source="phone" through the normal orchestrator + Guardian, with the remote policy on top
+   (ext/companion/policy.py): never a shell, sandbox, admin/UAC, secret or deferred job; HIGH-risk (level 3) refused unless you
+   set `phone.allow_high`; medium-risk and private/desktop actions need a fresh approval of that exact action. Approvals are
+   bound to one pending request id + argument digest and expire into DENY: tap the Allow/Deny button under the question, or type
+   `YES <code>` with its random code, so a stray 'ok' (or a replayed message) can't approve anything.
+ * `/stop` (or "emergency stop") halts everything immediately; `/unpair` removes this chat; `/panic` = stop + unpair every phone.
+   Rate limited. Replies are redacted and length-capped. Resuming after a stop is only possible at the PC.
  * Honest limit: Telegram chats are NOT end-to-end encrypted. Don't send passwords or anything you wouldn't put in a cloud chat.
    The bot token is a secret (kept in the vault or the PACMAN_TELEGRAM_TOKEN environment variable)."""
 from __future__ import annotations
@@ -23,34 +28,34 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from ..security.approvals import ApprovalRequest, Approver
+from ..security.approvals import ApprovalRequest
 from ..util import redact, register_secret, short
+from .companion.approvals import ApprovalHub, RemoteApprover
+from .companion.policy import can_approve_remotely
 
 API = "https://api.telegram.org"
 PAIR_TTL = 600
 TOKEN_RE = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{20,}$")
 
 
-class PhoneApprover(Approver):
-    """Asks on the phone. Level 3 refused unless allowed; level 2 needs `YES <code>` typed back."""
+class PhoneApprover(RemoteApprover):
+    """Asks the one paired chat that sent the request, with Allow/Deny buttons bound to that exact pending action."""
 
     def __init__(self, bridge, chat_id):
         self.bridge, self.chat_id = bridge, chat_id
+        super().__init__(bridge.hub(), f"tg-{int(chat_id)}", float(bridge.cfg.get("phone.approval_timeout", 120)), notify=self._ask)
+
+    def _ask(self, rec: dict) -> None:
+        self.bridge.ask_approval(self.chat_id, rec)
 
     def request(self, req: ApprovalRequest) -> bool:
-        b = self.bridge
-        if req.level >= 3 and not b.cfg.get("phone.allow_high", False):
-            b.send(self.chat_id, f"Blocked: '{req.tool}' is high-risk and not allowed from the phone. Do it at the PC.")
-            return False
-        code = f"{secrets.randbelow(9000) + 1000}"
-        ev = threading.Event()
-        b._pending[self.chat_id] = {"code": code, "event": ev, "ok": False, "ts": time.time()}
-        b.send(self.chat_id, f"Approval needed ({req.tool}): {short(req.summary, 200)}\nReply YES {code} to allow, or NO.")
-        ev.wait(float(b.cfg.get("phone.approval_timeout", 120)))
-        res = b._pending.pop(self.chat_id, {}).get("ok", False)
-        if not res:
-            b.send(self.chat_id, "Not approved: skipped.")
-        return bool(res)
+        ok, why = can_approve_remotely(req.tool, req.level, self.bridge.cfg)
+        if not ok:
+            self.bridge.send(self.chat_id, f"Blocked: {why}.")
+        res = super().request(req) if ok else False
+        if ok and not res:
+            self.bridge.send(self.chat_id, "Not approved: skipped.")
+        return res
 
 
 class PhoneBridge:
@@ -58,13 +63,25 @@ class PhoneBridge:
         self.app, self.cfg, self.api_base = app, app.cfg, api_base.rstrip("/")
         self._pair: dict | None = None
         self._pair_fails, self._locked_until = 0, 0.0
-        self._pending: dict = {}
+        self._hub: ApprovalHub | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._offset = 0
         self._times: dict[int, list[float]] = {}
         self._busy: set = set()
         self.token = ""
+
+    # ---- shared remote-companion pieces (devices, approvals); the bridge can also run without the LAN companion object
+    def _remote(self):
+        return getattr(self.app, "remote", None)
+
+    def hub(self) -> ApprovalHub:
+        r = self._remote()
+        if r is not None:
+            return r.approvals
+        if self._hub is None:
+            self._hub = ApprovalHub(self.cfg, self.app.audit, getattr(self.app, "bus", None))
+        return self._hub
 
     # ---- config
     def _get_token(self) -> str:
@@ -96,10 +113,13 @@ class PhoneBridge:
         except (urllib.error.URLError, OSError, ValueError, TimeoutError) as e:
             raise RuntimeError(f"telegram connection failed: {type(e).__name__}") from None
 
-    def send(self, chat_id: int, text: str) -> None:
+    def send(self, chat_id: int, text: str, buttons: list | None = None) -> None:
         text = redact(text)[:3500] or "(empty)"
+        body = {"chat_id": chat_id, "text": text}
+        if buttons:
+            body["reply_markup"] = {"inline_keyboard": [buttons]}
         try:
-            self._call("sendMessage", {"chat_id": chat_id, "text": text}, timeout=15)
+            self._call("sendMessage", body, timeout=15)
         except RuntimeError as e:
             self.app.audit.log("phone_send_failed", error=str(e))
 
@@ -157,8 +177,12 @@ class PhoneBridge:
         self._save_pair(None)                                                           # single use
         ids = sorted(set(self.chats()) | {chat_id})
         self.cfg.set("phone.chat_ids", ids)
-        self.app.audit.log("phone_paired", chat=chat_id)
-        return ("Paired. I'm Pakman. Risky actions will ask you to reply 'YES <code>'. Send /stop to halt everything, /status for a summary.\n"
+        r = self._remote()
+        if r is not None:
+            r.store.add_telegram(chat_id)
+        self.app.audit.log("phone_paired", chat=chat_id, device=f"tg-{chat_id}")
+        return ("Paired. I'm Pakman. Risky actions ask you first (tap Allow, or reply 'YES <code>'). /stop halts everything, /status for a "
+                "summary, /unpair removes this chat, /panic stops and unpairs every phone.\n"
                 "Note: Telegram chats aren't end-to-end encrypted: no passwords here please.")
 
     # ---- message handling
@@ -169,7 +193,39 @@ class PhoneBridge:
         self._times[chat_id] = ts
         return len(ts) <= int(self.cfg.get("phone.rate_per_minute", 12))
 
+    def ask_approval(self, chat_id: int, rec: dict) -> None:
+        """The approval question, with buttons bound to this one request (id + the start of the action digest)."""
+        tag = f"{rec['id']}:{rec['digest'][:16]}"
+        self.send(chat_id, f"Approval needed ({rec['tool']}): {short(rec['summary'], 200)}\n"
+                           f"Reply YES {rec['code']} to allow, or NO. Expires in {int(rec['expires'] - rec['created'])} s.",
+                  buttons=[{"text": "Allow", "callback_data": f"ap:{tag}:y"}, {"text": "Deny", "callback_data": f"ap:{tag}:n"}])
+
+    def _answer_button(self, cq: dict) -> None:
+        cid = ((cq.get("message") or {}).get("chat") or {}).get("id")
+        frm = (cq.get("from") or {}).get("id")
+        chat_type = ((cq.get("message") or {}).get("chat") or {}).get("type")
+        try:
+            self._call("answerCallbackQuery", {"callback_query_id": str(cq.get("id", ""))}, timeout=10)
+        except RuntimeError:
+            pass
+        if not isinstance(cid, int) or cid != frm or chat_type != "private" or cid not in self.chats():
+            self.app.audit.log("phone_unknown_chat", chat=cid if isinstance(cid, int) else None, via="button")
+            return
+        m = re.fullmatch(r"ap:([A-Za-z0-9_-]{6,20}):([0-9a-f]{16}):([yn])", str(cq.get("data") or ""))
+        if not m:
+            return
+        hub, dev = self.hub(), f"tg-{cid}"
+        rec = next((r for r in hub.pending(dev) if r["id"] == m.group(1)), None)
+        if rec is None or not rec["digest"].startswith(m.group(2)):
+            self.send(cid, "That approval is no longer waiting (it expired, was answered, or was for a different action).")
+            return
+        ok, msg = hub.resolve(dev, rec["id"], m.group(3) == "y", rec["digest"], via="telegram-button")
+        self.send(cid, ("Approved." if m.group(3) == "y" else "Denied.") if ok else f"Not applied: {msg}.")
+
     def handle(self, update: dict) -> None:
+        if update.get("callback_query"):
+            self._answer_button(update["callback_query"])
+            return
         msg = update.get("message") or {}
         chat = msg.get("chat") or {}
         text = (msg.get("text") or "").strip()
@@ -183,22 +239,43 @@ class PhoneBridge:
         if cid not in self.chats():
             self.app.audit.log("phone_unknown_chat", chat=cid)                          # silent: don't confirm the bot exists to strangers
             return
+        dev = f"tg-{cid}"
         if not self._rate_ok(cid):
             self.send(cid, "Slow down a little.")
             return
         if low in ("/stop", "stop", "emergency stop", "stop everything"):
-            self.app.guardian.emergency_stop("phone")
+            r = self._remote()
+            if r is not None:
+                r.emergency_stop(dev)
+            else:
+                self.app.guardian.emergency_stop(f"phone {dev}")
+                self.hub().deny_all(None, "emergency stop")
             self.send(cid, "Emergency stop engaged. Everything halted. Resume at the PC.")
             return
-        pend = self._pending.get(cid)
-        if pend and re.match(r"^(?:yes\s+\d{4}|no)$", low):                             # approval replies
-            if low == "no":
-                pend["ok"] = False
-            else:
-                pend["ok"] = hmac.compare_digest(low.split()[1].encode(), pend["code"].encode())
-                if not pend["ok"]:
-                    self.send(cid, "Wrong code: not approved.")
-            pend["event"].set()
+        if low == "/unpair":
+            self.send(cid, "Unpaired. This chat can't reach Pakman any more (pair again from the PC).")
+            self._revoke(dev, all_devices=False)
+            return
+        if low == "/panic":
+            self.send(cid, "Emergency stop engaged and every phone unpaired. Re-pair from the PC.")
+            r = self._remote()
+            (r.emergency_stop(dev) if r is not None else self.app.guardian.emergency_stop(f"phone {dev}"))
+            self._revoke(dev, all_devices=True)
+            return
+        hub = self.hub()
+        m = re.match(r"^(?:yes\s+(\d{4})|no)$", low)
+        if m and hub.pending(dev):                                                       # approval replies
+            rec = hub.find_by_code(dev, m.group(1)) if m.group(1) else hub.latest(dev)
+            if rec is None:
+                self.send(cid, "Wrong code: not approved.")
+                latest = hub.latest(dev)                                                 # a wrong code burns the question
+                if latest:
+                    hub.resolve(dev, latest["id"], False, latest["digest"], via="telegram-wrong-code")
+                return
+            hub.resolve(dev, rec["id"], bool(m.group(1)), rec["digest"], via="telegram-text")
+            return
+        if hub.pending(dev) and re.fullmatch(r"(?:yes|y|ok|okay|sure|go|do it|approve|allow)[.!]?", low):
+            self.send(cid, "To approve, tap Allow under the question or reply YES with its 4-digit code.")
             return
         if low == "/status":
             st = self.app.status_dict()
@@ -206,13 +283,27 @@ class PhoneBridge:
                            f"approvals waiting {st['pending_approvals']} | estop {'ON' if self.app.guardian.estopped else 'off'}")
             return
         if low in ("/start", "/help"):
-            self.send(cid, "Send me anything you'd tell Pakman. /status, /stop. Risky actions ask for 'YES <code>'.")
+            self.send(cid, "Send me anything you'd tell Pakman. /status, /stop, /unpair, /panic. Risky actions ask first (Allow button or 'YES <code>').")
+            return
+        if self.app.guardian.estopped:
+            self.send(cid, "Emergency stop is on. Resume at the PC.")
             return
         if cid in self._busy:
             self.send(cid, "Still working on your last message.")
             return
         self._busy.add(cid)
+        self.app.audit.log("phone_ask", device=dev, chars=len(text))
         threading.Thread(target=self._run, args=(cid, text), daemon=True, name="pacman-phone-task").start()
+
+    def _revoke(self, dev: str, all_devices: bool) -> None:
+        r = self._remote()
+        if r is not None:
+            (r.revoke_all(why=dev) if all_devices else r.revoke(dev, why=dev))
+            return
+        cid = int(dev[3:])
+        self.cfg.set("phone.chat_ids", [] if all_devices else [c for c in self.chats() if c != cid])
+        self.hub().deny_all(None if all_devices else dev, "revoked")
+        self.app.audit.log("phone_revoked", device="*" if all_devices else dev, by=dev)
 
     def _run(self, cid: int, text: str) -> None:
         try:
@@ -226,7 +317,7 @@ class PhoneBridge:
 
     # ---- polling loop
     def poll_once(self, timeout: int = 25) -> int:
-        data = self._call("getUpdates", {"offset": self._offset, "timeout": timeout, "allowed_updates": ["message"]}, timeout + 10)
+        data = self._call("getUpdates", {"offset": self._offset, "timeout": timeout, "allowed_updates": ["message", "callback_query"]}, timeout + 10)
         n = 0
         for u in data.get("result", []):
             self._offset = max(self._offset, int(u.get("update_id", 0)) + 1)

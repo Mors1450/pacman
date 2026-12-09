@@ -1391,10 +1391,40 @@ class GuiApi:
             from ..core import briefing
             if not ph.push("Your briefing:\n" + briefing.build(a)[1]):
                 raise ValueError("no phone is paired yet")
+        elif act.startswith("remote_"):
+            return {"ok": True, **self._remote_action(act, b)}
         elif act != "status":
             raise ValueError("unknown phone action")
         return {"ok": True, "configured": ph.configured(), "paired": len(ph.chats()), "push": bool(a.cfg.get("phone.push_notifications", False)),
                 "briefing_time": a.cfg.get("phone.briefing_time", "") or "", "running": bool(ph._thread)}
+
+    def _remote_action(self, act: str, b: dict) -> dict:
+        """Wi-Fi phone companion (ext/companion): off by default; on/off, pairing code, revoke one phone or all of them."""
+        from ..ext.companion.server import CompanionError
+        rc = self.app.remote
+        try:
+            if act == "remote_on":
+                self.app.cfg.set("remote.enabled", True)
+                rc.start()
+            elif act == "remote_off":
+                self.app.cfg.set("remote.enabled", False)
+                rc.stop()
+            elif act == "remote_pair":
+                return {"remote": rc.state(), "pairing": rc.new_pair_code()}
+            elif act == "remote_revoke":
+                if not rc.revoke(str(b.get("device") or ""), why="pc"):
+                    raise ValueError("that phone isn't paired")
+            elif act == "remote_revoke_all":
+                return {"remote": rc.state(), "revoked": rc.revoke_all(why="pc")}
+            elif act == "remote_new_cert":
+                rc.renew_certificate()
+            elif act != "remote_status":
+                raise ValueError("unknown phone action")
+        except (CompanionError, RuntimeError) as e:
+            if act == "remote_on":
+                self.app.cfg.set("remote.enabled", False)
+            raise ValueError(str(e)) from None
+        return {"remote": rc.state()}
 
     def state_live(self) -> str:
         with self.lock:

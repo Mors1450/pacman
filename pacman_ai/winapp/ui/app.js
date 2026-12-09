@@ -765,6 +765,33 @@ function jvRender(){
   document.querySelector('[data-tab=phone]').addEventListener('click',()=>run({action:'status'}));
 })();
 
+// ---- Wi-Fi phone companion (Phone page): real state from /api/app/phone remote_* actions; textContent only
+(function(){
+  const say=(t,bad)=>{ const m=$('rc-msg'); m.textContent=t; m.className='small '+(bad?'bad':'') };
+  const ago=t=>t?new Date(t*1000).toLocaleString():'never';
+  function show(r){ if(!r) return;
+    $('rc-state').textContent=r.running?'On: listening on your Wi-Fi':(r.enabled?'On, but not listening (see message)':'Off');
+    $('rc-url').textContent=r.url?('Address: '+r.url):''; $('rc-fp').textContent=r.fingerprint?('Certificate SHA-256: '+r.fingerprint):'';
+    if(!r.pairing_open) $('rc-code').textContent='';
+    const box=$('rc-devs'); box.replaceChildren();
+    if(!r.devices.length){ const d=document.createElement('div'); d.className='dim small'; d.textContent='No phones paired.'; box.appendChild(d) }
+    for(const d of r.devices){ const row=document.createElement('div'); row.className='row';
+      const t=document.createElement('span'); t.className='small'; t.textContent=d.name+' ('+d.kind+') · paired '+ago(d.paired)+' · last seen '+ago(d.last_seen);
+      const b=document.createElement('button'); b.className='mini ghost'; b.textContent='Revoke'; b.setAttribute('aria-label','Revoke '+d.name);
+      b.addEventListener('click',()=>run({action:'remote_revoke',device:d.id},'Revoked '+d.name+'.'));
+      row.append(t,b); box.appendChild(row) } }
+  async function run(body,ok){ try{ const d=await post('/api/app/phone',body); show(d.remote);
+      if(d.pairing){ $('rc-code').textContent=d.pairing.code; say('Code valid for '+d.pairing.minutes+' minutes.') } else if(ok) say(ok);
+      return d }catch(e){ say(e.message,true); run0(); return null } }
+  async function run0(){ try{ const d=await post('/api/app/phone',{action:'remote_status'}); show(d.remote) }catch(e){} }
+  $('rc-on').addEventListener('click',()=>run({action:'remote_on'},'Companion is on.'));
+  $('rc-off').addEventListener('click',()=>run({action:'remote_off'},'Companion is off.'));
+  $('rc-pair').addEventListener('click',()=>run({action:'remote_pair'}));
+  $('rc-revall').addEventListener('click',()=>run({action:'remote_revoke_all'},'Every phone unpaired.'));
+  $('rc-cert').addEventListener('click',()=>run({action:'remote_new_cert'},'New certificate made: every phone will see a new fingerprint.'));
+  document.querySelector('[data-tab=phone]').addEventListener('click',run0);
+})();
+
 // ---- System page: live numbers from /api/app/system (polled only while the page is open)
 let sysTimer=null;
 function pct(v){ return (v==null||isNaN(v))?'–':Math.round(v)+'%' }
