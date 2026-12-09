@@ -1,5 +1,4 @@
-"""Windows versions of the process and network monitors (the Linux ones read /proc). Same output shapes, so the rest of the security
-centre doesn't care which OS it runs on."""
+"""Windows process and network inventory helpers."""
 from __future__ import annotations
 
 import ctypes
@@ -7,6 +6,7 @@ import os
 import re
 import subprocess
 import time
+from ctypes import wintypes
 
 from ..compat import CREATE_NO_WINDOW
 
@@ -21,7 +21,7 @@ def _state(s: str | None) -> str:
 
 
 def parse_netstat(text: str) -> list[dict]:
-    """Parse `netstat -ano` output into the same rows the Linux monitor produces."""
+    """Parse Windows netstat -ano output into normalized connection rows."""
     rows = []
     for line in text.splitlines():
         m = _NETSTAT.match(line)
@@ -47,30 +47,56 @@ def connections(names: dict[int, str] | None = None) -> list[dict]:
         return []
     rows = parse_netstat(out)
     names = names if names is not None else process_names()
-    for r in rows:
-        r["process"] = names.get(r["pid"], "?")
+    for row in rows:
+        row["process"] = names.get(row["pid"], "?")
     return rows
 
 
 class _PE32(ctypes.Structure):
-    _fields_ = [("dwSize", ctypes.c_ulong), ("cntUsage", ctypes.c_ulong), ("th32ProcessID", ctypes.c_ulong), ("th32DefaultHeapID", ctypes.c_void_p),
-                ("th32ModuleID", ctypes.c_ulong), ("cntThreads", ctypes.c_ulong), ("th32ParentProcessID", ctypes.c_ulong),
-                ("pcPriClassBase", ctypes.c_long), ("dwFlags", ctypes.c_ulong), ("szExeFile", ctypes.c_wchar * 260)]
+    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+                ("szExeFile", ctypes.c_wchar * 260)]
+
+
+class _FILETIME(ctypes.Structure):
+    _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
+
+
+def _kernel32():
+    """Load kernel32 with explicit pointer-sized handle and Win32 parameter declarations."""
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PE32)]
+    k.Process32FirstW.restype = wintypes.BOOL
+    k.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PE32)]
+    k.Process32NextW.restype = wintypes.BOOL
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    k.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    k.GetProcessTimes.argtypes = [wintypes.HANDLE, ctypes.POINTER(_FILETIME), ctypes.POINTER(_FILETIME),
+                                  ctypes.POINTER(_FILETIME), ctypes.POINTER(_FILETIME)]
+    k.GetProcessTimes.restype = wintypes.BOOL
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    k.CloseHandle.restype = wintypes.BOOL
+    return k
 
 
 def _walk() -> list[tuple[int, int, str]]:
-    k = ctypes.windll.kernel32
+    k = _kernel32()
     snap = k.CreateToolhelp32Snapshot(0x2, 0)
+    if not snap or snap == ctypes.c_void_p(-1).value:
+        return []
     out = []
-    if snap in (-1, 0):
-        return out
     try:
-        pe = _PE32()
-        pe.dwSize = ctypes.sizeof(_PE32)
-        ok = k.Process32FirstW(snap, ctypes.byref(pe))
+        entry = _PE32()
+        entry.dwSize = ctypes.sizeof(_PE32)
+        ok = k.Process32FirstW(snap, ctypes.byref(entry))
         while ok:
-            out.append((pe.th32ProcessID, pe.th32ParentProcessID, pe.szExeFile))
-            ok = k.Process32NextW(snap, ctypes.byref(pe))
+            out.append((entry.th32ProcessID, entry.th32ParentProcessID, entry.szExeFile))
+            ok = k.Process32NextW(snap, ctypes.byref(entry))
     finally:
         k.CloseHandle(snap)
     return out
@@ -84,41 +110,40 @@ def process_names() -> dict[int, str]:
 
 
 def _exe_path(pid: int) -> str:
-    k = ctypes.windll.kernel32
-    h = k.OpenProcess(0x1000, False, pid)
-    if not h:
+    k = _kernel32()
+    handle = k.OpenProcess(0x1000, False, pid)
+    if not handle:
         return ""
     try:
         buf = ctypes.create_unicode_buffer(1024)
-        size = ctypes.c_ulong(1024)
-        return buf.value if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
+        size = wintypes.DWORD(len(buf))
+        return buf.value if k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)) else ""
     finally:
-        k.CloseHandle(h)
+        k.CloseHandle(handle)
 
 
 def _cpu_ticks(pid: int) -> int:
-    k = ctypes.windll.kernel32
-    h = k.OpenProcess(0x1000, False, pid)
-    if not h:
+    k = _kernel32()
+    handle = k.OpenProcess(0x1000, False, pid)
+    if not handle:
         return 0
-
-    class FT(ctypes.Structure):
-        _fields_ = [("lo", ctypes.c_ulong), ("hi", ctypes.c_ulong)]
     try:
-        c, e, kt, ut = FT(), FT(), FT(), FT()
-        if k.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(kt), ctypes.byref(ut)):
-            return ((kt.hi << 32) | kt.lo) + ((ut.hi << 32) | ut.lo)
+        created, exited, kernel, user = _FILETIME(), _FILETIME(), _FILETIME(), _FILETIME()
+        if k.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited), ctypes.byref(kernel), ctypes.byref(user)):
+            kt = (kernel.dwHighDateTime << 32) | kernel.dwLowDateTime
+            ut = (user.dwHighDateTime << 32) | user.dwLowDateTime
+            return kt + ut
     finally:
-        k.CloseHandle(h)
+        k.CloseHandle(handle)
     return 0
 
 
 def snapshot(prev_ticks: dict[int, int], prev_time: float) -> tuple[list[dict], dict[int, int], float]:
-    """All processes with cpu% since the last call. Returns (procs, new_ticks, now)."""
+    """All processes with CPU percentage since the last call."""
     now = time.time()
     dt = max(0.001, now - prev_time) if prev_time else 0.0
     ncpu = os.cpu_count() or 1
-    procs, ticks = [], {}
+    processes, ticks = [], {}
     try:
         walked = _walk()
     except Exception:  # noqa: BLE001
@@ -127,16 +152,16 @@ def snapshot(prev_ticks: dict[int, int], prev_time: float) -> tuple[list[dict], 
         if pid == 0:
             continue
         exe = _exe_path(pid)
-        t = _cpu_ticks(pid)
-        ticks[pid] = t
+        tick = _cpu_ticks(pid)
+        ticks[pid] = tick
         cpu = 0.0
-        if dt and pid in prev_ticks and t >= prev_ticks[pid]:
-            cpu = 100.0 * ((t - prev_ticks[pid]) / 1e7) / dt          # 100-nanosecond units -> seconds; 100% = one full core
-        procs.append({"pid": pid, "name": name, "ppid": ppid, "user": "", "uid": 0, "exe": exe, "cmd": exe or name, "rss": 0,
-                      "ticks": t, "start": 0, "cpu": min(cpu, 100.0 * ncpu)})
-    return procs, ticks, now
+        if dt and pid in prev_ticks and tick >= prev_ticks[pid]:
+            cpu = 100.0 * ((tick - prev_ticks[pid]) / 1e7) / dt
+        processes.append({"pid": pid, "name": name, "ppid": ppid, "user": "", "uid": 0, "exe": exe, "cmd": exe or name, "rss": 0,
+                          "ticks": tick, "start": 0, "cpu": min(cpu, 100.0 * ncpu)})
+    return processes, ticks, now
 
 
 def is_temp_exe(exe: str) -> bool:
     e = (exe or "").lower()
-    return any(m in e for m in TEMP_MARKERS)
+    return any(marker in e for marker in TEMP_MARKERS)
