@@ -282,7 +282,7 @@ class FileScanner:
     # ------------------------------------------------------------ integrity
     def integrity_baseline(self, files: list[str] | None = None) -> int:
         n = 0
-        for f in files or critical_files()
+        for f in files or critical_files():
             p = os.path.expanduser(f)
             digest = _sha256(p)
             try:
@@ -301,7 +301,7 @@ class FileScanner:
             self.integrity_baseline()
             return []
         out = []
-        for f in critical_files()
+        for f in critical_files():
             p = os.path.expanduser(f)
             old = rows.get(f)
             exists = os.path.exists(p)

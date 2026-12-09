@@ -17,8 +17,9 @@ class StrategyTaskQualityTests(unittest.TestCase):
             strategy.record_task_arm("hard", "provider_a", False, 10.0)
             strategy.record_task_arm("hard", "provider_b", True, 5.0)
         self.assertEqual(strategy.rank("hard", ["provider_a", "provider_b"]), ["provider_b", "provider_a"])
-        rates = {row["arm"]: row["rate"] for row in strategy.arm_stats()}
-        self.assertEqual(rates, {"provider_a": 0.1, "provider_b": 0.9})
+        stats = {row["arm"]: row for row in strategy.arm_stats()}
+        self.assertEqual({a: r["rate"] for a, r in stats.items()}, {"provider_a": 0.0, "provider_b": 1.0})     # honest raw outcome
+        self.assertEqual({a: r["score"] for a, r in stats.items()}, {"provider_a": 0.1, "provider_b": 0.9})   # smoothed, as ranked
 
     def test_offline_provider_is_not_learned_as_a_model_arm(self):
         db = Database(":memory:")
