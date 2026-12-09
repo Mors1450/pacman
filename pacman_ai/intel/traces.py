@@ -21,7 +21,7 @@ class Traces:
         db.script("""
         CREATE TABLE IF NOT EXISTS trace_runs(
             id INTEGER PRIMARY KEY, ts REAL NOT NULL, task_id TEXT, source TEXT, prompt TEXT, answer TEXT,
-            status TEXT, provider TEXT, agent TEXT, complexity TEXT, domain TEXT, elapsed REAL,
+            status TEXT, provider TEXT, model TEXT DEFAULT '', agent TEXT, complexity TEXT, domain TEXT, elapsed REAL,
             model_calls INTEGER DEFAULT 0, step_count INTEGER DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS trace_steps(
@@ -51,7 +51,7 @@ class Traces:
         return tid
 
     def record_run(self, task_id: str, source: str, prompt: str, answer: str, ok: bool, provider: str,
-                   agent: str = "generalist", complexity: str = "", domain: str = "",
+                   model: str = "", agent: str = "generalist", complexity: str = "", domain: str = "",
                    elapsed: float = 0.0, model_calls: int = 0, steps: list[dict] | None = None) -> int | None:
         """Store a redacted execution trace, including failures, for local diagnostics and benchmarks.
 
@@ -66,10 +66,10 @@ class Traces:
         clean_prompt = redact(str(prompt))[:800]
         clean_answer = redact(str(answer))[:1200]
         run_id = self.db.run(
-            "INSERT INTO trace_runs(ts,task_id,source,prompt,answer,status,provider,agent,complexity,domain,elapsed,model_calls,step_count) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO trace_runs(ts,task_id,source,prompt,answer,status,provider,model,agent,complexity,domain,elapsed,model_calls,step_count) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (time.time(), str(task_id)[:80], source, clean_prompt, clean_answer,
-             "done" if ok else "failed", str(provider)[:80], str(agent)[:40],
+             "done" if ok else "failed", str(provider)[:80], str(model)[:120], str(agent)[:40],
              str(complexity)[:32], str(domain)[:48], max(0.0, float(elapsed)),
              max(0, int(model_calls)), len(steps or [])))
         for index, step in enumerate((steps or [])[:32]):
@@ -87,10 +87,10 @@ class Traces:
 
     def run_report(self, limit: int = 100) -> dict:
         rows = self.db.query(
-            "SELECT status, provider, COUNT(*) AS n, AVG(elapsed) AS avg_secs "
-            "FROM trace_runs GROUP BY status, provider ORDER BY n DESC")
+            "SELECT status, provider, model, COUNT(*) AS n, AVG(elapsed) AS avg_secs "
+            "FROM trace_runs GROUP BY status, provider, model ORDER BY n DESC")
         recent = self.db.query(
-            "SELECT id,ts,task_id,status,provider,agent,complexity,domain,elapsed,model_calls,step_count "
+            "SELECT id,ts,task_id,status,provider,model,agent,complexity,domain,elapsed,model_calls,step_count "
             "FROM trace_runs ORDER BY id DESC LIMIT ?", (max(1, min(int(limit), 500)),))
         totals = self.db.one(
             "SELECT COUNT(*) AS n, SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) AS ok, "
