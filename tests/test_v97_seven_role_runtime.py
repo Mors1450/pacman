@@ -1,0 +1,76 @@
+import unittest
+
+from pacman_ai.core.agent_team import AgentTask, MissionGraph, ROLE_MANIFESTS
+
+
+class SevenRoleRuntimeTests(unittest.TestCase):
+    def test_registry_contains_the_seven_defined_roles(self):
+        self.assertEqual(len(ROLE_MANIFESTS), 7)
+        self.assertEqual(
+            {role.id for role in ROLE_MANIFESTS},
+            {"mission_director", "research_agent", "software_engineer", "windows_operator",
+             "intelligence_analyst", "memory_context", "verification_agent"},
+        )
+
+    def test_dependency_order_and_bounded_parallelism(self):
+        graph = MissionGraph([
+            AgentTask("research", "research_agent", "Gather evidence"),
+            AgentTask("analyze", "intelligence_analyst", "Analyze evidence", ("research",)),
+            AgentTask("verify", "verification_agent", "Verify analysis", ("analyze",)),
+            AgentTask("independent", "software_engineer", "Inspect isolated code"),
+        ], max_concurrency=2)
+
+        self.assertEqual([task.id for task in graph.ready()], ["research", "independent"])
+        graph.start("research")
+        graph.start("independent")
+        self.assertEqual(graph.ready(), [])
+        graph.finish("research", ok=True, result="Evidence gathered", evidence=["source:local-test"])
+        self.assertEqual([task.id for task in graph.ready()], ["analyze"])
+        graph.finish("independent", ok=True, result="Inspection complete")
+        graph.start("analyze")
+        graph.finish("analyze", ok=True, result="Analysis complete")
+        graph.start("verify")
+        graph.finish("verify", ok=True, result="Verified", evidence=["check:independent"])
+        self.assertEqual(graph.tasks["verify"].status, "done")
+        self.assertEqual(graph.snapshot()["tasks"][-1]["evidence"], ["check:independent"])
+
+    def test_rejects_unknown_roles_missing_dependencies_and_cycles(self):
+        with self.assertRaisesRegex(ValueError, "unknown agent role"):
+            MissionGraph([AgentTask("x", "made_up", "Do work")])
+        with self.assertRaisesRegex(ValueError, "unknown dependencies"):
+            MissionGraph([AgentTask("x", "research_agent", "Do work", ("missing",))])
+        with self.assertRaisesRegex(ValueError, "cycle"):
+            MissionGraph([
+                AgentTask("a", "research_agent", "A", ("b",)),
+                AgentTask("b", "verification_agent", "B", ("a",)),
+            ])
+
+    def test_retry_budget_and_pending_cancellation(self):
+        graph = MissionGraph([
+            AgentTask("retry", "software_engineer", "Run tests", max_attempts=2),
+            AgentTask("later", "research_agent", "Research later"),
+        ], max_concurrency=1)
+        graph.start("retry")
+        graph.finish("retry", ok=False, error="test failure")
+        graph.retry("retry")
+        graph.start("retry")
+        graph.finish("retry", ok=False, error="still failing")
+        with self.assertRaisesRegex(ValueError, "exhausted"):
+            graph.retry("retry")
+        self.assertEqual(graph.cancel_pending(), 1)
+        self.assertEqual(graph.tasks["later"].status, "cancelled")
+
+    def test_cannot_start_blocked_or_over_limit_tasks(self):
+        graph = MissionGraph([
+            AgentTask("one", "research_agent", "One"),
+            AgentTask("two", "research_agent", "Two"),
+            AgentTask("three", "research_agent", "Three"),
+        ], max_concurrency=2)
+        graph.start("one")
+        graph.start("two")
+        with self.assertRaisesRegex(ValueError, "not ready"):
+            graph.start("three")
+
+
+if __name__ == "__main__":
+    unittest.main()
