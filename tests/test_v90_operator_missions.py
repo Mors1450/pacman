@@ -23,7 +23,9 @@ def _count(name):
     return CALLS[name]
 
 
-TESTER = SP.Specialist("tester", "Test agent", "unit tests only", "SPECIALIST: TEST AGENT.", ("t.*", "fs.*"), SP.Budget(6, 20, 120))
+# MOCK scope (unit tests only) owned by the real Windows Operator role, so the mock tools sit inside the role graph contract
+TESTER = SP.Specialist("tester", "Test agent", "unit tests only", "SPECIALIST: TEST AGENT.", ("t.*", "fs.*"), SP.Budget(6, 20, 120),
+                       role="windows_operator")
 
 
 def add_test_tools(app, gate: threading.Event | None = None):
@@ -354,6 +356,26 @@ class OperatorRuntime(PMCase):
         self.assertNotIn("oncemid", CALLS)                            # never re-run automatically
         self.assertNotIn("oncedone", CALLS)
 
+    def test_recovery_follows_the_seven_role_graph_contract(self):
+        """Restart recovery goes through agent_team.MissionGraph: retry-safe + budget -> re-run; budget used -> failed."""
+        app = self.app()
+        mid = app.opmissions.create("g", [{"tool": "t.once", "args": {"tag": "a"}, "idempotent": True},          # max_retries 0
+                                          {"tool": "t.once", "args": {"tag": "b"}, "depends_on": [1]}], specialist="tester", interactive=False)
+        g = app.opmissions.graph(mid)
+        self.assertEqual([(t["id"], t["role"], t["retry_safe"], t["depends_on"]) for t in g.snapshot()["tasks"]],
+                         [("1", "windows_operator", True, []), ("2", "windows_operator", False, ["1"])])
+        sid = app.opmissions.get(mid)["steps"][0]["id"]
+        app.opmissions._set_step(sid, status=StepState.RUNNING, attempts=1)
+        app.db.run("UPDATE op_missions SET status='running' WHERE id=?", (mid,))
+        app2 = self.make_app()
+        add_test_tools(app2)
+        self.assertEqual(app2.opmissions.get(mid)["steps"][0]["status"], "failed")       # its one attempt is used up
+        self.assertIn("retry budget", app2.opmissions.get(mid)["steps"][0]["error"])
+        self.assertEqual(app2.opmissions.get(mid)["status"], "paused")
+        self.assertEqual(app2.opmissions.get(mid)["steps"][0]["owner"], "Test agent")
+        with self.assertRaises(ValueError):
+            app.opmissions.create("x", [{"kind": "delegate", "task": "plan it", "specialist": "mission_director"}])
+
     def test_timeout_of_non_idempotent_step_is_uncertain(self):
         app = self.make_app()
         gate = threading.Event()
@@ -402,13 +424,21 @@ class OperatorRuntime(PMCase):
 
 class SpecialistsAndDelegation(PMCase):
     def test_specialist_profiles(self):
-        for sid in ("coder", "researcher", "operator", "admin"):
+        from pacman_ai.core.agent_team import ROLE_BY_ID
+        for sid in ("coder", "researcher", "operator", "admin", "verifier", "memory"):
             s = SP.get(sid)
+            self.assertIn(s.id, ROLE_BY_ID)                                  # every specialist is a canonical team role
+            self.assertEqual(s.label, ROLE_BY_ID[s.id].name)
             self.assertTrue(s.prompt and s.tools and s.budget.max_actions > 0)
             self.assertFalse(s.allows("mission.start") or s.allows("vault.names") or s.allows("estop.trigger"))
         self.assertFalse(SP.get("researcher").allows("fs.write"))
         self.assertTrue(SP.get("coder").allows("dev.test"))
-        self.assertEqual(SP.get("software_engineer").id, "coder")          # AgentDirector ids map onto specialists
+        self.assertEqual(SP.get("coder").id, "software_engineer")          # everyday names and AgentDirector ids map onto roles
+        self.assertEqual(SP.get("screen_operator").id, "windows_operator")
+        self.assertTrue(SP.get("researcher").read_only and SP.get("admin").read_only and SP.get("verifier").read_only)
+        self.assertFalse(SP.get("admin").allows("system.power"))            # the analyst role is read-only
+        with self.assertRaises(ValueError):
+            SP.get("mission_director")                                     # the director plans; it has no tool scope
         with self.assertRaises(ValueError):
             SP.get("hacker")
 
@@ -466,6 +496,7 @@ class SpecialistsAndDelegation(PMCase):
         app = self.make_app()
         CALLS.clear()
         add_test_tools(app)
+        app.cfg.set("security.fs_roots", [os.path.join(self.home, "inside")])   # so the target below is outside the allowed folders
         self.script(app, [{"tool": "fs.write", "args": {"path": os.path.join(self.home, "..", "outside.txt"), "content": "x"}},
                           {"final": "drafted; writing needs approval"}])
         mid = app.opmissions.delegate("save the note", "coder", interactive=False)

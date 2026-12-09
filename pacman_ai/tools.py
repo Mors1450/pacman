@@ -391,11 +391,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return f"Standing agent #{aid} '{name}' created ({specialist}, {trigger}). Anything risky it needs waits for your approval."
 
     T("op.start", "Carry out an objective as a durable OPERATOR MISSION: typed steps, checkpoints that survive restarts, verification of each step, "
-      "approvals bound to the exact action. Specialists: operator (desktop/apps/files), coder, researcher, admin",
-      {"objective": "what must be true when it's done", "specialist?": "operator | coder | researcher | admin"},
-      lambda objective, specialist="operator": _op_start(objective, specialist), 2)
-    T("op.delegate", "Hand one sub-task to a specialist agent (coder, researcher, operator, admin) with its own tools, budget and limits; "
-      "the overall objective and constraints travel with it and its result is checked", {"task": "the sub-task", "specialist": "coder | researcher | operator | admin",
+      "approvals bound to the exact action. Owned by one team role: windows_operator, software_engineer, research_agent, intelligence_analyst, verification_agent",
+      {"objective": "what must be true when it's done", "specialist?": "windows_operator (default) | software_engineer | research_agent | intelligence_analyst | verification_agent"},
+      lambda objective, specialist="windows_operator": _op_start(objective, specialist), 2)
+    T("op.delegate", "Hand one sub-task to a specialist team role (software_engineer, research_agent, windows_operator, intelligence_analyst, "
+      "verification_agent, memory_context) with its own tools, budget and limits; the overall objective and constraints travel with it and its result is checked",
+      {"task": "the sub-task", "specialist": "software_engineer | research_agent | windows_operator | intelligence_analyst | verification_agent | memory_context",
       "objective?": "the overall objective", "must_include?": "optional: patterns the result must contain, separated by ';'"},
       lambda task, specialist, objective="", must_include="": _op_delegate(task, specialist, objective, must_include), 2)
     T("op.status", "Operator missions: steps, states, verification evidence and what's waiting for approval (no id = recent)", {"id?": "mission number"},
@@ -405,7 +406,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda: app.standing.status_text(), 0)
     T("agent.create", "Create a standing agent with a narrow purpose that runs on a schedule (daily:08:00, every:3600) or an event name; "
       "it can never take a risky action without your approval", {"name": "short name", "purpose": "its narrow purpose", "trigger": "schedule or event name",
-      "task": "what it does each time", "specialist?": "researcher | operator | coder | admin"},
+      "task": "what it does each time", "specialist?": "research_agent (default) | windows_operator | software_engineer | intelligence_analyst | verification_agent"},
       lambda name, purpose, trigger, task, specialist="researcher": _agent_create(name, purpose, trigger, task, specialist), 3)
     T("agent.pause", "Pause a standing agent", {"name": "agent name or number"}, lambda name: app.standing.set_state(name, "paused"), 1)
     T("agent.resume", "Turn a paused or disabled standing agent back on", {"name": "agent name or number"}, lambda name: app.standing.set_state(name, "on"), 1)

@@ -111,9 +111,7 @@ class MissionRuntime:
         for raw in steps[:MAX_STEPS]:
             spec = ActionSpec.from_dict(raw)
             if spec.kind == "delegate":
-                if not spec.specialist:
-                    spec.specialist = specialist
-                SP.get(spec.specialist)                                    # unknown specialist -> ValueError now, not mid-mission
+                spec.specialist = SP.get(spec.specialist or specialist).id      # canonical role id; unknown -> ValueError now, not mid-mission
                 if SP.get(spec.specialist).read_only and not (isinstance(raw, dict) and "idempotent" in raw):
                     spec.idempotent, spec.max_retries = True, int(raw.get("max_retries", 1)) if isinstance(raw, dict) else 1
             out.append(spec)
@@ -134,6 +132,8 @@ class MissionRuntime:
                   if s.kind == "tool" and self.registry.get(s.tool) is not None and not spec_obj.allows(s.tool)]
         if probs:
             raise ValueError("; ".join(probs[:6]))
+        from .agent_team import MissionGraph
+        MissionGraph(self._graph_tasks({"specialist": spec_obj.id}, specs=specs), max_concurrency=1)   # roles, deps, cycles (raises ValueError)
         b = dict(budget or {})
         bud = SP.Budget(int(b.get("max_steps", spec_obj.budget.max_steps)), int(b.get("max_actions", spec_obj.budget.max_actions)),
                         float(b.get("max_runtime_s", spec_obj.budget.max_runtime_s))).clamp()
@@ -185,26 +185,63 @@ class MissionRuntime:
         return fallback
 
     # ------------------------------------------------------------------ restart recovery
+    # ------------------------------------------------------------------ the seven-role graph (core/agent_team.py)
+    _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "queued", SS.RUNNING: "running", SS.VERIFYING: "done",
+                     SS.DONE: "done", SS.FAILED: "failed", SS.SKIPPED: "failed", SS.CANCELLED: "cancelled", SS.UNCERTAIN: "interrupted"}
+
+    def _graph_tasks(self, m: dict, rows: list[dict] | None = None, specs: list[ActionSpec] | None = None) -> list:
+        """The mission's steps as agent_team.AgentTask values: each step owned by a canonical role, with its dependencies,
+        attempt budget and an explicit retry_safe boolean (True only for idempotent steps)."""
+        from .agent_team import AgentTask
+        tasks = []
+        for i, spec in enumerate(specs if specs is not None else [ActionSpec.from_dict(json.loads(r["spec"])) for r in rows], 1):
+            r = rows[i - 1] if rows is not None else {"idx": i, "status": SS.PENDING, "attempts": 0, "result": "", "error": ""}
+            role = SP.get(spec.specialist if spec.kind == "delegate" and spec.specialist else m["specialist"]).role_id
+            tasks.append(AgentTask(id=str(r["idx"]), role=role, objective=spec.label()[:500], depends_on=tuple(str(d) for d in spec.depends_on),
+                                   status=self._GRAPH_STATUS.get(r["status"], "queued"), attempts=int(r["attempts"] or 0),
+                                   max_attempts=spec.max_retries + 1, result=str(r.get("result") or ""), error=str(r.get("error") or ""),
+                                   retry_safe=spec.idempotent is True))
+        return tasks
+
+    def graph(self, mid: int):
+        """A MissionGraph snapshot of the persisted mission (shared contract with the seven-role coordination layer)."""
+        from .agent_team import MissionGraph
+        m = self._m(mid)
+        return MissionGraph(self._graph_tasks(m, self._steps(mid)), max_concurrency=1) if m else None
+
+    # ------------------------------------------------------------------ restart recovery
     def recover(self) -> int:
-        """Called at start-up. Missions that were running when Pakman stopped are paused (or blocked when a
-        non-idempotent step was mid-flight). Nothing is re-run here."""
+        """Called at start-up. Missions that were running when Pakman stopped are restored through
+        MissionGraph.from_snapshot (running work becomes 'interrupted', never silently re-executed) and then:
+        a step whose retry_safe flag is True and that still has attempt budget goes back to pending (graph.retry);
+        anything else is 'uncertain' (you check: done / retry / skip) or failed when its retry budget is used up.
+        Nothing is run here."""
+        from .agent_team import MissionGraph
         n = 0
         for m in self.db.query("SELECT * FROM op_missions WHERE status IN (?,?,?)", (MS.RUNNING, MS.VERIFYING, MS.QUEUED)):
+            rows = self._steps(m["id"])
+            g = MissionGraph.from_snapshot(MissionGraph(self._graph_tasks(m, rows), max_concurrency=1).snapshot())
             uncertain = False
-            for s in self.db.query("SELECT * FROM op_steps WHERE mission_id=? AND status=?", (m["id"], SS.RUNNING)):
-                spec = ActionSpec.from_dict(json.loads(s["spec"]))
-                if spec.idempotent:
-                    self._set_step(s["id"], status=SS.PENDING)
-                    self._journal(m["id"], s["id"], "recovered", outcome="idempotent step will run again")
-                else:
-                    uncertain = True
-                    self._set_step(s["id"], status=SS.UNCERTAIN, error_kind="interrupted",
-                                   error="Pakman stopped while this step was running, so it may or may not have happened. "
-                                         "Check, then mark it done, retry or skip.")
-                    self._journal(m["id"], s["id"], "recovered", outcome="non-idempotent step marked uncertain (not repeated)")
+            for r in rows:
+                if r["status"] != SS.RUNNING:
+                    continue
+                task = g.tasks[str(r["idx"])]                 # restored as 'interrupted'
+                try:
+                    g.retry(task.id)                          # raises unless retry_safe is True and attempts remain
+                    self._set_step(r["id"], status=SS.PENDING)
+                    self._journal(m["id"], r["id"], "recovered", outcome="retry-safe step will run again (counts as an attempt)")
+                except ValueError as e:
+                    if "exhausted" in str(e):
+                        self._set_step(r["id"], status=SS.FAILED, error_kind="interrupted", ended=self.now(),
+                                       error="Pakman stopped while this retry-safe step was running and its retry budget is used up.")
+                        self._journal(m["id"], r["id"], "recovered", outcome="interrupted; retry budget exhausted")
+                    else:
+                        uncertain = True
+                        self._set_step(r["id"], status=SS.UNCERTAIN, error_kind="interrupted",
+                                       error="Pakman stopped while this step was running, so it may or may not have happened. "
+                                             "Check, then mark it done, retry or skip.")
+                        self._journal(m["id"], r["id"], "recovered", outcome="not retry-safe: marked uncertain (not repeated)")
             new = MS.BLOCKED if uncertain else MS.PAUSED
-            if m["status"] == MS.QUEUED and not uncertain:
-                new = MS.PAUSED
             self.db.run("UPDATE op_missions SET status=?, updated=?, note=? WHERE id=?",
                         (new, self.now(), "interrupted by a restart" + ("; a step needs your check" if uncertain else ""), m["id"]))
             self._journal(m["id"], None, "state", frm=m["status"], to=new, note="restart")
@@ -717,7 +754,8 @@ class MissionRuntime:
         steps = []
         for s in self._steps(mid):
             spec = ActionSpec.from_dict(json.loads(s["spec"]))
-            steps.append({"id": s["id"], "idx": s["idx"], "status": s["status"], "label": short(redact(spec.label()), 160),
+            owner = SP.get(spec.specialist if spec.kind == "delegate" and spec.specialist else m["specialist"]).label
+            steps.append({"id": s["id"], "idx": s["idx"], "status": s["status"], "label": short(redact(spec.label()), 160), "owner": owner,
                           "kind": spec.kind, "idempotent": spec.idempotent, "attempts": s["attempts"], "error": short(s["error"], 300),
                           "verification": json.loads(s["verification"]) if s["verification"] else None,
                           "approval": json.loads(s["approval"]) if s["approval"] and s["status"] == SS.AWAITING_APPROVAL else None})
