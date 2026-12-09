@@ -42,3 +42,22 @@ class TraceTelemetryTests(PMCase):
         self.assertIsNone(result)
         self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_runs")["n"], 0)
         self.assertEqual(app.db.one("SELECT COUNT(*) AS n FROM trace_steps")["n"], 0)
+
+    def test_existing_trace_database_migrates_model_column(self):
+        from pacman_ai.db import Database
+        from pacman_ai.intel.traces import Traces
+
+        class Cfg:
+            def get(self, key, default=None):
+                return default
+
+        db = Database(":memory:")
+        self.addCleanup(db.close)
+        db.script("""CREATE TABLE trace_runs(
+            id INTEGER PRIMARY KEY, ts REAL NOT NULL, task_id TEXT, source TEXT, prompt TEXT, answer TEXT,
+            status TEXT, provider TEXT, agent TEXT, complexity TEXT, domain TEXT, elapsed REAL,
+            model_calls INTEGER DEFAULT 0, step_count INTEGER DEFAULT 0
+        );""")
+        Traces(db, Cfg())
+        columns = {r["name"] for r in db.query("PRAGMA table_info(trace_runs)")}
+        self.assertIn("model", columns)
