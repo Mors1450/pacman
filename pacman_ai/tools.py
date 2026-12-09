@@ -363,7 +363,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"id": "mission number", "retry_failed?": "true to retry failed parts; default false",
        "retry_interrupted?": "true to explicitly rerun interrupted parts that may already have performed actions; default false"},
       lambda id, retry_failed="", retry_interrupted="": app.missions.resume(
-          int(id), retry_failed=_truthy(retry_failed), retry_interrupted=_truthy(retry_interrupted)), 1)
+          int(id), retry_failed=_truthy(retry_failed), retry_interrupted=_truthy(retry_interrupted)),
+      lambda a: (3, "explicitly rerun interrupted mission work that may already have performed actions")
+      if _truthy(a.get("retry_interrupted", False)) else 1)
 
     def _mission_start(goal, parts):
         r = app.missions.start(goal, [p.strip() for p in parts.split(";")] if parts.strip() else None)
