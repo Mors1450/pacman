@@ -39,6 +39,12 @@ This document is the shared coordination note for contributors working on the Pa
 6. Expand integrations and event sources with explicit permissions, health checks, reconnect handling, rate limits, and useful failure states.
 7. Keep remote companion access disabled by default; require authenticated pairing, least privilege, approvals for consequential actions, revocation, and audit trails.
 
+## Seven-role agent team direction
+
+The requested seven-agent design is a coordinated set of narrow roles over one shared, permissioned runtime, not seven unrestricted bots or seven mandatory model calls per request. See docs/AGENT_TEAM_DESIGN.md.
+
+Implementation order is gated by the Windows-only P0 cleanup and the typed action/mission foundation in CLAUDE.md. Until those gates are met, keep this as architecture only; do not add an agent UI that implies collaboration which does not exist.
+
 ## Definition of done
 
 A feature is not done because a class, endpoint, setting, or button exists. It is done when:
