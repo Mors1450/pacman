@@ -31,6 +31,7 @@ JOKE = _rx(r"(?:tell me (?:a|another|one more) joke|(?:got|know) any jokes|make 
 CAN = _rx(r"(?:what can you do|what do you do|how can you help(?: me)?|what are your (?:abilities|skills|features|capabilities)|help me|help|what can i ask you|what can i say|show me what you can do)")
 SORRY = _rx(r"(?:sorry|my bad|my mistake|apologies|oops)")
 WELCOME = _rx(r"(?:you(?:'re| are) welcome|no problem|no worries|anytime|don'?t mention it)")
+DONE = _rx(r"(?:that'?s (?:all|it|everything)(?: for now)?|that is all|nothing else|no(?:pe)?,? (?:thanks|thank you|that'?s all|i'?m good)|i'?m (?:all )?(?:good|set|done)(?: for now)?|we'?re done|all done)")
 
 JOKES = [
     "I'd tell you a UDP joke, but you might not get it.",
@@ -129,6 +130,8 @@ class SmallTalk:
             return self._pick("thx", ["Anytime.", "No problem.", "Glad it helped.", "You got it."])
         if PRAISE.match(t):
             return self._pick("praise", ["Good. What's next?", "Nice. What's next?", "Glad that worked."])
+        if DONE.match(t):
+            return self._pick("done", ["Okay. I'm here if you need me.", "Alright.", f"Sounds good{suffix}."])
         if WELCOME.match(t):
             return self._pick("wel", ["No problem.", "Right.", "Anytime."])
         if SORRY.match(t):

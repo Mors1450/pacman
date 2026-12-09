@@ -362,6 +362,39 @@ def cmd_bench(args):
     return 0 if s["score"] >= 50 else 1
 
 
+def cmd_taskbench(args):
+    """The task benchmark: 100+ synthetic Windows requests, routing decision only; stored and diffed against the previous run."""
+    from .core import taskbench as tb
+    app = make_app(prompt_vault=False)
+    try:
+        st = tb.Store(app.db)
+        if args.history:
+            for r in st.runs(20):
+                print(f"#{r['id']:<4} {time.strftime('%Y-%m-%d %H:%M', time.localtime(r['ts']))} {r['mode']:7} {r['provider']}:{r['model'] or '-':<24} "
+                      f"{r['passed']}/{r['total']}  v{r['version']}  {r['label']}")
+            return 0
+        try:
+            cases = tb.select(args.domain.split(",") if args.domain else None, args.complexity.split(",") if args.complexity else None)
+        except ValueError as e:
+            print(e)
+            return 2
+        if args.models:
+            out = tb.run_models(app, [p.strip() for p in args.providers.split(",") if p.strip()] or None, cases=cases,
+                                hints=not args.no_hints, label=args.label, store=not args.no_store,
+                                progress=lambda who, i, n, _r: print(f"  {who} {i}/{n}", end="\r", flush=True))
+            print(" " * 60, end="\r")
+            print(tb.render_models(out))
+            for r in out.get("results", []):
+                print("\n" + tb.render(r, misses=10))
+            regressed = any((r.get("diff") or {}).get("regressions") for r in out.get("results", []))
+            return 1 if regressed else 0
+        res = tb.run_offline(app, cases=cases, label=args.label, store=not args.no_store)
+        print(tb.render(res, misses=60))
+        return 1 if (res.get("diff") or {}).get("regressions") else 0
+    finally:
+        app.stop_services()
+
+
 def cmd_hud(args):
     """Serve the local web dashboard on 127.0.0.1 until Ctrl+C."""
     from .interface.hud import HudServer
@@ -1077,6 +1110,16 @@ def build_parser() -> argparse.ArgumentParser:
     bn.add_argument("--compare", nargs=2, metavar=("OLD", "NEW"), help="compare two labelled runs")
     bn.add_argument("--label", default="", help="name for this run (default: date and time)")
     bn.set_defaults(fn=cmd_bench)
+    tbp = sub.add_parser("taskbench", help="score routing on 100+ realistic Windows requests (synthetic; nothing is executed) and diff against the last run")
+    tbp.add_argument("--models", action="store_true", help="run the same requests through each available AI model (paid ones only if allowed)")
+    tbp.add_argument("--providers", default="", help="comma list of providers for --models")
+    tbp.add_argument("--domain", default="", help="comma list of domains, e.g. apps,risky,typos")
+    tbp.add_argument("--complexity", default="", help="comma list: simple,multi_step,noisy,contextual,risky")
+    tbp.add_argument("--no-hints", action="store_true", help="--models without the parser's tool hint (measures the model alone)")
+    tbp.add_argument("--no-store", action="store_true", help="don't save this run")
+    tbp.add_argument("--history", action="store_true", help="list stored runs")
+    tbp.add_argument("--label", default="")
+    tbp.set_defaults(fn=cmd_taskbench)
     hd = sub.add_parser("hud", help="open the local web dashboard (127.0.0.1 only, token protected)")
     hd.add_argument("--port", type=int, default=None)
     hd.set_defaults(fn=cmd_hud)

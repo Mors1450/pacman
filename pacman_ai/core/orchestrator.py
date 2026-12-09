@@ -462,9 +462,9 @@ class Orchestrator:
             self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
             step_t0 = time.perf_counter()
             res = self.registry.call(tool, args, ctx)
-            self._verify(tool, args, res)
+            _vf = self._verify(tool, args, res)
             steps.append({"tool": tool, "ok": res.ok, "summary": _step_summary(res.output), "args": args if isinstance(args, dict) else {},
-                          "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0})
+                          "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0, "verified": _vf})
             self.router.feedback(comp, res.ok)
             if (res.ok and not res.untrusted and self.cfg.get("brain.direct_answer", True)
                     and agent_choice.id != "mission_operator"
@@ -507,7 +507,7 @@ class Orchestrator:
             if self.traces:
                 self.traces.record_run(task.id, source, original, answer, ok, backend, model=model_used,
                                         agent=agent_choice.id, complexity=profile.complexity, domain=profile.domain,
-                                        elapsed=task_elapsed, model_calls=calls, steps=steps)
+                                        elapsed=task_elapsed, model_calls=calls, steps=steps, rule=rule, path="model")
             strategy = getattr(self.router, "strategy", None)
             if strategy is not None and backend and backend != "offline":
                 strategy.record_task_arm(profile.complexity, backend, ok, task_elapsed)
@@ -573,7 +573,8 @@ class Orchestrator:
         try:
             if self.traces:
                 self.traces.record_run(task.id, source, prompt, answer, True, "fast", agent="fastpath",
-                                        complexity="simple", domain="fast", elapsed=total, model_calls=0, steps=[])   # an answer with no tool steps
+                                        complexity="simple", domain="fast", elapsed=total, model_calls=0, steps=[],   # an answer with no tool steps
+                                        rule=rule, path=path)
         except Exception:  # noqa: BLE001 - diagnostics must never break a user task
             pass
         self.latency.add(path=path, total=round(total, 3), calls=0)
@@ -589,18 +590,20 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 - history is a convenience; it must never break a request
             pass
 
-    def _verify(self, tool: str, args, res) -> None:
-        """Check that a successful action really happened. A failed check turns the result into a failure the model can see and react to."""
+    def _verify(self, tool: str, args, res) -> bool | None:
+        """Check that a successful action really happened. A failed check turns the result into a failure the model can see and react to.
+        Returns True/False when a check ran, None when there was nothing to check (kept per step in the execution trace)."""
         if not res.ok or not self.cfg.get("brain.verify_actions", True):
-            return
+            return None
         v = self.verifier.check(tool, args if isinstance(args, dict) else {}, res.output)
         if v is None:
-            return
+            return None
         ok, note = v
         self.audit.log("verify", tool=tool, ok=ok, note=short(note, 120))
         if not ok:
             res.ok = False
             res.output = f"{res.output}\n[NOT VERIFIED: {note}. The action may not have worked - do not tell the user it did.]"
+        return bool(ok)
 
     def _reflect_quietly(self, prompt: str, answer: str, steps: list[dict]) -> None:
         """Lesson-extraction is a model call; it must never make you wait for (or compete with) your next request."""
@@ -622,11 +625,11 @@ class Orchestrator:
             self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
             step_t0 = time.perf_counter()
             res = self.registry.call(tool, args, ctx)
-            self._verify(tool, args, res)
+            _vf = self._verify(tool, args, res)
             outs.append((res.output or "").strip() or ("Done." if res.ok else "That didn't work."))
             all_ok = all_ok and res.ok
             steps.append({"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args,
-                          "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0})
+                          "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0, "verified": _vf})
         answer = truncate("\n".join(outs), fastpath.MAX_ANSWER * max(1, len(outs)))
         res = type("R", (), {"ok": all_ok})()
         tool = steps[0]["tool"] if steps else plan["tool"]
@@ -647,7 +650,7 @@ class Orchestrator:
             if self.traces:
                 self.traces.record_run(task.id, source, prompt, answer, res.ok, "fast",
                                        agent="fastpath", complexity="simple", domain="fast",
-                                       elapsed=total, model_calls=0, steps=steps)
+                                       elapsed=total, model_calls=0, steps=steps, rule=rule, path=path)
         except Exception:  # noqa: BLE001 - telemetry must never break a completed user task
             pass
         self.latency.add(path=path, total=round(total, 3), calls=0)

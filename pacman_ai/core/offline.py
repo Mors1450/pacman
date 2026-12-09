@@ -128,7 +128,68 @@ def _theme_mode(m) -> str:
     return "dark" if "dark" in t else "light"
 
 
+_VOCAB = ("open", "close", "launch", "start", "turn", "volume", "screenshot", "search", "what", "the", "time", "weather", "play", "pause",
+          "mute", "unmute", "brightness", "wifi", "bluetooth", "chrome", "notepad", "calculator", "spotify", "settings", "screen", "music",
+          "next", "song", "lock", "note", "notes", "remind", "google", "find", "show", "take", "down", "louder", "quieter", "tomorrow",
+          "today", "news", "calendar", "window", "windows", "downloads", "documents", "desktop", "folder", "files", "browser", "youtube")
+_FOREIGN_WHOLE = {"que hora es": "what time is it", "qué hora es": "what time is it", "quelle heure est-il": "what time is it",
+                  "quelle heure est il": "what time is it", "wie spät ist es": "what time is it", "wie spaet ist es": "what time is it",
+                  "pon música": "play some music", "pon musica": "play some music", "mets de la musique": "play some music",
+                  "spiel musik": "play some music", "metti la musica": "play some music"}
+_FOREIGN_OPEN = re.compile(r"^(?:abre|abrir|abra|ouvre|ouvrir|öffne|öffnen|oeffne|apri|aprire)\s+(?:el |la |los |las |le |les |l'|den |die |das |il |lo )?(.+)$", re.I)
+_FOREIGN_APPS = {"bloc de notas": "notepad", "bloc-notes": "notepad", "bloc notes": "notepad", "blocco note": "notepad", "editor": "notepad",
+                 "rechner": "calculator", "taschenrechner": "calculator", "calculadora": "calculator", "calculatrice": "calculator",
+                 "calcolatrice": "calculator", "configuración": "settings", "configuracion": "settings", "paramètres": "settings",
+                 "parametres": "settings", "einstellungen": "settings", "impostazioni": "settings", "explorador de archivos": "explorer",
+                 "explorateur de fichiers": "explorer", "explorer": "explorer", "navegador": "edge", "navigateur": "edge"}
+
+
+_VERBS = ("open", "close", "play", "turn", "mute", "find", "show", "take", "lock", "start", "launch", "search", "pause")
+
+
+def _fix_word(w: str, first: bool = False) -> str:
+    """One misspelt command word -> the word it almost certainly is (swapped letters or one slip). Destructive verbs are never produced.
+    Three-letter slips ('opn') are only fixed for the first word and only into a command verb, so 'the tie was nice' stays as it is."""
+    if len(w) < 3 or not w.isalpha() or w in _VOCAB:
+        return w
+    same = [v for v in _VOCAB if len(v) == len(w) and v[0] == w[0] and sorted(v) == sorted(w)]
+    if len(same) == 1:
+        return same[0]
+    import difflib
+    if len(w) >= 4:
+        near = difflib.get_close_matches(w, _VOCAB, 1, 0.84)
+        return near[0] if near else w
+    near = difflib.get_close_matches(w, _VERBS, 1, 0.84) if first else []
+    return near[0] if near and near[0][:2] == w[:2] else w
+
+
+def normalize(text: str) -> str:
+    """'opne notepad' -> 'open notepad', 'abre el bloc de notas' -> 'open notepad', 'quelle heure est-il' -> 'what time is it'."""
+    low = re.sub(r"\s+", " ", (text or "").strip().lower().rstrip("?!. "))
+    if low in _FOREIGN_WHOLE:
+        return _FOREIGN_WHOLE[low]
+    m = _FOREIGN_OPEN.match(low)
+    if m:
+        name = m.group(1).strip()
+        return "open " + _FOREIGN_APPS.get(name, name)
+    return " ".join(_fix_word(w, i == 0) for i, w in enumerate(low.split(" ")))
+
+
 def intent(text: str) -> dict | None:
+    """The parser's best guess. A request that reaches nothing as typed gets one retry with typos/other languages normalised."""
+    it = _intent(text)
+    if it is not None:
+        return it
+    fixed = normalize(text)
+    if fixed and fixed != re.sub(r"\s+", " ", (text or "").strip().lower().rstrip("?!. ")):
+        it = _intent(fixed)
+        if it is not None:
+            it = dict(it)
+            it["normalized"] = fixed
+    return it
+
+
+def _intent(text: str) -> dict | None:
     t = _tidy(_WAKE.sub("", text.strip()).strip())
     low = t.lower().rstrip("?!. ")
     # Accept explicit tool identifiers shown in Pakman's event log as user commands too.
@@ -140,7 +201,7 @@ def intent(text: str) -> dict | None:
     mission_status = re.fullmatch(r"mission\.status(?:\s+#?(\d+))?", low)
     if mission_status:
         return _tool("mission.status", {"id": mission_status.group(1) or ""})
-    if _URL.match(low.replace("open ", "", 1).strip()) and low.startswith(("open ", "go to ", "visit ")) or _URL.match(low):
+    if _URL.match(re.sub(r"^(?:open|go to|visit)\s+", "", low).strip()) and low.startswith(("open ", "go to ", "visit ")) or _URL.match(low):
         url = re.sub(r"^(?:open|go to|visit)\s+", "", t.strip(), flags=re.I)
         return _tool("browser.open", {"url": url if url.startswith("http") else "https://" + url}, f"Opening {url}")
     from ..computer.services import ALIAS_PATTERN
@@ -149,6 +210,19 @@ def intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+
+        # task-benchmark findings (core/taskbench.py): each of these reached nothing or the wrong tool before
+        (r"^(?:set |turn )?(?:the )?volume (?:to |at )?(\d{1,3})(?: ?%| percent)$", lambda m: _tool("system.volume", {"action": "set", "level": m.group(1)})),
+        (r"^(?:open|launch|start) (?:the |a )?(?:file explorer|windows explorer|file manager)$", lambda m: _tool("app.open", {"name": "explorer"}, "Opening File Explorer")),
+        (r"^(?:what|which) (?:apps|programs|windows) (?:are|do i have) (?:running|open)(?: right now)?$", lambda m: _tool("app.running", {})),
+        (r"^(?:put|place|show|arrange) (\S+(?: \S+)?) and (\S+(?: \S+)?) side by side$", lambda m: _tool("window.side_by_side", {"left": m.group(1), "right": m.group(2)})),
+        (r"^(?:start|run|launch|begin) (?:a |the )?mission (?:to|that|for) (.{4,200})$", lambda m: _tool("mission.start", {"goal": m.group(1).strip()})),
+        (r"^(?:what'?s|what is|show(?: me)?|how'?s) (?:the |my )?missions? (?:status|progress)$", lambda m: _tool("mission.status", {"id": ""})),
+        (r"^(?:go back|back)(?: a page| one page)?(?: in (?:the |your )?browser)?$", lambda m: _tool("browser.back", {})),
+        (r"^read (?:this|the) (?:web ?)?page (?:to me|out loud|aloud)$", lambda m: _tool("browser.page", {})),
+        (r"^(?:find|show me|where is) (?:the )?(.{2,40}?) (?:button|link|box|field) on (?:this|the) page$", lambda m: _tool("browser.controls", {"kind": "all"})),
+        (r"^skip (?:this|that) one$", lambda m: _tool("media.control", {"action": "next"}, "Skipping to the next song.")),
+        (r"^what(?:'s| is) my (favou?rite [a-z ]{3,30}|[a-z]+'?s? (?:name|birthday))$", lambda m: _tool("memory.search", {"query": m.group(1)})),
         (r"^(?:who|anyone|anybody|did anyone|did anybody)(?: just| recently)? (?:message|messaged|text|texted|dm|dmed|dm'd|ping|pinged|email|emailed|call|called|wrote to|write to|tag|tagged) me(?: on ([a-z]+))?$"
          r"|^(?:any|got any) (?:new )?(?:messages|notifications|texts|dms)(?: on ([a-z]+))?$|^what did i miss$|^(?:read|check|show) (?:me )?my notifications$"
          r"|^any(?:thing)? new on ([a-z]+)$",
@@ -296,6 +370,11 @@ def intent(text: str) -> dict | None:
         (r"^(?:copy|collect|gather|make|give me|send) (?:the |my |a )?(?:diagnostics?|bug report|debug info|logs?)$|^diagnostics?$|^bug report$", lambda m: _tool("diag.bundle", {})),
         (r"^(?:run|start|do|take) (?:the |a |your )?(?:jarvis )?(?:exam|self[- ]?exam|jarvis test)$|^(?:test|grade|exam) yourself$", lambda m: _tool("exam.run", {})),
         (r"^(?:run|start|do) (?:the )?full (?:jarvis )?(?:exam|test)$", lambda m: _tool("exam.run", {"brain": "true"})),
+        (r"^(?:run|start|do) (?:the |a |your )?task (?:benchmark|bench)$|^benchmark (?:your|the) routing$", lambda m: _tool("bench.tasks", {})),
+        (r"^(?:compare|benchmark|test) (?:the |my |all )?(?:ai )?models on the task (?:benchmark|bench)$", lambda m: _tool("bench.tasks", {"models": "true"})),
+        (r"^(?:what (?:have you|did you) learn(?:ed|t)? from (?:my|your) (?:corrections|mistakes)|(?:show |list )?(?:your )?learned changes)$", lambda m: _tool("learning.changes", {})),
+        (r"^approve learned change #?(\d+)$", lambda m: _tool("learning.approve", {"id": m.group(1)})),
+        (r"^(?:roll ?back|undo) learned change #?(\d+)$", lambda m: _tool("learning.rollback", {"id": m.group(1)})),
         (r"^(?:turn |make )?(?:the )?(?:screen |display )?(?:brightness|screen|display)(?: up| brighter)$|^(?:turn|make) (?:the )?(?:brightness|screen|display) up$|^(?:brighter|increase (?:the )?brightness|brightness up)$", lambda m: _tool("system.brightness", {"action": "up"})),
         (r"^(?:turn |make )?(?:the )?(?:screen |display )?(?:brightness|screen|display)(?: down| dimmer| lower)$|^(?:turn|make) (?:the )?(?:brightness|screen|display) down$|^(?:dimmer|dim (?:the )?screen|decrease (?:the )?brightness|brightness down)$", lambda m: _tool("system.brightness", {"action": "down"})),
         (r"^(?:compare|check|find|look up|what(?:'s| is)) (?:the )?(?:prices?|cost|deals?)(?: of| for| on)\s+(?:an? |the )?(.+)$|^(?:how much (?:is|are|does|do) )(?:an? |the )?(.+?)(?: cost)?\??$", lambda m: _tool("shop.compare", {"query": (m.group(1) or m.group(2)).strip()})),

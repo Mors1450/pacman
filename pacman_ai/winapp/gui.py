@@ -346,7 +346,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
-                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/bugreport": self.bugreport}
+                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/bugreport": self.bugreport}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -356,7 +356,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b)}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b)}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -894,6 +894,34 @@ class GuiApi:
             except Exception as e:  # noqa: BLE001
                 failed.append(f"{c['name']}: {str(e)[:100]}")
         return {"fixed": done, "failed": failed, "message": (f"Fixed {len(done)} thing(s)." if done else "Nothing needed fixing.") + (f" {len(failed)} still need you." if failed else "")}
+
+    taskbench = {"running": False, "done": 0, "total": 0, "error": ""}
+
+    def taskbench_state(self) -> dict:
+        """Per-capability pass rates of the newest stored task-benchmark runs (offline + each model), labelled synthetic."""
+        from ..core import taskbench as TB
+        try:
+            rep = TB.capability_report(self.app)
+        except Exception as e:  # noqa: BLE001
+            rep = {"error": f"{type(e).__name__}: {str(e)[:160]}"}
+        return {**rep, "state": dict(self.taskbench)}
+
+    def taskbench_start(self, b: dict) -> dict:
+        """Run the offline task benchmark in the background (no AI, nothing executed). Results are stored and diffed."""
+        if self.taskbench.get("running"):
+            return {"ok": False, "error": "the task benchmark is already running"}
+        self.taskbench = {"running": True, "done": 0, "total": 0, "error": ""}
+
+        def work():
+            from ..core import taskbench as TB
+            try:
+                TB.run_offline(self.app, progress=lambda i, n, _r: self.taskbench.update(done=i, total=n), label="ui")
+            except Exception as e:  # noqa: BLE001
+                self.taskbench["error"] = f"{type(e).__name__}: {str(e)[:160]}"
+            finally:
+                self.taskbench["running"] = False
+        threading.Thread(target=work, daemon=True, name="pacman-taskbench").start()
+        return {"ok": True}
 
     exam = {"running": False, "done": 0, "total": 0, "result": None, "error": ""}
 
