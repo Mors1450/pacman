@@ -26,6 +26,8 @@ unsupported / error + detail) in status(). All watchers are Windows-native:
   power           power.changed / battery.low            GetSystemPowerStatus every 30 s (a few microseconds of CPU)
   network         network.changed                        NotifyAddrChange (kernel notification when addresses change)
   github          github.ci_failed / github.ci_passed    Actions runs of watched repos, ETag polling (a 304 is free) with backoff
+  notifications   notification.arrived                   Windows' own notification database (winapp/notifications.py), re-read only
+                                                         when its file changes; needs your consent (notifications.read)
   calendar        calendar.soon                          emitted by the existing calendar alert job (no extra polling)
   schedule        schedule.fired                         the existing durable scheduler (kind 'event')
 """
@@ -54,6 +56,7 @@ CATALOG = {
     "network.changed": "the network connection changed (connected/disconnected)",
     "github.ci_failed": "a GitHub Actions run failed in a watched repo", "github.ci_passed": "a GitHub Actions run passed in a watched repo",
     "calendar.soon": "a calendar event starts soon", "schedule.fired": "a scheduled time arrived",
+    "notification.arrived": "a Windows notification arrived (Discord, WhatsApp, Teams, Outlook...; needs notifications.read)",
 }
 PARTIAL_SUFFIXES = (".crdownload", ".partial", ".part", ".download", ".opdownload", ".tmp")
 
@@ -566,6 +569,64 @@ class NetworkSource(Source):
             k.CloseHandle(ctypes.c_void_p(ev))
 
 
+# ====================================================================== Windows notifications
+
+class NotificationSource(Source):
+    name = "notifications"
+    events = ("notification.arrived",)
+
+    def __init__(self, engine, reader=None, stamp=None):
+        super().__init__(engine)
+        self.reader, self.stamp = reader, stamp
+
+    def _stamp(self):
+        from ..winapp import notifications as wn
+        p = wn.db_path()
+        out = []
+        for f in (p, type(p)(str(p) + "-wal")):
+            try:
+                st = f.stat()
+                out.append((st.st_mtime_ns, st.st_size))
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    def _read(self):
+        from ..winapp import notifications as wn
+        return wn.read(minutes=60, limit=20)
+
+    def poll_once(self, seen: set, first: bool) -> None:
+        items = (self.reader or self._read)()
+        for n in reversed(items):
+            k = f"{n.get('app')}|{n.get('title')}|{int(n.get('at') or 0)}"
+            if k in seen:
+                continue
+            seen.add(k)
+            if not first:
+                self.engine.emit("notification.arrived", {"app": n.get("app", ""), "title": short(n.get("title", ""), 120),
+                                                          "body": short(n.get("body", ""), 300), "at": n.get("at")},
+                                 key="wpn:" + k, source=self.name)
+        if len(seen) > 2000:
+            seen.clear()
+
+    def run(self, stop):
+        seen: set = set()
+        last, first = None, True
+        every = max(5.0, float(self.engine.cfg.get("events.notifications_poll", 15)))
+        while True:
+            if not self.engine.cfg.get("notifications.read", False):
+                self.state, self.detail = "running", "waiting for your OK to read notifications (notifications.allow)"
+                first, last = True, None
+            else:
+                cur = (self.stamp or self._stamp)()
+                if cur != last:                       # Windows changed the database: read it (a copy) once
+                    self.poll_once(seen, first)
+                    first, last = False, cur
+                self.detail = f"reading Windows notifications when they change (checked every {every:g} s)"
+            if stop.wait(every):
+                return
+
+
 # ====================================================================== GitHub CI
 
 class GitHubCISource(Source):
@@ -648,7 +709,7 @@ class EventEngine:
         self._started = False
         self.connectors = connectors
         for s in (DownloadSource(self), ProcessSource(self), DeviceSource(self), PowerSource(self), NetworkSource(self),
-                  GitHubCISource(self, connectors)):
+                  NotificationSource(self), GitHubCISource(self, connectors)):
             self.sources[s.name] = s
         self._folders()
         if bus is not None:                       # emergency stop halts every watcher; resume brings back the ones still needed

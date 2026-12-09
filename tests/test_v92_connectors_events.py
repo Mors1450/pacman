@@ -768,6 +768,20 @@ class Engine(PMCase):
         GitHubCISource(eng2, app.connectors).poll_once()
         self.assertEqual(got2, [])
 
+    def test_notification_source_baseline_then_new_only(self):
+        from pacman_ai.intel.events import NotificationSource
+        got = []
+        self.ev.subscribe("notification.*", got.append)
+        batch = [{"app": "Discord", "title": "Sam", "body": "old message", "at": 100.0}]
+        src = NotificationSource(self.ev, reader=lambda: list(batch))           # FAKE reader (unit test)
+        seen = set()
+        src.poll_once(seen, first=True)
+        self.assertEqual(got, [])                                              # what was already there is not news
+        batch.insert(0, {"app": "WhatsApp", "title": "Mum", "body": "call me", "at": 200.0})
+        src.poll_once(seen, first=False)
+        src.poll_once(seen, first=False)
+        self.assertEqual([(e["data"]["app"], e["data"]["body"]) for e in got], [("WhatsApp", "call me")])
+
     def test_calendar_and_schedule_events_from_existing_jobs(self):
         got = []
         self.ev.subscribe("*", got.append)
