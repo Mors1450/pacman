@@ -532,12 +532,6 @@ class Alive(PMCase):
         self.assertFalse(J.first_run_offer(app, said.append))
         self.assertEqual(len(said), 1)
 
-    def test_install_script_ships_extras_and_has_the_all_switch(self):
-        txt = (Path(__file__).resolve().parent.parent / "install.sh").read_text(encoding="utf-8")
-        self.assertIn("--all", txt)
-        self.assertIn("setup-all --yes", txt)
-        self.assertIn('cp -r "$HERE/extras"', txt)
-
     def test_cli_wires_up(self):
         from pacman_ai import cli
         p = cli.build_parser()

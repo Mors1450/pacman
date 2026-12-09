@@ -841,6 +841,27 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         from .winapp import control_win
         return control_win.theme(mode)
     T("system.theme", "Windows dark mode or light mode ('turn on dark mode')", {"mode": "dark|light|toggle|status"}, _theme, 1)
+
+    # Administrator jobs (winapp/elevate.py): Pakman asks first (risk 3), then Windows shows its own UAC prompt.
+    def _admin(action, **args):
+        from .winapp.elevate import ElevationBroker
+        b = ElevationBroker(app.audit)
+        return b.say(b.run(action, {k: v for k, v in args.items() if v not in (None, "")}))
+
+    def _svc(name, action="restart"):
+        if action not in ("restart", "stop", "start"):
+            raise ValueError("action is restart, stop or start")
+        return _admin("service_" + action, name=name)
+    T("admin.check", "Check that administrator actions work (Windows asks for permission; changes nothing)", {}, lambda: _admin("check"), 3)
+    T("admin.service", "Start, stop or restart a Windows service (needs administrator: Windows will ask)", {"name": "service name, e.g. Spooler", "action?": "restart|stop|start"},
+      _svc, 3)
+    T("admin.adapter", "Turn a network adapter on or off (needs administrator: Windows will ask)", {"name": "adapter name, e.g. Wi-Fi", "on": "true to turn on, false to turn off"},
+      lambda name, on: _admin("adapter_enable" if str(on).lower() in ("1", "true", "yes", "on") else "adapter_disable", name=name), 3)
+    T("admin.repair_files", "Check and repair Windows system files with sfc /scannow (needs administrator; takes minutes)", {},
+      lambda: _admin("repair_system_files"), 3)
+    T("admin.block_site", "Block or unblock a website on this PC via the hosts file (needs administrator: Windows will ask)",
+      {"domain": "e.g. example.com", "unblock?": "true to unblock"},
+      lambda domain, unblock=False: _admin("unblock_site" if str(unblock).lower() in ("1", "true", "yes") else "block_site", domain=domain), 3)
     T("system.lock", "Lock the screen", {}, lambda: desk.lock(), 1)
     T("system.cancel_shutdown", "Cancel a shutdown or restart that was just requested (Windows)", {}, lambda: _cancel_shutdown(), 1)
     T("system.screen_off", "Turn the monitor off", {}, lambda: desk.screen_off(), 1)

@@ -112,6 +112,11 @@ def _sports(team: str):
     return _tool("sports.score", {"team": team})
 
 
+_SERVICES = {"print spooler": "Spooler", "printer": "Spooler", "spooler": "Spooler", "windows update": "wuauserv", "audio": "Audiosrv",
+             "windows audio": "Audiosrv", "sound": "Audiosrv", "bluetooth": "bthserv", "wifi": "WlanSvc", "wi-fi": "WlanSvc", "wlan": "WlanSvc",
+             "search": "WSearch", "windows search": "WSearch"}
+
+
 def _theme_mode(m) -> str:
     t = m.group(0).lower()
     if t.startswith(("is ", "which ")):
@@ -140,10 +145,15 @@ def intent(text: str) -> dict | None:
         return _tool("browser.open", {"url": url if url.startswith("http") else "https://" + url}, f"Opening {url}")
     from ..computer.services import ALIAS_PATTERN
     from ..interface.understand import media_intent
-    mi = media_intent(t)
+    mi = None if re.match(r"^(?:un)?block\s", low) else media_intent(t)      # "block youtube.com" is not a YouTube request
     if mi is not None:
         return mi
     rules = [
+        (r"^(block|unblock) (?:the )?(?:website |site )?(?:https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})/?(?: on (?:this|my) (?:pc|computer|laptop))?$",
+         lambda m: _tool("admin.block_site", {"domain": m.group(2), **({"unblock": True} if m.group(1) == "unblock" else {})})),
+        (r"^(restart|stop|start) (?:the )?(.{2,40}?) service$", lambda m: _tool("admin.service", {"name": _SERVICES.get(m.group(2).lower(), m.group(2)), "action": m.group(1)})),
+        (r"^(?:fix|repair|scan|check) (?:my |the )?(?:windows |system )+files$|^(?:run )?(?:an? )?sfc(?: scan| /scannow)?$", lambda m: _tool("admin.repair_files", {})),
+        (r"^(?:test|check) (?:admin|administrator)(?: actions| access| rights)?$", lambda m: _tool("admin.check", {})),
         (r"^my (?:favou?rite )?team is (?:the )?(.{2,40})$|^i(?:'m| am) a (.{2,40}) fan$", lambda m: _tool("sports.set_team", {"team": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:who won (?:the|our|my) game(?: last night| yesterday| today)?|did (?:we|my team) (?:win|lose)(?: last night| yesterday| today)?|what(?:'s| was) the score(?: of the game)?|how did (?:we|my team) do(?: last night)?|when(?:'s| is) (?:the|our|my team'?s?) (?:next )?game)\??$",
          lambda m: _tool("sports.score", {})),
