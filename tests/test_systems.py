@@ -77,8 +77,8 @@ class Detection(PMCase):
         f = Path(self.home) / "watched.conf"
         f.write_text("a=1", encoding="utf-8")
         import pacman_ai.security.filescan as fsmod
-        old = fsmod.CRITICAL_FILES
-        fsmod.CRITICAL_FILES = [str(f)]
+        old = fsmod.critical_files
+        fsmod.critical_files = lambda *a, **k: [str(f)]                         # labelled stand-in for the Windows targets
         try:
             sc = FileScanner(app.cfg, app.db)
             sc.integrity_baseline()
@@ -87,7 +87,7 @@ class Detection(PMCase):
             res = sc.integrity_check()
             self.assertTrue(res and "changed" in res[0]["reason"])
         finally:
-            fsmod.CRITICAL_FILES = old
+            fsmod.critical_files = old
 
     def test_security_center_raises_deduplicated_alerts(self):
         app = self.make_app()

@@ -39,7 +39,8 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         graph.start("verify")
         graph.finish("verify", ok=True, result="Verified", evidence=["check:independent"])
         self.assertEqual(graph.tasks["verify"].status, "done")
-        self.assertEqual(graph.snapshot()["tasks"][-1]["evidence"], ["check:independent"])
+        tasks = {t["id"]: t for t in graph.snapshot()["tasks"]}                 # tasks keep their defined order; look verify up by id
+        self.assertEqual(tasks["verify"]["evidence"], ["check:independent"])
 
     def test_rejects_unknown_roles_missing_dependencies_and_cycles(self):
         with self.assertRaisesRegex(ValueError, "unknown agent role"):
