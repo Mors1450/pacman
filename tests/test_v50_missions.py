@@ -134,6 +134,21 @@ class Running(PMCase):
         self.assertEqual(recovered["parts"][0]["status"], "interrupted")
         self.assertEqual(recovered["parts"][0]["attempts"], 1)
 
+    def test_explicit_interrupted_retry_requires_guardian_approval(self):
+        app = self.make_app()
+        parts = [{"prompt": "possibly already performed an action", "bid": None, "status": "interrupted",
+                  "result": "", "attempts": 1, "checkpoint": "interrupted", "retry_safe": False}]
+        mid = app.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)",
+                         ("approval required", "interrupted", "", json.dumps(parts), time.time()))
+        from pacman_ai.ext.registry import CallContext
+        from pacman_ai.security.approvals import DenyApprover
+
+        result = app.registry.call("mission.resume", {"id": str(mid), "retry_interrupted": "true"},
+                                   CallContext(DenyApprover(), "test"))
+        self.assertFalse(result.ok)
+        self.assertEqual(app.missions.get(mid)["parts"][0]["status"], "interrupted")
+        self.assertEqual(app.missions.get(mid)["parts"][0]["attempts"], 1)
+
     def test_failed_parts_retry_only_when_requested_and_keep_completed_checkpoints(self):
         app = self.make_app()
         original_run = app.background.orch.run
