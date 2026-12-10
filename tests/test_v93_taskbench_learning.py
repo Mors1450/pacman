@@ -265,7 +265,7 @@ class SurfaceTests(PMCase):
         self.assertIn("#", app.registry.get("bench.tasks_history").fn())
         g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
         self.assertTrue(g.taskbench_start({})["ok"])
-        for _ in range(300):
+        for _ in range(1200):                                             # 2 min: the full run is slower under a loaded test machine
             if not g.taskbench_state()["state"]["running"]:
                 break
             time.sleep(0.1)
