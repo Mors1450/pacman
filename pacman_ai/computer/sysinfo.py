@@ -167,7 +167,7 @@ class SystemSampler:
                 st, sf = int(swap.total), int(swap.free)
             except (AttributeError, OSError):
                 pass
-        disk_root = (os.environ.get("SystemDrive", "C:").rstrip("\\\\/") + "\\\\") if _windows() else "/"
+        disk_root = (os.environ.get("SystemDrive", "C:").rstrip(chr(92) + "/") + chr(92)) if _windows() else "/"
         du = shutil.disk_usage(disk_root)
         if _windows():
             load = None  # Windows has no Unix load-average metric; don't display fake zeroes.
