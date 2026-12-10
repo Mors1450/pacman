@@ -79,6 +79,25 @@ class CodeAgentTests(PMCase):
         self.assertFalse((proj / "pkg").exists())                                                    # and the folders it made
         self.assertEqual((proj / "docs" / "keep.md").read_text(encoding="utf-8"), "mine")            # untouched file untouched
         self.assertIn("already undone", app.code_changes.undo(cs["id"]))
+        kept = app.code_changes.store / str(cs["id"]) / "_before-undo"
+        self.assertIn("return a + b", (kept / "calc.py").read_text(encoding="utf-8"))               # undo is itself recoverable
+
+    def test_undo_refuses_paths_that_now_lead_outside_the_project(self):
+        app = self.make_app()
+        proj, outside = Path(self.home) / "jproj", Path(self.home) / "elsewhere"
+        outside.mkdir()
+        (outside / "mod.py").write_text("precious", encoding="utf-8")
+        self.script(app, [{"files": {"pkg/mod.py": "x = 1\n", "tests/test_x.py": "import unittest\nclass T(unittest.TestCase):\n    def test(self):\n        pass\n"}}])
+        app.code_agent.run("x", str(proj))
+        import shutil as sh
+        sh.rmtree(proj / "pkg")
+        try:
+            (proj / "pkg").symlink_to(outside, target_is_directory=True)     # stands in for a junction made by generated code
+        except OSError:
+            self.skipTest("this machine doesn't allow creating the link")
+        out = app.code_changes.undo("last")
+        self.assertIn("outside the project", out)
+        self.assertEqual((outside / "mod.py").read_text(encoding="utf-8"), "precious")
 
     def test_undo_never_overwrites_a_file_you_edited_afterwards(self):
         app = self.make_app()

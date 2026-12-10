@@ -44,6 +44,14 @@ def _atomic_write(target: Path, data: bytes) -> None:
         raise
 
 
+def _inside(root: Path, target: Path) -> bool:
+    """True if target (following any junction/symlink on the way) is still inside root."""
+    try:
+        return root.resolve() in target.resolve().parents
+    except OSError:
+        return False
+
+
 class ChangeSets:
     def __init__(self, db, store: Path | None = None, audit=None):
         self.db, self.audit = db, audit
@@ -126,11 +134,18 @@ class ChangeSets:
             return f"Change #{cs} was already undone."
         root = Path(c["root"])
         restored, deleted, skipped = [], [], []
+        after = self.store / str(cs) / "_before-undo"               # what the job left, so the undo itself can be reversed by hand
         for f in c["files"]:
             target = root / f["path"]
+            if not _inside(root, target):
+                skipped.append(f"{f['path']} (it now points outside the project folder - a link or junction - so I won't touch it)")
+                continue
             if f["edited_since"]:
                 skipped.append(f"{f['path']} (you changed it after Pakman did - left as it is)")
                 continue
+            if target.is_file():
+                (after / f["path"]).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(target, after / f["path"])
             if f["new"]:
                 if target.exists():
                     target.unlink()
@@ -164,6 +179,8 @@ class ChangeSets:
             out.append("  NOT touched:\n    " + "\n    ".join(skipped))
         if not (restored or deleted or skipped):
             out.append("  nothing to undo (it didn't write any files)")
+        elif restored or deleted:
+            out.append(f"  (the versions it replaced are kept in {after} in case you want any back)")
         return "\n".join(out)
 
     def _prune(self) -> None:
