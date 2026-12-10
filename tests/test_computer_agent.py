@@ -227,6 +227,25 @@ class ScreenAgentLoop(PMCase):
         self.assertIn("no screenshots", observed)
 
 
+    def test_proactive_desktop_suggestions_are_local_only_and_never_execute(self):
+        app = self.make_app()
+        class Router:
+            def __init__(self):
+                self.kwargs = None
+            def complete(self, messages, system, **kwargs):
+                self.kwargs = kwargs
+                self.messages = messages
+                return SimpleNamespace(text="I can help organize the open project files.", backend="ollama")
+        router = Router()
+        app.router = router
+        notices = []
+        app.notifier.send = lambda *args: notices.append(args)
+        app._suggest_from_desktop_context("Code", "project.py - Visual Studio Code")
+        self.assertTrue(router.kwargs["local_only"])
+        self.assertIn("Foreground app: Code", router.messages[0]["content"])
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(app.bus.recent(1, ("autonomy_suggestion",))[0]["app"], "Code")
+
     def test_opt_in_activity_publishes_only_redacted_context_changes(self):
         app = self.make_app()
         app.cfg.set("activity.enabled", True)
