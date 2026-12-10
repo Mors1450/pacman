@@ -11,6 +11,7 @@ from pacman_ai.computer import docs, mouse
 from pacman_ai.intel.screen_agent import ScreenAgent, parse_action, png_size
 from pacman_ai.core.agents import AgentDirector
 from pacman_ai.computer.uitree import Element
+from pacman_ai.security.approvals import ApprovalRequest
 
 
 def fake_png(w=200, h=100):
@@ -117,6 +118,37 @@ class ScreenAgentLoop(PMCase):
         self.assertGreaterEqual(session[1]["elapsed"], 0)
         self.assertEqual([kind for kind, _ in audit.events],
                          ["screen_session_started", "screen_session_finished"])
+
+    def test_task_trust_is_exact_expiring_and_revocable(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approved", args={"goal": "Open Chrome and search for cats"})
+        req.id = 9917
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        self.assertTrue(app.broker.resolve(req.id, True, remember=True))
+        self.assertTrue(app.broker.task_trusted("  Open Chrome   and search for cats "))
+        self.assertFalse(app.broker.task_trusted("Open Chrome and search for dogs"))
+        self.assertEqual(app.broker.revoke_task_trust("Open Chrome and search for cats"), 1)
+        self.assertFalse(app.broker.task_trusted("Open Chrome and search for cats"))
+
+    def test_task_trust_skips_routine_stepup_but_not_destructive_actions(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approved", args={"goal": "Send this prepared message"})
+        req.id = 9918
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        self.assertTrue(app.broker.resolve(req.id, True, remember=True))
+        app._active_screen_goal = "Send this prepared message"
+        calls = []
+        app.broker.request = lambda request: (calls.append(request) or False)
+        self.assertTrue(app._screen_confirm_action("Send message"))
+        self.assertEqual(calls, [])
+        self.assertFalse(app._screen_confirm_action("Delete account permanently"))
+        self.assertEqual(len(calls), 1)
 
     def test_clicks_are_scaled_and_task_finishes(self):
         app = self.make_app()
