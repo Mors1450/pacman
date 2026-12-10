@@ -295,6 +295,8 @@ class PacMan:
         self.vision = Vision(self.router)
         from .computer import mouse as _mouse, screenshot as _shot
         from .intel.screen_agent import ScreenAgent
+        self._active_screen_goal = ""
+        self._screen_session_lock = threading.RLock()
         self.screen_agent = ScreenAgent(self.cfg, self.router, _shot.capture, _mouse.screen_size, _mouse.active_window_title,
                                         self._screen_exec, lambda: self.guardian.estopped, self.audit, self.bus,
                                         tree=self._ui_tree, layouts=self._layouts(), authorize_action=self._screen_confirm_action,
@@ -802,8 +804,28 @@ class PacMan:
         if self.voice:
             self.voice.shut_up()
 
+    def _run_screen_agent(self, goal: str, max_steps: int = 40) -> str:
+        """Bind a desktop run to its exact task-trust grant for the duration of the session."""
+        with self._screen_session_lock:
+            self._active_screen_goal = str(goal or "").strip()
+        try:
+            return self.screen_agent.run(goal, max_steps)
+        finally:
+            with self._screen_session_lock:
+                self._active_screen_goal = ""
+
     def _screen_confirm_action(self, label: str) -> bool:
-        """A second, explicit approval for consequential buttons discovered on screen."""
+        """Step-up approval for consequential UI actions, with narrowly scoped task trust."""
+        with self._screen_session_lock:
+            goal = self._active_screen_goal
+        # A user may trust this exact task for 30 minutes. That covers ordinary
+        # task actions such as submit/send/publish, but never destructive, financial,
+        # credential, or account-security actions.
+        critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
+        if goal and self.broker.task_trusted(goal) and not critical.search(str(label)):
+            self.audit.log("screen_task_stepup_skipped", goal_hash=self.broker._task_key(goal)[:16],
+                           label=short(str(label), 100), reason="explicit task-scoped trust")
+            return not self.guardian.estopped
         req = ApprovalRequest(
             tool="screen.ui_action",
             summary=f"Pakman wants to click '{str(label)[:100]}' on your desktop",
