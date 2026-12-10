@@ -190,12 +190,12 @@ class ScreenAgentLoop(PMCase):
         self.assertIn("Open Chrome and search", report)
         self.assertIn("Step 2: click", report)
         self.assertIn("Search box", report)
-
         app.cfg.set("activity.enabled", True)
         app.bus.publish("desktop_context", app="private", title="(private window)")
         observed = hud._desktop_context_status()
         self.assertIn("ON — private app", observed)
         self.assertIn("no screenshots", observed)
+
 
     def test_opt_in_activity_publishes_only_redacted_context_changes(self):
         app = self.make_app()
