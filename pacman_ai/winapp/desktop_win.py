@@ -79,11 +79,16 @@ def open_app(name: str, args: str = "") -> str:
         close = difflib.get_close_matches(name.lower(), list(apps), n=3, cutoff=0.5)
         raise FileNotFoundError(f"couldn't find an app called '{name}'." + (f" Did you mean: {', '.join(close)}?" if close else ""))
     kind, target = r
-    if kind == "exe" and args:
-        subprocess.Popen([target] + split_args(args), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    argv = split_args(args)
+    if kind == "exe" and argv:
+        subprocess.Popen([target] + argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif argv and kind == "lnk":                              # a Start Menu shortcut: the file/argument must reach the app too
+        os.startfile(target, "open", subprocess.list2cmdline(argv))   # noqa: S606 - ShellExecute with quoted parameters
+    elif argv:
+        raise ValueError(f"'{name}' opens through a Windows link ({target}), which can't take extra arguments")
     else:
         os.startfile(target)                                  # noqa: S606 - the shell's own "open": handles .lnk, .exe, ms-settings:
-    return f"launched {name}"
+    return f"launched {name}" + (f" with {len(argv)} argument(s)" if argv else "")
 
 
 def list_apps(query: str = "") -> str:

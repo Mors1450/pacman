@@ -264,15 +264,39 @@ class SurfaceTests(PMCase):
         self.assertIn("bench.tasks_history", app.registry.names())
         self.assertIn("#", app.registry.get("bench.tasks_history").fn())
         g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
-        self.assertTrue(g.taskbench_start({})["ok"])
-        for _ in range(1200):                                             # 2 min: the full run is slower under a loaded test machine
-            if not g.taskbench_state()["state"]["running"]:
-                break
-            time.sleep(0.1)
-        st = g.taskbench_state()
+        from unittest import mock
+        from pacman_ai.core import taskbench as TB
+        with mock.patch.object(TB, "CASES", TB.CASES[:25]):              # the page wiring is under test here, not the speed of 159 cases
+            self.assertTrue(g.taskbench_start({})["ok"])
+            t0 = time.time()
+            while g.taskbench_state()["state"]["running"] and time.time() - t0 < 150:
+                time.sleep(0.1)
+            st = g.taskbench_state()
+        self.assertFalse(st["state"]["running"], f"still running after 150 s: {st['state']}")
         self.assertEqual(st["state"]["error"], "")
-        self.assertEqual(st["offline"]["total"], st["cases"])
+        self.assertEqual(st["offline"]["total"], 25)
         self.assertIn("synthetic", st["label"])
+
+    def test_instant_routing_does_not_recompile_its_rules(self):
+        # 460+ offline rules exceed re's shared cache: before compiling them once, EVERY request recompiled ~440 regexes (~300 ms)
+        from pacman_ai.core import offline
+        phrases = ["open notepad", "mute", "open settings", "maximize this window", "what time is it", "set volume to 30"] * 10
+        offline.intent("warm up")
+        t0 = time.perf_counter()
+        for p in phrases:
+            offline.intent(p)
+        avg_ms = (time.perf_counter() - t0) * 1000 / len(phrases)
+        self.assertLess(avg_ms, 25, f"offline routing averages {avg_ms:.1f} ms per request")
+        self.assertGreater(len(offline._RULE_RX), 300)
+
+    def test_routing_speed_report(self):
+        """Not a pass/fail speed claim: prints the slowest offline routing decisions so a slow machine (CI-Windows) shows where time goes."""
+        from pacman_ai.core import taskbench as TB
+        app = self.make_app()
+        rows = TB.run_cases(app, TB.CASES[:40])
+        slow = sorted(rows, key=lambda r: -(r.get("ms") or 0))[:8]
+        print("\n[taskbench speed] " + "; ".join(f"{r.get('ms')} ms {str(r.get('phrase') or r.get('request') or r.get('id') or '')[:40]!r}" for r in slow))
+        self.assertEqual(len(rows), 40)
 
     def test_cli_subcommand(self):
         r = subprocess.run([sys.executable, "-c", "import sys; sys.path[:0]=[r'%s', r'%s']; import posix_harness; posix_harness.install(); "

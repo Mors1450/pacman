@@ -210,6 +210,9 @@ def intent(text: str) -> dict | None:
     return it
 
 
+_RULE_RX: dict[str, re.Pattern] = {}         # rule pattern -> compiled once per process
+
+
 def _intent(text: str) -> dict | None:
     t = _tidy(_WAKE.sub("", text.strip()).strip())
     low = t.lower().rstrip("?!. ")
@@ -795,10 +798,13 @@ def _intent(text: str) -> dict | None:
     if sr:
         return _tool("style.reset", {}) if sr[0] == "reset" else _tool("style.set", {"trait": sr[0], "direction": sr[1]})
     for pat, build in rules:
-        m = re.search(pat, low, re.I)
+        rx = _RULE_RX.get(pat)
+        if rx is None:                           # 460+ rules: more than re's shared cache holds, so it recompiled them all per request
+            rx = _RULE_RX[pat] = re.compile(pat, re.I)
+        m = rx.search(low)
         if m:
             # re-match against the original-case text so paths/queries keep their capitalisation
-            m2 = re.search(pat, t.rstrip("?!. "), re.I)
+            m2 = rx.search(t.rstrip("?!. "))
             r = build(m2 or m)
             if r is not None:                    # a rule may decline ("text me the score" is not a team): later rules get their turn
                 return r

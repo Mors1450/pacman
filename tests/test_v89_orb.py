@@ -73,3 +73,20 @@ class RealOrb(unittest.TestCase):
                 break
             time.sleep(0.1)
         self.assertIsNone(o.hwnd)
+
+    def test_a_restarted_orb_gets_its_own_clicks(self):
+        import ctypes
+        u = ctypes.windll.user32
+        for round_ in ("first", "second"):                                    # the second orb used to inherit the first one's procedure
+            hits = []
+            o = orb.Orb(lambda: {"status": round_}, lambda: hits.append("stop"), lambda: hits.append(round_), refresh_ms=100)
+            self.assertTrue(o.start(), o.error)
+            try:
+                u.SendMessageW(o.hwnd, 0x0202, 0, (20 << 16) | 60)
+                self.assertEqual(hits, [round_])
+            finally:
+                o.stop()
+            for _ in range(30):
+                if o.hwnd is None:
+                    break
+                time.sleep(0.1)

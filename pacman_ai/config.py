@@ -232,7 +232,7 @@ def _windows_defaults() -> None:
     import tempfile
     home = str(Path.home())
     data = str(paths.default_home())
-    DEFAULTS["security"]["fs_roots"] = [home, tempfile.gettempdir()]
+    DEFAULTS["security"]["fs_roots"] = [home] + _outside_profile(tempfile.gettempdir())   # %TEMP% only if redirected outside the profile
     DEFAULTS["security"]["protected_paths"] = [os.environ.get("SystemRoot", r"C:\Windows"), os.environ.get("ProgramFiles", r"C:\Program Files"),
                                                os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), os.environ.get("ProgramData", r"C:\ProgramData"),
                                                home + r"\.ssh", home + r"\.gnupg", home + r"\AppData\Roaming\Microsoft", data + r"\vault.enc",

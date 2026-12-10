@@ -193,14 +193,21 @@ class Orb:
 
         self._proc = WNDPROC(proc)                                                     # keep a reference: Windows calls it
         hinst = k.GetModuleHandleW(None)
-        wc = WNDCLASSW(0, self._proc, 0, 0, wintypes.HINSTANCE(hinst), None, None, None, None, "PakmanOrb")
-        u.RegisterClassW(ctypes.byref(wc))
+        # One window class PER orb: a class keeps the window procedure it was registered with, so a shared "PakmanOrb" class
+        # sent a restarted orb's clicks and paints to the first (dead) orb object. Unregistered again when the window is gone.
+        cls = f"PakmanOrb{id(self):x}"
+        wc = WNDCLASSW(0, self._proc, 0, 0, wintypes.HINSTANCE(hinst), None, None, None, None, cls)
+        if not u.RegisterClassW(ctypes.byref(wc)):
+            self.error = f"RegisterClass failed ({k.GetLastError()})"
+            self._ready.set()
+            return
         sw = u.GetSystemMetrics(0)
         ex = 0x8 | 0x80 | 0x08000000 | 0x00080000                                       # TOPMOST | TOOLWINDOW | NOACTIVATE | LAYERED
-        hwnd = u.CreateWindowExW(ex, "PakmanOrb", "Pakman status", 0x80000000 | 0x10000000, sw - W - MARGIN, MARGIN, W, H,
+        hwnd = u.CreateWindowExW(ex, cls, "Pakman status", 0x80000000 | 0x10000000, sw - W - MARGIN, MARGIN, W, H,
                                  None, None, wintypes.HINSTANCE(hinst), None)          # WS_POPUP | WS_VISIBLE
         if not hwnd:
             self.error = f"CreateWindowEx failed ({k.GetLastError()})"
+            u.UnregisterClassW(cls, wintypes.HINSTANCE(hinst))
             self._ready.set()
             return
         u.SetLayeredWindowAttributes(hwnd, 0, 238, 0x2)                                # LWA_ALPHA: slightly see-through
@@ -219,3 +226,4 @@ class Orb:
             u.TranslateMessage(ctypes.byref(msg))
             u.DispatchMessageW(ctypes.byref(msg))
         self.hwnd = None
+        u.UnregisterClassW(cls, wintypes.HINSTANCE(hinst))
