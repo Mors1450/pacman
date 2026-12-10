@@ -12,6 +12,7 @@ from pacman_ai.intel.screen_agent import ScreenAgent, parse_action, png_size
 from pacman_ai.core.agents import AgentDirector
 from pacman_ai.computer.uitree import Element
 from pacman_ai.security.approvals import ApprovalRequest
+from pacman_ai.interface.hud import HudServer
 from pacman_ai.computer.activity import Activity
 
 
@@ -164,6 +165,31 @@ class ScreenAgentLoop(PMCase):
         with app.broker._lock:
             app.broker._task_trust[key] = 0
         self.assertFalse(app.broker.task_trusted("Open Settings"))
+
+    def test_emergency_stop_revokes_desktop_task_trust(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approved", args={"goal": "Open Chrome"})
+        req.id = 9920
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        self.assertTrue(app.broker.resolve(req.id, True, remember=True))
+        self.assertTrue(app.broker.task_trusted("Open Chrome"))
+        app.guardian.emergency_stop("test")
+        self.assertFalse(app.broker.task_trusted("Open Chrome"))
+
+    def test_hud_reports_live_operator_task_and_step(self):
+        app = self.make_app()
+        app.bus.publish("screen_session", active=True, goal="Open Chrome and search")
+        app.bus.publish("screen_step", step=2, action="click", label="Search box", ok=True, window="Chrome")
+        hud = object.__new__(HudServer)
+        hud.app = app
+        report = hud._operator_status()
+        self.assertIn("ACTIVE", report)
+        self.assertIn("Open Chrome and search", report)
+        self.assertIn("Step 2: click", report)
+        self.assertIn("Search box", report)
 
     def test_opt_in_activity_publishes_only_redacted_context_changes(self):
         app = self.make_app()
