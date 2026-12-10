@@ -163,6 +163,8 @@ class ScreenAgentLoop(PMCase):
         answer = app._screen_consent_command("you don't need to ask me for this task")
         self.assertIn("30 minutes", answer)
         self.assertTrue(app.broker.task_trusted("Open Chrome and search"))
+        with app.broker._lock:
+            app.broker._pending.pop(req.id, None)  # the waiting request thread normally removes this after resolve()
         app._active_screen_goal = "Open Chrome and search"
         answer = app._screen_consent_command("ask me again")
         self.assertIn("ask again", answer)
