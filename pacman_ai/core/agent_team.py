@@ -203,6 +203,27 @@ class MissionGraph:
         self.refresh_dependencies()
         return count
 
+    def handoff(self, task_id: str, *, inputs: Iterable[dict] = (), expected_output: str = "text",
+                warnings: Iterable[str] = (), confidence: float | None = None) -> AgentTask:
+        """Attach a bounded, serializable handoff without granting new tool permissions."""
+        task = self._get(task_id)
+        if task.status not in {"queued", "running", "verifying", "done", "failed"}:
+            raise ValueError(f"task {task_id} cannot accept a handoff in status {task.status}")
+        safe_inputs = []
+        for item in inputs:
+            if not isinstance(item, dict):
+                raise TypeError("handoff inputs must be dictionaries")
+            safe_inputs.append({str(k)[:80]: str(v)[:1000] for k, v in list(item.items())[:20]})
+        task.inputs = tuple(safe_inputs[:20])
+        task.expected_output = str(expected_output or "text")[:80]
+        task.warnings = tuple(str(value)[:500] for value in warnings)[:20]
+        if confidence is not None:
+            value = float(confidence)
+            if not 0 <= value <= 1:
+                raise ValueError("confidence must be between 0 and 1")
+            task.confidence = value
+        return task
+
     def snapshot(self) -> dict:
         return {
             "max_concurrency": self.max_concurrency,
