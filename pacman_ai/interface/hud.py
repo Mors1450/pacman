@@ -156,7 +156,8 @@ class HudServer:
     def _suggestion_status(self) -> str:
         if not self.app.cfg.get("autonomy.suggestions", False):
             return "OFF — no proactive analysis is running."
-        event = next((e for e in reversed(self.app.bus.recent(100, ("autonomy_suggestion",))), None), None)
+        events = self.app.bus.recent(100, ("autonomy_suggestion",))
+        event = events[-1] if events else None
         if not event:
             return "ON — local-only context suggestions enabled; waiting for a useful suggestion."
         return "ON — latest suggestion for " + redact(short(event.get("app", "desktop"), 40)) + ":\n" + redact(short(event.get("suggestion", ""), 220))
@@ -167,7 +168,8 @@ class HudServer:
             return "OFF — no foreground-window observation is running."
         if activity.paused():
             return "PAUSED — foreground-window observation is temporarily paused."
-        event = next((e for e in reversed(self.app.bus.recent(100, ("desktop_context",))), None), None)
+        events = self.app.bus.recent(100, ("desktop_context",))
+        event = events[-1] if events else None
         if not event:
             return "ON — waiting for the next foreground-window sample."
         app = "private app" if event.get("app") == "private" else redact(short(event.get("app", ""), 60))
