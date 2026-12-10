@@ -214,13 +214,15 @@ class MissionGraph:
             if not isinstance(item, dict):
                 raise TypeError("handoff inputs must be dictionaries")
             safe_inputs.append({str(k)[:80]: str(v)[:1000] for k, v in list(item.items())[:20]})
-        task.inputs = tuple(safe_inputs[:20])
-        task.expected_output = str(expected_output or "text")[:80]
-        task.warnings = tuple(str(value)[:500] for value in warnings)[:20]
+        value = None
         if confidence is not None:
             value = float(confidence)
             if not 0 <= value <= 1:
                 raise ValueError("confidence must be between 0 and 1")
+        task.inputs = tuple(safe_inputs[:20])
+        task.expected_output = str(expected_output or "text")[:80]
+        task.warnings = tuple(str(value)[:500] for value in warnings)[:20]
+        if value is not None:
             task.confidence = value
         return task
 
