@@ -8,22 +8,17 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-# python module -> how to install it on Kali/Debian
+# python module -> how to get it on Windows (the installed Pakman.exe ships these; running from source needs pip)
 MODULES = {
-    "psutil": "sudo apt install python3-psutil", "cryptography": "sudo apt install python3-cryptography",
-    "vosk": "pip install --user --break-system-packages vosk", "playwright": "pip install --user --break-system-packages playwright && playwright install chromium",
-    "pyatspi": "sudo apt install python3-pyatspi", "sympy": "pip install --user --break-system-packages sympy",
-    "pystray": "pip install --user --break-system-packages pystray pillow", "PIL": "pip install --user --break-system-packages pillow",
-    "pynput": "pip install --user --break-system-packages pynput", "tkinter": "sudo apt install python3-tk",
-    "numpy": "sudo apt install python3-numpy", "requests": "sudo apt install python3-requests",
+    "psutil": "py -m pip install psutil", "cryptography": "reinstall Pakman (the vault needs it)", "vosk": "py -m pip install vosk",
+    "playwright": "py -m pip install playwright && py -m playwright install chromium", "sympy": "py -m pip install sympy",
+    "pystray": "py -m pip install pystray pillow", "PIL": "py -m pip install pillow", "pynput": "py -m pip install pynput",
+    "numpy": "py -m pip install numpy", "requests": "py -m pip install requests", "sounddevice": "reinstall Pakman (voice needs it)",
 }
-# command-line program -> apt package
+# program -> winget package id (None: special instructions)
 BINARIES = {
-    "xdotool": "xdotool", "wmctrl": "wmctrl", "scrot": "scrot", "xclip": "xclip", "xsel": "xsel", "wl-copy": "wl-clipboard",
-    "tesseract": "tesseract-ocr", "ffmpeg": "ffmpeg", "openscad": "openscad", "espeak-ng": "espeak-ng", "espeak": "espeak-ng",
-    "arecord": "alsa-utils", "aplay": "alsa-utils", "notify-send": "libnotify-bin", "playerctl": "playerctl",
-    "pdftotext": "poppler-utils", "brightnessctl": "brightnessctl", "bwrap": "bubblewrap", "clamscan": "clamav",
-    "nmcli": "network-manager", "mpv": "mpv", "yt-dlp": "yt-dlp", "git": "git", "ollama": None,
+    "tesseract": "UB-Mannheim.TesseractOCR", "ffmpeg": "Gyan.FFmpeg", "openscad": "OpenSCAD.OpenSCAD", "git": "Git.Git",
+    "node": "OpenJS.NodeJS.LTS", "yt-dlp": "yt-dlp.yt-dlp", "ollama": None,
 }
 
 
@@ -46,8 +41,8 @@ class Friendly:
 
 def _install(pkg: str | None, name: str) -> Friendly:
     if pkg is None:
-        return Friendly(f"{name} isn't installed.", ["install it from https://ollama.com"], kind="missing_program")
-    return Friendly(f"'{name}' isn't installed, and this ability needs it.", [f"sudo apt install {pkg}"], f"sudo apt install -y {pkg}", "missing_program")
+        return Friendly(f"{name} isn't installed.", ["install it from https://ollama.com (or: winget install --id Ollama.Ollama -e)"], kind="missing_program")
+    return Friendly(f"'{name}' isn't installed, and this ability needs it.", [f"winget install --id {pkg} -e"], f"winget install --id {pkg} -e", "missing_program")
 
 
 def explain(err, context: str = "") -> Friendly:  # noqa: C901 - a flat decision list is the clearest way to read these
@@ -59,19 +54,16 @@ def explain(err, context: str = "") -> Friendly:  # noqa: C901 - a flat decision
         mod = m.group(1).split(".")[0]
         fix = next((v for k, v in MODULES.items() if k.lower() == mod), None)
         return Friendly(f"A Python package called '{mod}' is missing. Pakman still works without it, but this ability won't.",
-                        [fix] if fix else [f"pip install --user --break-system-packages {mod}"], kind="missing_module")
+                        [fix] if fix else [f"py -m pip install {mod}"], kind="missing_module")
 
     if "11434" in low or "ollama" in low and ("refused" in low or "connect" in low or "unreachable" in low):
         return Friendly("Ollama (the local AI model server) isn't running.",
-                        ["start it: ollama serve   (or: sudo systemctl start ollama)", "first time? install it from https://ollama.com, then: pacman-ai brain"],
+                        ["start it: open the Ollama app from the Start menu (or run: ollama serve)", "first time? Pakman's AI model page has an install button"],
                         "ollama serve", "ollama_down")
     m = re.search(r"model ['\"]?([\w.:/-]+)['\"]? not found", low)
     if m or ("not found" in low and "ollama" in low and "pull" in low):
         name = m.group(1) if m else "<model>"
         return Friendly(f"The AI model '{name}' isn't downloaded yet.", [f"ollama pull {name}", "or pick a different one: pacman-ai brain"], f"ollama pull {name}", "model_missing")
-
-    if "externally-managed-environment" in low:
-        return Friendly("Python won't let pip install into the system.", ["add --user --break-system-packages to the pip command, or use apt (python3-<name>)"], kind="pip_managed")
 
     m = re.search(r"(?:no such file or directory|command not found|not found)[:'\" ]+['\"]?([\w.+-]+)['\"]?", low)
     for prog, pkg in BINARIES.items():
@@ -83,29 +75,26 @@ def explain(err, context: str = "") -> Friendly:  # noqa: C901 - a flat decision
         return Friendly("Your disk is full.", ["ask me: 'what can I clean up'", "or: pacman-ai ask \"what's using my disk\""], kind="disk_full")
     if "database is locked" in low:
         return Friendly("Pakman's database is busy - probably another Pakman (the background service or another window) is writing to it.",
-                        ["wait a few seconds and try again", "check for duplicates: systemctl --user status pacman-daemon"], kind="db_locked")
+                        ["wait a few seconds and try again", "check the tray: only one Pakman should be running"], kind="db_locked")
     if "malformed" in low and "sqlite" in low or "database disk image is malformed" in low:
         return Friendly("The database file is damaged.", ["restore a backup: pacman-ai backup list  then  pacman-ai backup restore <name> --what data",
                                                           "or: pacman-ai import <your .pmbak file>"], kind="db_corrupt")
     if "vault" in low and ("locked" in low or "wrong password" in low or "password" in low and "incorrect" in low):
         return Friendly("The encrypted vault is locked (or the password was wrong).",
                         ["set PACMAN_VAULT_PASSWORD or run Pakman in a terminal and type the password when asked"], kind="vault")
-    if "address already in use" in low or "errno 98" in low:
+    if "address already in use" in low or "errno 98" in low or "10048" in low or "only one usage of each socket address" in low:
         return Friendly("That network port is already taken - probably Pakman is already running somewhere.",
                         ["check: pacman-ai status", "or choose another port: pacman-ai config set hud.port 8766"], kind="port_busy")
-    if "cannot open display" in low or "unable to open display" in low or "no display" in low or "authorization required" in low \
-            and "x" in low:
-        return Friendly("There's no graphical desktop for Pakman to use (it's running without a screen, e.g. over SSH or as a service).",
-                        ["run it from a terminal inside your desktop session", "for the service: it needs DISPLAY and XAUTHORITY - log in to the desktop first"], kind="no_display")
-    if "password is required" in low or "a terminal is required" in low:
-        return Friendly("That command needs your sudo password, and Pakman can't type it for you.",
-                        ["run it yourself in a terminal", "or allow it permanently with a sudoers rule (only if you understand what it permits)"], kind="sudo")
+    if "requires elevation" in low or "winerror 740" in low or "run as administrator" in low:
+        return Friendly("That needs administrator rights.", ["for supported admin jobs (services, network adapters, system files, blocking a site) "
+                                                             "just ask me: Pakman asks you first, then Windows shows its own prompt"], kind="admin")
     if "permission denied" in low or "errno 13" in low or isinstance(err, PermissionError):
-        return Friendly("Pakman isn't allowed to touch that file or folder.", ["check the owner: ls -l <path>", "your own files only: chown $USER <path>"], kind="permission")
+        return Friendly("Windows didn't let Pakman touch that file or folder.", ["close it if another program has it open", "files in protected folders "
+                        "(Program Files, Windows) need admin rights; your own folders don't"], kind="permission")
 
     if "name or service not known" in low or "temporary failure in name resolution" in low or "nodename nor servname" in low \
-            or "network is unreachable" in low or "no route to host" in low:
-        return Friendly("No internet connection (or DNS isn't working).", ["check your Wi-Fi: nmcli general status", "local features keep working offline"], kind="offline")
+            or "network is unreachable" in low or "no route to host" in low or "getaddrinfo failed" in low or "errno 11001" in low:
+        return Friendly("No internet connection (or DNS isn't working).", ["check Wi-Fi: Settings > Network & internet (or ask me: 'is my wifi on')", "local features keep working offline"], kind="offline")
     if "401" in low and ("unauthorized" in low or "invalid" in low or "x-api-key" in low) or "invalid x-api-key" in low or "authentication_error" in low:
         return Friendly("The API key was rejected.", ["store a fresh key in the vault: pacman-ai vault set anthropic_api_key", "or just use the local model (no key needed): pacman-ai brain"], kind="bad_key")
     if "429" in low or "rate limit" in low or "rate_limit" in low or "overloaded" in low or "529" in low:

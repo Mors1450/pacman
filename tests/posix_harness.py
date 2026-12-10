@@ -83,6 +83,22 @@ def install() -> None:
     if hasattr(os, "geteuid") and os.geteuid() == 0:   # containers run as root: Chromium needs --no-sandbox there (tests only)
         from pacman_ai.computer import autobrowser
         autobrowser.Session.EXTRA_ARGS = ["--no-sandbox"]
+    def win_snapshot(prev_ticks, prev_time):        # labelled stand-in for monitor_win.snapshot: the container's own processes
+        procs = []
+        for d in os.listdir("/proc"):
+            if not d.isdigit():
+                continue
+            try:
+                with open(f"/proc/{d}/comm", encoding="utf-8") as f:
+                    name = f.read().strip()
+            except OSError:
+                continue
+            procs.append({"pid": int(d), "name": name, "ppid": 0, "user": "", "uid": 0, "exe": name, "cmd": name, "rss": 0,
+                          "ticks": 0, "start": 0, "cpu": 0.0})
+        return procs, {}, 0.0
+    from pacman_ai.security import monitor_win
+    ORIGINAL.setdefault("win_snapshot", monitor_win.snapshot)
+    monitor_win.snapshot = win_snapshot
     from pacman_ai.computer import terminal
     ORIGINAL.setdefault("shell_argv", terminal.shell_argv)
     terminal.shell_argv = lambda command: ["sh", "-c", command]

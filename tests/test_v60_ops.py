@@ -244,13 +244,13 @@ class Friendly(unittest.TestCase):
             "FileNotFoundError: [Errno 2] No such file or directory: 'tesseract'": "missing_program",
             "OSError: [Errno 28] No space left on device": "disk_full",
             "sqlite3.OperationalError: database is locked": "db_locked",
-            "PermissionError: [Errno 13] Permission denied: '/etc/x'": "permission",
+            "PermissionError: [Errno 13] Permission denied: 'C:\\Windows\\x'": "permission",
             "URLError: <urlopen error [Errno -2] Name or service not known>": "offline",
             "HTTP 401 unauthorized invalid x-api-key": "bad_key",
             "HTTP 429 rate limit": "rate_limit",
             "OSError: [Errno 98] Address already in use": "port_busy",
-            "Error: cannot open display": "no_display",
-            "sudo: a password is required": "sudo",
+            "OSError: [WinError 10048] Only one usage of each socket address is normally permitted": "port_busy",
+            "OSError: [WinError 740] The requested operation requires elevation": "admin",
             "DENIED by Guardian: blocked": "guardian",
             "json.decoder.JSONDecodeError: Expecting value": "bad_json",
             "something nobody has seen before": "unknown",
@@ -259,8 +259,12 @@ class Friendly(unittest.TestCase):
             self.assertEqual(friendly.explain(text).kind, kind, text)
 
     def test_offers_are_safe_and_specific(self):
-        self.assertEqual(friendly.explain("No module named 'psutil'").fixes, ["sudo apt install python3-psutil"])
-        self.assertEqual(friendly.explain("xdotool: command not found").offer, "sudo apt install -y xdotool")
+        self.assertEqual(friendly.explain("No module named 'psutil'").fixes, ["py -m pip install psutil"])
+        self.assertEqual(friendly.explain("'tesseract' is not recognized ... not found").offer, "winget install --id UB-Mannheim.TesseractOCR -e")
+        self.assertEqual(friendly.explain("OSError: [WinError 740] The requested operation requires elevation").kind, "admin")
+        self.assertEqual(friendly.explain("[Errno 11001] getaddrinfo failed").kind, "offline")
+        for text in ("No module named 'psutil'", "xdotool: command not found", "Permission denied", "database is locked"):
+            self.assertNotRegex(friendly.explain(text).text(), r"\bapt\b|sudo|systemctl|chown")       # Windows only
         self.assertEqual(friendly.explain("model 'qwen2.5:7b' not found").offer, "ollama pull qwen2.5:7b")
         for text in ("anything", "database is locked", "Permission denied"):
             self.assertNotIn("rm ", friendly.explain(text).text())
@@ -282,7 +286,7 @@ class ToolHints(PMCase):
         r = app.registry.call("zz.boom", {}, CallContext(approver=AlwaysYes()))
         self.assertFalse(r.ok)
         self.assertIn("hint:", r.output)
-        self.assertIn("python3-psutil", r.output)
+        self.assertIn("py -m pip install psutil", r.output)
 
 
 class Hardening(PMCase):

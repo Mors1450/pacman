@@ -9,7 +9,6 @@ import json
 import os
 import re
 import shlex
-import signal
 import subprocess
 import sys
 import threading
@@ -44,10 +43,9 @@ def sanitize_cmd(cmd: str) -> str:
 
 
 # ---------------------------------------------------------------------------- reading a command line
-_WRAPPERS = {"sudo", "doas", "time", "nohup", "env", "command", "builtin", "exec", "nice", "ionice", "stdbuf", "timeout", "xargs"}
-BENIGN_ONE = {"grep", "egrep", "fgrep", "zgrep", "rg", "ag", "ack", "diff", "cmp", "colordiff", "test", "[", "[[", "pgrep", "which", "type",
-              "command", "cut", "comm", "fuser", "cmp", "less", "man", "tput", "expr", "false"}
-IGNORE_CODES = {130, 141, 143, 148}          # Ctrl-C, closed pipe (| head), killed by you, Ctrl-Z
+_WRAPPERS = {"cmd", "/c", "powershell", "pwsh", "-command", "-c", "start", "call", "&"}
+BENIGN_ONE = {"findstr", "fc", "comp", "where", "rg", "git-diff", "robocopy", "choice"}   # exit 1 means "nothing found" / "differs" (robocopy: 1 = files copied)
+IGNORE_CODES = {-1073741510, 3221225786}     # Ctrl+C (STATUS_CONTROL_C_EXIT, signed and unsigned)
 
 
 def program_of(cmd: str) -> str:
@@ -75,8 +73,6 @@ def is_failure(code: int, cmd: str) -> bool:
     if not prog or prog.startswith("pacman"):
         return False
     if code == 1 and prog in BENIGN_ONE:
-        return False
-    if prog == "systemctl" and re.search(r"\bis-(active|enabled|failed)\b", cmd) and code in (1, 3, 4):
         return False
     if prog == "git" and re.search(r"\bdiff\b.*--(exit-code|quiet)|\bmerge-base\b.*--is-ancestor|\bcheck-ignore\b", cmd) and code == 1:
         return False
@@ -259,17 +255,12 @@ class Diagnosis:
         return out
 
 
-SIGNALS = {1: "SIGHUP (the terminal closed)", 2: "SIGINT", 3: "SIGQUIT", 4: "an illegal instruction (the program doesn't fit this CPU)",
-           6: "an abort (the program crashed on purpose, often a failed internal check)", 7: "a bus error", 8: "a math error",
-           9: "SIGKILL (it was force-killed, very often the system ran out of memory)", 11: "a segmentation fault (a crash in the program itself)",
-           13: "SIGPIPE", 15: "SIGTERM"}
-
-
 def _path_names() -> list[str]:
     names: set[str] = set()
     for d in (os.environ.get("PATH") or "").split(os.pathsep):
         try:
-            names.update(n for n in os.listdir(d) if os.access(os.path.join(d, n), os.X_OK))
+            exts = {e.lower() for e in (os.environ.get("PATHEXT") or ".COM;.EXE;.BAT;.CMD").split(";") if e}
+            names.update(os.path.splitext(n)[0].lower() for n in os.listdir(d) if os.path.splitext(n)[1].lower() in exts)
         except OSError:
             continue
     return sorted(names)
@@ -278,72 +269,81 @@ def _path_names() -> list[str]:
 def _not_found(prog: str, names=None) -> Diagnosis:
     if prog in BINARIES and BINARIES[prog]:
         pkg = BINARIES[prog]
-        return Diagnosis(f"'{prog}' isn't installed.", [f"sudo apt install {pkg}"], "missing_program")
+        return Diagnosis(f"'{prog}' isn't installed.", [f"winget install --id {pkg} -e"], "missing_program")
     close = difflib.get_close_matches(prog, names if names is not None else _path_names(), n=3, cutoff=0.75) if prog else []
     if close:
         return Diagnosis(f"'{prog}' isn't a command. Did you mean {' or '.join(repr(c) for c in close)}?", [close[0]], "typo")
     return Diagnosis(f"'{prog or 'that command'}' isn't installed (or isn't on your PATH).",
-                     [f"apt search {prog}" if prog else "apt search <name>", f"apt-file search --regexp 'bin/{prog}$'  (if apt-file is installed)" if prog else ""], "missing_program")
+                     [f"winget search {prog}" if prog else "winget search <name>", "if you just installed it: open a new terminal (PATH is read at start)"], "missing_program")
 
 
 # (regex over command+output, summary, fixes). First match wins, so specific ones come first.
 OUTPUT_RULES: list[tuple[str, str, list[str]]] = [
-    (r"externally-managed-environment", "Debian/Kali blocks pip from changing the system Python (to protect apt's packages).",
-     ["pipx install <app>        (for command-line apps)", "python3 -m venv .venv && . .venv/bin/activate && pip install <package>",
-      "pip install --user --break-system-packages <package>   (works, but can clash with apt)"]),
-    (r"could not get lock|unable to acquire the dpkg|waiting for cache lock", "Another apt/dpkg is running (or crashed holding the lock).",
-     ["wait a minute and retry", "ps aux | grep -E 'apt|dpkg'   (see what holds it)"]),
-    (r"unable to locate package", "apt doesn't know that package name (stale package lists or a wrong name).",
-     ["sudo apt update", "apt search <part of the name>"]),
-    (r"are you root\?|permission denied.*(/var/lib/dpkg|/var/lib/apt)|must be root|requires root|operation not permitted.*\bapt", "That needs administrator rights.", ["sudo !!   (the same command with sudo)"]),
-    (r"permission denied while trying to connect to the docker|got permission denied.*docker\.sock", "Your user isn't allowed to talk to Docker.",
-     ["sudo usermod -aG docker $USER   then log out and back in", "or run it with sudo"]),
-    (r"cannot connect to the docker daemon", "The Docker service isn't running.", ["sudo systemctl start docker"]),
+    (r"running scripts is disabled on this system|cannot be loaded because running scripts is disabled|about_execution_policies",
+     "PowerShell won't run script files (its execution policy blocks them).",
+     ["Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   (only if you trust the scripts you run)", "or once: powershell -ExecutionPolicy Bypass -File <script.ps1>"]),
+    (r"requires elevation|winerror 740|run (?:it |this )?as administrator|administrator privileges are required|access is denied.*\b(?:service|registry|hklm)\b",
+     "That needs administrator rights.", ["for supported admin jobs just ask me: Pakman asks you, then Windows shows its own prompt",
+                                          "or open Windows Terminal with right-click > Run as administrator"]),
+    (r"python was not found; run without arguments to install from the microsoft store|python.*microsoft store",
+     "Windows' 'python' shortcut points at the Microsoft Store, not a real Python.",
+     ["use py instead of python", "or install Python: winget install --id Python.Python.3.12 -e, then open a new terminal"]),
+    (r"microsoft visual c\+\+ 14\.0 or greater is required|error: microsoft visual c\+\+", "pip needs a C++ compiler to build that package.",
+     ["look for a prebuilt wheel / a newer package version first", "or install the build tools: winget install --id Microsoft.VisualStudio.2022.BuildTools -e"]),
+    (r"error during connect.*docker|docker daemon is not running|//\./pipe/docker_engine|docker desktop is not running", "Docker Desktop isn't running.",
+     ["start Docker Desktop from the Start menu, wait for it to say 'running', then retry"]),
     (r"fatal: not a git repository", "You're not inside a git repository.", ["cd into the project folder", "git init   (to start one here)"]),
     (r"permission denied \(publickey\)|could not read from remote repository", "Git couldn't log in to the remote (SSH key missing or not added to the site).",
-     ["ssh -T git@github.com   (test the key)", "ssh-add -l   (is a key loaded?)"]),
+     ["ssh -T git@github.com   (test the key)", "or use HTTPS with Git Credential Manager (comes with Git for Windows)"]),
     (r"\[rejected\].*(non-fast-forward|fetch first)|updates were rejected", "The remote has commits you don't have yet.", ["git pull --rebase", "then push again"]),
     (r"please commit your changes or stash them|would be overwritten by (merge|checkout)", "You have uncommitted changes in the way.", ["git status", "git stash   (set them aside), then retry; git stash pop afterwards"]),
     (r"\bCONFLICT\b|merge conflict|unmerged paths", "Git hit a merge conflict.", ["git status   (lists the conflicted files)", "fix the <<<<<<< markers, then git add <file> && git commit"]),
-    (r"no space left on device", "The disk (or that partition) is full.", ["df -h", "du -xh ~ --max-depth=1 2>/dev/null | sort -h | tail", "say 'what can I clean up' and I'll show safe things to remove"]),
-    (r"address already in use|eaddrinuse", "Something is already using that port.", ["ss -ltnp | grep :<port>   (find who)"]),
-    (r"temporary failure in name resolution|could not resolve host|name or service not known", "No DNS/internet from this machine right now.", ["ping -c1 1.1.1.1   (internet at all?)", "nmcli general status"]),
-    (r"connection refused", "Nothing is listening there (the service is down or the port is wrong).", ["systemctl status <service>", "ss -ltn   (what is listening)"]),
-    (r"connection timed out|operation timed out", "The other side didn't answer (firewall, wrong address, or it's down).", ["ping -c2 <host>"]),
-    (r"sudo: a password is required|sudo: no tty present", "sudo needs your password, and there's no way to ask here.", ["run it in a normal terminal", "or give Pakman an approved task instead"]),
-    (r"is not in the sudoers file", "Your account isn't allowed to use sudo.", ["log in as an admin and add you to the sudo group: usermod -aG sudo <you>"]),
-    (r"syntaxerror|indentationerror", "Python can't read the file (a typo or bad indentation).", ["python3 -m py_compile <file>   (shows the exact line)"]),
-    (r"no such file or directory", "A file or folder in that command doesn't exist (typo, wrong folder, or not created yet).", ["pwd && ls   (check where you are)", "ls -la <path>"]),
-    (r"permission denied", "You aren't allowed to touch that file or folder.", ["ls -l <path>   (who owns it)", "sudo <command>   (only if you trust it)", "chmod +x <file>   (if it's a script you can't run)"]),
-    (r"command not found", "That program isn't installed or is misspelled.", []),
-    (r"killed\b|out of memory|oom", "The system ran out of memory and killed it.", ["free -h", "close something heavy, or add swap"]),
-    (r"read-only file system", "That location is mounted read-only (or the disk hit an error).", ["mount | grep ' ro,'", "dmesg | tail"]),
-    (r"ssl|certificate verify failed|x509", "A secure connection failed its certificate check (wrong date/time, a proxy, or an expired cert).", ["date   (is your clock right?)", "sudo apt install --reinstall ca-certificates"]),
+    (r"there is not enough space on the disk|no space left on device", "The disk is full.", ["Settings > System > Storage", "say 'what can I clean up' and I'll show safe things to remove"]),
+    (r"being used by another process|the process cannot access the file", "Another program has that file open.", ["close the program using it and retry",
+                                                                                                                 "Resource Monitor > CPU > Associated Handles (search the file name) shows who"]),
+    (r"only one usage of each socket address|address already in use|eaddrinuse", "Something is already using that port.",
+     ["Get-NetTCPConnection -LocalPort <port> | Select-Object OwningProcess   (find who)"]),
+    (r"could not resolve host|no such host is known|getaddrinfo failed|name or service not known", "No DNS/internet from this PC right now.",
+     ["Test-NetConnection 1.1.1.1   (internet at all?)", "ask me: 'is my wifi on'"]),
+    (r"actively refused|connection refused", "Nothing is listening there (the program/service is down or the port is wrong).",
+     ["Get-NetTCPConnection -State Listen   (what is listening)", "Get-Service <name>   (is the service running?)"]),
+    (r"connection timed out|operation timed out|connection attempt failed", "The other side didn't answer (firewall, wrong address, or it's down).",
+     ["Test-NetConnection <host> -Port <port>"]),
+    (r"syntaxerror|indentationerror", "Python can't read the file (a typo or bad indentation).", ["py -m py_compile <file>   (shows the exact line)"]),
+    (r"cannot find path|the system cannot find the (?:file|path) specified|no such file or directory|could not find a part of the path",
+     "A file or folder in that command doesn't exist (typo, wrong folder, or not created yet).", ["Get-Location; Get-ChildItem   (check where you are)", "Test-Path <path>"]),
+    (r"access (?:to the path .* )?is denied|permission denied|unauthorizedaccessexception",
+     "Windows didn't allow that (file in use, a protected folder, or it needs admin).", ["close programs using the file", "Program Files and Windows need admin; your own folders don't"]),
+    (r"is not recognized as (?:the name of a cmdlet|an internal or external command)", "That program isn't installed, isn't on PATH, or is misspelled.", []),
+    (r"out of memory|memoryerror|insufficient system resources|outofmemoryexception", "The PC ran out of memory for that.", ["close something heavy (Task Manager > Memory)"]),
+    (r"ssl|certificate verify failed|x509", "A secure connection failed its certificate check (wrong date/time, a proxy, or an expired cert).",
+     ["check the clock: Settings > Time & language > Sync now", "a school/company network may inspect HTTPS: try another network"]),
 ]
 
 EXIT_NOTES = {2: "It was given arguments it doesn't understand (or a missing file) - exit 2 usually means 'misuse'.",
-              126: "The file is there but isn't executable.", 127: "Command not found.", 124: "It ran out of time (timeout)."}
-EXIT_FIX = {126: ["chmod +x <file>   (if it's a script you wrote)"], 2: ["<command> --help"]}
+              9009: "Command not found (cmd.exe).", 124: "It ran out of time (timeout).",
+              -1073741819: "The program crashed (access violation, 0xC0000005).", 3221225477: "The program crashed (access violation, 0xC0000005).",
+              -1073741510: "It was stopped with Ctrl+C.", 3221225786: "It was stopped with Ctrl+C.",
+              -1073740791: "The program crashed (stack buffer overrun, 0xC0000409).", 3221226505: "The program crashed (stack buffer overrun, 0xC0000409)."}
+EXIT_FIX = {2: ["<command> --help"]}
 
 
 def diagnose_rules(cmd: str, code: int, output: str = "", cwd: str = "", names=None) -> Diagnosis:
     """Plain-language reasons from the exit code, the command and (if we have it) its output. No model, no guessing wildly."""
     prog = program_of(cmd)
     text = f"{cmd}\n{output}".lower()
-    if code == 127 or re.search(r"command not found", text):
-        d = _not_found(prog if code == 127 else (re.search(r"([\w.+-]+): command not found", output or "") or [None, prog])[1], names)
+    nf = re.search(r"['\"]?([\w.+-]+)['\"]? is not recognized as (?:the name of a cmdlet|an internal or external command)", output or "", re.I)
+    if code == 9009 or nf:
+        d = _not_found(nf.group(1) if nf else prog, names)
         d.fixes = [f for f in d.fixes if f]
         return d
     for pat, summary, fixes in OUTPUT_RULES:
-        if re.search(pat, text, re.I) and (pat != r"killed\b|out of memory|oom" or code in (137, 9)):
+        if re.search(pat, text, re.I):
             return Diagnosis(summary, list(fixes), "pattern")
     if output:
         fr = friendly_explain(output)
         if fr.kind != "unknown":
             return Diagnosis(fr.message, list(fr.fixes), fr.kind)
-    if code > 128 and (code - 128) in SIGNALS:
-        extra = ["free -h   (memory)", "dmesg | tail"] if code in (137, 139) else []
-        return Diagnosis(f"It was stopped by {SIGNALS[code - 128]} (exit {code}).", extra, "signal")
     if code in EXIT_NOTES:
         return Diagnosis(EXIT_NOTES[code], list(EXIT_FIX.get(code, [])), "exit_code")
     note = "" if output else " I only saw the exit code; run it with `pacman-ai run -- <command>` and I can read the error message too."
@@ -432,11 +432,11 @@ def run_command(argv: list[str], log: EventLog | None = None, router=None, echo=
     tail: collections.deque[str] = collections.deque(maxlen=60)
     try:
         p = popen(argv, stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1)
-    except FileNotFoundError:
-        code, out = 127, f"{argv[0]}: command not found"
+    except FileNotFoundError:                            # what cmd.exe reports for an unknown program
+        code, out = 9009, f"'{argv[0]}' is not recognized as an internal or external command, operable program or batch file."
         echo(out + "\n")
     except PermissionError:
-        code, out = 126, f"{argv[0]}: permission denied"
+        code, out = 5, f"{argv[0]}: Access is denied."
         echo(out + "\n")
     else:
         def pump():
@@ -448,15 +448,14 @@ def run_command(argv: list[str], log: EventLog | None = None, router=None, echo=
         try:
             code = p.wait()
         except KeyboardInterrupt:
-            try:
-                p.send_signal(signal.SIGINT)
+            try:                                           # Ctrl+C already reached it through the shared console: give it a moment
                 code = p.wait(timeout=5)
             except Exception:  # noqa: BLE001
                 p.kill()
-                code = 130
+                code = -1073741510                         # STATUS_CONTROL_C_EXIT
         t.join(2)
         out = "".join(tail)
-    cmd = " ".join(shlex.quote(a) for a in argv)
+    cmd = subprocess.list2cmdline(argv)
     log.append(code, os.getcwd(), cmd)
     save_last_run(cmd, code, out)
     if not is_failure(code, cmd):
@@ -526,7 +525,7 @@ class RepoWatch:
         try:
             r = subprocess.run(["git", "-C", path, *args], capture_output=True, text=True, timeout=15, env=env)
         except FileNotFoundError as e:
-            raise RepoError("git isn't installed: sudo apt install git") from e
+            raise RepoError("git isn't installed: winget install --id Git.Git -e") from e
         except subprocess.TimeoutExpired as e:
             raise RepoError(f"git took too long in {path}") from e
         if r.returncode:

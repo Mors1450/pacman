@@ -70,8 +70,11 @@ class Hotkeys(unittest.TestCase):
             push_to_talk = staticmethod(lambda: None)
         r = D.start_hotkey(C(), "nonsense")
         self.assertIsInstance(r, str)
-        r = D.start_hotkey(C(), "Ctrl+Alt+Space")                     # pynput isn't installed here
-        self.assertTrue(isinstance(r, str) and "pynput" in r or not isinstance(r, str))
+        r = D.start_hotkey(C(), "Ctrl+Alt+Space")                     # Windows RegisterHotKey; off Windows it explains instead of crashing
+        if __import__("os").name != "nt":
+            self.assertIn("Windows only", r)
+        elif not isinstance(r, str):
+            r.stop()
 
 
 class Controller(PMCase):
@@ -111,7 +114,7 @@ class Controller(PMCase):
         c = D.DesktopController(app)
         c.submit("hi")
         self.assertTrue(self.wait(lambda: not c.busy))
-        self.assertIn("python3-psutil", c.messages[-1].text)
+        self.assertIn("py -m pip install psutil", c.messages[-1].text)
 
     def test_approval_flow_allow_and_deny(self):
         app = self.make_app()

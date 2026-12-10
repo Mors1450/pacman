@@ -273,35 +273,17 @@ def render_notes(title: str, d: Digest, when: float, seconds: float, engine: str
 
 # ---------------------------------------------------------------------------- recorder process helpers
 def default_recorder(path: str, max_secs: int) -> list[str]:
-    if os.name == "nt":                                   # Pakman's own recorder (the same microphone code as voice control)
-        from ..winapp.platform import helper_cmd
-        return helper_cmd("record-wav", "--out", path, "--max-secs", str(max_secs), "--rate", "16000")
-    if shutil.which("arecord"):
-        return ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "wav", "-d", str(max_secs), path]
-    if shutil.which("parecord"):
-        base = ["parecord", "--file-format=wav", "--rate=16000", "--channels=1", path]
-        return (["timeout", "-s", "INT", "-k", "10", str(max_secs)] + base) if shutil.which("timeout") else base
-    raise RuntimeError("no way to record: sudo apt install alsa-utils")
+    """Pakman's own Windows recorder (the same microphone code as voice control) writing a 16 kHz WAV."""
+    from ..winapp.platform import helper_cmd
+    return helper_cmd("record-wav", "--out", path, "--max-secs", str(max_secs), "--rate", "16000")
 
 
 def _alive(pid: int | None, marker: str = "") -> bool:
+    """Is the recorder process still running? (Windows: OpenProcess/GetExitCodeProcess; never os.kill, which would end it.)"""
     if not pid:
         return False
-    from ..compat import IS_WIN, pid_alive
-    if IS_WIN:                                           # os.kill(pid, 0) would TERMINATE the process on Windows
-        return pid_alive(pid)
-    try:
-        os.kill(pid, 0)
-    except (OSError, ProcessLookupError):
-        return False
-    try:
-        cmd = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
-        state = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").split(") ", 1)[-1][:1]
-        if state == "Z":                               # finished but not yet reaped
-            return False
-        return (marker in cmd) if marker else True
-    except OSError:
-        return True                                    # no /proc (not Linux): trust the signal check
+    from .. import compat
+    return compat.pid_alive(pid)
 
 
 def _slug(text: str) -> str:

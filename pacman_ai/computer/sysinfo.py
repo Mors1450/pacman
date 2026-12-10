@@ -1,73 +1,100 @@
-"""System information straight from /proc and /sys (no dependencies); psutil is used only if present."""
+"""System information on Windows (kernel32 / iphlpapi through ctypes, no dependencies); psutil is used only if present."""
 from __future__ import annotations
 
+import ctypes
 import getpass
-import glob
 import os
 import platform
 import shutil
 import time
 
-
-def _read(path: str) -> str:
-    try:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
-    except OSError:
-        return ""
+from ..compat import win_cpu_times, win_memory, win_uptime
 
 
 def os_release() -> str:
-    for line in _read("/etc/os-release").splitlines():
-        if line.startswith("PRETTY_NAME="):
-            return line.split("=", 1)[1].strip('"')
-    return platform.platform()
+    """'Windows 11 Pro 23H2'-style name (Python reports Windows 11 as release '10'; build 22000+ is 11)."""
+    try:
+        rel, ver, _csd, _ptype = platform.win32_ver()
+        build = int(ver.split(".")[-1]) if ver else 0
+        name = "11" if rel == "10" and build >= 22000 else rel
+        edition = platform.win32_edition() or ""
+        return f"Windows {name} {edition}".strip() + (f" (build {build})" if build else "")
+    except (AttributeError, ValueError):
+        return platform.platform()
 
 
 def meminfo() -> dict:
-    from ..compat import IS_WIN, win_memory
-    if IS_WIN:
-        return win_memory()
-    d = {}
-    for line in _read("/proc/meminfo").splitlines():
-        k, _, v = line.partition(":")
-        try:
-            d[k] = int(v.split()[0]) * 1024
-        except (ValueError, IndexError):
-            pass
-    return d
+    return win_memory()
 
 
 def uptime() -> float:
-    from ..compat import IS_WIN, win_uptime
-    if IS_WIN:
-        return win_uptime()
-    try:
-        return float(_read("/proc/uptime").split()[0])
-    except (ValueError, IndexError):
-        return 0.0
+    return win_uptime()
 
 
 def battery() -> dict | None:
-    for base in glob.glob("/sys/class/power_supply/BAT*"):
-        cap = _read(base + "/capacity").strip()
-        if cap.isdigit():
-            return {"percent": int(cap), "status": _read(base + "/status").strip() or "unknown"}
-    return None
+    """{'percent', 'status'} from GetSystemPowerStatus; None on a desktop with no battery."""
+    class SPS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte), ("BatteryLifePercent", ctypes.c_ubyte),
+                    ("SystemStatusFlag", ctypes.c_ubyte), ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+    try:
+        s = SPS()
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
+            return None
+    except (AttributeError, OSError):
+        return None
+    return parse_power(s.ACLineStatus, s.BatteryFlag, s.BatteryLifePercent)
+
+
+def parse_power(ac: int, flag: int, percent: int) -> dict | None:
+    if flag == 128 or flag == 255 or percent == 255:              # 128 = no system battery, 255 = unknown
+        return None
+    status = "charging" if flag & 8 else ("plugged in" if ac == 1 else "on battery")
+    return {"percent": int(percent), "status": status}
 
 
 def temperature() -> float | None:
-    temps = []
-    for z in glob.glob("/sys/class/thermal/thermal_zone*/temp"):
-        try:
-            temps.append(int(_read(z).strip()) / 1000)
-        except ValueError:
-            pass
-    return max(temps) if temps else None
+    """Windows only exposes CPU temperature to administrators (ACPI thermal zones), so Pakman doesn't guess one."""
+    return None
+
+
+def net_bytes() -> tuple[int, int]:
+    """Total bytes received/sent on all non-loopback adapters (iphlpapi GetIfTable). (0, 0) if Windows won't say."""
+    try:
+        ip = ctypes.windll.iphlpapi
+    except AttributeError:
+        return 0, 0
+    size = ctypes.c_ulong(0)
+    ip.GetIfTable(None, ctypes.byref(size), False)
+    if not size.value:
+        return 0, 0
+    buf = ctypes.create_string_buffer(size.value)
+    if ip.GetIfTable(buf, ctypes.byref(size), False) != 0:
+        return 0, 0
+    return parse_if_table(buf.raw)
+
+
+ROW = 860                                    # sizeof(MIB_IFROW): 512 name + 23 DWORDs/bytes + 256 description, 4-byte aligned
+
+
+def parse_if_table(raw: bytes) -> tuple[int, int]:
+    """MIB_IFTABLE bytes -> (in, out) octets, skipping loopback (type 24). Pure, so it's tested with a built table."""
+    import struct
+    n = struct.unpack_from("<I", raw, 0)[0]
+    rx = tx = 0
+    for i in range(n):
+        o = 4 + i * ROW
+        if o + ROW > len(raw):
+            break
+        if_type = struct.unpack_from("<I", raw, o + 516)[0]
+        if if_type == 24:
+            continue
+        rx += struct.unpack_from("<I", raw, o + 552)[0]          # dwInOctets
+        tx += struct.unpack_from("<I", raw, o + 576)[0]          # dwOutOctets
+    return rx, tx
 
 
 def brief() -> str:
-    return (f"host={platform.node()} os={os_release()} kernel={platform.release()} "
+    return (f"host={platform.node()} os={os_release()} "
             f"user={getpass.getuser()} cwd={os.getcwd()} python={platform.python_version()}")
 
 
@@ -86,28 +113,11 @@ class SystemSampler:
 
     @staticmethod
     def _cpu_now() -> tuple[int, int]:
-        from ..compat import IS_WIN, win_cpu_times
-        if IS_WIN:
-            return win_cpu_times()
-        parts = _read("/proc/stat").splitlines()[0].split()[1:]
-        vals = [int(x) for x in parts[:8]]
-        idle = vals[3] + (vals[4] if len(vals) > 4 else 0)
-        return sum(vals), idle
+        return win_cpu_times()
 
     @staticmethod
     def _net_now() -> tuple[int, int]:
-        rx = tx = 0
-        from ..compat import IS_WIN
-        if IS_WIN:
-            return 0, 0
-        for line in _read("/proc/net/dev").splitlines()[2:]:
-            name, _, rest = line.partition(":")
-            if name.strip() == "lo":
-                continue
-            f = rest.split()
-            if len(f) >= 9:
-                rx, tx = rx + int(f[0]), tx + int(f[8])
-        return rx, tx
+        return net_bytes()
 
     def sample(self) -> dict:
         total, idle = self._cpu_now()
@@ -147,7 +157,7 @@ def info_text(sample: dict | None = None) -> str:
     from ..util import human_bytes
     s = sample or SystemSampler().sample()
     lines = [
-        f"OS: {os_release()}  |  kernel {platform.release()}  |  host {platform.node()}",
+        f"OS: {os_release()}  |  host {platform.node()}",
         f"Uptime: {fmt_uptime(s['uptime'])}  |  load {s['load'][0]:.2f} {s['load'][1]:.2f} {s['load'][2]:.2f}  |  {s['cores']} cores",
         f"CPU: {s['cpu']:.0f}%  |  Memory: {s['mem_pct']:.0f}% ({human_bytes(s['mem_used'])} / {human_bytes(s['mem_total'])})  |  Swap: {s['swap_pct']:.0f}%",
         f"Disk /: {s['disk_pct']:.0f}% used, {human_bytes(s['disk_free'])} free",

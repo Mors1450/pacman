@@ -73,9 +73,9 @@ def run(say=print, ask=input, do_pip: bool = True) -> int:
     say("\n  Pakman voice setup\n  " + "-" * 40)
     if do_pip:
         if ask("  Install the Python packages vosk + piper-tts (pip, user install)? [Y/n] ").strip().lower() != "n":
-            r = subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--break-system-packages", "vosk", "piper-tts"])
+            r = subprocess.run([sys.executable, "-m", "pip", "install", "vosk", "piper-tts"])
             say("  packages installed" if r.returncode == 0 else
-                "  pip failed - try:  pipx install vosk   or use a venv.  (espeak voice still works without Piper.)")
+                "  pip failed - try in a venv: py -m venv .venv  (the Windows voice still works without Piper)")
     models = paths.sub("models")
     voices = paths.sub("voices")
     try:
@@ -94,9 +94,6 @@ def run(say=print, ask=input, do_pip: bool = True) -> int:
     except Exception as e:  # noqa: BLE001
         say(f"  download failed: {type(e).__name__}: {e}\n  You can place a Vosk model in {models} and a Piper .onnx voice in {voices} manually.")
         return 1
-    missing = [t for t in ("arecord", "aplay") if not shutil.which(t)]
-    if missing:
-        say("  also run: sudo apt install alsa-utils")
-    say("\n  Done. Turn it on:  pacman-ai config set voice.enabled true   (or /voice on in the dashboard)\n"
+    say("\n  Done. Turn it on:  pacman-ai config set voice.enabled true   (or the Voice page in the Pakman window)\n"
         "  Test the voice:    pacman-ai say \"Good evening, sir. All systems are online.\"")
     return 0

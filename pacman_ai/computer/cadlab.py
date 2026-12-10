@@ -1,5 +1,5 @@
 """3D design lab. Describe a part -> Pakman writes OpenSCAD code you can edit, and (for simple shapes) builds a real STL file and an isometric SVG
-preview itself, with a filament estimate. Anything more complex is rendered by OpenSCAD when it's installed (sudo apt install openscad).
+preview itself, with a filament estimate. Anything more complex is rendered by OpenSCAD when it's installed (winget install --id OpenSCAD.OpenSCAD -e).
 Design rules: all sizes in millimetres, every number is range-checked, and model-written OpenSCAD is validated (no include/use/import/surface,
 so a model can't make OpenSCAD read arbitrary files)."""
 from __future__ import annotations
@@ -467,7 +467,7 @@ def design(kind: str, params: dict | None = None, name: str = "") -> str:
         if kind == "hinge":
             lines.append("The STL has both leaves and the pin laid out side by side. Print the pin separately and slide it in.")
     else:
-        lines.append("This one needs OpenSCAD to make the STL/preview: `sudo apt install openscad`, then say 'render " + nm + "'.")
+        lines.append("This one needs OpenSCAD to make the STL/preview: `winget install --id OpenSCAD.OpenSCAD -e`, then say 'render " + nm + "'.")
     return "\n".join(lines)
 
 
@@ -502,7 +502,7 @@ def render(name: str, fmt: str = "stl", timeout: int = 240) -> str:
         raise CadError("format must be stl, png, 3mf or off")
     exe = shutil.which("openscad")
     if not exe:
-        raise CadError("OpenSCAD isn't installed: sudo apt install openscad")
+        raise CadError("OpenSCAD isn't installed: winget install --id OpenSCAD.OpenSCAD -e")
     src = paths.sub("cad") / f"{safe_name(name)}.scad"
     if not src.exists():
         raise CadError(f"no design called '{name}'. Make one first (cad.design) or save code (cad.write)")
