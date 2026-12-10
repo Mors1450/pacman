@@ -85,9 +85,9 @@ class ScreenAgentLoop(PMCase):
         self.assertIsNone(parse_action("nope"))
         self.assertEqual(png_size(fake_png(321, 123)), (321, 123))
 
-    def test_screen_session_publishes_visible_start_and_finish_even_on_failure(self):
+    def test_screen_session_publishes_start_progress_and_finish(self):
         app = self.make_app()
-        agent, _, _ = make_agent(app, [{"action": "done", "summary": "finished"}])
+        agent, _, _ = make_agent(app, [{"action": "click", "x": 25, "y": 20}, {"action": "done", "summary": "finished"}])
         class Bus:
             def __init__(self):
                 self.events = []
@@ -100,6 +100,7 @@ class ScreenAgentLoop(PMCase):
                 self.events.append((kind, data))
         bus, audit = Bus(), Audit()
         agent.bus, agent.audit = bus, audit
+        agent.authorize_action = lambda label: True
 
         self.assertIn("Done", agent.run("open the requested app"))
         session = [data for kind, data in bus.events if kind == "screen_session"]
@@ -108,6 +109,11 @@ class ScreenAgentLoop(PMCase):
         self.assertFalse(session[1]["active"])
         self.assertEqual(session[1]["state"], "completed")
         self.assertEqual(session[1]["goal"], "open the requested app")
+        steps = [data for kind, data in bus.events if kind == "screen_step"]
+        self.assertEqual(len(steps), 1)
+        self.assertEqual(steps[0]["action"], "click")
+        self.assertTrue(steps[0]["ok"])
+        self.assertEqual(steps[0]["label"], "Unlabeled control at (50, 40)")
         self.assertGreaterEqual(session[1]["elapsed"], 0)
         self.assertEqual([kind for kind, _ in audit.events],
                          ["screen_session_started", "screen_session_finished"])
