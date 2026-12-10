@@ -234,9 +234,10 @@ def _title_of(hwnd) -> str:
 
 def side_by_side(left: str, right: str) -> str:
     """'put chrome on the left and discord on the right'"""
-    window("left", left)
-    window("right", right)
-    return f"Put {left} on the left and {right} on the right."
+    a, b = window("left", left), window("right", right)
+    if a.startswith("Put ") and b.startswith("Put "):                 # both read back where they should be
+        return f"Put {left} on the left and {right} on the right."
+    return f"{a} {b}"
 
 
 def active_title() -> str:

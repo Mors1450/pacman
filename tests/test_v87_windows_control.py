@@ -23,10 +23,14 @@ class Phrases(PMCase):
     def test_side_by_side_moves_both(self):
         app = self.make_app()
         moved = []
-        with mock.patch("pacman_ai.winapp.control_win.window", side_effect=lambda a, t="": moved.append((a, t)) or "ok"):   # Win32 move stubbed
+        with mock.patch("pacman_ai.winapp.control_win.window", side_effect=lambda a, t="": moved.append((a, t)) or f"Put {t} on the {a}."):   # Win32 move stubbed
             r = app.registry.call("window.side_by_side", {"left": "chrome", "right": "discord"}, CallContext(approver=AlwaysYes()))
         self.assertEqual(moved, [("left", "chrome"), ("right", "discord")])
         self.assertEqual(r.output, "Put chrome on the left and discord on the right.")
+        with mock.patch("pacman_ai.winapp.control_win.window", side_effect=lambda a, t="": f"Put {t} on the {a}." if a == "left"
+                        else f"I asked Windows to {a} {t}, but the window didn't change (the app may not allow resizing)."):
+            r = app.registry.call("window.side_by_side", {"left": "chrome", "right": "discord"}, CallContext(approver=AlwaysYes()))
+        self.assertIn("didn't change", r.output)                              # a failed half is never reported as done
 
     def test_geometry(self):
         from pacman_ai.winapp.control_win import snap_geometry
