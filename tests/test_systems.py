@@ -1,4 +1,5 @@
 import json
+import json
 import os
 import shutil
 import stat
@@ -265,12 +266,12 @@ class Verification(unittest.TestCase):
         self.assertEqual(s["uncited"], 1)
 
 
-@__import__("unittest").skipIf(__import__("os").name == "nt", "the local Unix-socket API is Linux-only; the Windows app uses its own GUI server")
 class LocalApi(PMCase):
-    def test_socket_api_roundtrip(self):
+    """Real named pipe on Windows (Unit-Windows evidence); the test harness's socket in a developer container."""
+
+    def test_api_roundtrip(self):
         app = self.make_app()
         self.assertTrue(app.api.start())
-        self.assertEqual(oct(os.stat(app.api.path).st_mode & 0o777), "0o600")
         self.assertEqual(client_call("ping"), "pong")
         self.assertIn("system.time", client_call("tools"))
         r = client_call("ask", {"prompt": "add goal: via the api"})
@@ -280,14 +281,33 @@ class LocalApi(PMCase):
             client_call("nope")
         app.api.stop()
         with self.assertRaises(ConnectionError):
-            client_call("ping")
+            client_call("ping", timeout=3)
 
-    def test_second_process_does_not_steal_the_socket(self):
+    def test_second_process_does_not_steal_the_pipe(self):
         app = self.make_app()
         self.assertTrue(app.api.start())
         app2 = self.make_app()
         self.assertFalse(app2.api.start())
         self.assertEqual(client_call("ping"), "pong")
+        app.api.stop()
+
+    def test_a_client_without_the_key_is_refused(self):
+        from multiprocessing.connection import Client
+        from pacman_ai.ext import api
+        app = self.make_app()
+        self.assertTrue(app.api.start())
+        with self.assertRaises(Exception):                                     # HMAC challenge fails: AuthenticationError / closed pipe
+            with Client(api.address(), family=api.FAMILY, authkey=b"x" * 32) as c:
+                c.send_bytes(b'{"method": "estop"}')
+                c.recv_bytes()
+        self.assertFalse(app.guardian.estopped)                               # nothing ran
+        self.assertEqual(client_call("ping"), "pong")                         # and the server is still fine
+        app.api.stop()
+
+    def test_dispatch_is_json_only(self):
+        app = self.make_app()
+        self.assertEqual(json.loads(app.api.dispatch(b'{"method": "ping", "id": 7}')), {"ok": True, "result": "pong", "id": 7})
+        self.assertFalse(json.loads(app.api.dispatch(b"\x80\x04not json"))["ok"])
 
 
 class Integrations(PMCase):

@@ -99,6 +99,10 @@ def install() -> None:
     from pacman_ai.security import monitor_win
     ORIGINAL.setdefault("win_snapshot", monitor_win.snapshot)
     monitor_win.snapshot = win_snapshot
+    from pacman_ai.ext import api                   # the container has no Windows named pipes: a Unix socket in the test home
+    from pacman_ai import paths
+    api.FAMILY = "AF_UNIX"
+    api.address = lambda: str(paths.file("api.sock"))
     from pacman_ai.computer import terminal
     ORIGINAL.setdefault("shell_argv", terminal.shell_argv)
     terminal.shell_argv = lambda command: ["sh", "-c", command]
