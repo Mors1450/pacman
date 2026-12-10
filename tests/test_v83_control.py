@@ -69,13 +69,21 @@ class Control(unittest.TestCase):
                 cw.brightness("up")
         seen = []
 
+        panel = {"now": 60, "stuck": False}                                      # labelled fake display panel
+
         def fake(script, timeout=25):
             seen.append(script)
-            return cp("60\n") if "CurrentBrightness" in script else cp("")
+            m = __import__("re").search(r"WmiSetBrightness\(1,(\d+)\)", script)
+            if m and not panel["stuck"]:
+                panel["now"] = int(m.group(1))
+            return cp(f"{panel['now']}\n") if "CurrentBrightness" in script else cp("")
         with mock.patch.object(cw, "_ps", fake):
-            self.assertEqual(cw.brightness("up"), "brightness set to 70%")
-            self.assertEqual(cw.brightness("set", 500), "brightness set to 100%")
-            self.assertEqual(cw.brightness("set", 0), "brightness set to 1%")     # never a black screen
+            self.assertEqual(cw.brightness("up"), "brightness set to 70% (checked)")
+            self.assertEqual(cw.brightness("set", 500), "brightness set to 100% (checked)")
+            self.assertEqual(cw.brightness("set", 0), "brightness set to 1% (checked)")     # never a black screen
+            panel["stuck"] = True
+            self.assertIn("reads back 1%", cw.brightness("set", 80))
+            panel["now"] = 60
         self.assertTrue(any("WmiSetBrightness(1,70)" in c for c in seen))
 
     def test_radios_report_missing_adapters_and_failures_plainly(self):

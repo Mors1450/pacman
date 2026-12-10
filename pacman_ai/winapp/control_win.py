@@ -315,7 +315,10 @@ def brightness(action: str, level: int = 50) -> str:
     r = _ps(f"(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods).WmiSetBrightness(1,{target})")
     if r.returncode:
         raise RuntimeError("couldn't change the brightness")
-    return f"brightness set to {target}%"
+    back = re.search(r"\d+", _ps("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness").stdout or "")
+    if back and abs(int(back.group(0)) - target) > 5 and target != now:      # panels round to their own steps: allow a little
+        return f"I asked for {target}% brightness, but the screen reads back {back.group(0)}% (it may have its own limits)."
+    return f"brightness set to {target}%" + (" (checked)" if back else "")
 
 
 _RADIO_PS = r'''
