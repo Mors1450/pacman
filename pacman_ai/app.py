@@ -475,7 +475,7 @@ class PacMan:
                 return None
             self.broker.grant_task_trust(goal, 1800)
             stepups = [r for r in self.broker.pending() if r.tool == "screen.ui_action" and r.level == 3]
-            critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
+            critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|book|reserve|subscribe|renew|membership|trial|contract|sign|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
             if len(stepups) == 1 and not critical.search(stepups[0].summary):
                 self.broker.resolve(stepups[0].id, True)
             return "Got it. I'll stop repeating routine approvals for this exact task for 30 minutes. Destructive, financial and credential actions still require separate approval."
@@ -899,7 +899,7 @@ class PacMan:
         # A user may trust this exact task for 30 minutes. That covers ordinary
         # task actions such as submit/send/publish, but never destructive, financial,
         # credential, or account-security actions.
-        critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
+        critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|book|reserve|subscribe|renew|membership|trial|contract|sign|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
         if goal and self.broker.task_trusted(goal) and not critical.search(str(label)):
             self.audit.log("screen_task_stepup_skipped", goal_hash=self.broker._task_key(goal)[:16],
                            label=short(str(label), 100), reason="explicit task-scoped trust")
