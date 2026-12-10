@@ -174,7 +174,7 @@ class Scope:
         self.specialist = specialist
         self.objective, self.constraints = objective, dict(constraints or {})
         self.budget = (budget or specialist.budget).clamp()
-        self.tools = tuple(tools) if tools else None           # extra narrowing on top of the specialist's set
+        self.tools = tuple(tools) if tools is not None else None  # None = no extra restriction; () = deny every tool
         self.paths = None if paths is None else tuple(str(p) for p in paths)
         self.domains = None if domains is None else tuple(str(d) for d in domains)
         self.actions = int(used_actions)
