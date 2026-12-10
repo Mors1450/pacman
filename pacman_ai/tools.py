@@ -258,6 +258,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 40, maximum 80)"},
       lambda goal, max_steps=40: app._run_screen_agent(goal, _num(max_steps, 40, int)),
       lambda a: (3, "Pakman will control your mouse and keyboard to: " + short(str(a.get("goal", "")), 120)))
+    T("screen.trust.revoke", "Stop remembering desktop permission for a task, or revoke all remembered desktop task permissions when no goal is supplied. Use when the user says ask me again.", {"goal?": "exact desktop task goal; leave blank to revoke all"},
+      lambda goal="": f"Revoked {app.broker.revoke_task_trust(str(goal).strip() or None)} desktop task permission(s).", 1)
     T("school.sync", "Pull assignments and grades from the school's Canvas and list what is due", {},
       lambda: app.school.sync() if app.school.configured() else (_web_find("school", "homework") if "school" in (cfg.get("browser.sites", {}) or {}) else
       ("I don't know your school site yet. Tell me once, like: 'my school site is classroom.google.com', and I'll go on it, find your homework and read it.\n"
