@@ -116,7 +116,7 @@ class EventLog:
         self._lock = threading.Lock()
 
     def ensure(self) -> Path:
-        """Create the file private (0600) before any shell appends to it."""
+        """Create the history file (inside the per-user Pakman folder)."""
         if not self.path.exists():
             fd = os.open(self.path, os.O_WRONLY | os.O_CREAT, 0o600)
             os.close(fd)
@@ -127,7 +127,7 @@ class EventLog:
         return self.path
 
     def append(self, code: int, cwd: str, cmd: str, ts: float | None = None) -> None:
-        """Used by `pacman-ai run` (the shell hook writes the same format itself)."""
+        """Used by `pacman-ai run`."""
         self.ensure()
         line = f"{int(ts or self.now())}\t{int(code)}\t{cwd}\t{sanitize_cmd(cmd)}\n"
         with self._lock, open(self.path, "a", encoding="utf-8") as f:

@@ -96,7 +96,7 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
 ## v2.7 - self-test, cleanup, documents, money, shopping
 - `pacman-ai selftest` ACTIVELY tests screen, mouse, clipboard, speakers, microphone (records 1 s), speech recognition, the AI model (live JSON test), network, sandbox, database, audit chain - and prints the exact fix for anything broken. Saved to `%APPDATA%\\Pakman/selftest.txt`.
 - Crashes are written (secrets redacted) to `%APPDATA%\\Pakman/crash.log`. `pacman-ai bugreport` bundles self-test + crash log + audit tail into one pasteable file.
-- Cleanup: "clean my pc" = PREVIEW only. "run the cleanup" applies it (asks first): old cache, trash, `__pycache__`, old Pakman screenshots; old Downloads (90+ days) are MOVED to a recoverable trash. sudo-level cleanup is only suggested, never run silently.
+- Cleanup: "clean my pc" = PREVIEW only. "run the cleanup" applies it (asks first): Temp files older than 7 days, `__pycache__`, old Pakman screenshots. Only when you ask: empty the Recycle Bin (permanent, the preview says so) and old Downloads (90+ days), which go to the Recycle Bin so you can restore them. Windows Update leftovers: Settings > System > Storage > Cleanup recommendations.
 - `doc.create`: Word (.docx), .html, .md, .txt, .csv. Existing files are backed up first.
 - Money (all local): `money.add / import / report / budget / subscriptions`, `invoice.create / paid / list` (Word invoices), `opportunity.scan / list` (finds leads on the web using `money.skills` in config). Pakman does bookkeeping and finds leads; it cannot guarantee income and never moves money.
 - Shopping: `shop.watch` (price alerts every 6 h), `shop.compare`, `shop.buy`, `shop.bought`. Set `shopping.monthly_limit`. **Pakman opens the product page; YOU click Buy. It has no payment tools at all** (a hidden instruction on a web page must never be able to spend your money).
@@ -236,12 +236,12 @@ tested; the tool for drawing a window wasn't installable in the build environmen
 - Summaries use your LOCAL model (`lectures.local_only`); anything the model adds is checked against the transcript and dropped if the transcript doesn't support it. With no model at all you
   still get the rule-based version. The notes say which was used. Speech recognition gets names and numbers wrong: the full timestamped transcript is always saved.
 
-**PowerShell diagnostics** (`pacman-ai run -- <command>` captures output and explains failures; the optional local failure watcher never reruns commands).
-  docker permissions, git conflicts, full disks, ports in use, missing DNS...). It **never re-runs your command**; fixes are suggestions.
-- The hook records the command, its exit code and folder (not the output). For output-aware help run `pacman-ai run -- <command>` (copies stderr, explains on failure) then `pacman-ai explain`
-  (adds a suggestion from your local model if you have one; terminal text is never sent to a cloud model). grep finding nothing, diff finding a difference, Ctrl-C and `| head` aren't "failures".
-- Automatic notices are OFF until `termwatch.enabled` is true (rate-limited to `termwatch.max_per_hour`). The history file is private (0600), trimmed to 2000 lines, and passwords/tokens/`KEY=value`/URL
-  credentials are masked whenever Pakman reads or rewrites it - but the shell writes what you typed, so don't type secrets on command lines. "wipe my terminal history" clears it.
+**PowerShell diagnostics** - explains failed commands (command not found, access denied, git conflicts, full disks, ports in use, missing DNS...).
+  It **never re-runs your command**; fixes are suggestions.
+- `pacman-ai run -- <command>` records the command, its exit code and folder, copies stderr, and explains a failure; `pacman-ai explain` adds a suggestion from your local model if you
+  have one (terminal text is never sent to a cloud model). findstr finding nothing, fc finding a difference and Ctrl-C aren't "failures".
+- Automatic notices are OFF until `termwatch.enabled` is true (rate-limited to `termwatch.max_per_hour`). The history file is in your Pakman folder, trimmed to 2000 lines, and
+  passwords/tokens/`KEY=value`/URL credentials are masked whenever Pakman reads or rewrites it. "wipe my terminal history" clears it.
 - **Repo watch**: "watch repo ~/code/project", "check repo", "check my repos": branch, ahead/behind (as of your last fetch; it never fetches), uncommitted files, conflicts, last commit; it mentions
   stale uncommitted work, unpushed commits and falling behind through the normal nudges.
 
@@ -256,11 +256,11 @@ tested; the tool for drawing a window wasn't installable in the build environmen
 - Queued jobs run between `overnight.start` and `overnight.end` (01:00-06:00), one at a time, up to `overnight.max_per_night` (3) a night, each limited to `overnight.minutes_per_job`. Same researcher as
   "research X": cited report, source reliability scores, a check of how much rests on a single source. A job that fails because the PC was offline is retried once on a later night.
 - You get a notification when one finishes and it's in your **morning briefing** ("While you slept I finished 2 research reports"). "what did you find overnight", "show overnight report 3",
-  "cancel overnight job 2", "run the overnight queue now". **Pakman must be running (and the PC awake) during the window** - `pacman-ai service` keeps it running; it can't wake a sleeping PC.
+  "cancel overnight job 2", "run the overnight queue now". **Pakman must be running (and the PC awake) during the window** - `pacman-ai service` (= Settings > Start with Windows) starts it when you sign in; it can't wake a sleeping PC.
 
 **Honest limits (v3.8):** none of this has run on a real microphone, real Whisper/Vosk model, or in an interactive shell on your PC. What WAS exercised: the recorder with a stand-in process
-(start, SIGINT, time limit, crash, restart recovery), the transcription engines with fake models, the bash hook in a real interactive bash on a pseudo-terminal, the voice check on synthetic voices (made-up
-harmonic "people" - real voices will behave differently), and the night scheduler against a fake clock. Run `pacman-ai selftest` - it now reports the transcription engine, recorder, hook and speaker check.
+(start, stop, time limit, crash, restart recovery), the transcription engines with fake models, the voice check on synthetic voices (made-up
+harmonic "people" - real voices will behave differently), and the night scheduler against a fake clock. Run `pacman-ai selftest` - it now reports the transcription engine, recorder and speaker check.
 
 ## v4.0 - Pakman
 
@@ -481,7 +481,7 @@ Self-improvement can never edit the security core; changes are tested, need your
 ## Honest limits
 - Plugins run in-process (hash-pinned, off until you enable them) — only enable code you trust.
 - The shell-command classifier is defense in depth, not a perfect jail. Keep autonomy on "balanced".
-- Run tests: `python3 -m unittest discover -s tests`
+- Run tests (PowerShell): `py scripts/dev/check.py --full`
 
 
 ## v4.1 - freedom, screen control, talking like people
