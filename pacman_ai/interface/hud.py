@@ -162,7 +162,7 @@ class HudServer:
             return "ON — waiting for the next foreground-window sample."
         app = "private app" if event.get("app") == "private" else redact(short(event.get("app", ""), 60))
         title = redact(short(event.get("title", ""), 120))
-        return f"ON — {app}\\n{title}\\nOnly app/window title metadata; no screenshots, keys or page contents."
+        return f"ON — {app}\n{title}\nOnly app/window title metadata; no screenshots, keys or page contents."
 
     def _operator_status(self) -> str:
         events = self.app.bus.recent(100, ("screen_session", "screen_step"))
