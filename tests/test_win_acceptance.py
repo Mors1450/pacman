@@ -40,6 +40,66 @@ class Helpers(unittest.TestCase):
         self.assertEqual(len(utf16_units("Größe ✓")), 7)
 
 
+class VolumeLogic(unittest.TestCase):
+    """control_win.volume against a labelled fake endpoint (state in a dict), so the read-back logic is tested everywhere."""
+
+    def api(self, vol=40, muted=False, stuck=False):
+        st = {"v": vol, "m": muted}
+        def put(v):
+            if not stuck:
+                st["v"] = v
+        def mute(on):
+            if not stuck:
+                st["m"] = on
+        return st, (lambda: st["v"], put, lambda: st["m"], mute)
+
+    def test_unmute_when_already_unmuted_stays_unmuted(self):
+        from pacman_ai.winapp import control_win
+        st, api = self.api(muted=False)
+        self.assertEqual(control_win.volume("unmute", api=api), "unmuted (checked)")
+        self.assertFalse(st["m"])
+
+    def test_set_and_steps_are_read_back(self):
+        from pacman_ai.winapp import control_win
+        st, api = self.api(vol=95)
+        self.assertEqual(control_win.volume("up", api=api), "volume up: 100% (checked)")
+        self.assertEqual(control_win.volume("set", 30, api=api), "volume set to 30% (checked)")
+        st["m"] = True
+        self.assertIn("still muted", control_win.volume("set", 50, api=api))
+
+    def test_a_change_windows_ignored_is_reported(self):
+        from pacman_ai.winapp import control_win
+        _st, api = self.api(vol=40, stuck=True)
+        self.assertIn("reads back 40%", control_win.volume("set", 70, api=api))
+        self.assertIn("still reads as not muted", control_win.volume("mute", api=api))
+
+    def test_mute_never_falls_back_to_the_toggle_key(self):
+        from pacman_ai.winapp import control_win
+        def broken(*_a):
+            raise RuntimeError("no endpoint")
+        with self.assertRaises(RuntimeError) as cm:
+            control_win.volume("unmute", api=(broken, broken, broken, broken))
+        self.assertIn("toggle", str(cm.exception))
+
+
+@unittest.skipUnless(WIN, "changes the real Windows volume (and puts it back)")
+class RealVolume(unittest.TestCase):
+    def test_set_reads_back_and_restores(self):
+        from pacman_ai.winapp import control_win
+        try:
+            before, was_muted = control_win.get_volume(), control_win.is_muted()
+        except RuntimeError as e:
+            self.skipTest(f"no audio endpoint on this machine: {e}")
+        try:
+            target = 37 if before != 37 else 41
+            self.assertIn("(checked)", control_win.volume("set", target))
+            self.assertEqual(control_win.get_volume(), target)
+        finally:
+            control_win.set_volume(before)
+            control_win.set_mute(was_muted)
+        self.assertEqual(control_win.get_volume(), before)
+
+
 @unittest.skipUnless(WIN, "drives a real Notepad on Windows")
 class NotepadRoundTrip(unittest.TestCase):
     """Launch -> identify window + process -> focus (verified) -> type -> save -> read the file back -> close -> process gone."""

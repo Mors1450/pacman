@@ -185,6 +185,6 @@ def volume(action: str, level: int = 50) -> str:
     if a not in ("up", "down", "mute", "unmute", "set"):
         raise ValueError("choose up, down, mute, unmute or set")
     level = max(0, min(100, int(level)))
-    from ..winapp import desktop_win
-    return desktop_win.volume(a, level)
+    from ..winapp import control_win
+    return control_win.volume(a, level)
 

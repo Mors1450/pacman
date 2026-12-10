@@ -336,10 +336,10 @@ def volume(action: str, level: int = 50) -> str:
     _need_windows()
     u = ctypes.windll.user32
     if action in ("up", "down"):
-        for _ in range(3):                                    # each key press is 2%; 3 presses ~ 5% like the Linux version
+        for _ in range(3):                                    # each key press is 2%: about 6%
             _tap([VOLUME[action]])
-    elif action in ("mute", "unmute"):
-        _tap([VOLUME["mute"]])
+    elif action in ("mute", "unmute"):                          # the key TOGGLES: pressing it for "unmute" on an unmuted PC mutes it
+        raise RuntimeError("the mute key is a toggle and the current mute state is unknown; use control_win.volume")
     elif action == "set":
         for _ in range(50):
             _tap([VOLUME["down"]])

@@ -91,26 +91,34 @@ def set_mute(on: bool) -> bool:
     return on
 
 
-def volume(action: str, level: int = 50) -> str:
-    """up | down | mute | unmute | set (exact) | get. Falls back to the volume keys if the exact route is unavailable."""
+def volume(action: str, level: int = 50, api=None) -> str:
+    """up | down | mute | unmute | set (exact) | get, read back from Windows after every change.
+    `api` (get, set, muted, mute) lets unit tests pass a labelled fake of the Windows endpoint."""
+    get, put, muted, mute = api or (get_volume, set_volume, is_muted, set_mute)
     a = action.lower()
+    if a not in ("up", "down", "mute", "unmute", "set", "get"):
+        raise ValueError("action must be up, down, mute, unmute, set or get")
     try:
         if a == "get":
-            return f"volume is {get_volume()}%"
-        if a == "set":
-            return f"volume set to {set_volume(level)}%"
-        if a in ("up", "down"):
-            cur = get_volume()
-            new = set_volume(cur + (10 if a == "up" else -10))
-            return f"volume {a}: {new}%"
+            return f"volume is {get()}%" + (" (muted)" if muted() else "")
         if a in ("mute", "unmute"):
-            set_mute(a == "mute")
-            return "muted" if a == "mute" else "unmuted"
-    except (RuntimeError, subprocess.TimeoutExpired):
-        if a == "get":
-            raise
-        return dw.volume(a, level)                          # volume keys still work when the COM route doesn't
-    raise ValueError("action must be up, down, mute, unmute, set or get")
+            mute(a == "mute")
+            now = muted()
+            if now != (a == "mute"):
+                return f"I asked Windows to {a}, but it still reads as {'muted' if now else 'not muted'}."
+            return ("muted" if now else "unmuted") + " (checked)"
+        want = max(0, min(100, int(level))) if a == "set" else max(0, min(100, get() + (10 if a == "up" else -10)))
+        put(want)
+        got = get()
+        if abs(got - want) > 1:
+            return f"I set the volume to {want}%, but Windows reads back {got}%."
+        note = " (still muted - say 'unmute')" if got > 0 and muted() else ""
+        return (f"volume {a}: {got}%" if a in ("up", "down") else f"volume set to {got}%") + " (checked)" + note
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        if a in ("get", "mute", "unmute"):
+            raise RuntimeError(f"couldn't reach Windows' volume control to {a}"
+                               + (" (the mute key is a toggle, so I won't press it blind)" if a != "get" else "")) from None
+        return dw.volume(a, level) + " - by volume keys; Windows' volume control didn't answer, so I couldn't check the result"
 
 
 # ------------------------------------------------------------------------------------------------- window layout
