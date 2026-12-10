@@ -28,3 +28,13 @@ class StrategyTaskQualityTests(unittest.TestCase):
         strategy.record_task_arm("simple", "offline", False, 0.1)
         strategy.record_task_arm("simple", "ollama", True, 1.2)
         self.assertEqual(db.one("SELECT COUNT(*) AS n FROM task_arm_stats")["n"], 1)
+
+    def test_task_outcomes_are_counted_once_and_offline_is_excluded(self):
+        db = Database(":memory:")
+        self.addCleanup(db.close)
+        strategy = StrategyOptimizer(db)
+        strategy.record_task_arm("simple", "ollama", True, 1.2)
+        strategy.record_task_arm("simple", "offline", False, 0.1)
+        row = db.one("SELECT * FROM task_arm_stats WHERE ctx='simple' AND arm='ollama'")
+        self.assertEqual(row["n"], 1)
+        self.assertEqual(db.one("SELECT COUNT(*) AS n FROM task_arm_stats")["n"], 1)
