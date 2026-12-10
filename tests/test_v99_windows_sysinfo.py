@@ -40,7 +40,7 @@ class WindowsSystemInfoTests(unittest.TestCase):
             patch.dict("os.environ", {"SystemDrive": "D:"}, clear=False),
         ):
             sample = sampler.sample()
-        usage.assert_called_once_with("D:" + __import__("os").sep)
+        usage.assert_called_once_with("D:" + chr(92))
         self.assertIsNone(sample["load"])
         self.assertEqual(sample["swap_pct"], 60.0)
         self.assertEqual(sample["disk_pct"], 60.0)
