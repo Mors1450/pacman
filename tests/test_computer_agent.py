@@ -150,7 +150,8 @@ class ScreenAgentLoop(PMCase):
         self.assertTrue(app._screen_confirm_action("Send message"))
         self.assertEqual(calls, [])
         self.assertFalse(app._screen_confirm_action("Delete account permanently"))
-        self.assertEqual(len(calls), 1)
+        self.assertFalse(app._screen_confirm_action("Book a paid reservation"))
+        self.assertEqual(len(calls), 2)
 
     def test_explicit_natural_language_grants_and_revokes_desktop_task_trust(self):
         app = self.make_app()
