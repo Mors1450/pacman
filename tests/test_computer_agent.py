@@ -12,6 +12,7 @@ from pacman_ai.intel.screen_agent import ScreenAgent, parse_action, png_size
 from pacman_ai.core.agents import AgentDirector
 from pacman_ai.computer.uitree import Element
 from pacman_ai.security.approvals import ApprovalRequest
+from pacman_ai.computer.activity import Activity
 
 
 def fake_png(w=200, h=100):
@@ -149,6 +150,37 @@ class ScreenAgentLoop(PMCase):
         self.assertEqual(calls, [])
         self.assertFalse(app._screen_confirm_action("Delete account permanently"))
         self.assertEqual(len(calls), 1)
+
+    def test_task_trust_expires(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approved", args={"goal": "Open Settings"})
+        req.id = 9919
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        self.assertTrue(app.broker.resolve(req.id, True, remember=True))
+        key = app.broker._task_key("Open Settings")
+        with app.broker._lock:
+            app.broker._task_trust[key] = 0
+        self.assertFalse(app.broker.task_trusted("Open Settings"))
+
+    def test_opt_in_activity_publishes_only_redacted_context_changes(self):
+        app = self.make_app()
+        app.cfg.set("activity.enabled", True)
+        title = ["Notepad - notes.txt"]
+        changes = []
+        activity = Activity(app.db, app.cfg, window=lambda: title[0], app_name=lambda: "Notepad",
+                            idle=lambda: 0, estopped=lambda: False,
+                            on_change=lambda app_name, window_title: changes.append((app_name, window_title)))
+        self.assertTrue(activity.sample())
+        self.assertTrue(activity.sample())
+        title[0] = "Bank - account login"
+        self.assertTrue(activity.sample())
+        self.assertEqual(len(changes), 2)
+        self.assertEqual(changes[0], ("Notepad", "Notepad - notes.txt"))
+        self.assertEqual(changes[1][1], "(private window)")
+        self.assertNotIn("account", changes[1][1])
 
     def test_clicks_are_scaled_and_task_finishes(self):
         app = self.make_app()
