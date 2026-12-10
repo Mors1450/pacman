@@ -128,7 +128,7 @@ class HudServer:
         sysl = []
         if s:
             sysl = [f"CPU {s.get('cpu', 0):.0f}%   RAM {s.get('mem_pct', 0):.0f}%   disk {s.get('disk_pct', 0):.0f}%",
-                    f"load {s.get('load', (0, 0, 0))[0]:.2f}   temp {s.get('temp') or '-'}"]
+                    f"load {'n/a' if not s.get('load') else format(s['load'][0], '.2f')}   temp {s.get('temp') or '-'}"]   # Windows has no load average
             if s.get("battery"):
                 sysl.append(f"battery {s['battery']['percent']}% ({s['battery']['status']})")
         r = lambda x, n=200: redact(short(str(x), n))   # noqa: E731
