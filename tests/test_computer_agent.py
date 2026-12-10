@@ -152,6 +152,36 @@ class ScreenAgentLoop(PMCase):
         self.assertFalse(app._screen_confirm_action("Delete account permanently"))
         self.assertEqual(len(calls), 1)
 
+    def test_explicit_natural_language_grants_and_revokes_desktop_task_trust(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approval", args={"goal": "Open Chrome and search"})
+        req.id = 9921
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        answer = app._screen_consent_command("you don't need to ask me for this task")
+        self.assertIn("30 minutes", answer)
+        self.assertTrue(app.broker.task_trusted("Open Chrome and search"))
+        app._active_screen_goal = "Open Chrome and search"
+        answer = app._screen_consent_command("ask me again")
+        self.assertIn("ask again", answer)
+        self.assertFalse(app.broker.task_trusted("Open Chrome and search"))
+
+    def test_explicit_consent_during_active_task_resolves_routine_stepup(self):
+        app = self.make_app()
+        app._active_screen_goal = "Send this prepared message"
+        req = ApprovalRequest(tool="screen.ui_action", summary="Pakman wants to click 'Send message'",
+                              level=3, reason="external action", source="screen_agent")
+        req.id = 9922
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        answer = app._screen_consent_command("you don't need to ask me again for this")
+        self.assertIn("routine approvals", answer)
+        self.assertTrue(app.broker.task_trusted("Send this prepared message"))
+        self.assertTrue(req.result)
+
     def test_task_trust_expires(self):
         app = self.make_app()
         req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
