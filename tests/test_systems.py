@@ -1,11 +1,12 @@
 import json
-import json
 import os
 import shutil
 import stat
+import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from base import AlwaysYes, PMCase
@@ -289,6 +290,23 @@ class LocalApi(PMCase):
         app.api.stop()
         with self.assertRaises(ConnectionError):
             client_call("ping", timeout=3)
+
+    def test_stop_releases_the_pipe_so_a_restart_works(self):
+        app = self.make_app()
+        for _ in range(3):                                   # stop() must free the pipe name, or the next start() is refused
+            self.assertTrue(app.api.start())
+            self.assertEqual(client_call("ping", timeout=10), "pong")
+            app.api.stop()
+            with self.assertRaises(ConnectionError):
+                client_call("ping", timeout=3)
+
+    def test_each_data_folder_has_its_own_pipe(self):
+        from pacman_ai.ext import api
+        a = api.address()
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other, True)
+        with mock.patch.dict(os.environ, {"PACMAN_HOME": other}):
+            self.assertNotEqual(api.address(), a)
 
     def test_second_process_does_not_steal_the_pipe(self):
         app = self.make_app()

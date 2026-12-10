@@ -11,6 +11,7 @@ from __future__ import annotations
 import getpass
 import hashlib
 import json
+import os
 import secrets
 import threading
 from multiprocessing.connection import Client, Listener
@@ -21,7 +22,9 @@ FAMILY = "AF_PIPE"                         # Windows named pipe (tests/posix_har
 
 
 def address() -> str:
-    who = hashlib.sha256(getpass.getuser().lower().encode("utf-8")).hexdigest()[:12]
+    """One pipe per Windows user AND Pakman data folder, so a second data folder (or a test) never collides with the real one."""
+    ident = getpass.getuser().lower() + "|" + os.path.normcase(str(paths.home()))
+    who = hashlib.sha256(ident.encode("utf-8")).hexdigest()[:12]
     return rf"\\.\pipe\pakman-{who}"
 
 
@@ -96,7 +99,8 @@ class ApiServer:
         except OSError:
             return False
         self._stop.clear()
-        threading.Thread(target=self._serve, name="api", daemon=True).start()
+        self._thread = threading.Thread(target=self._serve, name="api", daemon=True)
+        self._thread.start()
         return True
 
     def _serve(self) -> None:
@@ -107,6 +111,9 @@ class ApiServer:
                 if self._stop.is_set():
                     return
                 continue
+            if self._stop.is_set():                         # the wake-up connection from stop()
+                conn.close()
+                return
             threading.Thread(target=self._client, args=(conn,), daemon=True).start()
 
     def _client(self, conn) -> None:
@@ -122,13 +129,26 @@ class ApiServer:
                     return
 
     def stop(self) -> None:
+        """Stop serving and release the pipe name. accept() blocks inside Windows on the pipe instance it is waiting on and
+        close() can't reach that handle, so stop() connects once to wake it, lets the thread exit, then closes the rest."""
         self._stop.set()
-        lst, self._listener = self._listener, None
-        if lst is not None:
-            try:
-                lst.close()
-            except OSError:
-                pass
+        lst = self._listener
+        if lst is None:
+            return
+        thread = getattr(self, "_thread", None)
+        if thread is not None and thread.is_alive():
+            def wake():
+                try:
+                    Client(address(), family=FAMILY, authkey=_key(create=False) or b"").close()
+                except Exception:  # noqa: BLE001 - the server may already be gone
+                    pass
+            threading.Thread(target=wake, daemon=True).start()
+            thread.join(3)
+        self._listener = None
+        try:
+            lst.close()
+        except OSError:
+            pass
 
 
 def _ask(app, prompt: str) -> dict:
