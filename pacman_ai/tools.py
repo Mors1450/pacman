@@ -1213,8 +1213,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return f"no secret named '{secret}' in the vault (or the vault is locked). Add it in the Vault tab first."
         browser.open_url(url)
         _t.sleep(5)
-        apps.type_text(username)
+        ok, proc = apps.foreground_is_browser()
+        if not ok:                                         # never type a password into whatever happens to be in front
+            return (f"I opened {short(url, 60)} but the window in front is {proc}, not a web browser, so I didn't type anything. "
+                    "Click the page's username box and ask me again.")
+        apps.type_text(username)                           # stops (and says so) if another window takes focus while typing
         apps.press_key("Tab")
+        ok, proc = apps.foreground_is_browser()
+        if not ok:
+            return f"The window in front changed to {proc} after the username, so I didn't type the password."
         apps.type_text(pw)
         if str(submit).lower() not in ("false", "0", "no"):
             apps.press_key("Return")

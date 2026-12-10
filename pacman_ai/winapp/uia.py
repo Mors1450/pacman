@@ -62,9 +62,12 @@ def parse(text: str) -> list[dict]:
 
 
 def nodes(max_nodes: int = 400, seconds: float = 8.0) -> list[dict]:
+    """Controls of the window in front. Output is forced to UTF-8 (the console code page mangled names like 'Größe' or 'café')."""
+    script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n" + SCRIPT.replace("%MAX%", str(int(max_nodes)))
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     try:
-        r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", SCRIPT.replace("%MAX%", str(int(max_nodes)))],
-                           capture_output=True, text=True, encoding="utf-8", timeout=seconds, creationflags=CREATE_NO_WINDOW)
+        r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds, creationflags=CREATE_NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return []
     return parse(r.stdout) if r.returncode == 0 else []

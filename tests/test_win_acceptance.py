@@ -1,0 +1,147 @@
+"""Windows desktop acceptance (the CLAUDE.md minimum matrix): Pakman's OWN functions drive a real Notepad, real UI Automation and
+real PowerShell, and every check reads the result back from Windows (file contents, window list, process list, foreground window).
+Runs on the Windows CI runner (CI-Windows evidence); skipped elsewhere. Pure helpers are tested everywhere."""
+import hashlib
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+
+WIN = os.name == "nt"
+
+
+def wait_for(fn, seconds=15.0, step=0.2):
+    end = time.time() + seconds
+    while True:
+        v = fn()
+        if v or time.time() > end:
+            return v
+        time.sleep(step)
+
+
+class Helpers(unittest.TestCase):
+    def test_paths_with_spaces_stay_one_argument(self):
+        from pacman_ai.winapp.desktop_win import split_args
+        d = tempfile.mkdtemp(prefix="jo smith ")
+        self.addCleanup(shutil.rmtree, d, True)
+        f = os.path.join(d, "my notes.txt")
+        open(f, "w").close()
+        self.assertEqual(split_args(f), [f])
+        self.assertEqual(split_args(f'"{f}"'), [f])
+        self.assertEqual(split_args('--new-window "two words" x'), ["--new-window", "two words", "x"])
+        self.assertEqual(split_args(""), [])
+
+    def test_emoji_become_surrogate_pairs(self):
+        from pacman_ai.winapp.desktop_win import utf16_units
+        self.assertEqual(utf16_units("A"), [0x41])
+        self.assertEqual(utf16_units("\U0001F600"), [0xD83D, 0xDE00])       # 😀 needs two key events, not a '?'
+        self.assertEqual(len(utf16_units("Größe ✓")), 7)
+
+
+@unittest.skipUnless(WIN, "drives a real Notepad on Windows")
+class NotepadRoundTrip(unittest.TestCase):
+    """Launch -> identify window + process -> focus (verified) -> type -> save -> read the file back -> close -> process gone."""
+
+    def setUp(self):
+        from pacman_ai.winapp import desktop_win
+        self.d = desktop_win
+        self.dir = tempfile.mkdtemp(prefix="pakman accept ")           # a space in the path on purpose
+        self.name = f"pakman-acceptance-{os.getpid()}.txt"
+        self.path = os.path.join(self.dir, self.name)
+        open(self.path, "w").close()
+        self.pid = 0
+
+    def tearDown(self):
+        if self.pid:                                                    # never leave a Notepad (or its Save dialog) behind
+            subprocess.run(["taskkill", "/PID", str(self.pid), "/F"], capture_output=True)
+        shutil.rmtree(self.dir, True)
+
+    def _window(self):
+        return next((h for h, t in self.d._windows() if self.name.lower() in t.lower()), 0)
+
+    def _pid(self, hwnd):
+        import ctypes
+        pid = ctypes.c_ulong()
+        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return pid.value
+
+    def _alive(self, pid):
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"], capture_output=True, text=True).stdout
+        return f'"{pid}"' in out
+
+    def test_launch_type_save_verify_close(self):
+        msg = self.d.open_app("notepad", self.path)
+        self.assertIn("launched", msg)
+        hwnd = wait_for(self._window, 20)
+        self.assertTrue(hwnd, f"no Notepad window titled {self.name}; windows: {[t for _h, t in self.d._windows()][:15]}")
+        self.pid = self._pid(hwnd)
+        self.assertEqual(self.d._proc_name(hwnd), "notepad.exe")
+
+        self.assertIn("checked", self.d.focus(self.name, wait=5))
+        self.assertEqual(self.d.foreground(), int(hwnd))
+
+        # UI Automation reads the real window in front: Notepad's own menu, grounded (not guessed from pixels)
+        from pacman_ai.winapp import uia
+        nodes = uia.nodes(seconds=20)
+        self.assertTrue(any(n["role"] == "menu item" and n["name"] == "File" for n in nodes),
+                        f"UIA didn't see Notepad's File menu: {[(n['role'], n['name']) for n in nodes][:20]}")
+        self.assertTrue(any(self.name.lower() in n["app"].lower() for n in nodes))
+
+        text = "Pakman acceptance ✓ Größe 😀\nsecond line 12345"
+        self.assertIn("typed", self.d.type_text(text, delay_ms=5))
+        self.d.press_key("ctrl+s")
+
+        def saved():
+            try:
+                with open(self.path, encoding="utf-8-sig") as f:
+                    return f.read().replace("\r\n", "\n") == text
+            except OSError:
+                return False
+        self.assertTrue(wait_for(saved, 10), f"file contents after save: {open(self.path, 'rb').read()[:200]!r}")
+        digest = hashlib.sha256(text.replace("\n", "\r\n").encode("utf-8")).hexdigest()
+        with open(self.path, "rb") as f:
+            raw = f.read()
+        self.assertEqual(hashlib.sha256(raw.removeprefix(b"\xef\xbb\xbf")).hexdigest(), digest)
+
+        self.d.close(self.name)
+        self.assertTrue(wait_for(lambda: not self._window(), 10), "Notepad window still open after close (unsaved-changes prompt?)")
+        self.assertTrue(wait_for(lambda: not self._alive(self.pid), 10), "notepad.exe still running after its window closed")
+        self.pid = 0
+
+    def test_focus_on_a_missing_window_fails_honestly(self):
+        with self.assertRaises(RuntimeError):
+            self.d.focus(f"no-such-window-{os.getpid()}-xyz")
+
+
+@unittest.skipUnless(WIN, "runs real PowerShell")
+class StructuredPowerShell(unittest.TestCase):
+    def test_hostile_arguments_are_data_not_code(self):
+        from pacman_ai.winapp import winps
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        canary = os.path.join(d, "pwned.txt")
+        hostile = (f"\"; New-Item -ItemType File -Path '{canary}'; \"' ; $(New-Item -ItemType File -Path '{canary}') "
+                   f"`; & {{ New-Item -ItemType File -Path '{canary}' }} | Out-Null # ' \u2018 \u201c")
+        got = winps.run_json("@{ echo = [string]$A.s; n = ([string]$A.s).Length } | ConvertTo-Json -Compress", {"s": hostile})
+        self.assertEqual(got["echo"], hostile)
+        self.assertEqual(got["n"], len(hostile))
+        self.assertFalse(os.path.exists(canary), "a hostile argument was executed as PowerShell code")
+
+    def test_errors_come_back_as_errors(self):
+        from pacman_ai.winapp import winps
+        with self.assertRaises(RuntimeError) as cm:
+            winps.run_json("Get-Item -LiteralPath 'Z:\\definitely\\not\\here-pakman'")
+        self.assertTrue(str(cm.exception))
+
+    def test_timeout_is_enforced(self):
+        from pacman_ai.winapp import winps
+        t = time.time()
+        with self.assertRaises(RuntimeError):
+            winps.run_json("Start-Sleep -Seconds 30; '{}'", timeout=3)
+        self.assertLess(time.time() - t, 15)
+
+
+if __name__ == "__main__":
+    unittest.main()

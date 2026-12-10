@@ -40,6 +40,11 @@ def type_text(text: str, delay_ms: int = 15) -> str:
     return desktop_win.type_text(text, delay_ms)
 
 
+def foreground_is_browser() -> tuple[bool, str]:
+    from ..winapp import desktop_win
+    return desktop_win.foreground_is_browser()
+
+
 def press_key(combo: str) -> str:
     from ..winapp import desktop_win
     return desktop_win.press_key(combo)

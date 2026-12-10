@@ -60,6 +60,17 @@ def resolve_app(name: str, apps: dict[str, str] | None = None) -> tuple[str, str
     return ("exe", exe) if exe else None
 
 
+def split_args(args: str) -> list[str]:
+    """Arguments for an app: an existing path stays ONE argument even with spaces (C:\\Users\\Jo Smith\\a.txt);
+    otherwise Windows-style splitting where "double quotes" group words."""
+    a = str(args or "").strip()
+    if not a:
+        return []
+    if os.path.exists(os.path.expandvars(a.strip('"'))):
+        return [os.path.expandvars(a.strip('"'))]
+    return [m.group(1) if m.group(1) is not None else m.group(2) for m in re.finditer(r'"([^"]*)"|(\S+)', a)]
+
+
 def open_app(name: str, args: str = "") -> str:
     _need_windows()
     r = resolve_app(name)
@@ -69,7 +80,7 @@ def open_app(name: str, args: str = "") -> str:
         raise FileNotFoundError(f"couldn't find an app called '{name}'." + (f" Did you mean: {', '.join(close)}?" if close else ""))
     kind, target = r
     if kind == "exe" and args:
-        subprocess.Popen([target] + args.split(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([target] + split_args(args), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         os.startfile(target)                                  # noqa: S606 - the shell's own "open": handles .lnk, .exe, ms-settings:
     return f"launched {name}"
@@ -186,14 +197,28 @@ def _find(title: str) -> int:
     raise RuntimeError(f"no window matching '{title}'")
 
 
-def focus(title: str) -> str:
+def foreground() -> int:
+    f = ctypes.windll.user32.GetForegroundWindow
+    f.restype = ctypes.c_void_p                               # a handle, not a C int (no sign flip on high values)
+    return int(f() or 0)
+
+
+def focus(title: str, wait: float = 2.0) -> str:
+    """Bring the window to the front and CHECK it is the active window (Windows may refuse; then say so)."""
     h = _find(title)
     u = ctypes.windll.user32
-    u.ShowWindow(h, 9)                                        # SW_RESTORE
-    u.keybd_event(0x12, 0, 0, 0)                              # a tap of Alt lets us take the foreground
-    u.keybd_event(0x12, 0, 2, 0)
-    u.SetForegroundWindow(h)
-    return f"focused '{title}'"
+    if u.IsIconic(h):
+        u.ShowWindow(h, 9)                                    # SW_RESTORE only when minimised (keeps a maximised window maximised)
+    deadline = time.time() + wait
+    while True:
+        u.keybd_event(0x12, 0, 0, 0)                          # a tap of Alt lets us take the foreground
+        u.keybd_event(0x12, 0, 2, 0)
+        u.SetForegroundWindow(h)
+        if foreground() == int(h):
+            return f"focused '{title}' (checked: it is the active window)"
+        if time.time() > deadline:
+            raise RuntimeError(f"Windows didn't let me bring '{title}' to the front (another window kept focus). Click it once and ask again.")
+        time.sleep(0.1)
 
 
 def close(title: str) -> str:
@@ -251,17 +276,41 @@ class _IN(ctypes.Structure):
     _fields_ = [("type", ctypes.c_ulong), ("u", _U)]
 
 
+BROWSERS = {"msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "iexplore.exe", "arc.exe"}
+
+
+def foreground_is_browser() -> tuple[bool, str]:
+    """(is a web browser, process name) for the active window: secrets are only ever typed into a browser."""
+    h = foreground()
+    name = _proc_name(h) if h else ""
+    return name in BROWSERS, name or "nothing"
+
+
+def utf16_units(text: str) -> list[int]:
+    """UTF-16 code units: emoji and other characters above U+FFFF become a surrogate pair (KEYEVENTF_UNICODE needs that)."""
+    data = text.encode("utf-16-le")
+    return [int.from_bytes(data[i:i + 2], "little") for i in range(0, len(data), 2)]
+
+
 def type_text(text: str, delay_ms: int = 15) -> str:
+    """Type into the active window. Windows reports how many key events it accepted; 0 means it was blocked
+    (for example the window runs as administrator and Pakman doesn't), and that is reported, not hidden."""
     _need_windows()
     u = ctypes.windll.user32
-    for ch in text:
+    target = foreground()
+    sent = 0
+    for unit in utf16_units(text.replace("\r\n", "\n").replace("\n", "\r")):   # Enter is \r for edit controls
         for flags in (0x0004, 0x0004 | 0x0002):               # KEYEVENTF_UNICODE down, then up
             i = _IN(type=1)
-            i.ki = _KI(0, ord(ch) if ord(ch) < 0x10000 else 0x3F, flags, 0, None)
-            u.SendInput(1, ctypes.byref(i), ctypes.sizeof(_IN))
+            i.ki = _KI(0, unit, flags, 0, None)
+            if u.SendInput(1, ctypes.byref(i), ctypes.sizeof(_IN)) != 1:
+                raise RuntimeError(f"Windows blocked the typing after {sent} of {len(text)} characters (the window may be running as administrator)")
+        sent += 1
         if delay_ms:
             time.sleep(delay_ms / 1000)
-    return f"typed {len(text)} characters"
+        if foreground() != target:
+            raise RuntimeError(f"stopped typing after {sent} characters: a different window came to the front")
+    return f"typed {len(text)} characters into the active window"
 
 
 def click(x: int, y: int, button: int = 1) -> str:
