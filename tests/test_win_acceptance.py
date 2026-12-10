@@ -238,6 +238,25 @@ class NotepadRoundTrip(unittest.TestCase):
             self.d.focus(f"no-such-window-{os.getpid()}-xyz")
 
 
+@unittest.skipUnless(WIN, "captures the real Windows desktop")
+class RealScreenshot(unittest.TestCase):
+    def test_png_of_the_whole_desktop_into_a_folder_with_spaces(self):
+        import ctypes
+        import struct
+        from pacman_ai.winapp import desktop_win as d
+        dd = tempfile.mkdtemp(prefix="Jo Smith ")                           # a profile name with a space used to break this
+        self.addCleanup(shutil.rmtree, dd, True)
+        out = os.path.join(dd, "shot $(whoami).png")                          # and must never be run as PowerShell
+        self.assertEqual(d.screenshot(out), out)
+        with open(out, "rb") as f:
+            head = f.read(24)
+        self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
+        w, h = struct.unpack(">II", head[16:24])
+        u = ctypes.windll.user32
+        u.SetProcessDPIAware()
+        self.assertEqual((w, h), (u.GetSystemMetrics(78), u.GetSystemMetrics(79)))   # SM_CXVIRTUALSCREEN / SM_CYVIRTUALSCREEN, full size
+
+
 @unittest.skipUnless(WIN, "uses the real Windows clipboard (and puts the old text back)")
 class RealClipboard(unittest.TestCase):
     def test_round_trip_with_accents_emoji_and_lines(self):

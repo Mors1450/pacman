@@ -7,6 +7,7 @@ SKIPPED with the reason - never as passed."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -268,9 +269,9 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
         out = tmp / "sapi.wav"
         cmd = sapi_command(1.0, 100, "")
         script = " ".join(cmd) if False else None  # noqa: F841
-        r = subprocess.run(["powershell", "-NoProfile", "-Command",
-                            f"Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('{out}'); $s.Speak('hello from pacman'); $s.Dispose()"],
-                           capture_output=True, timeout=60)
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",                # the path rides in an env var: a name like O'Brien broke the quotes
+                            "Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile($env:PAKMAN_WAV); $s.Speak('hello from pacman'); $s.Dispose()"],
+                           capture_output=True, timeout=60, env=dict(os.environ, PAKMAN_WAV=str(out)))
         return (PASS, "Windows voice (SAPI) produced audio") if out.exists() and out.stat().st_size > 2000 else (FAIL, r.stderr.decode(errors="ignore")[-200:] or "no audio")
     _run(results, "spoken responses: Windows built-in voice (fallback)", sapi)
 

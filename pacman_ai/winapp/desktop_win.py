@@ -393,14 +393,32 @@ def clipboard_set(text: str) -> str:
     return f"copied {len(text)} characters to the clipboard (checked)"
 
 
+SHOT_SCRIPT = (
+    # DPI-aware first: otherwise Windows hands a scaled-down virtual screen to PowerShell and at 125-150 % only part is captured
+    "Add-Type -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();' -Name D -Namespace PMShot;"
+    "[PMShot.D]::SetProcessDPIAware() | Out-Null;"
+    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
+    "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;$g=[System.Drawing.Graphics]::FromImage($bmp);"
+    "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
+    "$bmp.Save($env:PAKMAN_SHOT,[System.Drawing.Imaging.ImageFormat]::Png);$g.Dispose();$bmp.Dispose();"
+    "Write-Output ('{0}x{1}' -f $b.Width,$b.Height)")
+
+
 def screenshot(out: str) -> str:
-    script = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
-              "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;$g=[System.Drawing.Graphics]::FromImage($bmp);"
-              "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);$bmp.Save($args[0]);$g.Dispose();$bmp.Dispose()")
-    r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", f"& {{ {script} }}", out], capture_output=True, text=True,
-                       timeout=30, creationflags=CREATE_NO_WINDOW)
-    if r.returncode or not Path(out).exists():
-        raise RuntimeError(r.stderr.strip()[:120] or "screenshot failed")
+    """The whole virtual desktop (all monitors) as PNG. The path travels in an environment variable: after -Command,
+    PowerShell joins extra arguments into the command text, so 'C:\\Users\\Jo Smith\\...' was split (and could be code)."""
+    import base64
+    env = dict(os.environ, PAKMAN_SHOT=str(out))
+    enc = base64.b64encode(SHOT_SCRIPT.encode("utf-16-le")).decode("ascii")
+    r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc], capture_output=True, text=True,
+                       timeout=30, env=env, creationflags=CREATE_NO_WINDOW)
+    p = Path(out)
+    try:
+        ok = p.stat().st_size > 64 and p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    except OSError:
+        ok = False
+    if r.returncode or not ok:
+        raise RuntimeError(r.stderr.strip()[:160] or "screenshot failed (no PNG was written)")
     return out
 
 
