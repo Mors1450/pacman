@@ -870,7 +870,7 @@ class PacMan:
         )
         try:
             result = self.router.complete(
-                [{"role": "user", "content": f"Foreground app: {short(app_name, 50)}\\nWindow title: {short(title, 120)}"}],
+                [{"role": "user", "content": f"Foreground app: {short(app_name, 50)}\nWindow title: {short(title, 120)}"}],
                 system, hint="normal", local_only=True, max_tokens=90, temperature=0.2)
             suggestion = str(result.text or "").strip()
             if result.backend == "offline" or not suggestion or suggestion.upper() == "NONE":
