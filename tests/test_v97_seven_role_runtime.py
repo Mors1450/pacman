@@ -115,6 +115,47 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         graph.finish("analyze", ok=True, result="Analysis complete")
         self.assertEqual([task.id for task in graph.ready()], ["verify"])
 
+    def test_verification_requires_explicit_independent_result(self):
+        graph = MissionGraph([AgentTask("task", "software_engineer", "Change a file")])
+        graph.start("task")
+        graph.finish("task", ok=True, result="File changed")
+        graph.begin_verification("task")
+        self.assertEqual(graph.tasks["task"].status, "verifying")
+        graph.verify("task", passed=False, evidence=["file hash mismatch"], warning="output did not match")
+        self.assertEqual(graph.tasks["task"].status, "failed")
+        self.assertEqual(graph.tasks["task"].evidence, ("file hash mismatch",))
+        with self.assertRaisesRegex(ValueError, "awaiting verification"):
+            graph.verify("task", passed=True)
+
+    def test_structured_handoff_round_trips_with_bounded_fields(self):
+        graph = MissionGraph([
+            AgentTask("research", "research_agent", "Gather evidence",
+                      parent_task_id="root", correlation_id="corr-17"),
+        ])
+        graph.handoff(
+            "research",
+            inputs=[{"source": "https://example.test", "summary": "Evidence"}],
+            expected_output="research_summary",
+            warnings=["source date not available"],
+            confidence=0.8,
+        )
+        snapshot = graph.snapshot()
+        restored = MissionGraph.from_snapshot(snapshot)
+        task = restored.tasks["research"]
+        self.assertEqual(task.parent_task_id, "root")
+        self.assertEqual(task.correlation_id, "corr-17")
+        self.assertEqual(task.inputs[0]["source"], "https://example.test")
+        self.assertEqual(task.expected_output, "research_summary")
+        self.assertEqual(task.warnings, ("source date not available",))
+        self.assertEqual(task.confidence, 0.8)
+
+    def test_handoff_rejects_invalid_confidence_and_non_mapping_inputs(self):
+        graph = MissionGraph([AgentTask("research", "research_agent", "Gather evidence")])
+        with self.assertRaisesRegex(ValueError, "confidence"):
+            graph.handoff("research", confidence=1.1)
+        with self.assertRaisesRegex(TypeError, "dictionaries"):
+            graph.handoff("research", inputs=["not-a-mapping"])
+
     def test_cannot_start_blocked_or_over_limit_tasks(self):
         graph = MissionGraph([
             AgentTask("one", "research_agent", "One"),

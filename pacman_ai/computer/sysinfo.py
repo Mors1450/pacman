@@ -23,6 +23,22 @@ def os_release() -> str:
         return platform.platform()
 
 
+def _psutil():
+    """Optional psutil (only for the page-file numbers); never a startup requirement."""
+    try:
+        import psutil
+        return psutil
+    except ImportError:
+        return None
+
+
+def system_drive() -> str:
+    """The Windows drive root, e.g. 'C:\\' (SystemDrive; Windows always sets it)."""
+    from pathlib import Path
+    d = os.environ.get("SystemDrive")
+    return d.rstrip("\\/") + "\\" if d else (Path.home().anchor or os.sep)
+
+
 def meminfo() -> dict:
     return win_memory()
 
@@ -138,16 +154,20 @@ class SystemSampler:
         mem = meminfo()
         mt, ma = mem.get("MemTotal", 1), mem.get("MemAvailable", 0)
         st, sf = mem.get("SwapTotal", 0), mem.get("SwapFree", 0)
-        du = shutil.disk_usage("/")
-        try:
-            load = os.getloadavg()
-        except (OSError, AttributeError):          # Windows has no load average
-            load = (0.0, 0.0, 0.0)
+        ps = _psutil()
+        if ps:
+            try:
+                swap = ps.swap_memory()                     # the Windows page file
+                st, sf = int(swap.total), int(swap.free)
+            except (AttributeError, OSError):
+                pass
+        du = shutil.disk_usage(system_drive())
+        load = None                                         # Windows has no load average: don't show fake zeroes
         return {
             "ts": now, "cpu": cpu, "cores": os.cpu_count() or 1,
-            "mem_pct": 100.0 * (mt - ma) / mt, "mem_used": mt - ma, "mem_total": mt,
+            "mem_pct": 100.0 * (mt - ma) / mt if mt else 0.0, "mem_used": mt - ma, "mem_total": mt,
             "swap_pct": 100.0 * (st - sf) / st if st else 0.0,
-            "disk_pct": 100.0 * du.used / du.total, "disk_free": du.free, "disk_total": du.total,
+            "disk_pct": 100.0 * du.used / du.total if du.total else 0.0, "disk_free": du.free, "disk_total": du.total,
             "load": load, "uptime": uptime(), "rx_bps": rx_bps, "tx_bps": tx_bps,
             "temp": temperature(), "battery": battery(),
         }
@@ -158,9 +178,9 @@ def info_text(sample: dict | None = None) -> str:
     s = sample or SystemSampler().sample()
     lines = [
         f"OS: {os_release()}  |  host {platform.node()}",
-        f"Uptime: {fmt_uptime(s['uptime'])}  |  load {s['load'][0]:.2f} {s['load'][1]:.2f} {s['load'][2]:.2f}  |  {s['cores']} cores",
+        f"Uptime: {fmt_uptime(s['uptime'])}  |  load {'n/a' if s.get('load') is None else ' '.join(f'{v:.2f}' for v in s['load'])}  |  {s['cores']} cores",
         f"CPU: {s['cpu']:.0f}%  |  Memory: {s['mem_pct']:.0f}% ({human_bytes(s['mem_used'])} / {human_bytes(s['mem_total'])})  |  Swap: {s['swap_pct']:.0f}%",
-        f"Disk /: {s['disk_pct']:.0f}% used, {human_bytes(s['disk_free'])} free",
+        f"Disk: {s['disk_pct']:.0f}% used, {human_bytes(s['disk_free'])} free",
     ]
     if s.get("temp") is not None:
         lines.append(f"Temperature: {s['temp']:.0f}°C")

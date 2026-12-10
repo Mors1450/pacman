@@ -107,7 +107,8 @@ def cleanup_report() -> str:
             cands.append((sum(f.stat().st_size for f in old), f"{len(old)} files in Downloads untouched for 90+ days"))
     cands = [c for c in cands if c[0] > 0]
     cands.sort(reverse=True)
-    du = shutil.disk_usage(home.anchor or os.sep)                   # the drive your profile is on (C:\\ on a normal PC)
+    from .sysinfo import system_drive
+    du = shutil.disk_usage(system_drive())
     head = f"Windows drive: {human_bytes(du.used)} used of {human_bytes(du.total)} ({du.used * 100 // du.total}%), {human_bytes(du.free)} free."
     body = "\n".join(f"{human_bytes(s):>9}  {l}" for s, l in cands) or "nothing obvious to clean."
     return head + "\nCleanup candidates (nothing has been deleted):\n" + body + "\nTip: Settings > System > Storage > Storage Sense can do this automatically."

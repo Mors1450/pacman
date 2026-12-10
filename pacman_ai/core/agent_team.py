@@ -70,6 +70,12 @@ class AgentTask:
     evidence: tuple[str, ...] = ()
     error: str = ""
     retry_safe: bool = False
+    parent_task_id: str = ""
+    correlation_id: str = ""
+    inputs: tuple[dict, ...] = ()
+    expected_output: str = "text"
+    warnings: tuple[str, ...] = ()
+    confidence: float | None = None
 
 
 class MissionGraph:
@@ -93,7 +99,7 @@ class MissionGraph:
                 raise ValueError(f"task {task.id} has an empty objective")
             if task.max_attempts < 1:
                 raise ValueError(f"task {task.id} max_attempts must be positive")
-            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled", "blocked"}:
+            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled", "blocked", "verifying"}:
                 raise ValueError(f"task {task.id} has invalid status: {task.status}")
             self.tasks[task.id] = task
         self._validate_dependencies()
@@ -176,6 +182,29 @@ class MissionGraph:
         task.status = "done" if ok else "failed"
         return task
 
+    def begin_verification(self, task_id: str) -> AgentTask:
+        """Move completed work into verification without treating the worker's claim as proof."""
+        task = self._get(task_id)
+        if task.status != "done":
+            raise ValueError(f"task {task_id} must be done before verification")
+        task.status = "verifying"
+        return task
+
+    def verify(self, task_id: str, *, passed: bool, evidence: Iterable[str] = (),
+               warning: str = "") -> AgentTask:
+        """Record an independent verification decision and its evidence."""
+        task = self._get(task_id)
+        if task.status != "verifying":
+            raise ValueError(f"task {task_id} is not awaiting verification")
+        task.evidence = tuple(str(item)[:500] for item in evidence)[:20]
+        if passed:
+            task.status, task.error = "done", ""
+        else:
+            task.status = "failed"
+            task.error = str(warning or "independent verification failed")[:2000]
+            task.warnings = tuple((*task.warnings, task.error))[-20:]
+        return task
+
     def retry(self, task_id: str) -> AgentTask:
         task = self._get(task_id)
         if task.status not in {"failed", "interrupted"}:
@@ -197,6 +226,29 @@ class MissionGraph:
         self.refresh_dependencies()
         return count
 
+    def handoff(self, task_id: str, *, inputs: Iterable[dict] = (), expected_output: str = "text",
+                warnings: Iterable[str] = (), confidence: float | None = None) -> AgentTask:
+        """Attach a bounded, serializable handoff without granting new tool permissions."""
+        task = self._get(task_id)
+        if task.status not in {"queued", "running", "verifying", "done", "failed"}:
+            raise ValueError(f"task {task_id} cannot accept a handoff in status {task.status}")
+        safe_inputs = []
+        for item in inputs:
+            if not isinstance(item, dict):
+                raise TypeError("handoff inputs must be dictionaries")
+            safe_inputs.append({str(k)[:80]: str(v)[:1000] for k, v in list(item.items())[:20]})
+        value = None
+        if confidence is not None:
+            value = float(confidence)
+            if not 0 <= value <= 1:
+                raise ValueError("confidence must be between 0 and 1")
+        task.inputs = tuple(safe_inputs[:20])
+        task.expected_output = str(expected_output or "text")[:80]
+        task.warnings = tuple(str(value)[:500] for value in warnings)[:20]
+        if value is not None:
+            task.confidence = value
+        return task
+
     def snapshot(self) -> dict:
         return {
             "max_concurrency": self.max_concurrency,
@@ -205,7 +257,11 @@ class MissionGraph:
                  "depends_on": list(task.depends_on), "status": task.status,
                  "attempts": task.attempts, "max_attempts": task.max_attempts,
                  "result": task.result, "evidence": list(task.evidence), "error": task.error,
-                 "retry_safe": task.retry_safe}
+                 "retry_safe": task.retry_safe, "parent_task_id": task.parent_task_id,
+                 "correlation_id": task.correlation_id,
+                 "inputs": [dict(item) for item in task.inputs],
+                 "expected_output": task.expected_output,
+                 "warnings": list(task.warnings), "confidence": task.confidence}
                 for task in self.tasks.values()
             ],
         }
@@ -234,6 +290,12 @@ class MissionGraph:
                 evidence=tuple(str(value) for value in item.get("evidence", [])),
                 error=str(item.get("error", "")),
                 retry_safe=item.get("retry_safe") is True,
+                parent_task_id=str(item.get("parent_task_id", "")),
+                correlation_id=str(item.get("correlation_id", "")),
+                inputs=tuple(dict(value) for value in item.get("inputs", []) if isinstance(value, dict)),
+                expected_output=str(item.get("expected_output", "text")),
+                warnings=tuple(str(value)[:500] for value in item.get("warnings", [])[:20]),
+                confidence=(float(item["confidence"]) if isinstance(item.get("confidence"), (int, float)) and 0 <= float(item["confidence"]) <= 1 else None),
             ))
         return cls(restored, max_concurrency=int(snapshot.get("max_concurrency", 3)))
 
