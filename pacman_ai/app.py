@@ -297,6 +297,20 @@ class PacMan:
         from .intel.evolve import Evolve
         self.evolve = Evolve(self)
         self.integrations = IntegrationManager(self.cfg, self.vault, self.terminal, self.guardian)
+        # connectors (GitHub, Microsoft, Google, IMAP/SMTP, Home Assistant) and the event engine + event rules
+        from .ext.connectors.setup import _ready as _conn_ready, build as _build_connectors, calendar_events as _conn_cal
+        self.connectors = _build_connectors(self)
+        self.calendar.remote_fetch = lambda lo, hi: _conn_cal(self.connectors, lo, hi)
+        self.calendar.remote_active = lambda: any(_conn_ready(self.connectors, c, "calendar.read") for c in ("google", "microsoft"))
+        from .intel.events import EventEngine
+        from .automation.eventrules import EventRules
+        self.events = EventEngine(self.cfg, self.db, self.bus, self.audit, estopped=lambda: self.guardian.estopped, connectors=self.connectors)
+        self.eventrules = EventRules(self.db, self.cfg, self.events, notify=lambda t, m, u="normal": self.notifier.send(t, m, u),
+                                     speak=self._event_speak, prompt=lambda r: self.background.start(r, source="trigger"),
+                                     protocol=lambda name: self.protocols.run(name), estopped=lambda: self.guardian.estopped, audit=self.audit,
+                                     focus=lambda: self.focus.active(), away=lambda: self.presence.at_desk() is False)
+        self.scheduler.handlers["event"] = lambda job: self.events.emit("schedule.fired", {"name": job["name"], **(job.get("payload") or {})},
+                                                                        key=f"job:{job['id']}:{int(job['next_run'])}", persist=True, source="schedule")
         self.api = ApiServer(self)
         self.plugins = PluginManager(self.cfg, self.registry, self.audit, self.vault, notify=self.notifier,
                                      api_register=self.api.register, alert=self.security.raise_alert)
@@ -458,6 +472,7 @@ class PacMan:
             self.security.start()
         if automation:
             self.automation.start()
+            self.events.start()              # watchers only run while an event rule or agent subscribes to their events
         if api and self.cfg.get("api.socket", True):
             self.api.start()
         if self.cfg.get("phone.enabled", False):
@@ -480,6 +495,7 @@ class PacMan:
             self.evolve.start()              # the standing job: keep finding and fixing what's weak, and keep learning
 
     def stop_services(self) -> None:
+        self.events.stop()
         self.evolve.stop()
         self.presence.stop()
         self.history.stop()
@@ -813,6 +829,9 @@ class PacMan:
             mins = max(1, int((e["start"] - time.time()) / 60))
             msg = f"{e['summary']} starts in {mins} minute{'s' if mins != 1 else ''}" + (f" at {e['location']}" if e.get("location") else "")
             self.notifier.send("📅 Coming up", msg, "critical")
+            self.events.emit("calendar.soon", {"title": e["summary"], "minutes": mins, "location": e.get("location", ""),
+                                               "calendar": e.get("calendar", "")}, key=f"cal:{e.get('uid', e['summary'])}@{int(e['start'])}",
+                             persist=True, source="calendar", severity="medium")
             self.bus.publish("reminder", text=msg)
             if self.voice and self.cfg.get("voice.speak_replies", True):
                 self.voice.speak(f"{self.cfg.get('persona.address') or 'sir'}, {msg}.", follow=False)
@@ -973,6 +992,10 @@ class PacMan:
         ctx = CallContext(approver=self.broker, source="scheduler")
         res = self.registry.call("terminal.run", {"command": job["payload"].get("command", "")}, ctx)
         self.bus.publish("job_output", name=job["name"], ok=res.ok, output=res.output[:300])
+
+    def _event_speak(self, text: str) -> None:
+        if self.voice and self.cfg.get("voice.speak_replies", True):
+            self.voice.speak(text, follow=False)
 
     def _dispatch(self, action: str, payload: str, detail: str, trigger: dict) -> None:
         if action == "notify":
