@@ -8,6 +8,7 @@ import ctypes
 import os
 import re
 import subprocess
+import time
 
 from ..compat import CREATE_NO_WINDOW
 from . import desktop_win as dw
@@ -138,12 +139,34 @@ def snap_geometry(action: str, work: tuple[int, int, int, int]) -> tuple[int, in
             "center": (x + w // 6, y + h // 6, w * 2 // 3, h * 2 // 3)}[action]
 
 
+def _rect(hwnd) -> tuple[int, int, int, int]:
+    r = _RECT()
+    ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(r))
+    return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
+def _wait(cond, secs: float = 2.0) -> bool:
+    end = time.time() + secs
+    while True:
+        if cond():
+            return True
+        if time.time() > end:
+            return False
+        time.sleep(0.1)
+
+
+def _monitor(hwnd) -> int:
+    f = ctypes.windll.user32.MonitorFromWindow
+    f.restype = ctypes.c_void_p
+    return int(f(ctypes.c_void_p(hwnd), 2) or 0)                       # MONITOR_DEFAULTTONEAREST
+
+
 def window(action: str, title: str = "") -> str:
     """maximize | restore | minimize | fullscreen | left | right | top | bottom | center. Blank title = the window in front."""
     _need()
     u = ctypes.windll.user32
     a = action.strip().lower().replace("full screen", "fullscreen").replace("snap ", "").replace("maximise", "maximize")
-    hwnd = dw._find(title) if title.strip() else u.GetForegroundWindow()
+    hwnd = dw._find(title) if title.strip() else dw.foreground()
     if not hwnd:
         raise RuntimeError("no window to move")
     name = (title or _title_of(hwnd) or "that window").strip()
@@ -152,12 +175,19 @@ def window(action: str, title: str = "") -> str:
         if re.search(r"\bpak ?man\b", _title_of(hwnd), re.I) and not title:
             return "That's my own window - tell me which app to close."
         u.PostMessageW(hwnd, 0x0010, 0, 0)                          # WM_CLOSE: the app closes itself (and asks about unsaved work)
-        return f"Closed {short_name}."
+        if _wait(lambda: not u.IsWindow(ctypes.c_void_p(hwnd)), 2.5):
+            return f"Closed {short_name}."
+        return f"Asked {short_name} to close, but it's still open - it may be asking you to save something."
     if a in ("monitor", "other monitor", "next monitor", "other screen"):
+        if u.GetSystemMetrics(80) < 2:                              # SM_CMONITORS
+            return "You only have one screen connected, so there's nowhere to move it."
+        before = _monitor(hwnd)
         u.ShowWindow(hwnd, 9)
         u.SetForegroundWindow(hwnd)
         dw.press_key("win+shift+right")                            # Windows' own "move to the next display"
-        return f"Moved {short_name} to your other screen."
+        if _wait(lambda: _monitor(hwnd) != before, 2.0):
+            return f"Moved {short_name} to your other screen."
+        return f"I pressed Windows' move-to-next-screen keys, but {short_name} is still on the same screen."
     if a == "maximize" or a == "fullscreen":
         u.ShowWindow(hwnd, 3)
     elif a == "minimize":
@@ -173,7 +203,22 @@ def window(action: str, title: str = "") -> str:
     said = {"maximize": "Made {n} full size.", "fullscreen": "Made {n} full size.", "minimize": "Minimized {n}.", "restore": "Restored {n}.",
             "left": "Put {n} on the left.", "right": "Put {n} on the right.", "top": "Put {n} on the top half.", "bottom": "Put {n} on the bottom half.",
             "center": "Centered {n}."}[a]
+    if not _wait(lambda: _arranged(u, hwnd, a), 1.5):              # read the window's state back before saying it happened
+        return f"I asked Windows to {a} {short_name}, but the window didn't change (the app may not allow resizing)."
     return said.format(n=short_name)
+
+
+def _arranged(u, hwnd, a: str) -> bool:
+    h = ctypes.c_void_p(hwnd)
+    if a in ("maximize", "fullscreen"):
+        return bool(u.IsZoomed(h))
+    if a == "minimize":
+        return bool(u.IsIconic(h))
+    if a == "restore":
+        return not u.IsIconic(h) and not u.IsZoomed(h)
+    want = snap_geometry(a, _work_area())
+    got = _rect(hwnd)
+    return all(abs(g - w) <= 24 for g, w in zip(got, want))         # Windows 10/11 add invisible resize borders (~7 px each side)
 
 
 def _title_of(hwnd) -> str:

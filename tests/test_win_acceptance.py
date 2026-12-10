@@ -214,6 +214,21 @@ class NotepadRoundTrip(unittest.TestCase):
         self.assertTrue(wait_for(lambda: not self._alive(self.pid), 10), "notepad.exe still running after its window closed")
         self.pid = 0
 
+    def test_arrange_reads_the_window_back_and_close_is_honest(self):
+        from pacman_ai.winapp import control_win as cw
+        self.d.open_app("notepad", self.path)
+        hwnd = wait_for(self._window, 20)
+        self.assertTrue(hwnd)
+        self.pid = self._pid(hwnd)
+        self.assertEqual(cw.window("maximize", self.name), f"Made {self.name} full size.")
+        self.assertEqual(cw.window("restore", self.name), f"Restored {self.name}.")
+        self.assertEqual(cw.window("left", self.name), f"Put {self.name} on the left.")
+        self.d.focus(self.name, wait=5)
+        self.d.type_text("unsaved", delay_ms=0)                              # now closing must ask "save?" - and we must not claim it closed
+        out = cw.window("close", self.name)
+        self.assertIn("still open", out)
+        self.assertTrue(self._window())
+
     def test_emergency_stop_halts_typing_midway(self):
         open(self.path, "w").close()
         self.d.open_app("notepad", self.path)
