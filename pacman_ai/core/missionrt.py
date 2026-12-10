@@ -495,7 +495,7 @@ class MissionRuntime:
         mid, sid = m["id"], step["id"]
         spec = ActionSpec.from_dict(json.loads(step["spec"]))
         if step["status"] == SS.VERIFYING:                       # it already ran before a restart: only check it
-            self._verify_and_close(mid, step, spec, step["result"])
+            self._verify_and_close(mid, step, spec, step["result"], scope)
             return
         if spec.kind == "delegate":
             self._run_delegate(m, step, spec, scope, cancel)
@@ -526,7 +526,7 @@ class MissionRuntime:
             if res.ok:
                 self._set_step(sid, status=SS.VERIFYING, result=short(redact(res.output), 4000))
                 self._journal(mid, sid, "step_executed", attempt=attempt, secs=round(res.secs, 2))
-                self._verify_and_close(mid, self._step(sid), spec, res.output)
+                self._verify_and_close(mid, self._step(sid), spec, res.output, scope)
                 return
             if res.error_kind == "needs_approval" and approver.needed:
                 self._park(mid, sid, spec, decision, "needs your approval")
@@ -593,8 +593,8 @@ class MissionRuntime:
         self._journal(mid, sid, "step_failed", kind=kind, why=short(str(why), 200))
 
     # ---- verification
-    def _verify_and_close(self, mid: int, step: dict, spec: ActionSpec, output: str) -> None:
-        v = self.verify(spec, output)
+    def _verify_and_close(self, mid: int, step: dict, spec: ActionSpec, output: str, scope: SP.Scope) -> None:
+        v = self.verify(spec, output, scope=scope)
         if v.status == "failed":
             self._set_step(step["id"], status=SS.FAILED, verification=json.dumps(v.to_dict()), error=f"verification failed: {v.evidence}",
                            error_kind="verification", ended=self.now())
@@ -603,7 +603,8 @@ class MissionRuntime:
         self._set_step(step["id"], status=SS.DONE, verification=json.dumps(v.to_dict()), ended=self.now())
         self._journal(mid, step["id"], "step_done", verification=v.status, evidence=short(v.evidence, 200))
 
-    def verify(self, spec: ActionSpec, output: str) -> VerificationResult:
+    def verify(self, spec: ActionSpec, output: str, scope: SP.Scope | None = None) -> VerificationResult:
+        """Verify through a read-only verifier scope; verification must not widen the worker's authority."""
         vs = spec.verify
         try:
             if vs is None or vs.kind == "builtin":
@@ -613,6 +614,12 @@ class MissionRuntime:
                 if r is None:
                     return VerificationResult("unverified", "no independent check exists for this tool")
                 return VerificationResult("passed" if r[0] else "failed", r[1])
+            if vs.kind in ("file_exists", "file_absent", "file_contains") and scope is not None:
+                verifier = SP.Scope(SP.get("verification_agent"), scope.objective, scope.constraints,
+                                    scope.budget, paths=scope.paths, domains=scope.domains, cancel=scope.cancel, now=self.now)
+                problem = verifier._path_problem({"path": vs.path})
+                if problem:
+                    return VerificationResult("unverified", f"verification path refused: {problem}")
             if vs.kind == "file_exists":
                 ok = os.path.exists(os.path.expanduser(vs.path))
                 return VerificationResult("passed" if ok else "failed", f"{vs.path} {'exists' if ok else 'does not exist'}")
@@ -633,7 +640,14 @@ class MissionRuntime:
                 t = self.registry.get(vs.tool)
                 if t is None or callable(t.risk) or int(t.risk) != 0:
                     return VerificationResult("unverified", f"{vs.tool} is not a read-only check")
-                r = self.registry.call(vs.tool, dict(vs.args), CallContext(approver=DenyApprover(), source="mission_verify"))
+                verifier = SP.Scope(SP.get("verification_agent"), scope.objective if scope else "",
+                                    scope.constraints if scope else {}, scope.budget if scope else None,
+                                    paths=scope.paths if scope else None, domains=scope.domains if scope else None,
+                                    cancel=scope.cancel if scope else None, now=self.now)
+                problem = verifier.admit(vs.tool, dict(vs.args))
+                if problem:
+                    return VerificationResult("unverified", f"verification tool refused: {problem}")
+                r = self.registry.call(vs.tool, dict(vs.args), CallContext(approver=DenyApprover(), source="mission_verify", scope=verifier))
                 if not r.ok:
                     return VerificationResult("failed", f"check {vs.tool} failed: {short(r.output, 200)}")
                 ok = bool(re.search(vs.expect, r.output or "")) if vs.expect else True
@@ -693,7 +707,7 @@ class MissionRuntime:
             problems = SP.check_result(out, scope.constraints) if ok else []
             if ok and not problems:
                 note = f"delegated result checked against {len(scope.constraints.get('must_include') or []) + len(scope.constraints.get('must_not') or [])} constraint(s)"
-                v = self.verify(spec, out) if spec.verify else VerificationResult("unverified", note)
+                v = self.verify(spec, out, scope=sub) if spec.verify else VerificationResult("unverified", note)
                 if v.status == "failed":
                     self._fail(mid, sid, f"verification failed: {v.evidence}", "verification")
                     return
