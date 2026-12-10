@@ -168,6 +168,16 @@ class ScreenAgentLoop(PMCase):
         self.assertIn("ask again", answer)
         self.assertFalse(app.broker.task_trusted("Open Chrome and search"))
 
+        req2 = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                               reason="user approval", args={"goal": "Open Notepad"})
+        req2.id = 9923
+        ev2 = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req2.id] = (req2, ev2)
+        answer = app._screen_consent_command("don't ask me again for this task")
+        self.assertIn("30 minutes", answer)
+        self.assertTrue(app.broker.task_trusted("Open Notepad"))
+
     def test_explicit_consent_during_active_task_resolves_routine_stepup(self):
         app = self.make_app()
         app._active_screen_goal = "Send this prepared message"
