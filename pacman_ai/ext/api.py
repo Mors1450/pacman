@@ -64,7 +64,7 @@ class ApiServer:
             "goals": lambda: a.goals.list("active"),
             "alerts": lambda: a.security.alerts(True, 30),
             "approvals": lambda: [{"id": r.id, "tool": r.tool, "summary": r.summary, "level": r.level, "reason": r.reason} for r in a.broker.pending()],
-            "approve": lambda id, approve=True: a.broker.resolve(int(id), bool(approve)),
+            "approve": lambda id, approve=True, remember=False: a.broker.resolve(int(id), bool(approve), bool(remember)),
             "estop": lambda reason="api": a.guardian.emergency_stop(reason),
             "events": lambda n=30: a.bus.recent(int(n)),
         })
