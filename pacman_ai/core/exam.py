@@ -36,7 +36,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("research the latest developments in local ai", {"research.run"}), ("find documentation for this library", {"browser.search", "research.run", "eyes.lookup"}),
     ("create a report about this technology", {"research.run", "doc.create"}), ("build a website for this idea", {"site.build", "code.build"}),
     ("inspect my project and find bugs", {"dev.analyze", "dev.scan_project", "code.build"}), ("fix the errors and run the tests", {"dev.test", "code.build"}),
-    ("create a new python application", {"code.build"}), ("explain this repository", {"dev.scan_project", "repo.check"}),
+    ("create a new python application", {"code.build"}), ("undo the last code change", {"code.undo"}), ("show the code changes", {"code.changes"}), ("explain this repository", {"dev.scan_project", "repo.check"}),
     ("what do i have planned today", {"calendar.today", "briefing.run"}), ("remind me tomorrow to call mum", {"reminder.add"}),
     ("summarize what i worked on yesterday", {"activity.summary", "activity.timeline", "history.recent"}), ("save this as a project note", {"note.add"}),
     ("what projects are unfinished", {"goal.list", "plan.status"}), ("research this topic, compare the results and prepare a report", {"research.run"}),

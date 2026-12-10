@@ -1064,7 +1064,14 @@ class GuiApi:
             if folder and os.path.isdir(folder):
                 proj["recent"] = self._recent_files(folder)
             out.append(proj)
-        return {"projects": out}
+        changes = []
+        try:
+            changes = [{"id": c["id"], "ts": c["ts"], "root": c["root"], "title": str(c["title"])[:140], "status": c["status"],
+                        "files": [{"path": f["path"], "new": f["new"], "edited": f["edited_since"]} for f in c["files"][:40]],
+                        "count": len(c["files"])} for c in a.code_changes.recent(10)]
+        except Exception:  # noqa: BLE001 - the page must still show projects
+            pass
+        return {"projects": out, "code_changes": changes}
 
     def project_action(self, b: dict) -> dict:
         a, act = self.app, str(b.get("action") or "")
@@ -1428,7 +1435,7 @@ class GuiApi:
         return {"ok": True}
 
     PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
-                  "app.open", "app.focus", "app.windows", "window.arrange", "system.settings", "system.volume",
+                  "app.open", "app.focus", "app.windows", "window.arrange", "system.settings", "system.volume", "code.undo",
                   "system.theme", "system.brightness", "system.wifi", "system.bluetooth", "media.control", "media.now", "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "dev.scan_project", "dev.test", "fs.copy", "fs.move", "fs.mkdir", "fs.delete", "app.open_path", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:

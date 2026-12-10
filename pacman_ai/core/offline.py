@@ -231,6 +231,10 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:undo|revert|roll ?back|reverse) (?:the |your |that |what you just )?(?:last |latest )?(?:code(?: change| job| changes)?|coding|changes? (?:you|pakman) (?:just )?made to (?:my|the) (?:code|project))(?: you (?:just )?(?:did|wrote|made))?$", lambda m: _tool("code.undo", {"id": "last"})),
+        (r"^(?:undo|revert) (?:what|the code) you (?:just )?(?:coded|wrote|built)$", lambda m: _tool("code.undo", {"id": "last"})),
+        (r"^(?:undo|revert|roll ?back) code change #?(\d+)$", lambda m: _tool("code.undo", {"id": m.group(1)})),
+        (r"^(?:show|list|what were)(?: me)? (?:the |your )?(?:recent )?code (?:changes|jobs)(?: you (?:made|did))?\??$", lambda m: _tool("code.changes", {})),
 
         # task-benchmark findings (core/taskbench.py): each of these reached nothing or the wrong tool before
         (r"^(?:set |turn )?(?:the )?volume (?:to |at )?(\d{1,3})(?: ?%| percent)$", lambda m: _tool("system.volume", {"action": "set", "level": m.group(1)})),

@@ -274,6 +274,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"spec": "what to build or change", "path?": "project folder (default: a new folder under Documents\\PakmanProjects)", "test_cmd?": "test command (auto-detected if omitted)", "rounds?": "max fix rounds (default 5)", "lang?": "python|node|..."},
       lambda spec, path="", test_cmd=None, rounds=5, lang="python": app.code_agent.run(spec, path, test_cmd or None, _num(rounds, 5, int), lang),
       lambda a: _code_build_risk(app, a))
+    T("code.changes", "List recent code jobs Pakman did (files written, new files, edited since) - each one can be undone",
+      {"n?": "how many (default 8)"}, lambda n=8: app.code_changes.report(_num(n, 8, int)), 0)
+    T("code.undo", "Undo one code job: restore every file it changed and remove files it created (files you edited since are left alone)",
+      {"id?": "change number from code.changes (default: the latest)"},
+      lambda id="last": app.code_changes.undo(id if str(id).lower() in ("", "last", "latest") else _num(id, 0, int)),
+      lambda a: (2, f"undo code change #{a.get('id') or 'latest'}"))
     T("homework.help", "Understand an assignment: step-by-step worked solution with explanations, or check your own attempt",
       {"what?": "question or topic", "homework_id?": "id from school.homework", "path?": "assignment file (pdf/docx/txt/image)", "attempt?": "your own answer to check"},
       lambda what="", homework_id=None, path="", attempt="": app.study.help(what, _num(homework_id, None, int) if homework_id else None, path, attempt),

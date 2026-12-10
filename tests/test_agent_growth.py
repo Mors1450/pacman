@@ -59,6 +59,46 @@ class CodeAgentTests(PMCase):
         self.assertIn("AssertionError", b.seen[1])
         self.assertTrue(app.backups.file_versions(Path(self.home) / "myproj" / "calc.py"))        # overwritten file was backed up
 
+    def test_a_whole_code_job_undoes_in_one_step(self):
+        app = self.make_app()
+        proj = Path(self.home) / "undoproj"
+        (proj / "docs").mkdir(parents=True)
+        (proj / "calc.py").write_text("# my original calc\n", encoding="utf-8")
+        (proj / "docs" / "keep.md").write_text("mine", encoding="utf-8")
+        job = {"files": dict(FIXED["files"], **{"tests/test_calc.py": BUGGY["files"]["tests/test_calc.py"], "pkg/deep/new.py": "x = 1\n"})}
+        self.script(app, [job])
+        out = app.code_agent.run("write add", str(proj))
+        self.assertIn("code.undo id=", out)
+        cs = app.code_changes.recent(1)[0]
+        self.assertEqual({f["path"].replace("\\", "/") for f in cs["files"] if f["new"]}, {"tests/test_calc.py", "pkg/deep/new.py"})
+        self.assertEqual(cs["status"], "tests passed")
+        r = app.registry.call("code.undo", {}, CallContext(approver=AlwaysYes()))
+        self.assertTrue(r.ok, r.output)
+        self.assertEqual((proj / "calc.py").read_text(encoding="utf-8"), "# my original calc\n")     # original back
+        self.assertFalse((proj / "tests" / "test_calc.py").exists())                                 # created files removed
+        self.assertFalse((proj / "pkg").exists())                                                    # and the folders it made
+        self.assertEqual((proj / "docs" / "keep.md").read_text(encoding="utf-8"), "mine")            # untouched file untouched
+        self.assertIn("already undone", app.code_changes.undo(cs["id"]))
+
+    def test_undo_never_overwrites_a_file_you_edited_afterwards(self):
+        app = self.make_app()
+        proj = Path(self.home) / "editproj"
+        self.script(app, [{"files": FIXED["files"] | {"tests/test_calc.py": BUGGY["files"]["tests/test_calc.py"]}}])
+        app.code_agent.run("write add", str(proj))
+        (proj / "calc.py").write_text("def add(a, b):\n    return a + b  # my tweak\n", encoding="utf-8")
+        out = app.code_changes.undo("last")
+        self.assertIn("NOT touched", out)
+        self.assertIn("my tweak", (proj / "calc.py").read_text(encoding="utf-8"))
+        self.assertFalse((proj / "tests" / "test_calc.py").exists())
+        self.assertEqual(app.code_changes.recent(1)[0]["status"], "partly undone")
+
+    def test_code_change_phrases_route_without_a_model(self):
+        from pacman_ai.core import offline
+        self.assertEqual(offline.intent("undo the last code change")["tool"], "code.undo")
+        self.assertEqual(offline.intent("revert code change #3")["args"], {"id": "3"})
+        self.assertEqual(offline.intent("show the code changes")["tool"], "code.changes")
+        self.assertIn("No code changes", self.make_app().registry.call("code.changes", {}).output)
+
     def test_gives_up_honestly_and_refuses_bad_targets(self):
         app = self.make_app()
         self.script(app, [BUGGY] * 6)

@@ -185,7 +185,9 @@ class PacMan:
                                  lambda: int(float(self.cfg.get("shopping.monthly_limit", 0) or 0) * 100), )
         self._open_page = _br.open_url
         from .dev.codeagent import CodeAgent
-        self.code_agent = CodeAgent(self.router, self.sandbox, self.backups, self.audit, self.bus)
+        from .dev.changesets import ChangeSets
+        self.code_changes = ChangeSets(self.db, audit=self.audit)
+        self.code_agent = CodeAgent(self.router, self.sandbox, self.backups, self.audit, self.bus, self.code_changes)
         self.study = Study(self.router, self.school)
         self.skills = Skills(self.db, self.cfg)
         from .intel.skillpack import SkillPack

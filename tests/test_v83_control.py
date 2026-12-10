@@ -51,8 +51,12 @@ class Control(unittest.TestCase):
 
     def test_volume_falls_back_to_the_volume_keys_but_never_hides_a_failed_read(self):
         with mock.patch.object(cw, "_ps", return_value=cp("", 1)), mock.patch.object(cw.dw, "volume", return_value="volume up") as keys:
-            self.assertEqual(cw.volume("up"), "volume up")
+            out = cw.volume("up")
+            self.assertTrue(out.startswith("volume up"), out)
+            self.assertIn("couldn't check", out)                       # a blind key press is never reported as verified
             keys.assert_called_once()
+            with self.assertRaises(RuntimeError):
+                cw.volume("unmute")                                 # the mute key is a toggle: never pressed blind
             with self.assertRaises(RuntimeError):
                 cw.volume("get")                                    # reading must not be faked
         with self.assertRaises(ValueError):

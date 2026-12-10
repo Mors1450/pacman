@@ -1008,7 +1008,18 @@ document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
 
 // ---- Projects workspace
 let pjOpen={};
-async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } const box=$('projectlist'); clear(box);
+function renderCodeChanges(list){ const box=$('codechanges'); if(!box) return; clear(box);
+  if(!list.length){ box.append(el('div','dim','No code jobs yet.')); return }
+  for(const c of list){ const row=el('div','card pjcard'+(c.status.indexOf('undone')>=0?' muted':''));
+    const when=new Date(c.ts*1000).toLocaleString(); const nw=c.files.filter(f=>f.new).length, ed=c.files.filter(f=>f.edited).length;
+    row.append(el('div','pjhead',null,el('h3',null,'#'+c.id+'  '+c.title),el('span','dim small',when+' · '+c.status)));
+    row.append(el('div','dim small',c.count+' file(s), '+nw+' new'+(ed?(' · '+ed+' edited by you since (Undo leaves those alone)'):'')+' · '+c.root));
+    const fl=el('div','small'); for(const f of c.files) fl.append(el('div',f.edited?'warn':'dim',(f.new?'+ ':'~ ')+f.path+(f.edited?'  (edited since)':''))); row.append(fl);
+    if(c.status.indexOf('undone')<0){ const b=el('button','mini ghost','Undo this job');
+      b.onclick=async()=>{ b.disabled=true; try{ const r=await post('/api/app/tool',{tool:'code.undo',args:{id:String(c.id)}}); toast(r.output) }catch(e){ toast(e.message) } loadProjects() };
+      row.append(el('div','row',null,b)) }
+    box.append(row) } }
+async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } renderCodeChanges(d.code_changes||[]); const box=$('projectlist'); clear(box);
   if(!d.projects.length) box.append(el('div','dim','No projects yet. Create one above.'));
   for(const p of d.projects){ const c=el('div','card pjcard'+(p.status!=='active'?' muted':'')); const done=p.tasks.filter(t=>t.done).length, tot=p.tasks.length;
     const head=el('div','pjhead'); head.append(el('h3',null,p.title), el('span','dim small',p.status+(tot?(' · '+done+'/'+tot+' tasks'):'')));
