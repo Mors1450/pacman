@@ -301,7 +301,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("disk.usage", "Biggest files/folders under a path", {"path?": "folder (default home)", "n?": "how many"}, lambda path="~", n=12: diskusage.top(path, _num(n, 12, int)), read_risk())
     T("system.cleanup_report", "What could be cleaned up to free disk space (read-only report)", {}, lambda: diskusage.cleanup_report(), 0)
     T("proactive.check", "Check now for things worth warning the user about", {}, lambda: "\n".join(m for _, m in app.proactive.candidates()) or "nothing needs attention", 0)
-    T("cleanup.run", "Clean up junk files. Default is a PREVIEW; apply=true deletes (asks you first). Categories: cache, trash, pycache, screens, downloads (old ones are moved to recoverable trash)",
+    T("cleanup.run", "Clean up junk files. Default is a PREVIEW; apply=true deletes (asks you first). Categories: cache (old Temp files), trash (empty the Recycle Bin, permanent), pycache, screens, downloads (90+ days old, moved to the Recycle Bin)",
       {"categories?": "comma-separated (default cache,trash,pycache,screens)", "apply?": "true to really clean"},
       lambda categories="", apply=False: cleanup.run([c.strip() for c in str(categories).split(",") if c.strip()] or None, _truthy(apply)),
       lambda a: (3, "deletes junk files (cache, trash...) to free space") if _truthy(a.get("apply")) else (0, "preview only"))
