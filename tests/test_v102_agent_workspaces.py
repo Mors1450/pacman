@@ -39,8 +39,8 @@ class AgentWorkspaceTests(unittest.TestCase):
             paths = manager.agent_paths(root, "software_engineer")
             scope = Scope(get("software_engineer"), paths=paths, workspace=str(root))
 
-            self.assertEqual(scope._path_problem({"path": paths[0] / "main.py"}), "")
-            self.assertEqual(scope._path_problem({"path": paths[1] / "handoff.txt"}), "")
+            self.assertEqual(scope._path_problem({"path": str(Path(paths[0]) / "main.py")}), "")
+            self.assertEqual(scope._path_problem({"path": str(Path(paths[1]) / "handoff.txt")}), "")
             self.assertIn("outside", scope._path_problem({"path": str(root / "agents" / "research_agent" / "private.txt")}))
             self.assertIn("YOUR PERSISTENT WORKSPACE", scope.prompt_block())
 
