@@ -74,6 +74,28 @@ class RealOrb(unittest.TestCase):
             time.sleep(0.1)
         self.assertIsNone(o.hwnd)
 
+    def test_painting_raises_nothing(self):
+        # ctypes reports exceptions inside a window procedure through sys.unraisablehook and carries on - a test only sees
+        # them if it listens. (64-bit HDCs passed without argtypes failed every paint this way.)
+        import ctypes
+        import sys
+        seen = []
+        old = sys.unraisablehook
+        sys.unraisablehook = lambda u: seen.append(f"{u.exc_type.__name__}: {u.exc_value}")
+        o = orb.Orb(lambda: {"listening": True, "status": "painting test", "browser": True, "screen": True}, lambda: None, lambda: None, refresh_ms=50)
+        try:
+            self.assertTrue(o.start(), o.error)
+            u = ctypes.WinDLL("user32")
+            u.RedrawWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
+            for _ in range(5):
+                u.RedrawWindow(o.hwnd, None, None, 0x0001 | 0x0100)              # RDW_INVALIDATE | RDW_UPDATENOW: paint right now
+                time.sleep(0.1)
+        finally:
+            o.stop()
+            time.sleep(0.3)
+            sys.unraisablehook = old
+        self.assertEqual(seen, [])
+
     def test_a_restarted_orb_gets_its_own_clicks(self):
         import ctypes
         u = ctypes.windll.user32

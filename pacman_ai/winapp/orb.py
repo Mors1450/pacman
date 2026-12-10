@@ -71,7 +71,10 @@ class Orb:
     def stop(self) -> None:
         if self.hwnd:
             import ctypes
-            ctypes.windll.user32.PostMessageW(self.hwnd, 0x0010, 0, 0)        # WM_CLOSE
+            from ctypes import wintypes
+            post = ctypes.WinDLL("user32").PostMessageW
+            post.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            post(self.hwnd, 0x0010, 0, 0)                                      # WM_CLOSE
 
     # ---- hit testing (pure)
     @staticmethod
@@ -95,7 +98,8 @@ class Orb:
     def _create_and_loop(self) -> None:
         import ctypes
         from ctypes import wintypes
-        u, g, k = ctypes.windll.user32, ctypes.windll.gdi32, ctypes.windll.kernel32
+        # private DLL objects: argtypes declared here can't clash with other modules' use of ctypes.windll
+        u, g, k = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("gdi32"), ctypes.WinDLL("kernel32", use_last_error=True)
         LRESULT = ctypes.c_ssize_t
         WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
         u.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
@@ -109,6 +113,18 @@ class Orb:
         u.FillRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.RECT), ctypes.c_void_p]
         u.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
         u.SetCursor.argtypes = [ctypes.c_void_p]
+        # Every handle is pointer-sized: without these declarations ctypes squeezed 64-bit HDCs into a C int and painting
+        # failed ("int too long to convert", 390 times in one CI-Windows run) - a blank orb on a real PC.
+        V, I, H_, D = ctypes.c_void_p, ctypes.c_int, wintypes.HWND, wintypes.DWORD
+        for fn, args in ((g.SetBkMode, [V, I]), (g.Ellipse, [V, I, I, I, I]), (g.SetTextColor, [V, D]), (g.GetStockObject, [I]),
+                         (g.CreateSolidBrush, [D]), (g.CreateRoundRectRgn, [I, I, I, I, I, I]),
+                         (g.CreateFontW, [I, I, I, I, I, D, D, D, D, D, D, D, D, wintypes.LPCWSTR]),
+                         (u.DrawTextW, [V, wintypes.LPCWSTR, I, ctypes.POINTER(wintypes.RECT), wintypes.UINT]),
+                         (u.InvalidateRect, [H_, V, wintypes.BOOL]), (u.ShowWindow, [H_, I]), (u.KillTimer, [H_, V]),
+                         (u.SetTimer, [H_, V, wintypes.UINT, V]), (u.SetLayeredWindowAttributes, [H_, D, ctypes.c_ubyte, D]),
+                         (u.SetWindowDisplayAffinity, [H_, D]), (u.LoadCursorW, [V, V]), (u.GetSystemMetrics, [I]),
+                         (u.PostQuitMessage, [I]), (u.UnregisterClassW, [wintypes.LPCWSTR, V]), (k.GetModuleHandleW, [wintypes.LPCWSTR])):
+            fn.argtypes = args
         u.CreateWindowExW.restype = wintypes.HWND
         u.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                       ctypes.c_int, wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
@@ -122,6 +138,8 @@ class Orb:
             _fields_ = [("hdc", wintypes.HDC), ("fErase", wintypes.BOOL), ("rcPaint", wintypes.RECT), ("fRestore", wintypes.BOOL),
                         ("fIncUpdate", wintypes.BOOL), ("rgbReserved", ctypes.c_byte * 32)]
 
+        u.BeginPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
+        u.EndPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
         WM_DESTROY, WM_PAINT, WM_TIMER, WM_LBUTTONUP, WM_SETCURSOR = 0x0002, 0x000F, 0x0113, 0x0202, 0x0020
         sr = self.stop_rect()
 
@@ -183,7 +201,7 @@ class Orb:
                 u.InvalidateRect(hwnd, None, False)
                 return 0
             if msg == WM_SETCURSOR:
-                u.SetCursor(u.LoadCursorW(None, 32649))                                # IDC_HAND
+                u.SetCursor(u.LoadCursorW(None, ctypes.c_void_p(32649)))                                # IDC_HAND
                 return 1
             if msg == WM_DESTROY:
                 u.KillTimer(hwnd, 1)
@@ -198,7 +216,7 @@ class Orb:
         cls = f"PakmanOrb{id(self):x}"
         wc = WNDCLASSW(0, self._proc, 0, 0, wintypes.HINSTANCE(hinst), None, None, None, None, cls)
         if not u.RegisterClassW(ctypes.byref(wc)):
-            self.error = f"RegisterClass failed ({k.GetLastError()})"
+            self.error = f"RegisterClass failed ({ctypes.get_last_error()})"
             self._ready.set()
             return
         sw = u.GetSystemMetrics(0)
@@ -206,7 +224,7 @@ class Orb:
         hwnd = u.CreateWindowExW(ex, cls, "Pakman status", 0x80000000 | 0x10000000, sw - W - MARGIN, MARGIN, W, H,
                                  None, None, wintypes.HINSTANCE(hinst), None)          # WS_POPUP | WS_VISIBLE
         if not hwnd:
-            self.error = f"CreateWindowEx failed ({k.GetLastError()})"
+            self.error = f"CreateWindowEx failed ({ctypes.get_last_error()})"
             u.UnregisterClassW(cls, wintypes.HINSTANCE(hinst))
             self._ready.set()
             return
