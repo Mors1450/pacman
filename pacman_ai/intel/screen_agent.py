@@ -135,7 +135,7 @@ class ScreenAgent:
                 or "needs a vision-capable" in lowered else "stopped"
             )
             return result
-        except Exception as exc:
+        except Exception:
             state = "error"
             raise
         finally:
