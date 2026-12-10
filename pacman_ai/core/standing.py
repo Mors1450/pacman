@@ -12,10 +12,13 @@ Trigger interface (for the event engine and anything else):
   * event names     {"event": "build.finished", "where": {"repo": "C:\\\\src\\\\*"}}  (fnmatch on name and payload fields)
   * schedules       {"schedule": "daily:08:00" | "weekdays:09:00" | "every:3600" | "weekly:0:09:00"}
   * callables       `agents.feed(name, payload, key)` or `agents.trigger_fn(name)` returns `fn(payload=None, key=None)`
+  * `agents.attach_engine(app.events)` (done by the app): subscribes to intel/events.EventEngine for exactly the patterns
+    that agents which are ON listen to, so the matching Windows watchers run only while such an agent exists
   * `agents.attach(source)` subscribes to any bus-like object with `subscribe(callback)` delivering {"kind": name, ...}
     or `subscribe(name, callback)` per event name.
 
-Deduplication: every firing has a key (the event's own id/key, else a hash of name + payload; for schedules, the slot time).
+Deduplication: every firing has a key (the event's own id/key, else its emit time, else a hash of name + payload; for
+schedules, the slot time).
 (agent, key) is UNIQUE in SQLite, so a duplicate event, a replayed event after a restart, or a missed schedule slot that is
 caught up twice can never start the same work twice. Event payloads reach the agent as DATA (marked untrusted), never as
 instructions and never interpolated into tool arguments."""
@@ -52,11 +55,15 @@ def in_quiet(quiet: str, ts: float) -> bool:
     return a <= now < b if a <= b else (now >= a or now < b)
 
 
-def event_key(name: str, payload: dict | None) -> str:
+def event_key(name: str, payload: dict | None, ts: float | None = None) -> str:
+    """The event's own id when it has one; else its emit time (one occurrence = one run, even if several trigger
+    patterns match it); else a hash of name + payload (for direct calls that carry neither)."""
     p = payload if isinstance(payload, dict) else {}
     for k in ("event_id", "id", "key", "dedup"):
         if p.get(k) not in (None, ""):
             return f"{name}#{p[k]}"[:200]
+    if ts is not None:
+        return f"{name}@{float(ts):.6f}"
     return name + "#" + hashlib.sha256(canonical_args(p).encode("utf-8")).hexdigest()[:24]
 
 
@@ -101,6 +108,8 @@ class StandingAgents:
     def __init__(self, db, runtime, bus=None, audit=None, estopped=lambda: False, now=time.time):
         self.db, self.rt, self.bus, self.audit, self.estopped, self.now = db, runtime, bus, audit, estopped, now
         self._lock = threading.Lock()
+        self.engine = None                    # intel/events.EventEngine once attached
+        self._engine_subs: dict[str, int] = {}
         db.script("""
         CREATE TABLE IF NOT EXISTS standing_agents(id INTEGER PRIMARY KEY, name TEXT UNIQUE, purpose TEXT, specialist TEXT, task TEXT DEFAULT '',
             steps TEXT DEFAULT '[]', triggers TEXT, budget TEXT DEFAULT '{}', tools TEXT, paths TEXT, domains TEXT, constraints TEXT DEFAULT '{}',
@@ -144,6 +153,7 @@ class StandingAgents:
                            None if domains is None else json.dumps([str(d) for d in domains]), json.dumps(constraints or {}), quiet,
                            max(60.0, float(cooldown)), max(1, min(int(max_per_day), 96)), now, now, json.dumps(due)))
         self._log("standing_agent_created", id=aid, name=name, specialist=sp.id, triggers=len(trig))
+        self._sync_engine()
         return aid
 
     def _log(self, kind: str, **data) -> None:
@@ -178,6 +188,7 @@ class StandingAgents:
             return f"No agent '{aid}'."
         self.db.run("UPDATE standing_agents SET state=?, updated=? WHERE id=?", (state, self.now(), a["id"]))
         self._log("standing_agent_state", id=a["id"], state=state)
+        self._sync_engine()
         return f"Agent '{a['name']}' is now {state}."
 
     def delete(self, aid) -> str:
@@ -188,6 +199,7 @@ class StandingAgents:
             self.rt.cancel(r["mission_id"], "its agent was deleted")
         self.db.run("DELETE FROM standing_agents WHERE id=?", (a["id"],))
         self._log("standing_agent_deleted", id=a["id"], name=a["name"])         # run history is kept for the audit trail
+        self._sync_engine()
         return f"Deleted agent '{a['name']}'. Its run history is kept."
 
     def history(self, aid, limit: int = 30) -> list[dict]:
@@ -217,23 +229,54 @@ class StandingAgents:
         for n in names:
             source.subscribe(n, lambda payload=None, _n=n: self.feed(_n, payload if isinstance(payload, dict) else {"value": payload}))
 
+    def attach_engine(self, engine) -> None:
+        """Subscribe to Pakman's event engine (intel/events.py) for exactly the event patterns that agents which are ON
+        listen to. The engine only runs a watcher while someone subscribes to its events, so a paused, disabled or deleted
+        agent also stops the watching it caused (event-driven, no hidden polling)."""
+        self.engine = engine
+        self._sync_engine()
+
+    def _sync_engine(self) -> None:
+        eng = self.engine
+        if eng is None:
+            return
+        want = {t["event"] for r in self.db.query("SELECT triggers FROM standing_agents WHERE state='on'")
+                for t in json.loads(r["triggers"] or "[]") if "event" in t}
+        with self._lock:
+            for pat in [p for p in self._engine_subs if p not in want]:
+                try:
+                    eng.unsubscribe(self._engine_subs.pop(pat))
+                except Exception:  # noqa: BLE001
+                    pass
+            for pat in sorted(want - set(self._engine_subs)):
+                self._engine_subs[pat] = eng.subscribe(pat, self._on_engine_event, name=f"standing agents ({pat})")
+
+    def _on_engine_event(self, ev: dict) -> None:
+        name = str(ev.get("name") or "")
+        if not name:
+            return
+        try:                                       # the engine's own key (or its emit time) dedups; data is passed as untrusted DATA
+            self.feed(name, dict(ev.get("data") or {}), key=(f"{name}#{ev['key']}" if ev.get("key") else None), ts=ev.get("ts"))
+        except Exception as e:  # noqa: BLE001 - a bad agent must never break event delivery
+            self._log("standing_agent_error", event=name, error=f"{type(e).__name__}: {e}")
+
     def _on_bus(self, ev: dict) -> None:
         kind = str(ev.get("kind") or "")
-        if not kind or kind.startswith(("op_", "tool_", "task", "mission_", "standing_", "audit")) or kind in ("estop", "resume"):
-            return                                                  # never react to our own bookkeeping (no feedback loops)
+        if not kind or kind.startswith(("op_", "tool_", "task", "mission_", "standing_", "audit")) or kind in ("estop", "resume", "event"):
+            return                                                  # our own bookkeeping, or an engine event (delivered with its data above)
         payload = {k: v for k, v in ev.items() if k not in ("kind", "ts")}
         try:
-            self.feed(kind, payload)
+            self.feed(kind, payload, ts=ev.get("ts"))
         except Exception as e:  # noqa: BLE001 - a bad agent must never break the publisher
             self._log("standing_agent_error", event=kind, error=f"{type(e).__name__}: {e}")
 
-    def feed(self, name: str, payload: dict | None = None, key: str | None = None) -> list[int]:
+    def feed(self, name: str, payload: dict | None = None, key: str | None = None, ts: float | None = None) -> list[int]:
         payload = payload if isinstance(payload, dict) else {}
         started = []
         for r in self.db.query("SELECT id, triggers FROM standing_agents WHERE state='on'"):
             for t in json.loads(r["triggers"] or "[]"):
                 if "event" in t and _matches(t, name, payload):
-                    mid = self._fire(r["id"], key or event_key(name, payload), f"event {name}", payload)
+                    mid = self._fire(r["id"], key or event_key(name, payload, ts), f"event {name}", payload)
                     if mid:
                         started.append(mid)
                     break

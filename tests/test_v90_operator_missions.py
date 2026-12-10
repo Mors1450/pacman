@@ -550,6 +550,32 @@ class StandingAgentsTest(PMCase):
         app2.bus.publish("build.finished", repo="pacman-2", event_id="run-3")
         self.assertEqual(len(app2.standing.history(aid)), 2)
 
+    def test_real_event_engine_drives_agents_and_watchers_follow_agent_state(self):
+        """intel/events.EventEngine (real, not started: delivers synchronously) -> standing agent -> mission; dedup across restart."""
+        app = self.make_app()
+        add_test_tools(app)
+        aid = app.standing.create("downloads", "note new downloads", [{"event": "file.created", "where": {"folder": "*Downloads*"}}],
+                                  specialist="tester", steps=[{"tool": "t.once", "args": {"tag": "dl"}}], cooldown=60)
+        self.assertIn("file.created", [s["pattern"] for s in app.events.subscriptions()])
+        ev = app.events.emit("file.created", {"folder": "C:\\Users\\me\\Downloads", "path": "C:\\Users\\me\\Downloads\\a.pdf"}, key="a.pdf:1")
+        self.assertIsNotNone(ev)
+        runs = app.standing.history(aid)
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(app.opmissions.wait(runs[0]["mission_id"], 10), "completed")
+        app.events.emit("file.created", {"folder": "D:\\other"}, key="b")                 # 'where' doesn't match
+        self.assertEqual(len(app.standing.history(aid)), 1)
+        app2 = self.make_app()                                                           # restart: the engine's memory is gone,
+        add_test_tools(app2)                                                             # the agent's dedup table is not
+        app2.events.emit("file.created", {"folder": "C:\\Users\\me\\Downloads"}, key="a.pdf:1")
+        self.assertEqual(len(app2.standing.history(aid)), 1)
+        self.assertEqual(CALLS["oncedl"], 1)
+        app2.standing.set_state(aid, "paused")                                           # paused: its watcher subscription goes away
+        self.assertNotIn("file.created", [s["pattern"] for s in app2.events.subscriptions()])
+        app2.standing.set_state(aid, "on")
+        self.assertIn("file.created", [s["pattern"] for s in app2.events.subscriptions()])
+        app2.standing.delete(aid)
+        self.assertNotIn("file.created", [s["pattern"] for s in app2.events.subscriptions()])
+
     def test_rate_limit_quiet_hours_and_controls(self):
         app = self.make_app()
         add_test_tools(app)

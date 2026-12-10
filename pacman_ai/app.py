@@ -305,6 +305,7 @@ class PacMan:
         from .intel.events import EventEngine
         from .automation.eventrules import EventRules
         self.events = EventEngine(self.cfg, self.db, self.bus, self.audit, estopped=lambda: self.guardian.estopped, connectors=self.connectors)
+        self.standing.attach_engine(self.events)   # standing agents' event triggers subscribe to the real Windows event sources
         self.eventrules = EventRules(self.db, self.cfg, self.events, notify=lambda t, m, u="normal": self.notifier.send(t, m, u),
                                      speak=self._event_speak, prompt=lambda r: self.background.start(r, source="trigger"),
                                      protocol=lambda name: self.protocols.run(name), estopped=lambda: self.guardian.estopped, audit=self.audit,
