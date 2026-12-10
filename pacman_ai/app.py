@@ -91,6 +91,7 @@ class PacMan:
         from .winapp import desktop_win
         desktop_win.SHOULD_STOP = lambda: self.guardian.estopped     # Emergency Stop also halts key injection mid-way
         self.broker = ApprovalBroker(self.cfg, self.bus, self.permissions, self.audit, notify=self.notifier)
+        self.bus.subscribe(lambda ev: self.broker.revoke_task_trust() if ev.get("kind") == "estop" else None)
         self.registry = ToolRegistry()
 
         # memory & knowledge
@@ -799,6 +800,7 @@ class PacMan:
             except Exception:  # noqa: BLE001
                 pass
         self.orchestrator.cancel_all()
+        self.broker.revoke_task_trust()  # Stop cancels the current consent context too.
         try:
             self.broker.cancel_all()
         except Exception:  # noqa: BLE001
