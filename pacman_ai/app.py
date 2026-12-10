@@ -245,7 +245,9 @@ class PacMan:
         from .intel.eyes import Eyes
         from .computer import mouse as _mouse, web as _web
         self.activity = Activity(self.db, self.cfg, window=_mouse.active_window_title, app_name=_mouse.active_window_class, idle=_clip.idle_seconds,
-                                 notify=lambda t, m: self.notifier.send(t, m, "normal"), estopped=lambda: self.guardian.estopped)
+                                 notify=lambda t, m: self.notifier.send(t, m, "normal"), estopped=lambda: self.guardian.estopped,
+                                 on_change=lambda app, title: self.bus.publish("desktop_context", app=("private" if title == "(private window)" else app),
+                                                                              title=title, observed_at=time.time()))
         self.eyes = Eyes(self.cfg, self.router, self.vault, shoot=_shot_capture, ocr=_ocr, selection=_clip.selection, clip_get=_clip.get,
                          window=_mouse.active_window_title,
                          search=lambda q, n=5: _web.search(q, self.cfg, self.vault, n=n),
