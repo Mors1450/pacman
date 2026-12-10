@@ -63,14 +63,32 @@ def parse(text: str) -> list[dict]:
 
 def nodes(max_nodes: int = 400, seconds: float = 8.0) -> list[dict]:
     """Controls of the window in front. Output is forced to UTF-8 (the console code page mangled names like 'Größe' or 'café')."""
+    global last_error
     script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n" + SCRIPT.replace("%MAX%", str(int(max_nodes)))
     encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     try:
         r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds, creationflags=CREATE_NO_WINDOW)
-    except (OSError, subprocess.SubprocessError):
+    except subprocess.TimeoutExpired:
+        last_error = f"UI Automation didn't answer within {seconds:g} s"
         return []
-    return parse(r.stdout) if r.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError) as e:
+        last_error = f"couldn't start PowerShell: {e}"
+        return []
+    found = parse(r.stdout) if r.returncode == 0 else []
+    last_error = "" if found or (r.returncode == 0 and r.stdout.strip() in ("", "[]")) else \
+        f"exit {r.returncode}; out: {r.stdout.strip()[:160]!r}; err: {_clixml(r.stderr)[:300]!r}"
+    return found
+
+
+last_error = ""                     # why the last nodes() call returned nothing (empty when it simply found no controls)
+
+
+def _clixml(err: str) -> str:
+    """-EncodedCommand reports errors as CLIXML; keep just the message text."""
+    import re
+    msgs = re.findall(r'<S S="Error">(.*?)</S>', err or "")
+    return " ".join(m.replace("_x000D__x000A_", " ") for m in msgs).strip() or (err or "").strip()
 
 
 def invoke(name: str, role: str = "") -> str:
