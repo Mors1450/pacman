@@ -126,6 +126,7 @@ class Activity:
             return "Activity tracking resumed." if self.enabled() else "Activity tracking is off."
         self._paused_until = self.now() + minutes * 60
         self._open = None
+        self._last_context = None
         return f"Paused activity tracking for {minutes:.0f} minutes."
 
     def set_enabled(self, on: bool) -> str:
@@ -217,6 +218,7 @@ class Activity:
     def stop(self) -> None:
         self._stop.set()
         self._open = None
+        self._last_context = None
 
     # ---- reading it back
     def segments(self, start: float, end: float) -> list[Segment]:
