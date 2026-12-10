@@ -34,6 +34,7 @@ PAGE = b"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <section><h2>System</h2><pre id="sys"></pre></section>
 <section><h2>Needs your OK</h2><div id="approvals"></div></section>
 <section><h2>Desktop operator</h2><pre id="operator"></pre></section>
+<section><h2>Desktop observation</h2><pre id="desktop"></pre></section>
 <section><h2>Tasks</h2><div id="tasks"></div></section>
 <section><h2>Alerts</h2><div id="alerts"></div></section>
 <section><h2>PC health</h2><pre id="health"></pre></section>
@@ -65,7 +66,7 @@ async function api(path, body){const o=body===undefined?{}:{method:'POST',header
 async function tick(){try{const s=await api('/api/state');
  $('status').textContent='v'+s.version+' | brain: '+s.brain+' | tools: '+s.tools+' | memories: '+s.memories+(s.estop?' | EMERGENCY STOP ACTIVE':'');
  $('status').className=s.estop?'bad':'';$('sys').textContent=s.system;$('health').textContent=s.health;$('missions').textContent=s.missions;
- $('events').textContent=s.events.join('\\n');$('operator').textContent=s.operator;$('askbox').hidden=!s.actions;
+ $('events').textContent=s.events.join('\\n');$('operator').textContent=s.operator;$('desktop').textContent=s.desktop;$('askbox').hidden=!s.actions;
  rows($('tasks'),s.tasks,(d,t)=>{d.textContent='#'+t.id+' ['+t.status+'] '+t.title;d.className='row '+(t.status==='done'?'ok':t.status==='failed'?'bad':'')});
  rows($('alerts'),s.alerts,(d,a)=>{d.textContent=a});
  rows($('approvals'),s.approvals,(d,a)=>{d.textContent='L'+a.level+' '+a.summary+' ';if(s.actions){
@@ -144,10 +145,24 @@ class HudServer:
             "alerts": [r(x.get("message") or x.get("title") or x, 160) if isinstance(x, dict) else r(x, 160) for x in a.security.alerts(True, 8)],
             "approvals": [{"id": p.id, "tool": p.tool, "level": p.level, "summary": r(p.summary, 160)} for p in a.broker.pending()],
             "operator": self._operator_status(),
+            "desktop": self._desktop_context_status(),
             "health": redact(a.health.report())[:900],
             "missions": redact(a.missions.status_text())[:600],
             "events": [r(f"{time.strftime('%H:%M:%S', time.localtime(e['ts']))} {e.get('kind')}", 80) for e in a.bus.recent(10)],
         }
+
+    def _desktop_context_status(self) -> str:
+        activity = self.app.activity
+        if not activity.enabled():
+            return "OFF — no foreground-window observation is running."
+        if activity.paused():
+            return "PAUSED — foreground-window observation is temporarily paused."
+        event = next((e for e in reversed(self.app.bus.recent(100, ("desktop_context",))), None), None)
+        if not event:
+            return "ON — waiting for the next foreground-window sample."
+        app = "private app" if event.get("app") == "private" else redact(short(event.get("app", ""), 60))
+        title = redact(short(event.get("title", ""), 120))
+        return f"ON — {app}\\n{title}\\nOnly app/window title metadata; no screenshots, keys or page contents."
 
     def _operator_status(self) -> str:
         events = self.app.bus.recent(100, ("screen_session", "screen_step"))
