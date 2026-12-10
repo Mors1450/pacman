@@ -70,6 +70,12 @@ class AgentTask:
     evidence: tuple[str, ...] = ()
     error: str = ""
     retry_safe: bool = False
+    parent_task_id: str = ""
+    correlation_id: str = ""
+    inputs: tuple[dict, ...] = ()
+    expected_output: str = "text"
+    warnings: tuple[str, ...] = ()
+    confidence: float | None = None
 
 
 class MissionGraph:
@@ -93,7 +99,7 @@ class MissionGraph:
                 raise ValueError(f"task {task.id} has an empty objective")
             if task.max_attempts < 1:
                 raise ValueError(f"task {task.id} max_attempts must be positive")
-            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled", "blocked"}:
+            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled", "blocked", "verifying"}:
                 raise ValueError(f"task {task.id} has invalid status: {task.status}")
             self.tasks[task.id] = task
         self._validate_dependencies()
@@ -205,7 +211,11 @@ class MissionGraph:
                  "depends_on": list(task.depends_on), "status": task.status,
                  "attempts": task.attempts, "max_attempts": task.max_attempts,
                  "result": task.result, "evidence": list(task.evidence), "error": task.error,
-                 "retry_safe": task.retry_safe}
+                 "retry_safe": task.retry_safe, "parent_task_id": task.parent_task_id,
+                 "correlation_id": task.correlation_id,
+                 "inputs": [dict(item) for item in task.inputs],
+                 "expected_output": task.expected_output,
+                 "warnings": list(task.warnings), "confidence": task.confidence}
                 for task in self.tasks.values()
             ],
         }
@@ -234,6 +244,12 @@ class MissionGraph:
                 evidence=tuple(str(value) for value in item.get("evidence", [])),
                 error=str(item.get("error", "")),
                 retry_safe=item.get("retry_safe") is True,
+                parent_task_id=str(item.get("parent_task_id", "")),
+                correlation_id=str(item.get("correlation_id", "")),
+                inputs=tuple(dict(value) for value in item.get("inputs", []) if isinstance(value, dict)),
+                expected_output=str(item.get("expected_output", "text")),
+                warnings=tuple(str(value)[:500] for value in item.get("warnings", [])[:20]),
+                confidence=(float(item["confidence"]) if isinstance(item.get("confidence"), (int, float)) and 0 <= float(item["confidence"]) <= 1 else None),
             ))
         return cls(restored, max_concurrency=int(snapshot.get("max_concurrency", 3)))
 
