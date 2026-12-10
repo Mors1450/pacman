@@ -86,11 +86,19 @@ class Control(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "couldn't switch Wi-Fi off"):
                 cw.wifi(False)
         seen = []
-        with mock.patch.object(cw, "_ps", lambda s, timeout=25: seen.append(s) or cp("OK")):
-            self.assertEqual(cw.wifi(True), "Wi-Fi on")
-            self.assertEqual(cw.bluetooth(False), "Bluetooth off")
+        replies = iter([cp("RESULT Allowed On"), cp("RESULT Allowed Off")])
+        with mock.patch.object(cw, "_ps", lambda s, timeout=25: seen.append(s) or next(replies)):
+            self.assertEqual(cw.wifi(True), "Wi-Fi on (checked)")
+            self.assertEqual(cw.bluetooth(False), "Bluetooth off (checked)")
         self.assertIn("'WiFi'", seen[0])
         self.assertIn("'Off'", seen[1])
+        # Windows' answer is no longer thrown away
+        with mock.patch.object(cw, "_ps", return_value=cp("RESULT DeniedByUser Off")):
+            with self.assertRaisesRegex(RuntimeError, "Privacy > Radios"):
+                cw.wifi(True)
+        with mock.patch.object(cw, "_ps", return_value=cp("RESULT Allowed Off")):
+            with self.assertRaisesRegex(RuntimeError, "still reads as off"):
+                cw.bluetooth(True)
 
     def test_power_is_abortable_and_validated(self):
         with mock.patch.object(cw.subprocess, "Popen") as po:

@@ -328,20 +328,35 @@ Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.R
 $radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
 $r = $radios | Where-Object { $_.Kind -eq '%KIND%' }
 if (-not $r) { Write-Output 'NORADIO'; exit 3 }
-Await ($r.SetStateAsync('%STATE%')) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null
-Write-Output 'OK'
+$r = @($r)[0]
+$st = Await ($r.SetStateAsync('%STATE%')) ([Windows.Devices.Radios.RadioAccessStatus])
+Start-Sleep -Milliseconds 400
+Write-Output ('RESULT ' + $st + ' ' + $r.State)
 '''
+
+
+def parse_radio(out: str, want_on: bool, label: str) -> str:
+    """'RESULT <access> <state>' -> what to tell you. Windows' answer is checked, and the radio's state is read back."""
+    import re as _re
+    if "NORADIO" in out:
+        raise RuntimeError(f"this PC has no {label} adapter")
+    m = _re.search(r"RESULT (\w+) (\w+)", out or "")
+    if not m:
+        raise RuntimeError(f"couldn't switch {label} {'on' if want_on else 'off'} from here; open Windows Settings to do it")
+    access, state = m.group(1), m.group(2)
+    if access != "Allowed":
+        why = {"DeniedByUser": "you turned off apps' access to radios (Settings > Privacy > Radios)",
+               "DeniedBySystem": "Windows doesn't allow it right now (Airplane mode, or a policy)"}.get(access, access)
+        raise RuntimeError(f"Windows refused to switch {label} {'on' if want_on else 'off'}: {why}")
+    if (state == "On") != want_on:
+        raise RuntimeError(f"Windows accepted the request but {label} still reads as {state.lower()}")
+    return f"{label} {'on' if want_on else 'off'} (checked)"
 
 
 def _radio(kind: str, on: bool, label: str) -> str:
     _need()
     r = _ps(_RADIO_PS.replace("%KIND%", kind).replace("%STATE%", "On" if on else "Off"), timeout=40)
-    out = (r.stdout or "").strip()
-    if "NORADIO" in out:
-        raise RuntimeError(f"this PC has no {label} adapter")
-    if r.returncode or "OK" not in out:
-        raise RuntimeError(f"couldn't switch {label} {'on' if on else 'off'} from here; open Windows Settings to do it")
-    return f"{label} {'on' if on else 'off'}"
+    return parse_radio((r.stdout or "").strip(), on, label)
 
 
 def wifi(on: bool) -> str:
