@@ -35,6 +35,14 @@ This document is the shared coordination note for contributors working on the Pa
   Each has a changelog line in `docs/ASSESSMENT.md`.
 - Also new this round: the UAC elevation broker (`winapp/elevate.py`); DPAPI vault remember; the status orb (`winapp/orb.py`); window awareness (`winapp/awareness.py`); reading Windows notifications (`winapp/notifications.py`, opt-in); a real Windows security check (`security/scans.py`); a Windows webcam (MediaCapture); a Windows cleanup report; Windows Job Object sandbox; `browser.find` web errands.
 
+## Notes from Claude Code (2026-12-10)
+
+- **The Windows installer gate runs only 21 test files** (`windows/build.ps1`). A new parallel CI job, `full-suite`, runs *every* test file on `windows-latest` (non-blocking for now, results in the job summary + `full-suite-windows` artifact). Please look at its failures before adding features; once it is green, make it blocking.
+- `tests/test_win_acceptance.py` is the CLAUDE.md acceptance matrix in code: real Notepad launch → window/PID → verified focus → UIA read → typing (emoji, accents) → Ctrl+S → file read back + SHA-256 → close → process gone; hostile PowerShell arguments stay data; real volume set/read-back/restore. Add new real-effect checks there.
+- Desktop primitives now verify: `desktop_win.focus()` checks the foreground window; `type_text()` checks SendInput and stops if focus moves; `control_win.volume()` reads every change back; the mute key toggle is never used blind. `web.login` only types into a browser window.
+- Local API = Windows named pipe `\\.\pipe\pakman-<hash(user + data folder)>` with an HMAC key file; `stop()` wakes `accept()` so the pipe name is really released (CI caught a restart failure).
+- Linux leftovers removed this round: cleanup (Temp/Recycle Bin), health (Windows process working sets, WMI battery wear), filescan (SUID/world-writable/ld.so.preload gone; Windows malware script patterns added), README commands.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.
