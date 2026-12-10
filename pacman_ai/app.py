@@ -459,7 +459,7 @@ class PacMan:
         # contains the words "ask me again" but is a grant, not a revocation.
         trust_phrase = re.search(
             r"\b(?:you (?:don't|do not) need to ask me(?: again)?(?: for| about) this(?: task)?|"
-            r"don't ask me again for this task|do not ask me again for this task|trust this task)\b",
+            r"don't ask me again for this task|do not ask me again for this task|trust this task|remember this task)\b",
             text, re.I)
         if trust_phrase:
             pending = [r for r in self.broker.pending() if r.tool == "screen.agent" and r.level == 3]
@@ -480,7 +480,7 @@ class PacMan:
                 self.broker.resolve(stepups[0].id, True)
             return "Got it. I'll stop repeating routine approvals for this exact task for 30 minutes. Destructive, financial and credential actions still require separate approval."
 
-        if re.search(r"\b(?:ask me again|stop trusting this task|revoke (?:this|that) task permission)\b", text, re.I):
+        if re.search(r"\b(?:ask me again|ask every time|stop trusting this task|revoke (?:this|that) task permission)\b", text, re.I):
             with self._screen_session_lock:
                 goal = self._active_screen_goal
             count = self.broker.revoke_task_trust(goal or None)
