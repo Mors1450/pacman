@@ -223,7 +223,8 @@ class NotepadRoundTrip(unittest.TestCase):
         from pacman_ai.winapp import uia
         nodes = uia.nodes(seconds=20)
         self.assertTrue(any(n["role"] == "menu item" and n["name"] == "File" for n in nodes),
-                        f"UIA didn't see Notepad's File menu: {[(n['role'], n['name']) for n in nodes][:20]}; why: {uia.last_error!r}")
+                        f"UIA didn't see Notepad's File menu: {[(n['role'], n['name']) for n in nodes][:20]}; why: {uia.last_error!r}; "
+                        f"foreground={self.d.foreground()} notepad={int(hwnd)}; raw tree:\n{uia.debug_tree()}")
         self.assertTrue(any(self.name.lower() in n["app"].lower() for n in nodes))
 
         text = "Pakman acceptance ✓ Größe 😀\nsecond line 12345"

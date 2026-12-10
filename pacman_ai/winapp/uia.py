@@ -83,6 +83,33 @@ def nodes(max_nodes: int = 400, seconds: float = 8.0) -> list[dict]:
 
 last_error = ""                     # why the last nodes() call returned nothing (empty when it simply found no controls)
 
+DUMP = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PMD
+$A = [System.Windows.Automation.AutomationElement]
+$h = [PMD.W]::GetForegroundWindow()
+"foreground=" + $h
+if ($h -eq [IntPtr]::Zero) { exit }
+$root = $A::FromHandle($h)
+"root=" + $root.Current.Name + " | " + $root.Current.ClassName + " | " + $root.Current.FrameworkId
+$all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+"descendants=" + $all.Count
+for ($i = 0; $i -lt [Math]::Min($all.Count, 40); $i++) { $c = $all.Item($i).Current
+  $c.ControlType.ProgrammaticName + " '" + $c.Name + "' offscreen=" + $c.IsOffscreen + " rect=" + $c.BoundingRectangle }
+"""
+
+
+def debug_tree(seconds: float = 20.0) -> str:
+    """Raw UI Automation view of the window in front (for diagnostics: what Windows really exposes)."""
+    encoded = base64.b64encode(DUMP.encode("utf-16le")).decode("ascii")
+    try:
+        r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds, creationflags=CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"couldn't run: {e}"
+    return (r.stdout.strip() + ("\nERR: " + _clixml(r.stderr)[:300] if r.returncode else ""))[:4000]
+
 
 def _clixml(err: str) -> str:
     """-EncodedCommand reports errors as CLIXML; keep just the message text."""
