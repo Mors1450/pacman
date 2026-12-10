@@ -33,6 +33,7 @@ PAGE = b"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <main>
 <section><h2>System</h2><pre id="sys"></pre></section>
 <section><h2>Needs your OK</h2><div id="approvals"></div></section>
+<section><h2>Desktop operator</h2><pre id="operator"></pre></section>
 <section><h2>Tasks</h2><div id="tasks"></div></section>
 <section><h2>Alerts</h2><div id="alerts"></div></section>
 <section><h2>PC health</h2><pre id="health"></pre></section>
@@ -64,7 +65,7 @@ async function api(path, body){const o=body===undefined?{}:{method:'POST',header
 async function tick(){try{const s=await api('/api/state');
  $('status').textContent='v'+s.version+' | brain: '+s.brain+' | tools: '+s.tools+' | memories: '+s.memories+(s.estop?' | EMERGENCY STOP ACTIVE':'');
  $('status').className=s.estop?'bad':'';$('sys').textContent=s.system;$('health').textContent=s.health;$('missions').textContent=s.missions;
- $('events').textContent=s.events.join('\\n');$('askbox').hidden=!s.actions;
+ $('events').textContent=s.events.join('\\n');$('operator').textContent=s.operator;$('askbox').hidden=!s.actions;
  rows($('tasks'),s.tasks,(d,t)=>{d.textContent='#'+t.id+' ['+t.status+'] '+t.title;d.className='row '+(t.status==='done'?'ok':t.status==='failed'?'bad':'')});
  rows($('alerts'),s.alerts,(d,a)=>{d.textContent=a});
  rows($('approvals'),s.approvals,(d,a)=>{d.textContent='L'+a.level+' '+a.summary+' ';if(s.actions){
@@ -141,11 +142,28 @@ class HudServer:
             "system": "\n".join(sysl) or "(waiting for first sample)",
             "tasks": [{"id": t.id, "title": r(t.title, 90), "status": t.status} for t in a.board.recent(12)],
             "alerts": [r(x.get("message") or x.get("title") or x, 160) if isinstance(x, dict) else r(x, 160) for x in a.security.alerts(True, 8)],
-            "approvals": [{"id": p.id, "level": p.level, "summary": r(p.summary, 160)} for p in a.broker.pending()],
+            "approvals": [{"id": p.id, "tool": p.tool, "level": p.level, "summary": r(p.summary, 160)} for p in a.broker.pending()],
+            "operator": self._operator_status(),
             "health": redact(a.health.report())[:900],
             "missions": redact(a.missions.status_text())[:600],
             "events": [r(f"{time.strftime('%H:%M:%S', time.localtime(e['ts']))} {e.get('kind')}", 80) for e in a.bus.recent(10)],
         }
+
+    def _operator_status(self) -> str:
+        events = self.app.bus.recent(100, ("screen_session", "screen_step"))
+        session = next((e for e in reversed(events) if e.get("kind") == "screen_session"), None)
+        if not session or not session.get("active"):
+            if session:
+                return f"IDLE — last task {session.get('state', 'stopped')} ({session.get('elapsed', 0):.1f}s)"
+            return "IDLE — no desktop-control session"
+        step = next((e for e in reversed(events) if e.get("kind") == "screen_step"), None)
+        lines = ["ACTIVE — Pakman has desktop control", "Task: " + redact(short(session.get("goal", ""), 180))]
+        if step:
+            lines.append(f"Step {step.get('step', '?')}: {short(step.get('action', ''), 40)} — {short(step.get('label', ''), 100)}")
+            lines.append("Window: " + redact(short(step.get("window", ""), 100)))
+            lines.append("Result: " + ("OK" if step.get("ok") else "failed"))
+        lines.append("Emergency Stop remains available above.")
+        return "\n".join(lines)
 
     # ---- http
     def start(self) -> int:
