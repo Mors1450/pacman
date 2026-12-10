@@ -241,7 +241,9 @@ class OperatorRuntime(PMCase):
             f.write("hello mission")
         mid = app.opmissions.create("prove it", [
             {"tool": "t.once", "args": {"tag": "a"}, "verify": {"kind": "file_contains", "path": target, "text": "hello mission"}},
-            {"tool": "t.once", "args": {"tag": "b"}, "verify": {"kind": "tool", "tool": "t.read", "expect": "READY"}, "depends_on": [1]},
+            # tool checks run under the read-only verifier's own allowlist (a mock tool like t.read is refused there: see test_v101)
+            {"tool": "t.once", "args": {"tag": "b"}, "verify": {"kind": "tool", "tool": "tools.find", "args": {"query": "read a text file"}, "expect": r"fs\.read"},
+             "depends_on": [1]},
             {"tool": "t.once", "args": {"tag": "c"}, "verify": {"kind": "file_exists", "path": target + ".missing"}},
         ], specialist="tester", interactive=False, start=True)
         self.assertEqual(app.opmissions.wait(mid, 10), "partial")
