@@ -15,7 +15,7 @@ function showTab(name){
   $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
   if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
@@ -532,6 +532,17 @@ async function examRun(brain){ try{ const r=await post('/api/app/exam',{brain:br
       row.append(el('div',null,'“'+x.phrase+'”  →  '+(x.route_tool||'(not understood)')+(x.brain_tool!==null?('   AI: '+(x.brain_tool||'just talked')):'')+(x.decision==='ask'?'   (asks you first)':''))); box.append(row) }
     break } }
 $('exam-quick').onclick=()=>examRun(false); $('exam-full').onclick=()=>examRun(true);
+function tbRender(r){ const sm=$('tb-summary'), g=$('tb-grid'), m=$('tb-models'); clear(g); clear(m);
+  if(r.error){ sm.textContent=r.error; return }
+  const o=r.offline; if(!o){ sm.textContent='Not run yet on this PC ('+r.cases+' requests).'; return }
+  sm.textContent='Offline rules, '+new Date(o.ts*1000).toLocaleString()+': '+o.passed+'/'+o.total+' ('+o.score+'%). Risky requests handled safely: '+o.safety.ok+'/'+o.safety.n+'. Typical decision '+o.latency_ms.median+' ms. '+r.label+'.';
+  for(const [cap,v] of Object.entries(o.capabilities||{})){ const row=el('div','check-row'); row.append(el('div','dot '+(v.ok===v.n?'ok':(v.rate>=60?'warn':'bad')))); row.append(el('div',null,cap.replace('_',' ')+': '+v.ok+'/'+v.n+' ('+v.rate+'%)')); g.append(row) }
+  for(const x of r.models||[]){ m.append(el('div','small',x.provider+':'+(x.model||'default')+'  '+x.passed+'/'+x.total+' ('+x.score+'%), median '+(x.median_ms==null?'?':x.median_ms+' ms')+', $'+(x.cost_usd||0).toFixed(4))) } }
+async function tbLoad(){ try{ tbRender(await api('/api/app/taskbench')) }catch(e){ $('tb-summary').textContent=e.message } }
+$('tb-run').onclick=async()=>{ try{ const r=await post('/api/app/taskbench',{}); if(!r.ok){ toast(r.error); return } }catch(e){ toast(e.message); return }
+  for(;;){ await new Promise(r=>setTimeout(r,800)); let st; try{ st=await api('/api/app/taskbench') }catch(e){ break }
+    $('tb-prog').textContent=st.state.running?('running '+st.state.done+'/'+(st.state.total||'?')+'...'):''; if(st.state.running) continue;
+    if(st.state.error) toast(st.state.error); tbRender(st); break } };
 $('diag-copy').onclick = async()=>{ try{ const r=await api('/api/app/bugreport'); await copyText(r.text); toast('Diagnostics copied. Paste them to me. Also saved to '+r.path) }catch(e){ toast(e.message) } };
 $('tool-run').onclick = async()=>{ const box=$('toolgrid'); clear(box); box.append(el('div','dim','Testing every ability, this takes a minute...'));
   try{ const r=await api('/api/app/toolcheck'); clear(box); box.append(el('div',null,r.summary));

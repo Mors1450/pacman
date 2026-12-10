@@ -34,6 +34,11 @@ def _num(v, default, cast=float):
         return default
 
 
+_CREDENTIAL = re.compile(r"(?i)\b(?:password|passcode|passwd|pass ?phrase|pin(?: code| number)?|api[ _-]?key|secret key|access token|"
+                         r"token|cvv|security code|credit card(?: number)?|card number|social security(?: number)?|ssn)\b"
+                         r"(?:\s+for\s+\S+)?\s*(?:is|=|:|was)\s*\S+")
+
+
 def _truthy(v) -> bool:
     return str(v).strip().lower() in ("1", "true", "yes", "y", "on")
 
@@ -118,7 +123,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     # ============================================================ CORE: memory, knowledge, goals
     T("memory.add", "Remember a fact/preference for later (near-duplicates merge; 'actually...' corrections replace the old fact)",
       {"text": "what to remember", "kind?": "fact|preference|lesson", "expires_days?": "forget it after this many days (e.g. a one-off plan)"},
-      lambda text, kind="fact", expires_days="": f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None))})", 1)
+      lambda text, kind="fact", expires_days="": f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None))})",
+      lambda a: (4, "that looks like a password or key - credentials go in the Vault (Settings > Vault), never in ordinary memory")
+      if _CREDENTIAL.search(str(a.get("text", ""))) else (1, "remember a fact"))
     T("memory.correct", "Replace a wrong memory with the right one (keeps the history)", {"id": "memory number", "text": "the corrected fact"},
       lambda id, text: f"corrected: #{id} -> #{app.memory.correct(int(id), text)}", 1)
     T("memory.related", "Memories linked to a memory", {"id": "memory number"},
@@ -1285,6 +1292,39 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         from .core import exam
         return exam.run(app, brain=str(brain).lower() in ("true", "1", "yes"))["summary"]
     T("exam.run", "Run the Jarvis exam: real everyday requests checked against the real routing (brain=true also asks the AI model to pick a tool for each)", {"brain?": "true for the full exam"}, _exam, 1)
+    # ---- task benchmark + learning loop (core/taskbench.py, intel/learnloop.py)
+    def _taskbench(models="", domain="", complexity="", providers=""):
+        from .core import taskbench as tb
+        cases = tb.select(str(domain).split(",") if domain else None, str(complexity).split(",") if complexity else None)
+        if _truthy(models):
+            return tb.render_models(tb.run_models(app, [p.strip() for p in str(providers).split(",") if p.strip()] or None, cases=cases))
+        return tb.render(tb.run_offline(app, cases=cases, label="tool"))
+
+    def _taskbench_history(n=10):
+        from .core import taskbench as tb
+        st = tb.Store(app.db)
+        rows = st.runs(int(_num(n, 10, float)))
+        if not rows:
+            return "No task-benchmark runs stored yet. Say 'run the task benchmark'."
+        out = [f"#{r['id']} {time.strftime('%b %d %H:%M', time.localtime(r['ts']))} {r['mode']:7} {r['provider']}:{r['model'] or '-'} "
+               f"{r['passed']}/{r['total']} v{r['version']}" for r in rows]
+        d = st.diff(rows[1]["id"], rows[0]["id"]) if len(rows) > 1 else None
+        if d:
+            out.append(f"Newest vs previous: regressions {', '.join(d['regressions']) or 'none'}; improvements {', '.join(d['improvements']) or 'none'}")
+        return "\n".join(out)
+    T("bench.tasks", "Run the task benchmark: 100+ realistic Windows requests scored on tool choice, details, safety (risky ones must ask) and "
+      "clarification; stored and compared with the last run. models=true runs the same requests through each available AI model "
+      "(paid providers only if paid calls are allowed, within budget)",
+      {"models?": "true to compare AI models", "domain?": "comma list, e.g. apps,risky", "complexity?": "simple|multi_step|noisy|contextual|risky",
+       "providers?": "comma list of providers for models=true"},
+      _taskbench, lambda a: (2, "asks AI models to pick tools for 100+ requests (metered)") if _truthy(a.get("models", "")) else (1, "routing check, nothing executed"))
+    T("bench.tasks_history", "Past task-benchmark runs and what changed between the last two", {"n?": "how many runs"}, _taskbench_history, 0)
+    T("learning.changes", "What Pakman learned from your corrections: proposed, applied, rolled back (with benchmark scores)", {},
+      lambda: app.learnloop.text(), 0)
+    T("learning.approve", "Apply a learned change (it is checked against the task benchmark and undone at once if anything gets worse)",
+      {"id": "change number"}, lambda id: app.learnloop.apply(int(_num(id, 0, float)), approved=True), 2)
+    T("learning.rollback", "Undo a learned change", {"id": "change number"}, lambda id: app.learnloop.rollback(int(_num(id, 0, float))), 1)
+    T("learning.reject", "Discard a proposed learned change", {"id": "change number"}, lambda id: app.learnloop.reject(int(_num(id, 0, float))), 1)
     def _diag():
         from .winapp import bugreport
         text = bugreport.build(app, None)

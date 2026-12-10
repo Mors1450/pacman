@@ -202,6 +202,8 @@ class PacMan:
         self.traces = Traces(self.db, self.cfg)
         self.orchestrator.traces = self.traces
         self.learning.on_rate = self.traces.rate_last
+        from .intel.learnloop import LearnLoop
+        self.learnloop = LearnLoop(self)                           # corrections in detailed traces -> benchmark-gated, reversible lessons/shortcuts
 
         # security center
         self.filescan = FileScanner(self.cfg, self.db)
