@@ -841,7 +841,7 @@ class RuntimeStartup(PMCase):
                 mock.patch("pacman_ai.app.PacMan.start_voice", lambda self: started.append("voice") or "ok"), \
                 mock.patch("pacman_ai.cli.make_app", lambda prompt_vault=False: self._voice_app()):
             self.assertTrue(rt.start())
-            self.addCleanup(rt.hud.stop)
+            self.addCleanup(rt.close)                               # orb, tray, hotkey, awareness too (they leaked on Windows)
             for _ in range(50):
                 if started:
                     break
@@ -873,7 +873,7 @@ class RuntimeStartup(PMCase):
                 mock.patch("pacman_ai.app.PacMan.start_voice", lambda self: "ok"), \
                 mock.patch("pacman_ai.cli.make_app", lambda prompt_vault=False: self._voice_app()):
             rt.start()
-            self.addCleanup(rt.hud.stop)
+            self.addCleanup(rt.close)                               # orb, tray, hotkey, awareness too (they leaked on Windows)
         self.assertEqual(opened, [])
 
     def test_background_start_without_a_tray_still_shows_the_window(self):
@@ -886,7 +886,7 @@ class RuntimeStartup(PMCase):
                 mock.patch("pacman_ai.app.PacMan.start_voice", lambda self: "ok"), \
                 mock.patch("pacman_ai.cli.make_app", lambda prompt_vault=False: self.make_app()):
             rt.start()
-            self.addCleanup(rt.hud.stop)
+            self.addCleanup(rt.close)                               # orb, tray, hotkey, awareness too (they leaked on Windows)
         self.assertEqual(len(opened), 1)
 
     def test_helper_flag_dispatches_to_the_audio_helper_before_anything_else(self):

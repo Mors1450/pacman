@@ -252,26 +252,8 @@ class Runtime:
         self.app.audit.log("orb", ok=ok, note=self.orb.error)
 
     def quit(self) -> None:
-        self.stop.set()
-        if getattr(self, "morning", None):
-            self.morning.stop()
         try:
-            if self.app and self.app.voice:
-                self.app.voice.stop()
-            if self.app:
-                self.app.stop_services()
-            if self.hud:
-                self.hud.stop()
-            if self.hotkey:
-                self.hotkey.stop()
-            if getattr(self, "orb", None):
-                self.orb.stop()
-            if getattr(self.app, "awareness", None):
-                self.app.awareness.stop()
-            if self.tray:
-                self.tray.stop()
-            if self.window is not None and self.window.poll() is None:
-                self.window.terminate()
+            self.close()
         finally:
             try:
                 from . import selfrepair
@@ -279,6 +261,26 @@ class Runtime:
             except Exception:  # noqa: BLE001
                 pass
             os._exit(0)
+
+    def close(self) -> None:
+        """Stop everything this runtime started (voice, web server, hotkey, orb, awareness, tray, window) without exiting.
+        Each part is stopped on its own, so one that is already gone can't leave the others running."""
+        self.stop.set()
+        app = self.app
+        steps = (lambda: getattr(self, "morning", None) and self.morning.stop(),
+                 lambda: app and app.voice and app.voice.stop(),
+                 lambda: app and app.stop_services(),
+                 lambda: self.hud and self.hud.stop(),
+                 lambda: self.hotkey and self.hotkey.stop(),
+                 lambda: getattr(self, "orb", None) and self.orb.stop(),
+                 lambda: getattr(app, "awareness", None) and app.awareness.stop(),
+                 lambda: self.tray and self.tray.stop(),
+                 lambda: self.window is not None and self.window.poll() is None and self.window.terminate())
+        for step in steps:
+            try:
+                step()
+            except Exception:  # noqa: BLE001
+                pass
 
     def run_forever(self) -> None:
         while not self.stop.is_set():
