@@ -611,6 +611,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _pause_activity(minutes=60):
         return app.activity.pause(_num(minutes, 60, float))
 
+    def _set_autonomy_suggestions(enabled):
+        on = str(enabled).lower() in ("true", "1", "yes", "on")
+        cfg.set("autonomy.suggestions", on)
+        if on and not app.activity.enabled():
+            app.activity.set_enabled(True)
+        return ("Local proactive suggestions are ON. Pakman uses only the foreground app and privacy-filtered window title, through a local model, with a five-minute cooldown. It never acts automatically."
+                if on else "Local proactive suggestions are OFF.")
+
     def _codes(source="screen", path=""):
         if path:
             return app.eyes.scan_codes(os.path.expanduser(path))
@@ -633,8 +641,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"query": "what to look for", "when?": "optional time span"}, lambda query, when="": app.activity.search(query, when), 0, untrusted=True)
     T("autonomy.observe", "Enable or disable visible desktop awareness for autonomous assistance. Opt-in only: observes the foreground app and privacy-filtered window title, publishes context-change events, never captures screenshots/keystrokes/page contents and never takes actions.", {"enabled": "true|false"},
       lambda enabled: app.activity.set_enabled(str(enabled).lower() in ("true", "1", "yes", "on")), 1)
+    T("autonomy.suggestions", "Turn local-only proactive desktop suggestions on or off. When on, Pakman may offer help based only on the foreground app and privacy-filtered window title; it never takes actions.", {"enabled": "true|false"}, _set_autonomy_suggestions, 1)
     T("autonomy.status", "Report whether opt-in desktop observation is running and its privacy boundaries", {},
-      lambda: ("Desktop observation is ON. It sees only the foreground app and privacy-filtered window title; no screenshots, keystrokes or page contents, and it cannot act on its own." if app.activity.enabled() else "Desktop observation is OFF. Pakman is not monitoring foreground windows."), 0)
+      lambda: (("Desktop observation is ON" if app.activity.enabled() else "Desktop observation is OFF")
+               + ("; local-only proactive suggestions are ON" if cfg.get("autonomy.suggestions", False) else "; proactive suggestions are OFF")
+               + ". It observes only the foreground app and privacy-filtered window title; no screenshots, keystrokes or page contents. Suggestions never trigger actions."), 0)
     T("activity.enable", "Turn activity tracking (window titles only) on or off", {"on": "true|false"}, _enable_activity, 1)
     T("activity.pause", "Pause activity tracking for N minutes (0 resumes)", {"minutes?": "default 60"}, _pause_activity, 1)
     T("activity.forget", "Delete the last N minutes of activity records", {"minutes": "how many minutes back"},
