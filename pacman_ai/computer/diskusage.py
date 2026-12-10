@@ -3,7 +3,6 @@ normal approval flow)."""
 from __future__ import annotations
 
 import os
-import shutil
 import time
 from pathlib import Path
 
@@ -87,28 +86,6 @@ def cleanup_places(env=None, home: Path | None = None) -> list[tuple[str, Path]]
 
 
 def cleanup_report() -> str:
-    home = Path.home()
-    deadline = time.time() + 25
-    cands = []
-    for label, p in cleanup_places(home=home):
-        try:
-            if p.exists():
-                cands.append((dir_size(p, deadline), label))
-        except OSError:
-            continue
-    rb, items = recycle_bin()
-    if rb:
-        cands.append((rb, f"Recycle Bin ({items} item{'s' if items != 1 else ''}; empty it from the desktop icon)"))
-    dl = home / "Downloads"
-    if dl.is_dir():
-        cutoff = time.time() - 90 * 86400
-        old = [f for f in dl.iterdir() if f.is_file() and f.stat().st_mtime < cutoff]
-        if old:
-            cands.append((sum(f.stat().st_size for f in old), f"{len(old)} files in Downloads untouched for 90+ days"))
-    cands = [c for c in cands if c[0] > 0]
-    cands.sort(reverse=True)
-    from .sysinfo import system_drive
-    du = shutil.disk_usage(system_drive())
-    head = f"Windows drive: {human_bytes(du.used)} used of {human_bytes(du.total)} ({du.used * 100 // du.total}%), {human_bytes(du.free)} free."
-    body = "\n".join(f"{human_bytes(s):>9}  {l}" for s, l in cands) or "nothing obvious to clean."
-    return head + "\nCleanup candidates (nothing has been deleted):\n" + body + "\nTip: Settings > System > Storage > Storage Sense can do this automatically."
+    """Windows cleanup PROPOSAL (temp files, old downloads, Recycle Bin, large files). Nothing is deleted."""
+    from ..winapp.storage_win import Storage
+    return Storage().proposal()

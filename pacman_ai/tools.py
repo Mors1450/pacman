@@ -1586,6 +1586,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("mistakes.report", "Analyse recurring mistakes and how to avoid them", {}, lambda: app.mistakes.report(), 0)
     T("strategy.report", "What's working: model/tool success rates and suggestions", {}, lambda: app.strategy.report(), 0)
 
+    # ============================================================ DEVICES (displays, audio endpoints, Bluetooth, printers, cameras, storage)
+    from . import devicetools
+    devicetools.register(app, T, read_risk, write_risk)
+
     # ============================================================ EXTENSIBILITY
     T("plugin.list", "List plugins and their state", {}, lambda: app.plugins.describe(), 0)
     if getattr(app, "skillhub", None) is not None:

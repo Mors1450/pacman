@@ -65,6 +65,15 @@ CASES: list[tuple[str, set[str]]] = [
     ("whats playing", {"media.now"}), ("read my notes", {"note.list"}), ("directions to the cn tower", {"maps.open"}),
     ("pull up a map of toronto", {"maps.open"}), ("is my pc running hot", {"system.info"}), ("pull up the weather", {"weather.get"}),
     ("run the task benchmark", {"bench.tasks"}), ("show your learned changes", {"learning.changes"}),
+    # device control (devicetools.py)
+    ("list my monitors", {"display.list"}), ("set the resolution to 1920x1080", {"display.set"}), ("change refresh rate to 144hz", {"display.set"}),
+    ("keep the display settings", {"display.keep"}), ("make display 2 the main display", {"display.primary"}), ("move spotify to display 2", {"window.to_display"}),
+    ("save this layout as coding", {"layout.save"}), ("restore my coding layout", {"layout.restore"}),
+    ("list audio devices", {"audio.devices"}), ("switch audio to headphones", {"audio.set_default"}), ("play a test tone on my headphones", {"audio.test_tone"}),
+    ("list bluetooth devices", {"bluetooth.devices"}), ("list printers", {"printer.list"}), ("show the print queue", {"printer.jobs"}),
+    ("cancel print job 12", {"printer.job"}), ("make hp laserjet my default printer", {"printer.set_default"}), ("do i have a scanner", {"scanner.list"}),
+    ("is my camera blocked", {"camera.list"}), ("list my drives", {"storage.drives"}), ("find duplicate files in my pictures", {"storage.duplicates"}),
+    ("how full is my recycle bin", {"storage.recycle_bin"}),
 ]
 
 

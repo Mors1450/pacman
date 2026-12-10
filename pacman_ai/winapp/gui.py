@@ -356,7 +356,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b)}.get(path), "/api/app/opact": self.opmissions_action}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -747,7 +747,29 @@ class GuiApi:
         # Hardware inventory is read-only; each Windows subsystem reports its own
         # error so a missing printer/camera cmdlet cannot hide audio or storage.
         result["hardware"] = device_inventory.inventory()
+        if os.name == "nt":
+            self._live_device_details(result["hardware"])
         return result
+
+    @staticmethod
+    def _live_device_details(hw: dict) -> None:
+        """Per-monitor facts (Win32_VideoController only knows the GPU's mode) and the camera privacy state. Fast ctypes/registry reads."""
+        errors = hw.setdefault("errors", {})
+        try:
+            from . import displays
+            hw["displays"] = [{"name": f"Display {d['number']}{' (primary)' if d['primary'] else ''}: {d['name']}", "width": d["width"], "height": d["height"],
+                               "refresh_hz": d["hz"], "scale_pct": d["scale_pct"], "orientation": d["orientation"], "primary": d["primary"]}
+                              for d in displays.service().list(False)]
+        except Exception as e:  # noqa: BLE001
+            errors["displays_live"] = f"{type(e).__name__}: {e}"[:200]
+        try:
+            from . import cameras
+            st = cameras.status()
+            hw["camera_privacy"] = st
+            if st.get("supported") and st["privacy"]["blocked"]:
+                errors["cameras"] = "Blocked by Windows privacy settings: " + st["privacy"]["why"]
+        except Exception as e:  # noqa: BLE001
+            errors["camera_privacy"] = f"{type(e).__name__}: {e}"[:200]
 
     def voices(self) -> dict:
         v = self.app.voice
