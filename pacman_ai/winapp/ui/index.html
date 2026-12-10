@@ -136,7 +136,17 @@
         <div class="row"><input id="sc-when" placeholder="When (optional), e.g. every day at 8:00, tomorrow at 9am, in 2 hours" autocomplete="off"><button id="sc-add" class="primary">Schedule</button><button id="sc-now">Do it now</button></div>
         <div id="sc-msg" class="small"></div><div id="sc-list"></div></div>
       <div class="dash"><div class="card"><h3>Autopilot</h3><pre id="ag-auto" class="toolout"></pre></div><div class="card"><h3>Background tasks</h3><pre id="ag-bg" class="toolout"></pre></div>
-      <div class="card"><h3>Missions</h3><pre id="ag-mission" class="toolout"></pre></div><div class="card"><h3>Overnight research</h3><pre id="ag-night" class="toolout"></pre></div></div></section>
+      <div class="card"><h3>Missions</h3><pre id="ag-mission" class="toolout"></pre></div><div class="card"><h3>Overnight research</h3><pre id="ag-night" class="toolout"></pre></div></div>
+      <div class="card"><h3>Operator missions</h3>
+        <div class="dim small">Typed steps with checkpoints. Each step is checked after it runs (verified / failed / unverified). Steps that need your OK wait here with their exact action; approving one approves only that exact action, for 15 minutes.</div>
+        <div id="op-list" aria-live="polite"></div></div>
+      <div class="card"><h3>Standing agents</h3>
+        <div class="dim small">Narrow agents that run on a schedule or when an event happens. They have a budget and their own tools, and anything risky waits for your approval. The same event never starts the same work twice.</div>
+        <div class="row wrap"><input id="sa-name" placeholder="Name, e.g. CI watcher" autocomplete="off" aria-label="Agent name"><input id="sa-purpose" placeholder="Narrow purpose" autocomplete="off" aria-label="Agent purpose">
+          <input id="sa-trigger" placeholder="daily:08:00, every:3600 or an event name" autocomplete="off" aria-label="Agent trigger">
+          <select id="sa-spec" aria-label="Specialist role"><option value="research_agent">Research Agent (read-only)</option><option value="intelligence_analyst">Intelligence Analyst (read-only)</option><option value="verification_agent">Verification Agent (read-only)</option><option value="windows_operator">Windows Operator</option><option value="software_engineer">Software Engineer</option><option value="memory_context">Memory &amp; Context</option></select></div>
+        <div class="row"><input id="sa-task" placeholder="What it does each time" autocomplete="off" aria-label="Agent task"><button id="sa-add" class="primary">Create agent</button></div>
+        <div id="sa-msg" class="small"></div><div id="sa-list"></div></div></section>
     <section id="tab-tasks" class="tabpane"><h2>Tasks</h2><div class="dim small">Everything Pakman is working on or has worked on this session. Running ones can be cancelled.</div><div id="tasklist"></div></section>
     <section id="tab-projects" class="tabpane"><h2>Projects</h2>
       <div class="card"><h3>New project</h3><div class="row"><input id="pj-title" placeholder="Name, e.g. Finish the Pakman website" autocomplete="off"><input id="pj-folder" placeholder="Folder (optional), e.g. C:\Users\you\code\site" autocomplete="off"><button id="pj-add" class="primary">Create</button></div>

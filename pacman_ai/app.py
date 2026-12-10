@@ -270,7 +270,15 @@ class PacMan:
                            lambda: self.guardian.estopped)
         from .core.missions import Missions
         self.missions = Missions(self.db, self.background, self.router, self.bus, self.notifier)
-        self.scheduler.handlers = {"calendar": self._on_calendar_job, "proactive": self._on_proactive_job, "shop": self._on_shop_job, "curiosity": self._on_curiosity_job, "kb": self._on_kb_job, "consolidate": self._on_consolidate_job, "school": self._on_school_job, "reminder": self._on_reminder, "health": self._on_health_job, "integrity": self._on_integrity_job, "focus": self._on_focus_job, "index": self._on_index_job, "lectures": self._on_lectures_job, "termwatch": self._on_termwatch_job, "overnight": self._on_overnight_job, "selftrain": self._on_selftrain_job, "autobackup": self._on_autobackup_job, "learnreport": self._on_learnreport_job, "prompt": self._on_prompt_job, "command": self._on_command_job}
+        # typed operator missions (ActionSpec steps, approvals bound to exact args, verification) + specialists + standing agents
+        from .security.grants import GrantStore
+        from .core.missionrt import MissionRuntime
+        from .core.standing import StandingAgents
+        self.grants = GrantStore(self.db, self.audit)
+        self.opmissions = MissionRuntime(self.db, self.cfg, self.registry, self.guardian, self.orchestrator, self.board, self.bus, self.audit,
+                                         self.grants, broker=self.broker, notifier=self.notifier, router=self.router)
+        self.standing = StandingAgents(self.db, self.opmissions, self.bus, self.audit, estopped=lambda: self.guardian.estopped)
+        self.scheduler.handlers = {"calendar": self._on_calendar_job, "proactive": self._on_proactive_job, "shop": self._on_shop_job, "curiosity": self._on_curiosity_job, "kb": self._on_kb_job, "consolidate": self._on_consolidate_job, "school": self._on_school_job, "reminder": self._on_reminder, "health": self._on_health_job, "integrity": self._on_integrity_job, "focus": self._on_focus_job, "index": self._on_index_job, "lectures": self._on_lectures_job, "termwatch": self._on_termwatch_job, "overnight": self._on_overnight_job, "selftrain": self._on_selftrain_job, "autobackup": self._on_autobackup_job, "learnreport": self._on_learnreport_job, "prompt": self._on_prompt_job, "command": self._on_command_job, "standing": lambda job: self.standing.tick()}
 
         # intelligence & extensibility
         self.research = Research(self.cfg, self.vault, self.router, self.bus)
@@ -328,6 +336,8 @@ class PacMan:
             self.scheduler.add("self-training", "selftrain", "every:1800")          # does nothing unless selftrain.enabled and everything is ready
         if "learnreport" not in kinds:
             self.scheduler.add("weekly-learning", "learnreport", "daily:09:15")
+        if "standing" not in kinds:
+            self.scheduler.add("standing-agents", "standing", "every:60")             # one cheap query a minute; event triggers need no polling
         if "termwatch" not in kinds:
             self.scheduler.add("terminal-watch", "termwatch", "every:20")
         if "focus" not in kinds:
@@ -422,7 +432,7 @@ class PacMan:
             from .core.orchestrator import RunResult as _RR
             if source == "user":
                 self.mood.hear(prompt)                     # typed text: words only (voice requests were heard with their audio already)
-            for handler in (self.autopilot.command, self._nudge_command):       # only YOUR words can approve a checkpoint or mute a reminder
+            for handler in (self.autopilot.command, self.opmissions.command, self._nudge_command):       # only YOUR words can approve a checkpoint or mute a reminder
                 try:
                     said = handler(prompt)
                 except Exception:  # noqa: BLE001
@@ -457,6 +467,11 @@ class PacMan:
                 self.remote.start()
             except Exception as e:  # noqa: BLE001 - no network / port taken: say so, keep running
                 self.audit.log("companion_start_failed", error=str(e)[:200])
+        if automation and self.cfg.get("missions.auto_resume", True):
+            try:                             # typed missions paused by a restart continue; completed steps are never re-run
+                self.opmissions.resume_interrupted()
+            except Exception as e:  # noqa: BLE001
+                self.audit.log("mission_resume_error", error=f"{type(e).__name__}: {e}")
         self.history.start()                 # no-op unless you turned clipboard/screen history on
         if self.cfg.get("presence.enabled", True) and (self.cfg.get("voice.wake_free", False) or self.cfg.get("nudges.breaks", True)):
             self.presence.start()            # one cheap idle-time reading every 30 s (needs xprintidle)

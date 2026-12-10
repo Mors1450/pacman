@@ -361,8 +361,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return out
 
     T("mission.start", "Run several independent parts of a big goal IN PARALLEL and merge the results (research three things, check several folders...)",
-      {"goal": "the overall goal", "parts?": "optional: the parts, separated by ';' (otherwise I split it myself)"},
-      lambda goal, parts="": _mission_start(goal, parts), 1)
+      {"goal": "the overall goal", "parts?": "optional: the parts, separated by ';' (otherwise I split it myself)",
+       "read_only?": "true only if every part just looks things up (no changes): then a part that hits a temporary error is retried automatically"},
+      lambda goal, parts="", read_only="": _mission_start(goal, parts, _truthy(read_only)), 1)
     T("mission.status", "Progress and results of a parallel mission (no id = recent missions)", {"id?": "mission number"},
       lambda id="": app.missions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
     T("mission.cancel", "Stop a running parallel mission", {"id": "mission number"}, lambda id: app.missions.cancel(int(id)), 1)
@@ -374,8 +375,53 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (3, "explicitly rerun interrupted mission work that may already have performed actions")
       if _truthy(a.get("retry_interrupted", False)) else 1)
 
-    def _mission_start(goal, parts):
-        r = app.missions.start(goal, [p.strip() for p in parts.split(";")] if parts.strip() else None)
+    # ---- typed operator missions, specialists and standing agents (core/missionrt.py, core/specialists.py, core/standing.py).
+    # Approving a parked step is NOT a tool: only your own words ("approve step 2 of mission 5") or the Agents page can do it.
+    def _op_start(objective, specialist="operator"):
+        sp = specialist.strip() or "operator"
+        steps = app.opmissions.propose(objective, sp)
+        mid = app.opmissions.create(objective, steps, specialist=sp, interactive=True, start=True)
+        return f"Operator mission #{mid} started with {len(steps)} typed step(s) as the {SP_get(sp).label}. Check it with op.status."
+
+    def _op_delegate(task, specialist, objective="", must_include=""):
+        cons = {"must_include": [x.strip() for x in must_include.split(";") if x.strip()]} if must_include.strip() else {}
+        mid = app.opmissions.delegate(task, specialist, objective=objective, constraints=cons, interactive=True)
+        return f"Delegated to the {SP_get(specialist).label} as mission #{mid}; the objective and constraints go with it. Check it with op.status."
+
+    def SP_get(sid):
+        from .core.specialists import get as _g
+        return _g(sid)
+
+    def _agent_create(name, purpose, trigger, task, specialist="researcher"):
+        trig = {"schedule": trigger.strip()} if re.match(r"^(?:daily|weekdays|weekly|every):", trigger.strip()) else {"event": trigger.strip()}
+        aid = app.standing.create(name, purpose, [trig], specialist=specialist or "researcher", task=task)
+        return f"Standing agent #{aid} '{name}' created ({specialist}, {trigger}). Anything risky it needs waits for your approval."
+
+    T("op.start", "Carry out an objective as a durable OPERATOR MISSION: typed steps, checkpoints that survive restarts, verification of each step, "
+      "approvals bound to the exact action. Owned by one team role: windows_operator, software_engineer, research_agent, intelligence_analyst, verification_agent",
+      {"objective": "what must be true when it's done", "specialist?": "windows_operator (default) | software_engineer | research_agent | intelligence_analyst | verification_agent"},
+      lambda objective, specialist="windows_operator": _op_start(objective, specialist), 2)
+    T("op.delegate", "Hand one sub-task to a specialist team role (software_engineer, research_agent, windows_operator, intelligence_analyst, "
+      "verification_agent, memory_context) with its own tools, budget and limits; the overall objective and constraints travel with it and its result is checked",
+      {"task": "the sub-task", "specialist": "software_engineer | research_agent | windows_operator | intelligence_analyst | verification_agent | memory_context",
+      "objective?": "the overall objective", "must_include?": "optional: patterns the result must contain, separated by ';'"},
+      lambda task, specialist, objective="", must_include="": _op_delegate(task, specialist, objective, must_include), 2)
+    T("op.status", "Operator missions: steps, states, verification evidence and what's waiting for approval (no id = recent)", {"id?": "mission number"},
+      lambda id="": app.opmissions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
+    T("op.cancel", "Cancel an operator mission (queued, running or waiting)", {"id": "mission number"}, lambda id: app.opmissions.cancel(int(id)), 1)
+    T("agent.list", "Standing agents (scheduled/continuous): purpose, trigger, state, runs today and last result", {},
+      lambda: app.standing.status_text(), 0)
+    T("agent.create", "Create a standing agent with a narrow purpose that runs on a schedule (daily:08:00, every:3600) or an event name; "
+      "it can never take a risky action without your approval", {"name": "short name", "purpose": "its narrow purpose", "trigger": "schedule or event name",
+      "task": "what it does each time", "specialist?": "research_agent (default) | windows_operator | software_engineer | intelligence_analyst | verification_agent"},
+      lambda name, purpose, trigger, task, specialist="researcher": _agent_create(name, purpose, trigger, task, specialist), 3)
+    T("agent.pause", "Pause a standing agent", {"name": "agent name or number"}, lambda name: app.standing.set_state(name, "paused"), 1)
+    T("agent.resume", "Turn a paused or disabled standing agent back on", {"name": "agent name or number"}, lambda name: app.standing.set_state(name, "on"), 1)
+    T("agent.delete", "Delete a standing agent (its run history is kept)", {"name": "agent name or number"}, lambda name: app.standing.delete(name), 2)
+    T("agent.run", "Run a standing agent once now", {"name": "agent name or number"}, lambda name: app.standing.run_now(name), 2)
+
+    def _mission_start(goal, parts, read_only=False):
+        r = app.missions.start(goal, [p.strip() for p in parts.split(";")] if parts.strip() else None, read_only=read_only)
         n = len(r["parts"])
         return f"Mission #{r['id']} started with {n} part{'s' if n != 1 else ''} running at the same time. Check it with mission.status."
 

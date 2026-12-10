@@ -75,6 +75,16 @@ The repository now contains `pacman_ai/core/agent_team.py`, which provides:
 
 This is the coordination foundation, not the complete seven-worker runtime. It does not create separate model sessions, dispatch worker tools, or run dependency-aware tasks through a persisted graph in the mission database. The legacy mission runner still launches independent parts directly through the background pool; it is not yet governed by `MissionGraph`. Independent real-world verification is still a planned role workflow, not an automated guarantee. The existing orchestrator remains the sole model/tool execution path; Guardian, approvals, audit and Emergency Stop remain authoritative. Do not present this foundation as seven autonomous agents already operating.
 
+## Execution scopes and persistence (operator missions)
+
+`core/specialists.py` gives six of the canonical roles a real execution scope (allowed tool patterns, budget, prompt; read-only for
+roles whose manifest says `read`); the Mission Director has no tool scope because `core/missionrt.py` is the director. Scopes are
+enforced in `ext/registry.py` before the Guardian and can only narrow permissions. `core/missionrt.py` persists every step in SQLite,
+builds a `MissionGraph` from the persisted steps for validation and status, and restores after a restart through
+`MissionGraph.from_snapshot` + `retry()`, so the explicit `retry_safe` boolean and the attempt budget decide what may re-run.
+Delegated steps run one at a time per mission (bounded by `missions.max_running` missions); separate concurrent model sessions per role
+are still not implemented. Evidence so far: portable unit tests only.
+
 ## Definition of done
 
 The seven roles are not considered implemented until end-to-end Windows tests prove delegation, handoff, dependency ordering, concurrency limits, permission enforcement, cancellation, restart recovery, retry bounds, independent verification and truthful user reporting. A role name, prompt or dashboard card alone is not an agent system.

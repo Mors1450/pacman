@@ -13,10 +13,15 @@ import threading
 import time
 
 from ..util import short
+from .actions import RetryPolicy, classify_error
 from .agents import AgentDirector
 from .agent_team import role_for_choice
 
 MAX_PARTS = 5
+PART_STATES = ("queued", "running", "interrupted", "done", "failed", "cancelled")
+RESUME_NOTE = ("\n\nNOTE: an earlier attempt at this part was interrupted (Pakman stopped or crashed) and may already have done some of it. "
+               "Check the current state first and do NOT repeat anything that already took effect (a sent message, a deletion, a purchase, "
+               "a submitted form). If you can't tell whether it happened, say so instead of doing it again.")
 
 
 def split_parts(goal: str) -> list[str]:
@@ -47,10 +52,14 @@ def parse_plan(text: str) -> list[str]:
 
 
 class Missions:
-    def __init__(self, db, background, router, bus, notifier=None):
+    def __init__(self, db, background, router, bus, notifier=None, policy: RetryPolicy | None = None):
         self.db, self.bg, self.router, self.bus, self.notifier = db, background, router, bus, notifier
         self.agent_director = AgentDirector()
+        # Explicit retry policy: only read-only (idempotent) parts are retried automatically, only for transient errors,
+        # at most `max_attempts` runs with exponential backoff. A retry you ask for is still capped at `hard_cap` runs.
+        self.policy = policy or RetryPolicy(max_attempts=2, base_s=2.0)
         self._lock = threading.RLock()                     # re-entrant: _persist takes it, and callers may already hold it
+        self._timers: dict[tuple, threading.Timer] = {}
         self.live: dict[int, dict] = {}
         db.script("""CREATE TABLE IF NOT EXISTS missions(id INTEGER PRIMARY KEY, goal TEXT, status TEXT, result TEXT, parts TEXT, ts REAL);""")
         # A running worker lives only in this process. On restart its job ID is stale;
@@ -67,6 +76,30 @@ class Missions:
         bus.subscribe(self._on_event)
 
     @staticmethod
+    def verify_checkpoints(parts: list[dict], mission_status: str) -> list[str]:
+        """Check saved part checkpoints for consistency and repair them conservatively, so a resume never trusts a
+        corrupt or impossible record. Returns what was repaired (empty = all consistent)."""
+        fixed = []
+        for i, p in enumerate(parts, 1):
+            st = p.get("status")
+            if st not in PART_STATES:
+                p["status"], p["checkpoint"], p["bid"] = "interrupted", "interrupted", None
+                fixed.append(f"part {i}: unknown state '{st}' treated as interrupted")
+            elif st == "done" and p.get("checkpoint") != "completed":
+                if str(p.get("result", "")).strip():
+                    p["checkpoint"] = "completed"
+                else:                                         # 'done' with no result was never confirmed: don't trust it
+                    p["status"], p["checkpoint"] = "interrupted", "interrupted"
+                    fixed.append(f"part {i}: marked done without a result, so it will be checked again")
+            elif st == "running" and mission_status != "running":
+                p["status"], p["checkpoint"], p["bid"] = "interrupted", "interrupted", None
+                fixed.append(f"part {i}: was running in a mission that is {mission_status}")
+            if int(p.get("attempts", 0) or 0) < 0:
+                p["attempts"] = 0
+            p["retry_safe"] = p.get("retry_safe") is True
+        return fixed
+
+    @staticmethod
     def _decode_parts(raw, mission_status="running") -> list[dict]:
         try:
             values = json.loads(raw or "[]")
@@ -78,7 +111,8 @@ class Missions:
                 out.append({"prompt": item, "bid": None, "status": "interrupted" if mission_status == "running" else mission_status,
                             "result": "", "attempts": 0, "checkpoint": "interrupted"})
             elif isinstance(item, dict) and str(item.get("prompt", "")).strip():
-                part = {"prompt": str(item["prompt"]), "bid": item.get("bid"), "status": str(item.get("status", "queued")),
+                # background job ids are per-process counters: a saved id would collide with a new job after a restart
+                part = {"prompt": str(item["prompt"]), "bid": None, "status": str(item.get("status", "queued")),
                         "result": str(item.get("result", "")), "attempts": int(item.get("attempts", 0) or 0),
                         "checkpoint": str(item.get("checkpoint", item.get("status", "queued"))),
                         "retry_safe": item.get("retry_safe") is True,
@@ -110,7 +144,9 @@ class Missions:
         return parts
 
     # ---- running
-    def start(self, goal: str, parts: list[str] | None = None) -> dict:
+    def start(self, goal: str, parts: list[str] | None = None, read_only: bool = False) -> dict:
+        """read_only=True declares that the parts only look things up (no side effects), so a part that fails with a
+        transient error may be retried automatically under the retry policy. Default: no automatic retries."""
         if threading.current_thread().name.startswith("pacman-bg"):
             raise RuntimeError("a mission part can't start another mission")
         goal = goal.strip()
@@ -120,7 +156,7 @@ class Missions:
         if len(parts) < 2:
             parts = [goal]                                       # not splittable: run as one background task
         saved_parts = [{"prompt": p, "bid": None, "status": "queued", "result": "", "attempts": 0,
-                        "checkpoint": "queued", "retry_safe": False} for p in parts]
+                        "checkpoint": "queued", "retry_safe": read_only is True} for p in parts]
         mid = self.db.run("INSERT INTO missions(goal,status,result,parts,ts) VALUES (?,?,?,?,?)",
                           (goal[:500], "running", "", json.dumps(saved_parts), time.time()))
         m = {"id": mid, "goal": goal, "parts": saved_parts, "status": "running", "result": ""}
@@ -142,14 +178,17 @@ class Missions:
                 part["specialist_id"] = choice.id
                 if role is not None:
                     part["role_id"], part["role_name"] = role.id, role.name
-            if part["status"] != "queued" and not (part["status"] == "interrupted" and part.get("retry_safe") is True):
+            if mission["status"] != "running" or (part["status"] != "queued" and not (part["status"] == "interrupted" and part.get("retry_safe") is True)):
                 continue
+            if part["status"] == "interrupted" or part.get("checkpoint") == "retry_explicitly_requested":
+                part["after_interrupt"] = True                    # it may have half-happened: the worker is told to check first
             part["status"], part["checkpoint"], part["bid"] = "running", "launched", None
             part["attempts"] = int(part.get("attempts", 0)) + 1
             part["started_at"] = time.time()
             self._persist(mission)
+            prompt = part["prompt"] + (RESUME_NOTE if part.pop("after_interrupt", False) else "")
             try:
-                part["bid"] = self.bg.start(part["prompt"], source="background")
+                part["bid"] = self.bg.start(prompt, source="background")
                 launched += 1
             except Exception as exc:  # one worker launch failure must not discard the other checkpoints
                 part["status"], part["checkpoint"] = "failed", "launch_failed"
@@ -157,7 +196,9 @@ class Missions:
             self._persist(mission)
         # Reconcile workers that completed before their event subscription observed the ID.
         for part in parts:
-            self._sync(part)
+            if part["status"] == "running":
+                self._sync(part)
+                self._maybe_retry(mission, part)
         self._persist(mission)
         return launched
 
@@ -172,6 +213,9 @@ class Missions:
                        "result": row["result"], "parts": self._decode_parts(row["parts"], row["status"])}
             with self._lock:
                 self.live[int(mid)] = mission
+        if mission["status"] == "cancelled":
+            return f"Mission #{mid} was cancelled; start it again as a new mission if you still want it."
+        repaired = self.verify_checkpoints(mission["parts"], mission["status"])
         if mission["status"] == "running":
             # A same-process worker may still be active; do not duplicate it.
             for part in mission["parts"]:
@@ -180,9 +224,13 @@ class Missions:
                     return f"Mission #{mid} is already running."
                 if part["status"] == "running" and not job:
                     part["status"], part["checkpoint"], part["bid"] = "interrupted", "interrupted", None
+        capped = 0
         if retry_failed:
             for part in mission["parts"]:
                 if part["status"] == "failed":
+                    if not self.policy.may_retry_explicitly(part.get("attempts", 0)):
+                        capped += 1                               # bounded: a part can't be retried forever
+                        continue
                     part["status"], part["checkpoint"], part["bid"] = "queued", "retry_queued", None
                     part["result"] = ""
         if retry_interrupted:
@@ -191,9 +239,10 @@ class Missions:
                     part["status"], part["checkpoint"], part["bid"] = "queued", "retry_explicitly_requested", None
         pending = [p for p in mission["parts"] if p["status"] == "queued" or
                    (p["status"] == "interrupted" and p.get("retry_safe") is True)]
+        cap_note = f" {capped} failed part(s) already ran {self.policy.hard_cap} times and won't be retried again." if capped else ""
         if not pending:
             notes = []
-            if any(p["status"] == "failed" for p in mission["parts"]):
+            if any(p["status"] == "failed" for p in mission["parts"]) and not retry_failed:
                 notes.append("failed parts need retry_failed=true")
             if any(p["status"] == "interrupted" for p in mission["parts"]):
                 notes.append("interrupted parts may have already performed actions; review them and pass retry_interrupted=true to rerun")
@@ -201,7 +250,9 @@ class Missions:
             if any(p["status"] == "interrupted" for p in mission["parts"]) and mission["status"] == "running":
                 mission["status"] = "interrupted"
                 self._persist(mission)
-            return f"Mission #{mid} has no safe unfinished parts to resume.{suffix}"
+            elif repaired:
+                self._persist(mission)
+            return f"Mission #{mid} has no safe unfinished parts to resume.{suffix}{cap_note}"
         mission["status"] = "running"
         mission["result"] = ""
         launched = self._launch(mission, pending)
@@ -211,7 +262,8 @@ class Missions:
         if retry_interrupted:
             kinds.append("explicitly retried interrupted")
         kind = " and ".join(kinds)
-        return f"Resumed mission #{mid}: restarted {launched} {kind} part(s); completed checkpoints were preserved."
+        fix = f" Checkpoint check: {'; '.join(repaired)}." if repaired else ""
+        return f"Resumed mission #{mid}: restarted {launched} {kind} part(s); completed checkpoints were preserved.{cap_note}{fix}"
 
 
 
@@ -223,6 +275,9 @@ class Missions:
             part["finished_at"] = time.time()
 
     def _on_event(self, ev: dict) -> None:
+        if ev.get("kind") == "estop":
+            self.cancel_all()
+            return
         if ev.get("kind") != "background_done":
             return
         with self._lock:
@@ -230,12 +285,37 @@ class Missions:
         for m in ms:
             hit = False
             for part in m["parts"]:
-                if part["bid"] == ev.get("id"):
+                if part["status"] == "running" and part["bid"] is not None and part["bid"] == ev.get("id"):
                     self._sync(part)
                     hit = True
+                    self._maybe_retry(m, part)
             if hit:
                 self._persist(m)
                 self._check_done(m)
+
+    def _maybe_retry(self, m: dict, part: dict) -> None:
+        """Automatic retry under the explicit policy: idempotent parts, transient errors, bounded attempts, backoff."""
+        if part["status"] != "failed" or m["status"] != "running":
+            return
+        kind = classify_error(part.get("result", ""))
+        if not self.policy.should_retry(part.get("attempts", 0), kind, part.get("retry_safe") is True):
+            return
+        delay = self.policy.delay(part.get("attempts", 0))
+        part["status"], part["checkpoint"], part["bid"] = "queued", "retry_scheduled", None
+        part["last_error"] = short(part.get("result", ""), 300)
+        part["result"] = ""
+
+        def fire():
+            with self._lock:
+                self._timers.pop((m["id"], id(part)), None)
+            if m["status"] == "running" and part["status"] == "queued":
+                self._launch(m, [part])
+                self._check_done(m)
+        t = threading.Timer(delay, fire)
+        t.daemon = True
+        with self._lock:
+            self._timers[(m["id"], id(part))] = t
+        t.start()
 
     def _check_done(self, m: dict) -> None:
         with self._lock:
@@ -246,6 +326,9 @@ class Missions:
             final = "done" if ok == len(m["parts"]) else ("failed" if ok == 0 else "partial")
         result = self._merge(m)
         with self._lock:                                    # status, result and the saved row change together: nobody sees "done" in memory
+            if m["status"] != "running":                    # cancelled (or Emergency Stop) while merging: that decision wins
+                m.pop("_finishing", None)
+                return
             m["result"], m["status"] = result, final        # while the database (and a restart) still says "running"
             m.pop("_finishing", None)
             self._persist(m)
@@ -253,14 +336,14 @@ class Missions:
         if self.notifier:
             self.notifier.send("Mission finished", f"{short(m['goal'], 60)}: {m['status']}", "normal")
 
-    def _merge(self, m: dict) -> str:
+    def _merge(self, m: dict, use_model: bool = True) -> str:
         sections = []
         for i, p in enumerate(m["parts"], 1):
-            mark = {"done": "", "failed": " (FAILED)", "running": " (unfinished)"}.get(p["status"], "")
+            mark = {"done": "", "failed": " (FAILED)", "running": " (unfinished)", "cancelled": " (CANCELLED)"}.get(p["status"], "")
             owner = f" [{p['role_name']}]" if p.get("role_name") else ""
             sections.append(f"[{i}]{owner} {short(p['prompt'], 90)}{mark}\n{p['result'].strip() or '(no result)'}")
         body = "\n\n".join(sections)
-        if len(m["parts"]) > 1 and sum(len(p["result"]) for p in m["parts"]) > 400:
+        if use_model and len(m["parts"]) > 1 and sum(len(p["result"]) for p in m["parts"]) > 400:
             try:
                 comp = self.router.complete(
                     [{"role": "user", "content": f"Goal: {m['goal']}\n\nResults from parallel workers:\n{body[:9000]}\n\n"
@@ -301,8 +384,36 @@ class Missions:
         return "\n".join(lines)
 
     def cancel(self, mid: int) -> str:
-        m = self.live.get(int(mid))
-        if not m or m["status"] != "running":
+        """Cancel a running OR interrupted mission. The cancellation is persisted: unfinished parts become 'cancelled',
+        scheduled retries are dropped, running workers are told to stop, and a cancelled mission can't be resumed."""
+        mid = int(mid)
+        m = self.live.get(mid)
+        if m is None:
+            row = self.db.one("SELECT * FROM missions WHERE id=?", (mid,))
+            if not row:
+                return f"No mission #{mid}."
+            m = {"id": row["id"], "goal": row["goal"], "status": row["status"], "result": row["result"],
+                 "parts": self._decode_parts(row["parts"], row["status"])}
+        if m["status"] not in ("running", "interrupted"):
             return f"Mission #{mid} isn't running."
-        n = sum(1 for p in m["parts"] if p["bid"] and self.bg.cancel(p["bid"]))
-        return f"Asked {n} part(s) of mission #{mid} to stop."
+        with self._lock:
+            m["status"] = "cancelled"
+            for key in [k for k in self._timers if k[0] == mid]:
+                self._timers.pop(key).cancel()
+        n = 0
+        for p in m["parts"]:
+            if p["status"] == "running" and p.get("bid") and self.bg.cancel(p["bid"]):
+                n += 1
+            if p["status"] in ("queued", "interrupted", "running"):
+                p["status"], p["checkpoint"] = "cancelled", "cancelled"
+        m["result"] = self._merge(m, use_model=False)
+        self._persist(m)
+        self.bus.publish("mission_done", id=mid, status="cancelled", goal=short(m["goal"], 80))
+        return f"Mission #{mid} cancelled; asked {n} running part(s) to stop."
+
+    def cancel_all(self) -> int:
+        """Emergency Stop: cancel every running or interrupted mission."""
+        ids = [r["id"] for r in self.db.query("SELECT id FROM missions WHERE status IN ('running','interrupted')")]
+        for i in ids:
+            self.cancel(i)
+        return len(ids)

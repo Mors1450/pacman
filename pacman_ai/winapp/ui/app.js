@@ -1143,3 +1143,42 @@ $('screen-music-play').onclick=async()=>{
   }catch(e){ $('screen-quick-status').textContent=e.message }
 };
 showTab('pakman'); $('jv-ask').focus();
+
+// ---- operator missions and standing agents (Agents page). Every button calls a real runtime action; text via textContent only.
+async function loadOps(){
+  let d; try{ d=await api('/api/app/opmissions') }catch(e){ return }
+  const box=$('op-list'); clear(box);
+  if(!d.missions.length) box.append(el('div','dim small','No operator missions yet.'));
+  for(const m of d.missions){
+    const card=el('div','secrow'); const t=el('div');
+    t.append(el('div',null,'#'+m.id+' ['+m.status+'] '+m.objective), el('div','dim small',m.specialist+' · '+m.actions_used+'/'+(m.budget.max_actions||'?')+' actions'+(m.note?' · '+m.note:'')));
+    for(const s of m.steps){
+      const row=el('div','small'); const v=s.verification?(' · '+s.verification.status):'';
+      row.append(el('span',null,s.idx+'. ['+s.status+v+'] '+s.label+(s.error?' - '+s.error:'')));
+      if(s.status==='awaiting_approval'){
+        const ok=el('button','mini primary','Approve'); ok.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'approve',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
+        const no=el('button','mini ghost','Reject'); no.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'reject',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
+        row.append(ok,no) }
+      if(s.status==='uncertain'){
+        for(const how of ['done','retry','skip']){ const b=el('button','mini ghost','It '+(how==='done'?'happened':how==='retry'?'didn\'t happen: retry':'skip')); b.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resolve',id:m.id,step:s.idx,how})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) } }
+      t.append(row) }
+    card.append(t);
+    if(['queued','running','verifying','awaiting_approval','paused','blocked','drafted'].includes(m.status)){ const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'cancel',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(c) }
+    if(m.status==='paused'){ const r=el('button','mini','Resume'); r.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resume',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(r) }
+    box.append(card) }
+  const ab=$('sa-list'); clear(ab);
+  if(!d.agents.length) ab.append(el('div','dim small','No standing agents yet.'));
+  for(const a of d.agents){
+    const row=el('div','secrow'); const t=el('div'); const trig=a.triggers.map(x=>x.schedule||('on '+x.event)).join(', ');
+    const last=a.last_run?(' · last: '+a.last_run.outcome+(a.last_run.mission_id?' (#'+a.last_run.mission_id+')':'')):'';
+    t.append(el('div',null,a.name+' ['+a.state+'] · '+a.specialist), el('div','dim small',a.purpose+' · '+trig+' · '+a.runs_today+' run(s) today'+last));
+    row.append(t);
+    const acts=a.state==='on'?[['pause','Pause'],['run','Run now']]:[['on','Turn on']];
+    for(const [act,label] of acts.concat([['disabled','Disable'],['delete','Delete']])){ if(act==='disabled'&&a.state==='disabled') continue;
+      const b=el('button','mini ghost',label); b.onclick=async()=>{ if(act==='delete'&&b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Really delete?'; return } try{ toast((await post('/api/app/opact',{action:'agent_'+act,agent:a.id})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) }
+    ab.append(row) }
+}
+$('sa-add').onclick=async()=>{ try{ const r=await post('/api/app/opact',{action:'agent_create',name:$('sa-name').value.trim(),purpose:$('sa-purpose').value.trim(),trigger:$('sa-trigger').value.trim(),task:$('sa-task').value.trim(),specialist:$('sa-spec').value});
+  $('sa-msg').textContent=r.message; for(const k of ['sa-name','sa-purpose','sa-trigger','sa-task']) $(k).value='' }catch(e){ $('sa-msg').textContent=e.message } loadOps() };
+document.querySelector('[data-tab=agents]').addEventListener('click',loadOps);
+$('ag-refresh').addEventListener('click',loadOps);

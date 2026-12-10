@@ -48,6 +48,7 @@ class CallContext:
     source: str = "user"
     task_id: int | None = None
     tainted: bool = False
+    scope: Any = None                           # core.specialists.Scope: a delegated agent's tool/path/domain/budget limits (narrows only)
 
 
 CORE_TOOLS = ("fs.read", "fs.list", "browser.search", "browser.fetch", "memory.add",
@@ -193,6 +194,11 @@ class ToolRegistry:
             return ToolResult(False, f"missing arguments for {name}: {', '.join(missing)}. Expected: {tool.params}")
         clean = {k: v for k, v in args.items() if k in tool.all_args()}
         summary = short(redact(f"{name} {clean}"), 300)
+        if ctx.scope is not None:                      # a specialist/standing agent: its tool set, folders, websites and budget come first
+            why = ctx.scope.admit(name, clean)
+            if why:
+                self.audit.log("tool_out_of_scope", tool=name, args=clean, reason=why, source=ctx.source, task=ctx.task_id)
+                return ToolResult(False, f"REFUSED (outside this agent's scope): {why}. Do not try to work around this.", denied=True)
         if ctx.source == "voice_guest":                # a voice that isn't the owner's: only a short allow-list, whatever the tool's risk
             from ..security.voiceprint import GUEST_TOOLS
             if name not in GUEST_TOOLS:
