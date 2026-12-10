@@ -492,7 +492,7 @@ class PacMan:
                 self.audit.log("mission_resume_error", error=f"{type(e).__name__}: {e}")
         self.history.start()                 # no-op unless you turned clipboard/screen history on
         if self.cfg.get("presence.enabled", True) and (self.cfg.get("voice.wake_free", False) or self.cfg.get("nudges.breaks", True)):
-            self.presence.start()            # one cheap idle-time reading every 30 s (needs xprintidle)
+            self.presence.start()            # one cheap Windows idle-time reading every 30 s
         self.activity.start()                # no-op unless you turned activity tracking on
         if security:
             self.evolve.start()              # the standing job: keep finding and fixing what's weak, and keep learning

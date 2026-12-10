@@ -263,8 +263,7 @@ class AdvancedScreenAgent(PMCase):
         agent.tree = lambda screen: [button]
         agent.authorize_action = lambda label: True
         agent.run("click the Save button", max_steps=2)
-        expected = "ui.invoke" if os.name == "nt" else "ui.click"
-        self.assertEqual(calls[0][0], expected)
+        self.assertEqual(calls[0][0], "ui.invoke")                           # native UI Automation pattern, not a pixel click
 
 
     def test_user_stop_cancels_the_screen_action_loop(self):

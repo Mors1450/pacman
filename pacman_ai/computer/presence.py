@@ -9,7 +9,6 @@ Two signals, both local:
 from __future__ import annotations
 
 import os
-import shutil
 import threading
 import time
 
@@ -30,7 +29,7 @@ class Presence:
 
     # ---- signals
     def idle_known(self) -> bool:
-        return self._idle is not None or os.name == "nt" or bool(shutil.which("xprintidle"))
+        return self._idle is not None or os.name == "nt"
 
     def _idle_secs(self) -> float | None:
         if self._idle is not None:
@@ -38,7 +37,7 @@ class Presence:
                 return float(self._idle())
             except Exception:  # noqa: BLE001
                 return None
-        if os.name != "nt" and not shutil.which("xprintidle"):
+        if os.name != "nt":
             return None
         from . import clipboard
         try:
@@ -101,10 +100,10 @@ class Presence:
     def minutes_since_break(self) -> float:
         return (self.now() - self.last_break) / 60
 
-    # ---- background sampler (cheap: one xprintidle call every 30 s)
+    # ---- background sampler (cheap: one GetLastInputInfo reading every 30 s)
     def start(self) -> str:
         if not self.cfg.get("presence.enabled", True) or not (self.idle_known() or self.cfg.get("presence.camera", False)):
-            return "presence sensing unavailable (install xprintidle)"
+            return "presence sensing unavailable (turned off, or Windows didn't report idle time)"
         if self._thread and self._thread.is_alive():
             return "presence sensing running"
         self._stop.clear()

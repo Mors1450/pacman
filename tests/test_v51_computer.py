@@ -180,7 +180,7 @@ class Agent(PMCase):
         a, b = png(), png(rect=(10, 10, 40, 30))
         ag, router, done = self.make([{"action": "click_element", "id": 1, "why": "save"}, {"action": "done", "summary": "ok"}], [a, a, b], elements=els)
         self.assertIn("Done", ag.run("save the file"))
-        self.assertEqual(done[0][0], "ui.click")                                   # UI Automation first: clicks the real control by name
+        self.assertEqual(done[0][0], "ui.invoke")                                  # UI Automation pattern on the real control, by name
         self.assertEqual(done[0][1]["name"], "Save")
         self.assertIn("[1] push button 'Save'", router.systems[0])
         self.assertIn("click_element", router.systems[0])

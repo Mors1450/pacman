@@ -904,10 +904,6 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("window.arrange", "Move/resize a window: maximize, restore, minimize, fullscreen, left, right, top, bottom, center, monitor (to the other screen), close", {"action": "what to do", "title?": "window title (default: the active window)"},
       lambda action, title="": desk.window(action, title), 1)
     def _side_by_side(left, right):
-        if os.name != "nt":
-            desk.window("left", left)
-            desk.window("right", right)
-            return f"Put {left} on the left and {right} on the right."
         from .winapp import control_win
         return control_win.side_by_side(left, right)
     T("window.side_by_side", "Put two windows side by side ('chrome on the left and discord on the right')", {"left": "window for the left", "right": "window for the right"}, _side_by_side, 1)

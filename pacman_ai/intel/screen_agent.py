@@ -10,7 +10,6 @@ Needs a vision-capable model (Claude is best; local llava is weak at coordinates
 from __future__ import annotations
 
 import json
-import os
 import re
 import struct
 import time
@@ -200,10 +199,8 @@ class ScreenAgent:
                     last_acted = None
                     continue
                 cx, cy = el.center
-                if os.name == "nt" and el.role in ("push button", "button", "link", "menu item", "check box", "radio button", "toggle button", "tool bar button"):
+                if el.role in ("push button", "button", "link", "menu item", "check box", "radio button", "toggle button", "tool bar button"):
                     tool, args = "ui.invoke", {"name": el.name, "role": el.role}
-                elif os.name != "nt" and el.role in ("push button", "button", "link", "menu item", "check box", "radio button", "toggle button"):
-                    tool, args = "ui.click", {"name": el.name, "double": bool(a.get("double", False))}
                 else:
                     tool, args = "mouse.click", {"x": cx, "y": cy, "button": a.get("button", 1), "double": bool(a.get("double", False))}
                 label = el.name
