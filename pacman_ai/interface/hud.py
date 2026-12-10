@@ -67,8 +67,11 @@ async function tick(){try{const s=await api('/api/state');
  $('events').textContent=s.events.join('\\n');$('askbox').hidden=!s.actions;
  rows($('tasks'),s.tasks,(d,t)=>{d.textContent='#'+t.id+' ['+t.status+'] '+t.title;d.className='row '+(t.status==='done'?'ok':t.status==='failed'?'bad':'')});
  rows($('alerts'),s.alerts,(d,a)=>{d.textContent=a});
- rows($('approvals'),s.approvals,(d,a)=>{d.textContent='L'+a.level+' '+a.summary+' ';if(s.actions){for(const [lab,v] of [['Approve',true],['Deny',false]]){
-  const b=document.createElement('button');b.textContent=lab;b.onclick=async()=>{await api('/api/approve',{id:a.id,approve:v});tick()};d.append(b)}}})
+ rows($('approvals'),s.approvals,(d,a)=>{d.textContent='L'+a.level+' '+a.summary+' ';if(s.actions){
+  let remember=null;
+  if(a.tool==='screen.agent'&&a.level===3){const label=document.createElement('label');label.className='dim';remember=document.createElement('input');remember.type='checkbox';remember.style.width='auto';label.append(remember,document.createTextNode(' Trust this exact desktop task for 30 minutes'));d.append(label)}
+  for(const [lab,v] of [['Approve',true],['Deny',false]]){
+   const b=document.createElement('button');b.textContent=lab;b.onclick=async()=>{await api('/api/approve',{id:a.id,approve:v,remember:!!(v&&remember&&remember.checked)});tick()};d.append(b)}}})
 }catch(e){$('status').textContent='disconnected: '+e.message;$('status').className='bad'}}
 $('estop').onclick=async()=>{await api('/api/estop',{});tick()};
 $('askform').onsubmit=async e=>{e.preventDefault();const t=$('ask').value.trim();if(!t)return;$('askout').textContent='working...';
@@ -283,7 +286,7 @@ class HudServer:
                 elif path in ("/api/approve", "/api/ask") and not hud.actions:
                     self._json(403, {"error": "the HUD is read-only. Set hud.allow_actions to true to allow this."})
                 elif path == "/api/approve":
-                    ok = hud.app.broker.resolve(int(body.get("id", -1)), bool(body.get("approve")))
+                    ok = hud.app.broker.resolve(int(body.get("id", -1)), bool(body.get("approve")), bool(body.get("remember", False)))
                     self._json(200, {"ok": bool(ok)})
                 elif path == "/api/ask":
                     prompt = str(body.get("prompt", ""))[:500].strip()
