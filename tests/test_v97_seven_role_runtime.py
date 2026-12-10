@@ -115,6 +115,18 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         graph.finish("analyze", ok=True, result="Analysis complete")
         self.assertEqual([task.id for task in graph.ready()], ["verify"])
 
+    def test_verification_requires_explicit_independent_result(self):
+        graph = MissionGraph([AgentTask("task", "software_engineer", "Change a file")])
+        graph.start("task")
+        graph.finish("task", ok=True, result="File changed")
+        graph.begin_verification("task")
+        self.assertEqual(graph.tasks["task"].status, "verifying")
+        graph.verify("task", passed=False, evidence=["file hash mismatch"], warning="output did not match")
+        self.assertEqual(graph.tasks["task"].status, "failed")
+        self.assertEqual(graph.tasks["task"].evidence, ("file hash mismatch",))
+        with self.assertRaisesRegex(ValueError, "awaiting verification"):
+            graph.verify("task", passed=True)
+
     def test_structured_handoff_round_trips_with_bounded_fields(self):
         graph = MissionGraph([
             AgentTask("research", "research_agent", "Gather evidence",
