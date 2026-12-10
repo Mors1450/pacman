@@ -181,7 +181,7 @@ class HudServer:
             if session:
                 return f"IDLE — last task {session.get('state', 'stopped')} ({session.get('elapsed', 0):.1f}s)"
             return "IDLE — no desktop-control session"
-        step = next((e for e in reversed(events) if e.get("kind") == "screen_step"), None)
+        step = next((e for e in reversed(events) if e.get("kind") == "screen_step" and e.get("ts", 0) >= session.get("ts", 0)), None)
         lines = ["ACTIVE — Pakman has desktop control", "Task: " + redact(short(session.get("goal", ""), 180))]
         if step:
             lines.append(f"Step {step.get('step', '?')}: {short(step.get('action', ''), 40)} — {short(step.get('label', ''), 100)}")
