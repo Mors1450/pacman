@@ -238,6 +238,23 @@ class NotepadRoundTrip(unittest.TestCase):
             self.d.focus(f"no-such-window-{os.getpid()}-xyz")
 
 
+@unittest.skipUnless(WIN, "uses the real Windows clipboard (and puts the old text back)")
+class RealClipboard(unittest.TestCase):
+    def test_round_trip_with_accents_emoji_and_lines(self):
+        from pacman_ai.winapp import desktop_win as d
+        try:
+            before = d.clipboard_get()
+        except RuntimeError:
+            before = None
+        text = "Pakman clipboard ✓ Größe 😀\nline two"
+        try:
+            self.assertIn("(checked)", d.clipboard_set(text))
+            self.assertEqual(d.clipboard_get().replace("\r\n", "\n"), text)
+        finally:
+            if before:
+                d.clipboard_set(before)
+
+
 @unittest.skipUnless(WIN, "runs real PowerShell")
 class StructuredPowerShell(unittest.TestCase):
     def test_hostile_arguments_are_data_not_code(self):

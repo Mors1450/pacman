@@ -371,14 +371,26 @@ def clipboard_get(max_chars: int = 8000) -> str:
     r = _ps("[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard -Raw")
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[:120] or "clipboard is empty")
-    return r.stdout[:max_chars]
+    out = r.stdout
+    if out.endswith("\r\n"):                                 # PowerShell adds a line break after the value
+        out = out[:-2]
+    elif out.endswith("\n"):
+        out = out[:-1]
+    return out[:max_chars]
 
 
 def clipboard_set(text: str) -> str:
     r = _ps("[Console]::InputEncoding=[Text.Encoding]::UTF8;$t=[Console]::In.ReadToEnd();Set-Clipboard -Value $t", stdin=text)
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[:120] or "couldn't set the clipboard")
-    return f"copied {len(text)} characters to the clipboard"
+    norm = lambda s: s.replace("\r\n", "\n").rstrip("\n")       # noqa: E731
+    try:
+        back = clipboard_get(max(len(text) + 16, 8000))
+    except RuntimeError:
+        back = None
+    if back is None or norm(back) != norm(text):
+        raise RuntimeError("Windows didn't keep the text on the clipboard (another app may be holding it) - try again")
+    return f"copied {len(text)} characters to the clipboard (checked)"
 
 
 def screenshot(out: str) -> str:
