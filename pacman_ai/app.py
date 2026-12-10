@@ -161,6 +161,8 @@ class PacMan:
         self.orchestrator.phrases = self.phrases
         self.bus.subscribe(lambda ev: self.stop_talking() if ev.get("kind") == "voice_stop" else None)
         self.bus.subscribe(self._log_voice_trouble)
+        self.bus.subscribe(self._estop_voice)
+        self._voice_before_estop = False
         # v3.15: follow-ups, tone, personality, nudges, presence, autopilot, explanations
         from .core.dialog import Dialog
         from .core.diagnose import Diagnostics
@@ -603,6 +605,35 @@ class PacMan:
             from .interface.voice import Voice
             self._tts = Voice(self.cfg, lambda *_: None, self.bus, self.notifier)   # never .start()ed: no mic, speaking only
         return self._tts
+
+    def _estop_voice(self, ev: dict) -> None:
+        """Emergency Stop also stops listening and speaking (CLAUDE.md: stop audio capture). Resume restarts the
+        microphone only if it was on before the stop."""
+        k = ev.get("kind")
+        if k not in ("estop", "resume"):
+            return
+        if k == "estop":
+            v = self.voice
+            self._voice_before_estop = bool(v is not None and getattr(v, "_thread", None) is not None and v._thread.is_alive())
+        elif not self._voice_before_estop:
+            return
+
+        def work():                                       # off the caller's thread: the stop button must answer instantly
+            try:
+                if k == "estop":
+                    if self._voice_before_estop:
+                        self.voice.stop(wait=2.0)
+                        self.audit.log("voice_stopped", reason="emergency stop")
+                    elif getattr(self, "_tts", None) is not None:
+                        self._tts.shut_up()
+                else:
+                    self._voice_before_estop = False
+                    self.start_voice()
+                    self.audit.log("voice_started", reason="resumed after emergency stop")
+            except Exception as e:  # noqa: BLE001 - the stop itself must never fail because of the mic
+                self.audit.log("voice_estop_error", error=f"{type(e).__name__}: {str(e)[:160]}")
+        self._estop_voice_thread = threading.Thread(target=work, daemon=True, name="pacman-estop-voice")
+        self._estop_voice_thread.start()
 
     def _log_voice_trouble(self, ev: dict) -> None:
         """Mic restarts and voice fallbacks go in the activity log in plain words, so 'the mic keeps resetting' has a reason."""

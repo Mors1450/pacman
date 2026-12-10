@@ -84,6 +84,39 @@ class EmergencyStopWiring(PMCase):
         self.assertFalse(desktop_win.SHOULD_STOP())
 
 
+class EmergencyStopStopsTheMicrophone(PMCase):
+    def test_stop_then_resume(self):
+        import threading
+        from unittest import mock
+        app = self.make_app()
+        calls = []
+        alive = threading.Event()
+        holder = threading.Thread(target=alive.wait, daemon=True)            # stands in for a running listener thread
+        holder.start()
+        self.addCleanup(alive.set)
+        fake = mock.Mock()                                                    # labelled fake voice: records stop()
+        fake._thread = holder
+        fake.stop.side_effect = lambda wait=4.0: calls.append("stop")
+        app.voice = fake
+        with mock.patch.object(type(app), "start_voice", lambda self: calls.append("start") or "ok"):
+            app.guardian.emergency_stop("test")
+            app._estop_voice_thread.join(5)
+            self.assertEqual(calls, ["stop"])                                 # the mic stops with everything else
+            app.guardian.resume()
+            app._estop_voice_thread.join(5)
+            self.assertEqual(calls, ["stop", "start"])                        # and comes back because it was on before
+
+    def test_resume_does_not_turn_on_a_mic_that_was_off(self):
+        from unittest import mock
+        app = self.make_app()
+        app.voice = None
+        started = []
+        with mock.patch.object(type(app), "start_voice", lambda self: started.append(1) or "ok"):
+            app.guardian.emergency_stop("test")
+            app.guardian.resume()
+        self.assertEqual(started, [])
+
+
 class VolumeLogic(unittest.TestCase):
     """control_win.volume against a labelled fake endpoint (state in a dict), so the read-back logic is tested everywhere."""
 
