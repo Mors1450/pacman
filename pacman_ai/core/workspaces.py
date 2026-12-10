@@ -38,7 +38,10 @@ class Workspaces:
         root.mkdir(parents=True, exist_ok=True)
         if root.is_symlink() or not root.resolve().is_relative_to(self.base):
             raise ValueError("mission workspace escaped the managed workspace root")
-        (root / "shared").mkdir(exist_ok=True)
+        shared = root / "shared"
+        shared.mkdir(exist_ok=True)
+        if shared.is_symlink() or not shared.resolve().is_relative_to(root.resolve()):
+            raise ValueError("shared workspace escaped the mission workspace")
         agents = root / "agents"
         agents.mkdir(exist_ok=True)
         for role_id in ROLE_BY_ID:
