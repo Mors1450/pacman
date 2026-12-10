@@ -234,6 +234,8 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:open|edit|view|play) (?:the |my )?(?:file )?[\"']?(.+?\.[a-z0-9]{1,6})[\"']? (?:in|with|using) (?:the |my )?([a-z][\w .+-]{1,40}?)(?: app)?$",
+         lambda m: _tool("app.open", {"name": m.group(2).strip(), "args": m.group(1).strip()}, f"Opening {m.group(1).strip()} in {m.group(2).strip()}")),
         (r"^(?:undo|revert|roll ?back|reverse) (?:the |your |that |what you just )?(?:last |latest )?(?:code(?: change| job| changes)?|coding|changes? (?:you|pakman) (?:just )?made to (?:my|the) (?:code|project))(?: you (?:just )?(?:did|wrote|made))?$", lambda m: _tool("code.undo", {"id": "last"})),
         (r"^(?:undo|revert) (?:what|the code) you (?:just )?(?:coded|wrote|built)$", lambda m: _tool("code.undo", {"id": "last"})),
         (r"^(?:undo|revert|roll ?back) code change #?(\d+)$", lambda m: _tool("code.undo", {"id": m.group(1)})),

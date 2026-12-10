@@ -355,6 +355,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _open_and_note(name, args=""):
         resolved = app.aliases.resolve(name)
+        a = str(args or "").strip().strip('"')
+        if a and re.fullmatch(r"[^\\/:*?\"<>|]+\.[A-Za-z0-9]{1,6}", a) and not os.path.exists(a) and not re.fullmatch(r"(?:www\.)?[\w-]+\.(?:com|org|net|io|ca|co|uk|dev|app|edu|gov)", a, re.I):
+            found = apps.locate_file(a)                     # "open budget.xlsx in excel": find the real file first
+            if not found:
+                raise FileNotFoundError(f"I couldn't find a file called {a} on your Desktop, Documents, Downloads, Pictures, Music or Videos. "
+                                        "Tell me the full path (or drag it into the chat).")
+            if len(found) > 1:
+                return f"There are {len(found)} files called {a}:\n" + "\n".join(f"  {p}" for p in found[:10]) + "\nWhich one? (say its full path)"
+            args = found[0]
         try:
             out = apps.open_app(resolved, args)
         except (FileNotFoundError, OSError) as e:

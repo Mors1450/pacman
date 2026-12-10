@@ -42,6 +42,37 @@ class Helpers(unittest.TestCase):
         self.assertEqual(len(utf16_units("Größe ✓")), 7)
 
 
+class OpenFileInApp(PMCase):
+    def test_a_bare_file_name_is_found_in_your_folders(self):
+        from unittest import mock
+        from pacman_ai.computer import apps
+        from pacman_ai.core import offline
+        from pacman_ai.ext.registry import CallContext
+        from base import AlwaysYes
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, True)
+        os.makedirs(os.path.join(home, "Documents", "taxes"))
+        f = os.path.join(home, "Documents", "taxes", "Budget.xlsx")
+        open(f, "w").close()
+        self.assertEqual(apps.locate_file("budget.xlsx", home), [os.path.normcase(os.path.abspath(f))])
+        it = offline.intent("open my budget.xlsx with excel")
+        self.assertEqual(it["args"], {"name": "excel", "args": "budget.xlsx"})
+        app = self.make_app()
+        launched = []
+        with mock.patch("pathlib.Path.home", return_value=__import__("pathlib").Path(home)), \
+                mock.patch.object(apps, "open_app", lambda n, a="": launched.append((n, a)) or "launched"):   # labelled fake launch
+            r = app.registry.call("app.open", it["args"], CallContext(approver=AlwaysYes()))
+            self.assertTrue(r.ok, r.output)
+            self.assertEqual(launched, [("excel", os.path.normcase(os.path.abspath(f)))])
+            open(os.path.join(home, "Documents", "budget.xlsx"), "w").close()                      # now two candidates
+            r = app.registry.call("app.open", it["args"], CallContext(approver=AlwaysYes()))
+            self.assertIn("Which one?", r.output)
+            self.assertEqual(len(launched), 1)                                                      # never guesses between two
+            r = app.registry.call("app.open", {"name": "notepad", "args": "nothere.txt"}, CallContext(approver=AlwaysYes()))
+            self.assertFalse(r.ok)
+            self.assertIn("couldn't find a file called nothere.txt", r.output)
+
+
 class EmergencyStopWiring(PMCase):
     def test_the_app_points_typing_at_guardians_stop(self):
         from pacman_ai.winapp import desktop_win

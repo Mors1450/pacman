@@ -10,6 +10,33 @@ def _gui_env() -> dict:
     return clean_env()
 
 
+USER_FOLDERS = ("Desktop", "Documents", "Downloads", "OneDrive/Desktop", "OneDrive/Documents", "Pictures", "Music", "Videos")
+
+
+def locate_file(name: str, home=None, max_depth: int = 4, max_entries: int = 20000) -> list[str]:
+    """Files called exactly `name` (any case) in your usual folders - so "open budget.xlsx in excel" finds the real file.
+    Bounded (depth and entries) so it stays quick on a big profile."""
+    import os
+    from pathlib import Path
+    want = os.path.basename(str(name).strip().strip('"')).lower()
+    if not want:
+        return []
+    home = Path(home) if home else Path.home()
+    hits, seen = [], 0
+    for sub in USER_FOLDERS:
+        root = home / sub
+        if not root.is_dir():
+            continue
+        base = len(root.parts)
+        for dp, dirs, files in os.walk(root):
+            seen += len(files)
+            if len(Path(dp).parts) - base >= max_depth or seen > max_entries:
+                dirs[:] = []
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
+            hits += [os.path.join(dp, f) for f in files if f.lower() == want]
+    return sorted(dict.fromkeys(os.path.normcase(os.path.abspath(h)) for h in hits))
+
+
 def open_app(name: str, args: str = "") -> str:
     from ..winapp import desktop_win
     return desktop_win.open_app(name, args)
