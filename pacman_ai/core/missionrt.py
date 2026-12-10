@@ -641,7 +641,7 @@ class MissionRuntime:
                 if t is None or callable(t.risk) or int(t.risk) != 0:
                     return VerificationResult("unverified", f"{vs.tool} is not a read-only check")
                 verifier = SP.Scope(SP.get("verification_agent"), scope.objective if scope else "",
-                                    scope.constraints if scope else {}, scope.budget if scope else None,
+                                    scope.constraints if scope else {}, scope.budget if scope else None, tools=scope.tools if scope else None,
                                     paths=scope.paths if scope else None, domains=scope.domains if scope else None,
                                     cancel=scope.cancel if scope else None, now=self.now)
                 problem = verifier.admit(vs.tool, dict(vs.args))
