@@ -9,6 +9,8 @@ import tempfile
 import time
 import unittest
 
+from base import PMCase
+
 WIN = os.name == "nt"
 
 
@@ -38,6 +40,17 @@ class Helpers(unittest.TestCase):
         self.assertEqual(utf16_units("A"), [0x41])
         self.assertEqual(utf16_units("\U0001F600"), [0xD83D, 0xDE00])       # 😀 needs two key events, not a '?'
         self.assertEqual(len(utf16_units("Größe ✓")), 7)
+
+
+class EmergencyStopWiring(PMCase):
+    def test_the_app_points_typing_at_guardians_stop(self):
+        from pacman_ai.winapp import desktop_win
+        app = self.make_app()
+        self.assertFalse(desktop_win.SHOULD_STOP())
+        app.guardian.emergency_stop("test")
+        self.assertTrue(desktop_win.SHOULD_STOP())
+        app.guardian.resume()
+        self.assertFalse(desktop_win.SHOULD_STOP())
 
 
 class VolumeLogic(unittest.TestCase):
@@ -169,6 +182,25 @@ class NotepadRoundTrip(unittest.TestCase):
         self.assertTrue(wait_for(lambda: not self._window(), 10), "Notepad window still open after close (unsaved-changes prompt?)")
         self.assertTrue(wait_for(lambda: not self._alive(self.pid), 10), "notepad.exe still running after its window closed")
         self.pid = 0
+
+    def test_emergency_stop_halts_typing_midway(self):
+        open(self.path, "w").close()
+        self.d.open_app("notepad", self.path)
+        hwnd = wait_for(self._window, 20)
+        self.assertTrue(hwnd)
+        self.pid = self._pid(hwnd)
+        self.d.focus(self.name, wait=5)
+        typed = {"n": 0}
+        old = self.d.SHOULD_STOP
+        def stop_after_five():
+            typed["n"] += 1
+            return typed["n"] > 5
+        self.d.SHOULD_STOP = stop_after_five
+        try:
+            with self.assertRaisesRegex(RuntimeError, "Emergency Stop: typing stopped after 5 of"):
+                self.d.type_text("abcdefghijklmnop", delay_ms=0)
+        finally:
+            self.d.SHOULD_STOP = old
 
     def test_focus_on_a_missing_window_fails_honestly(self):
         with self.assertRaises(RuntimeError):

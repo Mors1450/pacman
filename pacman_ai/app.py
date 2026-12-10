@@ -88,6 +88,8 @@ class PacMan:
         self.permissions = Permissions(self.cfg)
         self.tracker = ProcessTracker()
         self.guardian = Guardian(self.cfg, self.audit, self.bus, self.permissions, self.tracker)
+        from .winapp import desktop_win
+        desktop_win.SHOULD_STOP = lambda: self.guardian.estopped     # Emergency Stop also halts key injection mid-way
         self.broker = ApprovalBroker(self.cfg, self.bus, self.permissions, self.audit, notify=self.notifier)
         self.registry = ToolRegistry()
 

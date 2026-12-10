@@ -286,6 +286,9 @@ def foreground_is_browser() -> tuple[bool, str]:
     return name in BROWSERS, name or "nothing"
 
 
+SHOULD_STOP = lambda: False                                   # noqa: E731 - the app points this at Guardian's Emergency Stop
+
+
 def utf16_units(text: str) -> list[int]:
     """UTF-16 code units: emoji and other characters above U+FFFF become a surrogate pair (KEYEVENTF_UNICODE needs that)."""
     data = text.encode("utf-16-le")
@@ -300,6 +303,8 @@ def type_text(text: str, delay_ms: int = 15) -> str:
     target = foreground()
     sent = 0
     for unit in utf16_units(text.replace("\r\n", "\n").replace("\n", "\r")):   # Enter is \r for edit controls
+        if SHOULD_STOP():
+            raise RuntimeError(f"Emergency Stop: typing stopped after {sent} of {len(text)} characters")
         for flags in (0x0004, 0x0004 | 0x0002):               # KEYEVENTF_UNICODE down, then up
             i = _IN(type=1)
             i.ki = _KI(0, unit, flags, 0, None)
