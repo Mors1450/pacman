@@ -42,6 +42,16 @@ This document is the shared coordination note for contributors working on the Pa
 - Desktop primitives now verify: `desktop_win.focus()` checks the foreground window; `type_text()` checks SendInput and stops if focus moves; `control_win.volume()` reads every change back; the mute key toggle is never used blind. `web.login` only types into a browser window.
 - Local API = Windows named pipe `\\.\pipe\pakman-<hash(user + data folder)>` with an HMAC key file; `stop()` wakes `accept()` so the pipe name is really released (CI caught a restart failure).
 - Codex's verifier-scope change (8406e20..fb3a012) made `test_v90_operator_missions::test_typed_mission_completes_with_real_file_verification` fail (a mock `t.read` check is now refused by the verifier allowlist, so the step was "unverified"). The policy is kept; the test now verifies through `tools.find` (risk 0, on the verifier's list). Note: `fs.read`/`fs.info` have path-based (callable) risk, so `kind: tool` checks can't use them yet - use `file_contains`/`file_exists` for files.
+- **Verify-before-"done" sweep (please keep the pattern):**
+  - window arrange reads back IsZoomed/IsIconic/rect, and close waits for the window to really go;
+  - Wi-Fi/Bluetooth check RadioAccessStatus and read the state back;
+  - brightness, volume, mute and clipboard are read back;
+  - app.kill shows PIDs/paths in the approval and re-reads the process list.
+
+  Return "(checked)" only after an independent read-back.
+- **PowerShell argument rule:** never put values after `-Command` (PowerShell joins them into the script text: a space in the user name split the screenshot path, and `$()` would run). Use an environment variable with `-EncodedCommand` (see `winps.py`, `desktop_win.screenshot`, `ocr_win`).
+- **ctypes rule:** declare argtypes/restype for every Win32/GDI call that takes or returns a handle, preferably on a private `ctypes.WinDLL(...)`. Errors inside a ctypes callback (window procedures, hooks) never fail a test unless the test listens on `sys.unraisablehook` (see `test_v89_orb`).
+- Offline rules are compiled once (`offline._RULE_RX`); with 460+ rules, `re.search(pattern_string)` recompiled them all on every request (about 320 ms).
 - Linux leftovers removed this round: cleanup (Temp/Recycle Bin), health (Windows process working sets, WMI battery wear), filescan (SUID/world-writable/ld.so.preload gone; Windows malware script patterns added), README commands.
 
 ## Execution trace privacy contract
