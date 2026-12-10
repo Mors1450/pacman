@@ -159,7 +159,7 @@ class HudServer:
         event = next((e for e in reversed(self.app.bus.recent(100, ("autonomy_suggestion",))), None), None)
         if not event:
             return "ON — local-only context suggestions enabled; waiting for a useful suggestion."
-        return "ON — latest suggestion for " + redact(short(event.get("app", "desktop"), 40)) + ":\\n" + redact(short(event.get("suggestion", ""), 220))
+        return "ON — latest suggestion for " + redact(short(event.get("app", "desktop"), 40)) + ":\n" + redact(short(event.get("suggestion", ""), 220))
 
     def _desktop_context_status(self) -> str:
         activity = self.app.activity
