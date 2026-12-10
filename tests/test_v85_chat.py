@@ -245,7 +245,7 @@ class SystemPage(PMCase):
         if not shutil.which("nvidia-smi"):
             self.assertIsNone(d["gpus"])                      # no NVIDIA driver -> no GPU numbers, never invented
         self.assertIn("app.kill", GuiApi.PAGE_TOOLS)
-        self.assertEqual(app.registry.get("app.kill").risk, 3)  # ending a program always asks
+        self.assertEqual(app.registry.get("app.kill").risk({"name": "chrome"})[0], 3)  # ending a program always asks (and names the PIDs)
 
 
 class SecurityCenter(PMCase):

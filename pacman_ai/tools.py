@@ -906,7 +906,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path: desk.open_path(path), read_risk("path"))
     T("app.open_with", "Open a file with a specific app", {"path": "file", "app": "app name"}, lambda path, app_name="", **kw: desk.open_with(path, app_name or kw.get("app", "")), read_risk("path"))
     T("app.running", "What am I doing: active window and all open windows", {}, lambda: desk.running(), 0)
-    T("app.kill", "Force-quit an application by process name (asks first)", {"name": "process name, e.g. firefox"}, lambda name: desk.kill_app(name), 3)
+    T("app.kill", "Force-quit an application by exact process name (asks first, showing the exact processes)", {"name": "process name, e.g. firefox"},
+      lambda name: desk.kill_app(name), lambda a: (3, desk.kill_preview(str(a.get("name", "")))))
     T("alias.set", "Give an app a nickname, e.g. alias='editor' app='code'", {"alias": "nickname", "app": "real app name"}, lambda alias, app_name="", **kw: app.aliases.set(alias, app_name or kw.get("app", "")), 1)
     T("alias.list", "List app nicknames", {}, lambda: app.aliases.list(), 0)
     T("alias.delete", "Remove an app nickname", {"alias": "nickname"}, lambda alias: app.aliases.delete(alias), 1)

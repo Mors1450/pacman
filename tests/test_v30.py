@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from unittest import mock
 from base import AlwaysYes, PMCase
@@ -56,9 +57,21 @@ class Desk(PMCase):
             self.assertEqual(wf.call_count, 1)
 
     def test_kill_refuses_dangerous_names(self):
-        for n in ("systemd", "sshd", "a b", "$(reboot)", "x"):
+        for n in ("lsass", "svchost.exe", "MsMpEng", "explorer", "sshd", "a b", "$(reboot)", "x"):
             with self.assertRaises(ValueError):
                 desk.kill_app(n)
+
+    def test_kill_shows_the_exact_targets_and_checks_afterwards(self):
+        procs = [{"pid": 4100, "name": "chrome.exe", "exe": r"C:\Program Files\Google\Chrome\Application\chrome.exe"},
+                 {"pid": 4200, "name": "chrome.exe", "exe": r"C:\Program Files\Google\Chrome\Application\chrome.exe"},
+                 {"pid": 50, "name": "chromedriver.exe", "exe": "x"}]                       # labelled fake process list
+        prev = desk.kill_preview("chrome", procs)
+        self.assertIn("2 process(es) named chrome.exe", prev)
+        self.assertIn("4100, 4200", prev)
+        self.assertIn(r"Chrome\Application\chrome.exe", prev)                       # exact name: chromedriver is not included
+        with mock.patch.object(desk, "_run", return_value=subprocess.CompletedProcess([], 0, "SUCCESS", "")):
+            self.assertIn("checked: none left", desk.kill_app("chrome", procs_after=lambda: []))
+            self.assertIn("still running", desk.kill_app("chrome", procs_after=lambda: procs[:1]))
 
     def test_intents(self):
         from pacman_ai.core.offline import intent as i
