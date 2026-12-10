@@ -97,6 +97,19 @@ class ApprovalBroker(Approver):
         import hashlib
         return hashlib.sha256(" ".join(str(goal).lower().split()).encode("utf-8")).hexdigest()
 
+    def grant_task_trust(self, goal: str, ttl: float = 1800) -> bool:
+        """Remember consent for one exact desktop goal, for at most 30 minutes."""
+        goal = str(goal or "").strip()
+        if not goal:
+            return False
+        ttl = max(1.0, min(float(ttl), 30 * 60))
+        key = self._task_key(goal)
+        with self._lock:
+            self._task_trust[key] = time.time() + ttl
+        if self.audit:
+            self.audit.log("screen_task_trusted", goal_hash=key[:16], ttl=round(ttl))
+        return True
+
     def task_trusted(self, goal: str) -> bool:
         """True only for the exact desktop goal explicitly trusted in this app session."""
         key = self._task_key(goal)
@@ -138,11 +151,7 @@ class ApprovalBroker(Approver):
         elif approve and remember and req.tool == "screen.agent" and req.level == 3:
             goal = str((req.args or {}).get("goal", "")).strip()
             if goal:
-                key = self._task_key(goal)
-                with self._lock:
-                    self._task_trust[key] = time.time() + 30 * 60
-                if self.audit:
-                    self.audit.log("screen_task_trusted", goal_hash=key[:16], ttl=1800)
+                self.grant_task_trust(goal, 1800)
         if self.audit:
             self.audit.log("approval", id=req_id, tool=req.tool, approved=approve, remember=remember)
         ev.set()
