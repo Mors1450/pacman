@@ -67,6 +67,8 @@ class ApprovalBroker(Approver):
         self._ids = itertools.count(1)
         self._pending: dict[int, tuple[ApprovalRequest, threading.Event]] = {}
         self._lock = threading.Lock()
+        # Exact desktop goals only; process-local and expiring, never blanket tool permission.
+        self._task_trust: dict[str, float] = {}
 
     def request(self, req: ApprovalRequest) -> bool:
         req.id = next(self._ids)
@@ -90,6 +92,30 @@ class ApprovalBroker(Approver):
         self.bus.publish("approval_done", id=req.id, approved=approved)
         return approved
 
+    @staticmethod
+    def _task_key(goal: str) -> str:
+        import hashlib
+        return hashlib.sha256(" ".join(str(goal).lower().split()).encode("utf-8")).hexdigest()
+
+    def task_trusted(self, goal: str) -> bool:
+        """True only for the exact desktop goal explicitly trusted in this app session."""
+        key = self._task_key(goal)
+        with self._lock:
+            expires = self._task_trust.get(key, 0.0)
+            if expires <= time.time():
+                self._task_trust.pop(key, None)
+                return False
+            return True
+
+    def revoke_task_trust(self, goal: str | None = None) -> int:
+        """Revoke one exact desktop task, or every task trust grant."""
+        with self._lock:
+            if goal is None:
+                n = len(self._task_trust)
+                self._task_trust.clear()
+                return n
+            return int(self._task_trust.pop(self._task_key(goal), None) is not None)
+
     def pending(self) -> list[ApprovalRequest]:
         with self._lock:
             return [r for r, _ in self._pending.values()]
@@ -109,6 +135,14 @@ class ApprovalBroker(Approver):
         req.result, req.remember = approve, remember
         if approve and remember and req.level <= 2:
             self.permissions.grant(req.tool)
+        elif approve and remember and req.tool == "screen.agent" and req.level == 3:
+            goal = str((req.args or {}).get("goal", "")).strip()
+            if goal:
+                key = self._task_key(goal)
+                with self._lock:
+                    self._task_trust[key] = time.time() + 30 * 60
+                if self.audit:
+                    self.audit.log("screen_task_trusted", goal_hash=key[:16], ttl=1800)
         if self.audit:
             self.audit.log("approval", id=req_id, tool=req.tool, approved=approve, remember=remember)
         ev.set()
