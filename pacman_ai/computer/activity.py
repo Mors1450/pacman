@@ -154,6 +154,7 @@ class Activity:
         try:
             if self.idle and self.idle() > float(self.cfg.get("activity.idle_secs", 300)):
                 self._open = None
+                self._last_context = None
                 return False
         except Exception:  # noqa: BLE001
             pass
@@ -167,6 +168,7 @@ class Activity:
             app = ""
         if not title and not app:
             self._open = None
+            self._last_context = None
             return False
         title = self._clean_title(title)
         app = short(app, 40) or self._guess_app(title)
