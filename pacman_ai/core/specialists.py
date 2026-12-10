@@ -250,7 +250,9 @@ class Scope:
         if c.get("rules"):
             lines.append("CONSTRAINTS YOU MUST RESPECT: " + "; ".join(str(r) for r in c["rules"])[:800])
         if self.workspace:
-            lines.append("YOUR PERSISTENT WORKSPACE: " + self.workspace + " (save task files here; use shared/ for artifacts other agents need).")
+            own_workspace = os.path.join(self.workspace, "agents", s.id)
+            shared_workspace = os.path.join(self.workspace, "shared")
+            lines.append("YOUR PERSISTENT WORKSPACE: " + own_workspace + ". Save your files here. Use " + shared_workspace + " for artifacts other agents need.")
         if self.paths is not None:
             lines.append("ALLOWED FOLDERS: " + (", ".join(self.paths) or "none"))
         if self.domains is not None:
