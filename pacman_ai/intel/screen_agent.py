@@ -362,7 +362,7 @@ class ScreenAgent:
             history.append(f"{shown} {short(json.dumps(args, default=str), 80)} -> {'ok: ' + detail if ok else 'FAILED: ' + detail}"
                            + (f" ({a['why']})" if a.get("why") else ""))
             if self.bus:
-                self.bus.publish("screen_step", step=step, action=act)
+                self.bus.publish("screen_step", step=step, action=act, label=short(label or act, 100), ok=bool(ok), window=short(title, 100))
             prev_shot, prev_title = shot, title
             # Layout memory is a hint for the model next time, not a safety label: for an unlabeled coordinate click keep the
             # model's own description ("downloads button") - the approval above still used the strict "Unlabeled control" text.
