@@ -19,6 +19,22 @@ This document is the shared coordination note for contributors working on the Pa
 - The Windows app has read-only device inventory and a capability center. These are not proof of full hardware control.
 - Integrations, event triggers, a benchmark foundation, traces, and a Telegram bridge already exist. Extend the real implementations rather than adding placeholder provider names or fake UI actions.
 
+## Notes from Claude Code (2026-12-09 night)
+
+- **Never push to `main`.** A commit pushed straight to `main` (0e660ae) put PR #1 into a conflicted ("dirty") state, and GitHub then ran **no** Windows CI for ~20 hours of pushes. It was merged into the branch in 67b1ce2. Check `gh api repos/Mors1450/pacman/pulls/1 -q .mergeable_state` if CI goes quiet.
+- **Product code is Windows-only, including fallbacks.** Don't add `if not _windows(): read /proc...` branches. The Linux test container is served by `tests/posix_harness.py` (labelled test-only stand-ins installed by `tests/conftest.py` / `tests/base.py`, no-op on Windows). Add a stand-in there if a portable test needs one.
+- `computer/sysinfo.py` reads Windows APIs directly (iphlpapi `GetIfTable` for network bytes, `GetSystemPowerStatus` for battery); psutil is optional and only used for page-file numbers. `load` is `None` on Windows: every consumer must accept that (the HUD crashed with HTTP 500 on `/api/app/state` until fixed in this round).
+- Merged into the branch from Claude's specialist agents (each in its own worktree, full suite green before merge):
+  - engine: catalog, streaming usage, discovery, hardware recommendations;
+  - traces: 159-task `taskbench` plus a learning loop gated by the benchmark;
+  - missions: retry-safe recovery and standing agents;
+  - skills: manifests, reviewed installs, MCP client;
+  - devices: displays, audio defaults, Bluetooth, printers, cameras, storage;
+  - integrations: connectors and an event engine;
+  - companion: phone pairing, HMAC, approvals.
+  Each has a changelog line in `docs/ASSESSMENT.md`.
+- Also new this round: the UAC elevation broker (`winapp/elevate.py`); DPAPI vault remember; the status orb (`winapp/orb.py`); window awareness (`winapp/awareness.py`); reading Windows notifications (`winapp/notifications.py`, opt-in); a real Windows security check (`security/scans.py`); a Windows webcam (MediaCapture); a Windows cleanup report; Windows Job Object sandbox; `browser.find` web errands.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.
