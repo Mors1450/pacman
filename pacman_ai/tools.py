@@ -256,7 +256,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path, max_chars=12000: docs.read(path, _num(max_chars, 12000, int)), read_risk(), untrusted=True)
     T("screen.agent", "Inspect the whole desktop screenshot and Windows accessibility controls, then move the mouse, click, drag, scroll, type and press keyboard shortcuts to complete a task. Rechecks after every action, asks before starting, and separately confirms consequential buttons. Needs a vision-capable model.",
       {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 40, maximum 80)"},
-      lambda goal, max_steps=40: app.screen_agent.run(goal, _num(max_steps, 40, int)),
+      lambda goal, max_steps=40: app._run_screen_agent(goal, _num(max_steps, 40, int)),
       lambda a: (3, "Pakman will control your mouse and keyboard to: " + short(str(a.get("goal", "")), 120)))
     T("school.sync", "Pull assignments and grades from the school's Canvas and list what is due", {},
       lambda: app.school.sync() if app.school.configured() else (_web_find("school", "homework") if "school" in (cfg.get("browser.sites", {}) or {}) else
