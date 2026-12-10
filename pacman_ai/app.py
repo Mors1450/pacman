@@ -455,36 +455,37 @@ class PacMan:
 
     def _screen_consent_command(self, prompt: str) -> str | None:
         text = str(prompt or "").strip()
+        # The positive trust phrase must be checked first: "don't ask me again"
+        # contains the words "ask me again" but is a grant, not a revocation.
+        trust_phrase = re.search(
+            r"\b(?:you (?:don't|do not) need to ask me(?: again)?(?: for| about) this(?: task)?|"
+            r"don't ask me again for this task|do not ask me again for this task|trust this task)\b",
+            text, re.I)
+        if trust_phrase:
+            pending = [r for r in self.broker.pending() if r.tool == "screen.agent" and r.level == 3]
+            if len(pending) == 1:
+                req = pending[0]
+                if self.broker.resolve(req.id, True, remember=True):
+                    return "Got it. I'll carry out this exact desktop task without repeating routine approval prompts for 30 minutes. Destructive, payment, transfer and credential actions will still need separate approval."
+                return "I couldn't apply that permission; the approval may have expired."
+
+            with self._screen_session_lock:
+                goal = self._active_screen_goal
+            if not goal:
+                return None
+            self.broker.grant_task_trust(goal, 1800)
+            stepups = [r for r in self.broker.pending() if r.tool == "screen.ui_action" and r.level == 3]
+            critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
+            if len(stepups) == 1 and not critical.search(stepups[0].summary):
+                self.broker.resolve(stepups[0].id, True)
+            return "Got it. I'll stop repeating routine approvals for this exact task for 30 minutes. Destructive, financial and credential actions still require separate approval."
+
         if re.search(r"\b(?:ask me again|stop trusting this task|revoke (?:this|that) task permission)\b", text, re.I):
             with self._screen_session_lock:
                 goal = self._active_screen_goal
             count = self.broker.revoke_task_trust(goal or None)
             return "I'll ask again before desktop actions. Revoked the active task permission." if count else "No remembered desktop task permission was active."
-
-        trust_phrase = re.search(
-            r"\b(?:you (?:don't|do not) need to ask me(?: again)?(?: for| about) this(?: task)?|"
-            r"don't ask me again for this task|do not ask me again for this task|trust this task)\b",
-            text, re.I)
-        if not trust_phrase:
-            return None
-
-        pending = [r for r in self.broker.pending() if r.tool == "screen.agent" and r.level == 3]
-        if len(pending) == 1:
-            req = pending[0]
-            if self.broker.resolve(req.id, True, remember=True):
-                return "Got it. I'll carry out this exact desktop task without repeating routine approval prompts for 30 minutes. Destructive, payment, transfer and credential actions will still need separate approval."
-            return "I couldn't apply that permission; the approval may have expired."
-
-        with self._screen_session_lock:
-            goal = self._active_screen_goal
-        if not goal:
-            return None
-        self.broker.grant_task_trust(goal, 1800)
-        stepups = [r for r in self.broker.pending() if r.tool == "screen.ui_action" and r.level == 3]
-        critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
-        if len(stepups) == 1 and not critical.search(stepups[0].summary):
-            self.broker.resolve(stepups[0].id, True)
-        return "Got it. I'll stop repeating routine approvals for this exact task for 30 minutes. Destructive, financial and credential actions still require separate approval."
+        return None
 
     # ------------------------------------------------------------------ main entry
     def ask(self, prompt: str, approver=None, source: str = "user", images: list[str] | None = None, stream=None):
