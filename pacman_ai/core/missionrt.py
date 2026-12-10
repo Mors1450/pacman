@@ -137,7 +137,7 @@ class MissionRuntime:
         b = dict(budget or {})
         bud = SP.Budget(int(b.get("max_steps", spec_obj.budget.max_steps)), int(b.get("max_actions", spec_obj.budget.max_actions)),
                         float(b.get("max_runtime_s", spec_obj.budget.max_runtime_s))).clamp()
-        scope = {"tools": list(tools) if tools else None, "paths": None if paths is None else [str(p) for p in paths],
+        scope = {"tools": list(tools) if tools is not None else None, "paths": None if paths is None else [str(p) for p in paths],
                  "domains": None if domains is None else [str(d) for d in domains]}
         now = self.now()
         mid = self.db.run("INSERT INTO op_missions(objective,constraints,specialist,status,created,updated,budget,scope,origin,interactive) "
@@ -145,6 +145,10 @@ class MissionRuntime:
                           (objective[:1000], json.dumps(constraints or {}), spec_obj.id, MS.DRAFTED, now, now,
                            json.dumps({"max_steps": bud.max_steps, "max_actions": bud.max_actions, "max_runtime_s": bud.max_runtime_s}),
                            json.dumps(scope), origin[:60], 1 if interactive else 0))
+        from .workspaces import Workspaces
+        workspace_root = Workspaces().ensure_mission(mid)
+        scope["workspace"] = str(workspace_root)
+        self.db.run("UPDATE op_missions SET scope=? WHERE id=?", (json.dumps(scope), mid))
         for i, s in enumerate(specs, 1):
             self.db.run("INSERT INTO op_steps(mission_id,idx,spec) VALUES(?,?,?)", (mid, i, json.dumps(s.to_dict())))
         self._journal(mid, None, "created", objective=short(objective, 200), steps=len(specs), specialist=spec_obj.id, origin=origin)
@@ -399,8 +403,16 @@ class MissionRuntime:
         sc, b = json.loads(m["scope"] or "{}"), json.loads(m["budget"] or "{}")
         bud = SP.Budget(int(b.get("max_steps", sp.budget.max_steps)), int(b.get("max_actions", sp.budget.max_actions)),
                         float(b.get("max_runtime_s", sp.budget.max_runtime_s)))
-        return SP.Scope(sp, m["objective"], json.loads(m["constraints"] or "{}"), bud, tools=tuple(sc["tools"]) if sc.get("tools") else None,
-                        paths=None if sc.get("paths") is None else tuple(sc["paths"]),
+        extra_paths = None if sc.get("paths") is None else tuple(sc["paths"])
+        workspace = sc.get("workspace")
+        if workspace:
+            from .workspaces import Workspaces
+            effective_paths = Workspaces.agent_paths(workspace, sp.id, extra_paths or ())
+        else:
+            effective_paths = extra_paths
+        return SP.Scope(sp, m["objective"], json.loads(m["constraints"] or "{}"), bud,
+                        tools=tuple(sc["tools"]) if sc.get("tools") is not None else None,
+                        paths=effective_paths, workspace=workspace, extra_paths=extra_paths,
                         domains=None if sc.get("domains") is None else tuple(sc["domains"]),
                         used_actions=int(m["actions_used"] or 0), used_secs=float(m["secs_used"] or 0), cancel=cancel, now=self.now)
 
@@ -661,7 +673,12 @@ class MissionRuntime:
     def _run_delegate(self, m: dict, step: dict, spec: ActionSpec, scope: SP.Scope, cancel: threading.Event) -> None:
         mid, sid = m["id"], step["id"]
         sp = SP.get(spec.specialist or m["specialist"])
-        sub = SP.Scope(sp, scope.objective, scope.constraints, scope.budget, tools=scope.tools, paths=scope.paths, domains=scope.domains,
+        sub_paths = scope.paths
+        if scope.workspace:
+            from .workspaces import Workspaces
+            sub_paths = Workspaces.agent_paths(scope.workspace, sp.id, scope.extra_paths or ())
+        sub = SP.Scope(sp, scope.objective, scope.constraints, scope.budget, tools=scope.tools, paths=sub_paths,
+                       workspace=scope.workspace, extra_paths=scope.extra_paths, domains=scope.domains,
                        used_actions=scope.actions, used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now)
         from ..security.grants import BoundApprover
         interactive = bool(m["interactive"]) and self.broker is not None
