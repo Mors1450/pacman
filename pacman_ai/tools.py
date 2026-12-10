@@ -1761,9 +1761,9 @@ def _self_improve(app, goal, file):
 def _scan_files(app, paths_csv, deep):
     targets = [p.strip() for p in paths_csv.split(",") if p.strip()] or None
     findings = app.security.run_file_scan(targets)
-    findings += app.filescan.suid_scan() if not targets else []
     if deep:
-        findings += app.filescan.clamav(targets or ["~/Downloads", "/tmp"])
+        import tempfile
+        findings += app.filescan.clamav(targets or ["~/Downloads", tempfile.gettempdir()])
     return f"Scanned. {len(findings)} finding(s).\n" + format_findings(findings)
 
 

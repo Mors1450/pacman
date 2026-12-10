@@ -63,6 +63,13 @@ class _FILETIME(ctypes.Structure):
     _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
 
 
+class _PMC(ctypes.Structure):                      # PROCESS_MEMORY_COUNTERS
+    _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD), ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t), ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+
+
 def _kernel32():
     """Load kernel32 with explicit pointer-sized handle and Win32 parameter declarations."""
     k = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -81,6 +88,8 @@ def _kernel32():
     k.GetProcessTimes.restype = wintypes.BOOL
     k.CloseHandle.argtypes = [wintypes.HANDLE]
     k.CloseHandle.restype = wintypes.BOOL
+    k.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PMC), wintypes.DWORD]
+    k.K32GetProcessMemoryInfo.restype = wintypes.BOOL
     return k
 
 
@@ -109,33 +118,28 @@ def process_names() -> dict[int, str]:
         return {}
 
 
-def _exe_path(pid: int) -> str:
-    k = _kernel32()
-    handle = k.OpenProcess(0x1000, False, pid)
+def _memory(k, handle) -> int:
+    pmc = _PMC()
+    pmc.cb = ctypes.sizeof(_PMC)
+    return int(pmc.WorkingSetSize) if k.K32GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb) else 0
+
+
+def _info(k, pid: int) -> tuple[str, int, int]:
+    """(exe path, CPU 100-ns ticks, working set bytes) with one handle. Protected processes give ("", 0, 0)."""
+    handle = k.OpenProcess(0x1000 | 0x0010, False, pid) or k.OpenProcess(0x1000, False, pid)   # QUERY_LIMITED (+ VM_READ when allowed)
     if not handle:
-        return ""
+        return "", 0, 0
     try:
         buf = ctypes.create_unicode_buffer(1024)
         size = wintypes.DWORD(len(buf))
-        return buf.value if k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)) else ""
-    finally:
-        k.CloseHandle(handle)
-
-
-def _cpu_ticks(pid: int) -> int:
-    k = _kernel32()
-    handle = k.OpenProcess(0x1000, False, pid)
-    if not handle:
-        return 0
-    try:
+        exe = buf.value if k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)) else ""
         created, exited, kernel, user = _FILETIME(), _FILETIME(), _FILETIME(), _FILETIME()
+        ticks = 0
         if k.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited), ctypes.byref(kernel), ctypes.byref(user)):
-            kt = (kernel.dwHighDateTime << 32) | kernel.dwLowDateTime
-            ut = (user.dwHighDateTime << 32) | user.dwLowDateTime
-            return kt + ut
+            ticks = ((kernel.dwHighDateTime << 32) | kernel.dwLowDateTime) + ((user.dwHighDateTime << 32) | user.dwLowDateTime)
+        return exe, ticks, _memory(k, handle)
     finally:
         k.CloseHandle(handle)
-    return 0
 
 
 def snapshot(prev_ticks: dict[int, int], prev_time: float) -> tuple[list[dict], dict[int, int], float]:
@@ -148,16 +152,16 @@ def snapshot(prev_ticks: dict[int, int], prev_time: float) -> tuple[list[dict], 
         walked = _walk()
     except Exception:  # noqa: BLE001
         walked = []
+    k = _kernel32() if walked else None
     for pid, ppid, name in walked:
         if pid == 0:
             continue
-        exe = _exe_path(pid)
-        tick = _cpu_ticks(pid)
+        exe, tick, rss = _info(k, pid)
         ticks[pid] = tick
         cpu = 0.0
         if dt and pid in prev_ticks and tick >= prev_ticks[pid]:
             cpu = 100.0 * ((tick - prev_ticks[pid]) / 1e7) / dt
-        processes.append({"pid": pid, "name": name, "ppid": ppid, "user": "", "uid": 0, "exe": exe, "cmd": exe or name, "rss": 0,
+        processes.append({"pid": pid, "name": name, "ppid": ppid, "user": "", "uid": 0, "exe": exe, "cmd": exe or name, "rss": rss,
                           "ticks": tick, "start": 0, "cpu": min(cpu, 100.0 * ncpu)})
     return processes, ticks, now
 

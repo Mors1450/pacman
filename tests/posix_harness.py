@@ -93,7 +93,12 @@ def install() -> None:
                     name = f.read().strip()
             except OSError:
                 continue
-            procs.append({"pid": int(d), "name": name, "ppid": 0, "user": "", "uid": 0, "exe": name, "cmd": name, "rss": 0,
+            try:
+                with open(f"/proc/{d}/statm", encoding="utf-8") as f:
+                    rss = int(f.read().split()[1]) * 4096
+            except (OSError, ValueError, IndexError):
+                rss = 0
+            procs.append({"pid": int(d), "name": name, "ppid": 0, "user": "", "uid": 0, "exe": name, "cmd": name, "rss": rss,
                           "ticks": 0, "start": 0, "cpu": 0.0})
         return procs, {}, 0.0
     from pacman_ai.security import monitor_win
