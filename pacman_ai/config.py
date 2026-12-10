@@ -139,8 +139,8 @@ DEFAULTS: dict = {
         "wake_words": ["pac man", "pacman", "hey pac man", "hey pakman"],
         "vosk_model": "",                    # path to an unpacked Vosk model directory
         "speak_replies": True,
-        "piper_model": "",                   # path to a Piper .onnx voice (much nicer than espeak); auto-detected in %APPDATA%\\PacMan\\voices
-        "rate": 165,                         # espeak words per minute
+        "piper_model": "",                   # path to a Piper .onnx voice (much nicer than the Windows SAPI voice); auto-detected in %APPDATA%\\PacMan\\voices
+        "rate": 165,                         # base speaking rate (words per minute; SAPI is scaled from this)
         "follow_up_secs": 8,
         "hot_max_minutes": 30,                 # after answering, keep listening this long without needing the wake word
         "max_spoken_chars": 280,

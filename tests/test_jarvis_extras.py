@@ -227,13 +227,11 @@ class SmallTools(PMCase):
         app.cfg.set("security.autonomy", "autonomous")
         for t in ("camera.snap", "camera.look"):
             self.assertEqual(app.guardian.check(app.registry.get(t), {}).verdict, "ask")
-        orig = camera.glob.glob
-        camera.glob.glob = lambda p: []
-        try:
-            with self.assertRaises(RuntimeError):
-                camera.snap()
-        finally:
-            camera.glob.glob = orig
+        import types
+        no_cam = lambda cmd, **k: types.SimpleNamespace(stdout="ERR Exception C00DABE0 No capture devices are available.\n", stderr="", returncode=0)  # labelled fake
+        with self.assertRaises(RuntimeError) as e:
+            camera.snap(run=no_cam)
+        self.assertIn("No webcam found", str(e.exception))
 
     def test_proactive_nudges_once_and_respects_limits(self):
         app = self.make_app()

@@ -1,7 +1,7 @@
 """Are you at your desk? Used for (1) listening without the wake word while you're there and (2) knowing when you've been at it too long.
 
 Two signals, both local:
-  * keyboard/mouse idle time (needs `xprintidle`; on Wayland-only setups it is unknown, and Pakman then assumes NOTHING)
+  * keyboard/mouse idle time (Windows GetLastInputInfo; if it can't be read, Pakman assumes NOTHING)
   * optional webcam face check (`presence.camera`, OFF by default; needs python3-opencv). It grabs ONE frame every few seconds, looks for a face,
     throws the frame away at once and keeps nothing. Your webcam light will blink while it is on - that's the honest signal.
 

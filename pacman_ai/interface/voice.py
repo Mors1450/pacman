@@ -4,7 +4,7 @@ Everything stays on your machine. One-command setup:   pacman-ai voice-setup
 Then `/voice on` in the dashboard (or `pacman-ai config set voice.enabled true`). Say "Pakman" ... then your request.
 
 Listening modes (say them any time): "start dictation" / "stop dictation" turns everything you say into a timestamped note file
-(~/.pacman/notes); "stay awake for 10 minutes" / "go to sleep" removes the need for the wake word for a while (auto-expires, 30 min max).
+(Pakman's notes folder); "stay awake for 10 minutes" / "go to sleep" removes the need for the wake word for a while (auto-expires, 30 min max).
 Pakman only listens locally; nothing is recorded to disk except dictation you start yourself.
 
 Hands-free conversation: after Pakman answers out loud it keeps listening for `voice.follow_up_secs` seconds, so you can

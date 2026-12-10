@@ -926,14 +926,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return f"Your newest download is {f.name} ({when}). I opened Downloads with it highlighted."
 
     def _now_playing():
-        if os.name == "nt":
-            from .winapp import desktop_win as dw
-            return dw.now_playing_text(dw.media_sessions(), dw.spotify_title())   # any app (YouTube in a browser, Spotify, VLC...), Spotify's title as backup
-        if shutil.which("playerctl"):
-            r = subprocess.run(["playerctl", "metadata", "--format", "{{artist}} - {{title}}"], capture_output=True, text=True, timeout=5)
-            if r.returncode == 0 and r.stdout.strip(" -\n"):
-                return r.stdout.strip() + "."
-        return "Nothing I can see is playing."
+        from .winapp import desktop_win as dw
+        return dw.now_playing_text(dw.media_sessions(), dw.spotify_title())   # any app (YouTube in a browser, Spotify, VLC...), Spotify's title as backup
 
     def _maps(place, origin=""):
         from urllib.parse import urlencode

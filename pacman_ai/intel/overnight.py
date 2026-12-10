@@ -9,7 +9,7 @@ Rules it follows:
     says how much of it rests on a single source. Web pages are treated as untrusted text.
   * A job that fails because the PC was offline is retried once on a later night; after that it says why it failed.
   * Pakman has to be RUNNING (and the PC awake) during the window - Settings > Start with Windows keeps it running; it cannot wake a sleeping PC.
-  * Reports are saved as markdown files in ~/.pacman/reports. Nothing is sent anywhere."""
+  * Reports are saved as markdown files in Pakman's reports folder. Nothing is sent anywhere."""
 from __future__ import annotations
 
 import os

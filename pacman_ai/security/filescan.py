@@ -2,7 +2,7 @@
 
 Checks: executables/ELF binaries in temp dirs, deceptive double extensions, unexpected SUID/SGID files,
 world-writable system files, packed (high-entropy) binaries, malware-style script content, the EICAR test
-file, hashes from your own IOC list (~/.pacman/iocs.txt), and tamper detection on critical config files.
+file, hashes from your own IOC list (iocs.txt in Pakman's data folder), and tamper detection on critical config files.
 Optionally hands deep scanning to ClamAV if installed.
 """
 from __future__ import annotations
@@ -331,7 +331,7 @@ class FileScanner:
     @staticmethod
     def clamav(targets: list[str], timeout: float = 600) -> list[dict]:
         if not shutil.which("clamscan"):
-            hint = "install ClamAV for Windows and add clamscan.exe to PATH" if os.name == "nt" else "sudo apt install clamav && sudo freshclam"
+            hint = "install ClamAV for Windows and add clamscan.exe to PATH (Microsoft Defender already scans in real time)"
             raise RuntimeError("ClamAV isn't installed (" + hint + ")")
         try:
             r = subprocess.run(["clamscan", "-r", "--infected", "--no-summary"] + [os.path.expanduser(t) for t in targets],

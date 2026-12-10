@@ -7,7 +7,7 @@
 HOW IT WORKS (all on your PC, no cloud): the audio is cut into 25 ms frames, the loud ones (speech, not silence) are turned into
 a small fingerprint of the sound of your voice (MFCC-style cepstral averages and spread, plus your typical pitch). You read six
 sentences once (`pacman-ai voice-enroll`); the fingerprint is the average of those, and the "close enough" distance is learned from
-how much your own six samples vary. Only those numbers are stored (~/.pacman/voiceprint.json, private) - never your audio.
+how much your own six samples vary. Only those numbers are stored (voiceprint.json in Pakman's data folder, private) - never your audio.
 
 BE REALISTIC ABOUT IT. This is a convenience filter, not security:
   * it's lightweight signal processing, not a neural speaker model; it separates different-sounding voices well and similar voices

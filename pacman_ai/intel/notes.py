@@ -1,4 +1,4 @@
-"""Notes: quick notes and research notes, kept in your database AND as plain markdown files you can open anywhere (~/.pacman/notes)."""
+"""Notes: quick notes and research notes, kept in your database AND as plain markdown files you can open anywhere (%APPDATA%\\PacMan\\notes)."""
 from __future__ import annotations
 
 import re

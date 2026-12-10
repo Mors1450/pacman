@@ -113,63 +113,6 @@ class Go(unittest.TestCase):
         s.go("play", "x", "youtube")
         self.assertIn("results?search_query=x", opened[0])
 
-    @unittest.skipIf(__import__('os').name == 'nt', 'the Linux route (playerctl/xdg-open); Windows is tested in test_v86_spotify_win')
-    def test_spotify_with_keys_plays_via_mpris(self):
-        calls = []
-
-        def run(argv):
-            calls.append(argv)
-            if argv[:2] == ["playerctl", "-l"]:
-                return R(0, "spotify\n")
-            return R(0)
-
-        class Resp:
-            def __init__(self, d):
-                self.d = d
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *a):
-                return False
-
-            def read(self):
-                return json.dumps(self.d).encode()
-
-        def urlopen(req, timeout=0):
-            url = req if isinstance(req, str) else req.full_url
-            if "api/token" in url:
-                return Resp({"access_token": "tok", "expires_in": 3600})
-            return Resp({"tracks": {"items": [{"uri": "spotify:track:abc", "name": "Blinding Lights", "artists": [{"name": "The Weeknd"}]}]}})
-        s, opened, launched, runs = mk(vault=FakeVault({"spotify_client_id": "i", "spotify_client_secret": "s"}),
-                                       which=lambda x: "/bin/" + x, run=run, urlopen=urlopen)
-        out = s.go("play", "blinding lights", "spotify")
-        self.assertIn("Blinding Lights - The Weeknd", out)
-        self.assertIn(["playerctl", "-p", "spotify", "open", "spotify:track:abc"], runs)
-        self.assertEqual(opened, [])
-
-    @unittest.skipIf(__import__('os').name == 'nt', 'the Linux route (playerctl/xdg-open); Windows is tested in test_v86_spotify_win')
-    def test_spotify_without_keys_opens_search_honestly(self):
-        s, opened, launched, runs = mk(which=lambda x: "/bin/" + x if x == "spotify" else None)
-        out = s.go("play", "jazz", "spotify")
-        self.assertTrue(any(r[0] == "xdg-open" and r[1].startswith("spotify:search:jazz") for r in runs))
-        self.assertIn("press play", out)
-
-    @unittest.skipIf(__import__('os').name == 'nt', 'the Linux route (playerctl/xdg-open); Windows is tested in test_v86_spotify_win')
-    def test_spotify_web_fallback(self):
-        s, opened, *_ = mk()
-        out = s.go("play", "jazz", "spotify")
-        self.assertIn("open.spotify.com/search/jazz", opened[0])
-        self.assertIn("API keys", out)
-
-    @unittest.skipIf(__import__('os').name == 'nt', 'the Linux route (playerctl/xdg-open); Windows is tested in test_v86_spotify_win')
-    def test_locked_vault_is_not_fatal(self):
-        class Locked:
-            def get(self, k):
-                raise RuntimeError("vault is locked")
-        s, opened, *_ = mk(vault=Locked())
-        self.assertIn("jazz", s.go("play", "jazz", "spotify"))
-
     def test_alias_resolution(self):
         for a, n in (("my Spotify app", "spotify"), ("yt music", "youtube music"), ("Disney+", "disney plus"), ("the web", "google")):
             self.assertEqual(svc.resolve(a).name, n)
@@ -283,18 +226,23 @@ class VerifyAct(PMCase):
         self.assertTrue(v.check("fs.delete", {"path": p}, "ok")[0])
 
     def test_app_open_checks_for_a_process(self):
-        calls = []
-        v = Verifier(sleep=lambda s: None, which=lambda x: "/bin/pgrep", run=lambda a, **k: (calls.append(a), R(0, "99999999\n"))[1])
+        tasklist = '"System","4","Services","0","100 K"\n"firefox.exe","4242","Console","1","300,000 K"\n'          # labelled fake tasklist output
+        v = Verifier(sleep=lambda s: None, run=lambda a, **k: R(0, tasklist))
+        v.titles = lambda: []
         self.assertTrue(v.check("app.open", {"name": "firefox"}, "ok")[0])
-        v2 = Verifier(sleep=lambda s: None, which=lambda x: "/bin/pgrep", run=lambda a, **k: R(1, ""))
+        v2 = Verifier(sleep=lambda s: None, run=lambda a, **k: R(0, '"System","4","Services","0","100 K"\n'))
+        v2.titles = lambda: ["Document1 - Word"]
         ok, why = v2.check("app.open", {"name": "firefox"}, "ok")
         self.assertFalse(ok)
         self.assertIn("no firefox process", why)
+        v2.titles = lambda: ["Document1 - Word"]
+        self.assertTrue(v2.check("app.open", {"name": "word"}, "ok")[0])             # WINWORD.EXE: found by its window
 
     def test_media_check(self):
-        v = Verifier(sleep=lambda s: None, which=lambda x: "/bin/playerctl", run=lambda a, **k: R(0, "Paused\n"))
+        v = Verifier(sleep=lambda s: None, sessions=lambda: [{"app": "Spotify", "status": "paused", "title": "x", "artist": ""}])   # labelled fake sessions
         self.assertTrue(v.check("media.control", {"action": "pause"}, "")[0])
         self.assertFalse(v.check("media.control", {"action": "play"}, "")[0])
+        self.assertIsNone(Verifier(sleep=lambda s: None, sessions=lambda: []).check("media.control", {"action": "play"}, ""))   # nothing reported: no claim
 
     def test_unchecked_tools_and_crashes_are_neutral(self):
         v = Verifier()

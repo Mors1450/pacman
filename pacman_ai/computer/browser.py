@@ -2,23 +2,17 @@
 from __future__ import annotations
 
 import os
-import shutil
-import subprocess
 import webbrowser
 
 from . import web
-from .apps import _gui_env
 
 
 def open_url(url: str) -> str:
     web.check_url(url, allow_private=True)         # opening localhost in your own browser is fine
     if os.name == "nt":
         os.startfile(url)                           # noqa: S606 - the default browser
-    elif shutil.which("xdg-open"):
-        subprocess.Popen(["xdg-open", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True, env=_gui_env())
-    elif not webbrowser.open(url):
-        raise RuntimeError("no browser could be launched (is a desktop session running?)")
+    elif not webbrowser.open(url):                 # (developer container only)
+        raise RuntimeError("no browser could be launched")
     return f"opened {url} in your browser"
 
 

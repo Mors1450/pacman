@@ -64,7 +64,7 @@ class Style:
     daypart: str = "day"
     mood: str = "neutral"
     speed: float = 1.0                 # speech speed multiplier
-    volume: float = 1.0                # speech volume multiplier (espeak / paplay only; see voice._tts_cmds)
+    volume: float = 1.0                # speech volume multiplier (Windows SAPI volume; see voice._tts_cmds)
     max_chars: int = 400               # how much of a reply is read aloud
     reasons: list[str] = field(default_factory=list)
 

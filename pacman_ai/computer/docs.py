@@ -41,7 +41,7 @@ def read(path: str, max_chars: int = 12000) -> str:
         from .pdftext import pdf_text
         text = pdf_text(p)
         if text is None:
-            raise RuntimeError("no PDF reader is installed (Linux: sudo apt install poppler-utils, or pip install pypdf)")
+            raise RuntimeError("no PDF reader is installed (py -m pip install pypdf, or winget install --id oschwartz10612.Poppler -e)")
         if len(text.strip()) < 20:                       # scanned PDF: fall back to OCR if possible
             if shutil.which("pdftoppm") and shutil.which("tesseract"):
                 import tempfile

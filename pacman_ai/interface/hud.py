@@ -2,7 +2,7 @@
 
 Security design (it is a web server, so it is treated as hostile territory):
  * binds to 127.0.0.1 only: nothing on your network can connect
- * a random access token (stored in ~/.pacman/hud_token, mode 0600) is required for everything; it is exchanged once via ?token= for
+ * a random access token (stored in hud_token in Pakman's data folder) is required for everything; it is exchanged once via ?token= for
    an HttpOnly SameSite=Strict cookie and then removed from the URL
  * the Host header must be 127.0.0.1/localhost on our port (blocks DNS-rebinding attacks from web pages you visit)
  * strict Content-Security-Policy, no inline scripts, and the page only ever uses textContent, so text from the web or from files
