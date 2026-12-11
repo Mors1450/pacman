@@ -519,6 +519,9 @@ class PacMan:
 
     # ------------------------------------------------------------------ lifecycle
     def start_services(self, security: bool = True, automation: bool = True, api: bool = False) -> None:
+        # The app is fully constructed now. Resume only never-started queued jobs;
+        # interrupted jobs stay visible for explicit review and are never replayed.
+        self.background.resume_queued()
         if security:
             self.security.start()
         if automation:
