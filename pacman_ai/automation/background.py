@@ -116,6 +116,13 @@ class BackgroundRunner:
             if self._futures.get(bid) is future:
                 self._futures.pop(bid, None)
 
+    def _finish_task(self, task_id: int, status: str, result: str) -> None:
+        """Avoid publishing a second completion when the orchestrator already closed the board task."""
+        getter = getattr(self.board, "get", None)
+        current = getter(task_id) if callable(getter) else None
+        if current is None or getattr(current, "status", "") in {"running", "waiting"}:
+            self.board.finish(task_id, status, result)
+
     def _work(self, job: dict, task) -> None:
         bid, prompt, source = int(job["id"]), job["prompt"], job["source"]
         started = time.time()
@@ -134,10 +141,7 @@ class BackgroundRunner:
             job["status"], job["result"] = status, answer[:20000]
             self._save(bid, status=status, result=answer[:20000], ended=time.time())
             self._futures.pop(bid, None)
-        if status in {"failed", "cancelled"}:
-            self.board.finish(task.id, status, answer)
-        elif status == "done":
-            self.board.finish(task.id, "done", answer)
+        self._finish_task(task.id, status, answer)
         self.bus.publish("background_done", id=bid, status=status, prompt=prompt[:80], result=answer[:300])
 
     def list(self) -> list[dict]:
@@ -157,7 +161,7 @@ class BackgroundRunner:
             if accepted and future and future.cancel():
                 job["status"] = "cancelled"
                 self._save(int(bid), status="cancelled", ended=time.time())
-                self.board.finish(job["task_id"], "cancelled", "Cancelled before execution.")
+                self._finish_task(job["task_id"], "cancelled", "Cancelled before execution.")
             return accepted
 
     def shutdown(self) -> None:
