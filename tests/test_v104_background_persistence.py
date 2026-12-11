@@ -47,6 +47,11 @@ class BackgroundQueueTests(unittest.TestCase):
         self.board = Board()
         self.bus = Bus()
         self.orch = Orchestrator()
+        # The production app constructs BackgroundRunner during startup, which owns
+        # creation of its durable queue table. Seed that schema before inserting rows
+        # that simulate a previous process having persisted work.
+        schema = BackgroundRunner(self.orch, self.board, self.bus, None, db=self.db)
+        schema.shutdown()
 
     def tearDown(self):
         self.db.close()
