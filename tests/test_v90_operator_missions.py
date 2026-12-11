@@ -460,6 +460,12 @@ class SpecialistsAndDelegation(PMCase):
         with self.assertRaises(ValueError):
             SP.get("hacker")
 
+    def test_custom_specialist_prompt_uses_canonical_role_workspace(self):
+        custom = SP.Specialist("tester", "Test agent", "test only", "test", ("t.*",), role="windows_operator")
+        scope = SP.Scope(custom, workspace=os.path.join("C:\\", "PakMan", "Workspaces", "mission-1"))
+        self.assertIn(os.path.join(scope.workspace, "agents", "windows_operator"), scope.prompt_block())
+        self.assertNotIn(os.path.join(scope.workspace, "agents", "tester"), scope.prompt_block())
+
     def test_scope_limits_tools_paths_domains_budget(self):
         root = os.path.join(os.path.expanduser("~"), "pm_scope_root")
         sc = SP.Scope(SP.get("coder"), "obj", budget=SP.Budget(5, 2, 60), paths=(root,), domains=("example.com",))
