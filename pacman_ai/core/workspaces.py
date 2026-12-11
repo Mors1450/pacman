@@ -55,12 +55,33 @@ class Workspaces:
     def agent_paths(root: str | os.PathLike, role_id: str, extra: tuple | list | None = None) -> tuple[str, ...]:
         if role_id not in ROLE_BY_ID:
             raise ValueError(f"unknown specialist workspace: {role_id}")
-        base = Path(root).expanduser().resolve()
-        shared = (base / "shared").resolve()
-        agent = (base / "agents" / role_id).resolve()
-        for path in (shared, agent):
-            if not path.is_relative_to(base):
+
+        # Do not resolve a role folder before checking it: a symlink from one agent's
+        # directory to another agent's directory would still be "inside" the mission
+        # root and would otherwise defeat the per-agent isolation boundary.
+        raw_base = Path(root).expanduser()
+        if raw_base.is_symlink():
+            raise ValueError("mission workspace root cannot be a symbolic link")
+        base = raw_base.resolve()
+        candidates = (
+            base / "agents",
+            base / "agents" / role_id,
+            base / "shared",
+        )
+        resolved = []
+        for path in candidates:
+            if path.is_symlink():
+                raise ValueError("agent workspace directories cannot be symbolic links")
+            target = path.resolve()
+            if not target.is_relative_to(base):
                 raise ValueError("agent workspace path escaped its mission root")
+            if not target.is_dir():
+                raise ValueError("agent workspace directory is missing")
+            resolved.append(target)
+
+        agents_root, agent, shared = resolved
+        if agent.parent != agents_root:
+            raise ValueError("agent workspace is not directly inside the agents directory")
         values = [str(agent), str(shared)]
         values.extend(str(Path(p).expanduser().resolve()) for p in (extra or ()))
         # Preserve order while removing duplicates.
