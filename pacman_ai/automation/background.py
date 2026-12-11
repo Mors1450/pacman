@@ -109,6 +109,12 @@ class BackgroundRunner:
         future = self.pool.submit(self._work, job, task)
         with self._lock:
             self._futures[bid] = future
+        future.add_done_callback(lambda finished: self._forget_future(bid, finished))
+
+    def _forget_future(self, bid: int, future) -> None:
+        with self._lock:
+            if self._futures.get(bid) is future:
+                self._futures.pop(bid, None)
 
     def _work(self, job: dict, task) -> None:
         bid, prompt, source = int(job["id"]), job["prompt"], job["source"]
@@ -151,6 +157,7 @@ class BackgroundRunner:
             if accepted and future and future.cancel():
                 job["status"] = "cancelled"
                 self._save(int(bid), status="cancelled", ended=time.time())
+                self.board.finish(job["task_id"], "cancelled", "Cancelled before execution.")
             return accepted
 
     def shutdown(self) -> None:
