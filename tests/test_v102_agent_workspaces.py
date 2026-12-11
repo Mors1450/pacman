@@ -65,7 +65,7 @@ class AgentWorkspaceTests(unittest.TestCase):
             except (OSError, NotImplementedError) as exc:
                 self.skipTest(f"directory symlinks are unavailable: {exc}")
 
-            with self.assertRaisesRegex(ValueError, "symbolic links"):
+            with self.assertRaisesRegex(ValueError, "links or junctions"):
                 manager.agent_paths(root, "software_engineer")
 
     def test_agent_workspace_rejects_symlinked_shared_folder(self):
@@ -81,6 +81,21 @@ class AgentWorkspaceTests(unittest.TestCase):
                 self.skipTest(f"directory symlinks are unavailable: {exc}")
 
             with self.assertRaisesRegex(ValueError, "symbolic links"):
+                manager.agent_paths(root, "software_engineer")
+
+    def test_agent_paths_rejects_symlinked_agents_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(11)
+            agents = root / "agents"
+            moved = root / "agents-original"
+            agents.rename(moved)
+            try:
+                agents.symlink_to(root / "shared", target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "links or junctions"):
                 manager.agent_paths(root, "software_engineer")
 
     def test_default_root_uses_local_appdata(self):
