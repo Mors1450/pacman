@@ -224,7 +224,7 @@ class PacMan:
         self.triggers = TriggerEngine(self.db, self.bus, self.audit, dispatch=self._dispatch)
         self.automation = AutomationEngine(self.cfg, self.scheduler, self.triggers, lambda: self.security.last_sample,
                                            self.guardian, self.audit)
-        self.background = BackgroundRunner(self.orchestrator, self.board, self.bus, self.broker)
+        self.background = BackgroundRunner(self.orchestrator, self.board, self.bus, self.broker, db=self.db)
         from .ext.homeassistant import HomeAssistant
         from .ext.phone import PhoneBridge
         self.home = HomeAssistant(self.cfg, self.vault)
