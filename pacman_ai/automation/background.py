@@ -43,9 +43,7 @@ class BackgroundRunner:
                 "UPDATE background_jobs SET status='interrupted', ended=? WHERE status='running'",
                 (time.time(),),
             )
-            # Only queued jobs are safe to resume: their worker never claimed execution.
-            for row in self.db.query("SELECT * FROM background_jobs WHERE status='queued' ORDER BY id"):
-                self._restore_queued(row)
+            # Queued jobs are resumed by start_services(), after the full app is initialized.
 
     def _save(self, bid: int, **fields) -> None:
         if self.db is None:
@@ -68,6 +66,23 @@ class BackgroundRunner:
             self.jobs[bid] = job
         self._save(bid, task_id=task.id)
         self._submit(job, task)
+
+    def resume_queued(self) -> int:
+        """Resume only jobs that never entered execution; interrupted jobs require review."""
+        if self.db is None:
+            return 0
+        with self._lock:
+            already_loaded = set(self.jobs)
+        rows = self.db.query("SELECT * FROM background_jobs WHERE status='queued' ORDER BY id")
+        resumed = 0
+        for row in rows:
+            bid = int(row["id"])
+            if bid in already_loaded:
+                continue
+            self._restore_queued(row)
+            already_loaded.add(bid)
+            resumed += 1
+        return resumed
 
     def start(self, prompt: str, source: str = "background") -> int:
         prompt = str(prompt or "").strip()
