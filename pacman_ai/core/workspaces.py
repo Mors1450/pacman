@@ -57,6 +57,8 @@ class Workspaces:
             raise ValueError("shared workspace escaped the mission workspace")
         agents = root / "agents"
         agents.mkdir(exist_ok=True)
+        if self._is_link_like(agents) or not agents.resolve().is_relative_to(root.resolve()):
+            raise ValueError("agent directory escaped the mission workspace")
         for role_id in ROLE_BY_ID:
             folder = agents / role_id
             folder.mkdir(exist_ok=True)
@@ -74,7 +76,7 @@ class Workspaces:
         # root and would otherwise defeat the per-agent isolation boundary.
         raw_base = Path(root).expanduser()
         if Workspaces._is_link_like(raw_base):
-            raise ValueError("mission workspace root cannot be a symbolic link")
+            raise ValueError("mission workspace root cannot be a link or junction")
         base = raw_base.resolve()
         candidates = (
             base / "agents",
@@ -84,7 +86,7 @@ class Workspaces:
         resolved = []
         for path in candidates:
             if Workspaces._is_link_like(path):
-                raise ValueError("agent workspace directories cannot be symbolic links")
+                raise ValueError("agent workspace directories cannot be links or junctions")
             target = path.resolve()
             if not target.is_relative_to(base):
                 raise ValueError("agent workspace path escaped its mission root")
