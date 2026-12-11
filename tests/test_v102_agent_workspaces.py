@@ -53,6 +53,36 @@ class AgentWorkspaceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 manager.agent_paths(manager.mission_root(1), "not_a_real_agent")
 
+    def test_agent_workspace_rejects_symlink_into_another_agents_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(9)
+            engineer = root / "agents" / "software_engineer"
+            researcher = root / "agents" / "research_agent"
+            engineer.rmdir()
+            try:
+                engineer.symlink_to(researcher, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "symbolic links"):
+                manager.agent_paths(root, "software_engineer")
+
+    def test_agent_workspace_rejects_symlinked_shared_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(10)
+            shared = root / "shared"
+            shared.rmdir()
+            target = root / "agents" / "research_agent"
+            try:
+                shared.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "symbolic links"):
+                manager.agent_paths(root, "software_engineer")
+
     def test_default_root_uses_local_appdata(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(os.environ, {"LOCALAPPDATA": temp}):
