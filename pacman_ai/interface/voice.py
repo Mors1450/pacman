@@ -265,6 +265,7 @@ class Voice:
             except Exception:  # noqa: BLE001 - numpy missing or broken: barge-in simply works the old way
                 self.aec = None
         self._procs: list[subprocess.Popen] = []
+        self._proc_lock = threading.Lock()             # closes the spawn-vs-interrupt race
         self._q: queue.Queue = queue.Queue()
         self._speaker_lock = threading.Lock()          # serialises queue handoff with worker shutdown
         self._gen = 0                                   # bumped by shut_up() so queued sentences are dropped
@@ -380,22 +381,29 @@ class Voice:
         return [], None
 
     def _say_now(self, text: str) -> None:
-        self._killed = False
+        # The queue generation is the cancellation token for this exact utterance.
+        # Never let an old sentence revive playback after shut_up() has advanced it.
+        gen = getattr(self._tls, "speech_gen", self._gen)
+        if gen != self._gen or self._stop.is_set():
+            return
         cmd, player = self._tts_cmds(text)
-        if not cmd:
+        if not cmd or gen != self._gen or self._stop.is_set():
             return
         try:
             if player:
                 tts = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._piper_log())
+                if not self._register_procs([tts], gen):
+                    return
                 tee = self.aec is not None and self.engine() == "piper"
                 play = subprocess.Popen(player, stdin=subprocess.PIPE if tee else tts.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if not self._register_procs([tts, play], gen):
+                    return
                 pump = None
                 if tee:                                   # copy the audio on its way to the speakers: it is the reference the echo canceller subtracts
                     pump = threading.Thread(target=self._pump_audio, args=(tts, play, self._model_rate(self.piper_model() or "")), daemon=True, name="voice-pump")
                     pump.start()
                 else:
                     tts.stdout.close()
-                self._procs = [tts, play]
                 try:
                     tts.stdin.write(text.encode() + b"\n")
                     tts.stdin.close()
@@ -414,12 +422,13 @@ class Voice:
                         self.piper_failures += 1                 # twice in a row: stop using Piper for this run (engine() -> sapi)
                     if self.bus:
                         self.bus.publish("voice_fallback", reason=self.last_error)
-                    self._say_sapi(text)
+                    self._say_sapi(text, gen)
                 elif play.returncode == 0:
                     self.piper_failures = 0
             else:
                 p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                self._procs = [p]
+                if not self._register_procs([p], gen):
+                    return
                 try:
                     p.stdin.write(text.encode("utf-8"))        # SAPI reads the text from stdin (no quoting problems); other engines ignore it
                     p.stdin.close()
@@ -453,7 +462,10 @@ class Voice:
     def _stopped_by_user(self) -> bool:
         return self._killed or self._stop.is_set()
 
-    def _say_sapi(self, text: str) -> None:
+    def _say_sapi(self, text: str, gen: int | None = None) -> None:
+        gen = self._gen if gen is None else gen
+        if gen != self._gen or self._stop.is_set():
+            return
         # Keep the Windows fallback consistent with Piper: honour the user's speed,
         # voice-volume setting and the current time/mood style multiplier.
         try:
@@ -464,21 +476,43 @@ class Voice:
             volume = max(0.05, min(1.0, volume))
             cmd = sapi_command(speed, int(100 * volume), str(self.cfg.get("voice.sapi_voice", "") or ""))
             p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            self._procs = [p]
+            if not self._register_procs([p], gen):
+                return
             p.stdin.write(text.encode("utf-8"))
             p.stdin.close()
             p.wait(timeout=90)
         except (OSError, subprocess.TimeoutExpired):
             self._kill_procs()
 
+    def _register_procs(self, procs: list[subprocess.Popen], gen: int) -> bool:
+        """Publish spawned audio processes only if their utterance is still current.
+
+        An interrupt can land between Popen() and assigning _procs. In that window
+        shut_up() cannot see the child, so registration must re-check the generation
+        and kill stale children before they can emit audio.
+        """
+        with self._proc_lock:
+            if gen != self._gen or self._stop.is_set():
+                for p in procs:
+                    try:
+                        if p.poll() is None:
+                            p.kill()
+                    except (OSError, AttributeError):
+                        pass
+                return False
+            self._procs = list(procs)
+            self._killed = False
+            return True
+
     def _kill_procs(self) -> None:
-        self._killed = True
-        for p in self._procs:
-            try:
-                if p.poll() is None:
-                    p.kill()
-            except OSError:
-                pass
+        with self._proc_lock:
+            self._killed = True
+            for p in self._procs:
+                try:
+                    if p.poll() is None:
+                        p.kill()
+                except OSError:
+                    pass
 
     def _speaker_loop(self) -> None:
         while True:
@@ -500,6 +534,7 @@ class Voice:
                 self._speaking.set()
                 try:
                     self.now_saying = sentence
+                    self._tls.speech_gen = gen
                     self._say_now(sentence)
                     if gen == self._gen and sentence not in self.ACKS:
                         self._turn_spoken.append(sentence)
