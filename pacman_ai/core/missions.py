@@ -280,7 +280,7 @@ class Missions:
             return False
         part["status"] = status
         part["result"] = str(job.get("result", ""))
-        part["checkpoint"] = "completed" if status == "done" else "failed"
+        part["checkpoint"] = "completed" if status == "done" else ("cancelled" if status == "cancelled" else "failed")
         part["finished_at"] = time.time()
         return True
 
