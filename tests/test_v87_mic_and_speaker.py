@@ -118,7 +118,7 @@ class SpeakerHelper(PMCase):
             def kill(self):
                 pass
         with mock.patch.object(v, "_tts_cmds", return_value=(["piper"], ["play"])), \
-             mock.patch.object(V.subprocess, "Popen", P), mock.patch.object(v, "_say_sapi", side_effect=said.append), \
+             mock.patch.object(V.subprocess, "Popen", P), mock.patch.object(v, "_say_sapi", side_effect=lambda text, _gen=None: said.append(text)), \
              mock.patch.object(v, "engine", return_value="piper"):
             v._say_now("hello there")
             v._say_now("hello again")
