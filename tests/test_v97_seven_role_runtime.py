@@ -156,6 +156,23 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "dictionaries"):
             graph.handoff("research", inputs=["not-a-mapping"])
 
+
+    def test_verification_consumes_a_concurrency_slot_until_it_finishes(self):
+        graph = MissionGraph([
+            AgentTask("first", "software_engineer", "Complete a code change"),
+            AgentTask("second", "research_agent", "Research a separate question"),
+        ], max_concurrency=1)
+        graph.start("first")
+        graph.finish("first", ok=True, result="change complete")
+        graph.begin_verification("first")
+
+        self.assertEqual(graph.ready(), [])
+        with self.assertRaisesRegex(ValueError, "not ready"):
+            graph.start("second")
+
+        graph.verify("first", passed=True, evidence=["independent check passed"])
+        self.assertEqual([task.id for task in graph.ready()], ["second"])
+
     def test_cannot_start_blocked_or_over_limit_tasks(self):
         graph = MissionGraph([
             AgentTask("one", "research_agent", "One"),
