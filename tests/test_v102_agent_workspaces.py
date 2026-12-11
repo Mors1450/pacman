@@ -80,7 +80,7 @@ class AgentWorkspaceTests(unittest.TestCase):
             except (OSError, NotImplementedError) as exc:
                 self.skipTest(f"directory symlinks are unavailable: {exc}")
 
-            with self.assertRaisesRegex(ValueError, "symbolic links"):
+            with self.assertRaisesRegex(ValueError, "links or junctions"):
                 manager.agent_paths(root, "software_engineer")
 
     def test_agent_paths_rejects_symlinked_agents_root(self):
