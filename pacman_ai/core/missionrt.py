@@ -407,7 +407,7 @@ class MissionRuntime:
         workspace = sc.get("workspace")
         if workspace:
             from .workspaces import Workspaces
-            effective_paths = Workspaces.agent_paths(workspace, sp.id, extra_paths or ())
+            effective_paths = Workspaces.agent_paths(workspace, sp.role_id, extra_paths or ())
         else:
             effective_paths = extra_paths
         return SP.Scope(sp, m["objective"], json.loads(m["constraints"] or "{}"), bud,
@@ -676,7 +676,7 @@ class MissionRuntime:
         sub_paths = scope.paths
         if scope.workspace:
             from .workspaces import Workspaces
-            sub_paths = Workspaces.agent_paths(scope.workspace, sp.id, scope.extra_paths or ())
+            sub_paths = Workspaces.agent_paths(scope.workspace, sp.role_id, scope.extra_paths or ())
         sub = SP.Scope(sp, scope.objective, scope.constraints, scope.budget, tools=scope.tools, paths=sub_paths,
                        workspace=scope.workspace, extra_paths=scope.extra_paths, domains=scope.domains,
                        used_actions=scope.actions, used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now)
