@@ -226,6 +226,10 @@ class NotepadRoundTrip(unittest.TestCase):
                         f"UIA didn't see Notepad's File menu: {[(n['role'], n['name']) for n in nodes][:20]}; why: {uia.last_error!r}; "
                         f"foreground={self.d.foreground()} notepad={int(hwnd)}; raw tree:\n{uia.debug_tree()}")
         self.assertTrue(any(self.name.lower() in n["app"].lower() for n in nodes))
+        # Native Win32 menu bars are represented too, and can be invoked by exact label.
+        from pacman_ai.winapp import uia
+        self.assertIn("opened native menu", uia.invoke("File", "menu item"))
+        self.d.press_key("esc")
 
         text = "Pakman acceptance ✓ Größe 😀\nsecond line 12345"
         self.assertIn("typed", self.d.type_text(text, delay_ms=5))
@@ -253,7 +257,8 @@ class NotepadRoundTrip(unittest.TestCase):
             # Older Notepad versions keep the window open while asking what to do with unsaved work.
             self.assertTrue(self._window(), "Notepad neither closed nor remained visible")
             self.assertTrue(self._alive(self.pid), "Notepad disappeared while the window lookup still reports it")
-        self.pid = 0
+        if closed:
+            self.pid = 0
 
     def test_arrange_reads_the_window_back_and_close_is_honest(self):
         from pacman_ai.winapp import control_win as cw
