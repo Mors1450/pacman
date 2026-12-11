@@ -181,6 +181,24 @@ class ParallelMissionCheckpoints(PMCase):
         finally:
             app.guardian.resume()
 
+    def test_status_poll_persists_a_worker_completion_before_restart(self):
+        app = self.make_app()
+        # Simulate a worker finishing just before its completion event is delivered.
+        # A status poll must make the checkpoint durable rather than only changing memory.
+        original_start = app.background.start
+        app.background.start = lambda *a, **k: 777
+        try:
+            mission = app.missions.start("recover one checkpoint", ["read the current state"])
+        finally:
+            app.background.start = original_start
+        app.background.jobs[777] = {"status": "done", "result": "durable result"}
+        current = app.missions.get(mission["id"])
+        saved = app.db.one("SELECT status, parts FROM missions WHERE id=?", (mission["id"],))
+        self.assertEqual(current["status"], "done")
+        self.assertEqual(current["parts"][0]["status"], "done")
+        self.assertEqual(saved["status"], "done")
+        self.assertEqual(json.loads(saved["parts"])[0]["result"], "durable result")
+
     def test_restart_resume_does_not_rerun_completed_parts(self):
         app = self.make_app()
         self.script(app, [{"final": "first result"}, {"final": "second result"}])
