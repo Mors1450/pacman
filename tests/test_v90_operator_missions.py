@@ -245,7 +245,7 @@ class OperatorRuntime(PMCase):
             {"tool": "t.once", "args": {"tag": "b"}, "verify": {"kind": "tool", "tool": "tools.find", "args": {"query": "read a text file"}, "expect": r"fs\.read"},
              "depends_on": [1]},
             {"tool": "t.once", "args": {"tag": "c"}, "verify": {"kind": "file_exists", "path": target + ".missing"}},
-        ], specialist="tester", interactive=False, start=True)
+        ], specialist="tester", paths=[self.home], interactive=False, start=True)
         self.assertEqual(app.opmissions.wait(mid, 10), "partial")
         m = app.opmissions.get(mid)
         self.assertEqual([s["status"] for s in m["steps"]], ["done", "done", "failed"])
@@ -523,7 +523,9 @@ class SpecialistsAndDelegation(PMCase):
         app.cfg.set("security.fs_roots", [os.path.join(self.home, "inside")])   # so the target below is outside the allowed folders
         self.script(app, [{"tool": "fs.write", "args": {"path": os.path.join(self.home, "..", "outside.txt"), "content": "x"}},
                           {"final": "drafted; writing needs approval"}])
-        mid = app.opmissions.delegate("save the note", "coder", interactive=False)
+        # Explicitly extend the coder's isolated workspace to this test folder. The Guardian
+        # still denies writes outside security.fs_roots and must park the exact action.
+        mid = app.opmissions.delegate("save the note", "coder", paths=[os.path.dirname(self.home)], interactive=False)
         self.assertEqual(app.opmissions.wait(mid, 15, until={"awaiting_approval", "completed", "failed"}), "awaiting_approval")
         st = app.opmissions.get(mid)["steps"]
         self.assertEqual(st[-1]["status"], "awaiting_approval")
