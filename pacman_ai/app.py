@@ -59,17 +59,7 @@ from .security.filescan import FileScanner
 from .security.guardian import Guardian
 from .security.permissions import Permissions
 from .security.procs import ProcessTracker
-
-
-def short(value: object, limit: int) -> str:
-    """Return compact, bounded text for prompts, notifications and audit labels."""
-    text = " ".join(str(value or "").split())
-    limit = max(0, int(limit))
-    if len(text) <= limit:
-        return text
-    if limit <= 1:
-        return text[:limit]
-    return text[: limit - 1].rstrip() + "…"
+from .util import short
 
 
 def _mouse_title() -> str:
