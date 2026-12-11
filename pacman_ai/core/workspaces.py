@@ -15,6 +15,19 @@ from .agent_team import ROLE_BY_ID
 class Workspaces:
     """Create and resolve safe per-mission, per-agent Windows workspaces."""
 
+    @staticmethod
+    def _is_link_like(path: Path) -> bool:
+        """Reject symlinks and Windows junctions at isolation boundaries."""
+        if Workspaces._is_link_like(path):
+            return True
+        is_junction = getattr(path, "is_junction", None)
+        if callable(is_junction):
+            try:
+                return bool(is_junction())
+            except OSError:
+                return True
+        return False
+
     def __init__(self, base: str | os.PathLike | None = None):
         if base is None:
             local = os.environ.get("LOCALAPPDATA")
@@ -36,18 +49,18 @@ class Workspaces:
     def ensure_mission(self, mission_id: int) -> Path:
         root = self.mission_root(mission_id)
         root.mkdir(parents=True, exist_ok=True)
-        if root.is_symlink() or not root.resolve().is_relative_to(self.base):
+        if self._is_link_like(root) or not root.resolve().is_relative_to(self.base):
             raise ValueError("mission workspace escaped the managed workspace root")
         shared = root / "shared"
         shared.mkdir(exist_ok=True)
-        if shared.is_symlink() or not shared.resolve().is_relative_to(root.resolve()):
+        if self._is_link_like(shared) or not shared.resolve().is_relative_to(root.resolve()):
             raise ValueError("shared workspace escaped the mission workspace")
         agents = root / "agents"
         agents.mkdir(exist_ok=True)
         for role_id in ROLE_BY_ID:
             folder = agents / role_id
             folder.mkdir(exist_ok=True)
-            if folder.is_symlink() or not folder.resolve().is_relative_to(root.resolve()):
+            if self._is_link_like(folder) or not folder.resolve().is_relative_to(root.resolve()):
                 raise ValueError("agent workspace escaped the mission workspace")
         return root.resolve()
 
@@ -60,7 +73,7 @@ class Workspaces:
         # directory to another agent's directory would still be "inside" the mission
         # root and would otherwise defeat the per-agent isolation boundary.
         raw_base = Path(root).expanduser()
-        if raw_base.is_symlink():
+        if Workspaces._is_link_like(raw_base):
             raise ValueError("mission workspace root cannot be a symbolic link")
         base = raw_base.resolve()
         candidates = (
