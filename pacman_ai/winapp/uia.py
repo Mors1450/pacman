@@ -36,6 +36,33 @@ for ($i = 0; $i -lt [Math]::Min($found.Count, %MAX%); $i++) {
   if ($c.IsPassword) { $role = 'password text' }
   [void]$out.Add(@{ role = $role; name = $c.Name; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height; app = $app; states = $st })
 }
+# Classic Win32 menu bars are not consistently exposed in the UI Automation tree.
+# Read their real labels and screen rectangles through user32 so the same semantic
+# tree can represent both classic and modern Windows applications.
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class PakmanNativeMenu {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr hMenu);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetMenuString(IntPtr hMenu, uint item, StringBuilder text, int max, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr hWnd, IntPtr hMenu, uint item, out RECT rect);
+}
+'@
+$nativeMenu = [PakmanNativeMenu]::GetMenu($h)
+if ($nativeMenu -ne [IntPtr]::Zero) {
+  $count = [PakmanNativeMenu]::GetMenuItemCount($nativeMenu)
+  for ($i = 0; $i -lt [Math]::Min($count, 40); $i++) {
+    $label = New-Object System.Text.StringBuilder 256
+    [void][PakmanNativeMenu]::GetMenuString($nativeMenu, [uint32]$i, $label, $label.Capacity, 0x400)
+    $rect = New-Object PakmanNativeMenu+RECT
+    if ($label.Length -gt 0 -and [PakmanNativeMenu]::GetMenuItemRect($h, $nativeMenu, [uint32]$i, [ref]$rect)) {
+      [void]$out.Add(@{ role = 'menu item'; name = $label.ToString().Replace('&',''); x = $rect.Left; y = $rect.Top; w = $rect.Right-$rect.Left; h = $rect.Bottom-$rect.Top; app = $app; states = @('showing','enabled') })
+    }
+  }
+}
 $out | ConvertTo-Json -Compress -Depth 4
 """
 
