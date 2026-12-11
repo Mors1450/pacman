@@ -16,6 +16,7 @@ This document is the shared coordination note for contributors working on the Pa
 - The provider router already has provider adapters, a normalized catalog, local/cloud privacy and spending gates, provider health, and fallback behavior. Validate what is implemented before adding duplicate adapters.
 - Strategy optimization has separate per-tool feedback and whole-task provider outcomes. Whole-task outcomes take precedence for a complexity class once available; provider comparisons must use a consistent signal.
 - Mission checkpoint persistence and resume have been added. Verify restart recovery, duplicate-worker protection, and failure handling on Windows before expanding mission autonomy.
+- The background worker now records jobs in SQLite. Never-started queued jobs resume after full app initialization; jobs that were running at shutdown become `interrupted` and are not replayed automatically. `tests/test_v104_background_persistence.py` covers durable completion, queued recovery, and the no-replay rule. This is an in-process worker while PakMan is running, not a separate service that survives the PakMan process exiting.
 - The Windows app has read-only device inventory and a capability center. These are not proof of full hardware control.
 - Integrations, event triggers, a benchmark foundation, traces, and a Telegram bridge already exist. Extend the real implementations rather than adding placeholder provider names or fake UI actions.
 
