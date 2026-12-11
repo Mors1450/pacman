@@ -230,6 +230,10 @@ class NotepadRoundTrip(unittest.TestCase):
         from pacman_ai.winapp import uia
         self.assertIn("opened native menu", uia.invoke("File", "menu item"))
         self.d.press_key("esc")
+        # Closing a native menu can briefly leave the menu loop active even after
+        # Escape; re-establish focus before sending the first Unicode key event.
+        self.assertIn("checked", self.d.focus(self.name, wait=5))
+        time.sleep(0.25)
 
         text = "Pakman acceptance ✓ Größe 😀\nsecond line 12345"
         self.assertIn("typed", self.d.type_text(text, delay_ms=5))
@@ -269,11 +273,19 @@ class NotepadRoundTrip(unittest.TestCase):
         self.assertEqual(cw.window("maximize", self.name), f"Made {self.name} full size.")
         self.assertEqual(cw.window("restore", self.name), f"Restored {self.name}.")
         self.assertEqual(cw.window("left", self.name), f"Put {self.name} on the left.")
-        self.d.focus(self.name, wait=5)
-        self.d.type_text("unsaved", delay_ms=0)                              # now closing must ask "save?" - and we must not claim it closed
+        self.assertIn("checked", self.d.focus(self.name, wait=5))
+        time.sleep(0.2)
+        self.d.type_text("unsaved", delay_ms=5)
         out = cw.window("close", self.name)
-        self.assertIn("still open", out)
-        self.assertTrue(self._window())
+        if self._window():
+            # Older Notepad builds keep the window open on an unsaved-changes prompt.
+            self.assertIn("still open", out)
+            self.assertTrue(self._alive(self.pid))
+        else:
+            # Newer Notepad builds may persist the edit/session and close immediately.
+            self.assertTrue(out.startswith("Closed "), out)
+            self.assertTrue(wait_for(lambda: not self._alive(self.pid), 10))
+            self.pid = 0
 
     def test_emergency_stop_halts_typing_midway(self):
         open(self.path, "w").close()
