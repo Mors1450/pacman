@@ -18,7 +18,7 @@ class Workspaces:
     @staticmethod
     def _is_link_like(path: Path) -> bool:
         """Reject symlinks and Windows junctions at isolation boundaries."""
-        if Workspaces._is_link_like(path):
+        if path.is_symlink():
             return True
         is_junction = getattr(path, "is_junction", None)
         if callable(is_junction):
@@ -83,7 +83,7 @@ class Workspaces:
         )
         resolved = []
         for path in candidates:
-            if path.is_symlink():
+            if Workspaces._is_link_like(path):
                 raise ValueError("agent workspace directories cannot be symbolic links")
             target = path.resolve()
             if not target.is_relative_to(base):
