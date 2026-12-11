@@ -1,46 +1,144 @@
-"""Background tasks: Pakman works on requests while you do other things. They appear in the live task display
-and can be cancelled. Anything needing approval is routed to the approval broker (dashboard / CLI / API)."""
+"""Durable background work queue.
+
+Jobs run while PakMan is open, even when its window is minimized. Queued jobs survive a
+restart; jobs that were already running are marked interrupted and are NEVER replayed
+automatically because they may have performed side effects. Every tool still passes
+through the normal orchestrator, Guardian, approval broker and audit path.
+"""
 from __future__ import annotations
 
 import itertools
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 
 class BackgroundRunner:
-    def __init__(self, orchestrator, board, bus, approver, workers: int = 3):
+    def __init__(self, orchestrator, board, bus, approver, workers: int = 3, db=None):
         self.orch, self.board, self.bus, self.approver = orchestrator, board, bus, approver
-        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="pacman-bg")
+        self.db = db
+        self.pool = ThreadPoolExecutor(max_workers=max(1, min(int(workers), 5)), thread_name_prefix="pacman-bg")
         self._ids = itertools.count(1)
         self.jobs: dict[int, dict] = {}
-        self._lock = threading.Lock()
+        self._futures = {}
+        self._lock = threading.RLock()
+        if self.db is not None:
+            self.db.script("""
+                CREATE TABLE IF NOT EXISTS background_jobs(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    prompt TEXT NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'background',
+                    task_id INTEGER,
+                    status TEXT NOT NULL DEFAULT 'queued',
+                    result TEXT NOT NULL DEFAULT '',
+                    created REAL NOT NULL,
+                    started REAL,
+                    ended REAL
+                );
+                CREATE INDEX IF NOT EXISTS background_jobs_status ON background_jobs(status, id);
+            """)
+            # A running job may have completed an external action just before a crash.
+            # Preserve it for review; never replay it on startup.
+            self.db.run(
+                "UPDATE background_jobs SET status='interrupted', ended=? WHERE status='running'",
+                (time.time(),),
+            )
+            # Only queued jobs are safe to resume: their worker never claimed execution.
+            for row in self.db.query("SELECT * FROM background_jobs WHERE status='queued' ORDER BY id"):
+                self._restore_queued(row)
 
-    def start(self, prompt: str, source: str = "background") -> int:
-        bid = next(self._ids)
-        task = self.board.create(prompt, source)
-        job = {"id": bid, "prompt": prompt, "task_id": task.id, "status": "running", "result": ""}
+    def _save(self, bid: int, **fields) -> None:
+        if self.db is None:
+            return
+        allowed = {"task_id", "status", "result", "started", "ended"}
+        values = {key: value for key, value in fields.items() if key in allowed}
+        if not values:
+            return
+        self.db.run(
+            "UPDATE background_jobs SET " + ", ".join(f"{key}=?" for key in values) + " WHERE id=?",
+            (*values.values(), int(bid)),
+        )
+
+    def _restore_queued(self, row: dict) -> None:
+        bid = int(row["id"])
+        task = self.board.create(str(row["prompt"]), str(row.get("source") or "background"))
+        job = {"id": bid, "prompt": str(row["prompt"]), "source": str(row.get("source") or "background"),
+               "task_id": task.id, "status": "queued", "result": ""}
         with self._lock:
             self.jobs[bid] = job
+        self._save(bid, task_id=task.id)
+        self._submit(job, task)
 
-        def work():
-            try:
-                res = self.orch.run(prompt, approver=self.approver, source=source, use_history=False, task=task)
-                job["status"], job["result"] = ("done" if res.ok else "failed"), res.answer
-            except Exception as e:  # noqa: BLE001
-                job["status"], job["result"] = "failed", f"{type(e).__name__}: {e}"
-                self.board.finish(task.id, "failed", job["result"])
-            self.bus.publish("background_done", id=bid, status=job["status"], prompt=prompt[:80], result=job["result"][:300])
-
-        self.pool.submit(work)
+    def start(self, prompt: str, source: str = "background") -> int:
+        prompt = str(prompt or "").strip()
+        if not prompt:
+            raise ValueError("background task prompt cannot be empty")
+        task = self.board.create(prompt, source)
+        created = time.time()
+        if self.db is not None:
+            bid = int(self.db.run(
+                "INSERT INTO background_jobs(prompt,source,task_id,status,created) VALUES(?,?,?,'queued',?)",
+                (prompt[:4000], str(source)[:80], task.id, created),
+            ))
+        else:
+            bid = next(self._ids)
+        job = {"id": bid, "prompt": prompt[:4000], "source": str(source)[:80],
+               "task_id": task.id, "status": "queued", "result": ""}
+        with self._lock:
+            self.jobs[bid] = job
+        self._submit(job, task)
         return bid
 
-    def list(self) -> list[dict]:
+    def _submit(self, job: dict, task) -> None:
+        bid = int(job["id"])
+        future = self.pool.submit(self._work, job, task)
         with self._lock:
-            return list(self.jobs.values())[-30:]
+            self._futures[bid] = future
+
+    def _work(self, job: dict, task) -> None:
+        bid, prompt, source = int(job["id"]), job["prompt"], job["source"]
+        started = time.time()
+        with self._lock:
+            if job.get("status") != "queued":
+                return
+            job["status"] = "running"
+            self._save(bid, status="running", started=started)
+        try:
+            result = self.orch.run(prompt, approver=self.approver, source=source, use_history=False, task=task)
+            status = "cancelled" if self.board.cancelled(task.id) else ("done" if result.ok else "failed")
+            answer = str(result.answer or "")
+        except Exception as exc:  # noqa: BLE001
+            status, answer = "failed", f"{type(exc).__name__}: {exc}"
+        with self._lock:
+            job["status"], job["result"] = status, answer[:20000]
+            self._save(bid, status=status, result=answer[:20000], ended=time.time())
+            self._futures.pop(bid, None)
+        if status in {"failed", "cancelled"}:
+            self.board.finish(task.id, status, answer)
+        elif status == "done":
+            self.board.finish(task.id, "done", answer)
+        self.bus.publish("background_done", id=bid, status=status, prompt=prompt[:80], result=answer[:300])
+
+    def list(self) -> list[dict]:
+        if self.db is not None:
+            return self.db.query("SELECT id,prompt,source,task_id,status,result,created,started,ended "
+                                 "FROM background_jobs ORDER BY id DESC LIMIT 30")
+        with self._lock:
+            return [dict(job) for job in sorted(self.jobs.values(), key=lambda item: item["id"])[-30:]]
 
     def cancel(self, bid: int) -> bool:
-        job = self.jobs.get(bid)
-        return bool(job and self.board.cancel(job["task_id"]))
+        with self._lock:
+            job = self.jobs.get(int(bid))
+            if not job:
+                return False
+            accepted = self.board.cancel(job["task_id"])
+            future = self._futures.get(int(bid))
+            if accepted and future and future.cancel():
+                job["status"] = "cancelled"
+                self._save(int(bid), status="cancelled", ended=time.time())
+            return accepted
 
     def shutdown(self) -> None:
+        # Queued futures remain queued in SQLite and are safe to resume next launch.
+        # Running work is marked interrupted by the next process, never replayed.
         self.pool.shutdown(wait=False, cancel_futures=True)
