@@ -176,6 +176,41 @@ for ($i=0; $i -lt $all.Count; $i++) {
   $e = $all.Item($i); $c = $e.Current
   if ($c.Name -ceq $name -and $c.IsEnabled -and (-not $want -or $c.ControlType.ProgrammaticName -match ('\.' + $want + '$'))) { $hits += $e }
 }
+if ($hits.Count -eq 0 -and ($role -eq 'menu item' -or -not $role)) {
+  # Classic Win32 menu bars are not UIA elements. Resolve the exact native label,
+  # then click its measured menu rectangle instead of guessing a screen coordinate.
+  Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class PakmanInvokeMenu {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr hMenu);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetMenuString(IntPtr hMenu, uint item, StringBuilder text, int max, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr hWnd, IntPtr hMenu, uint item, out RECT rect);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+}
+'@
+  $h = [PM.W]::GetForegroundWindow(); $m = [PakmanInvokeMenu]::GetMenu($h)
+  if ($m -ne [IntPtr]::Zero) {
+    for ($i=0; $i -lt [PakmanInvokeMenu]::GetMenuItemCount($m); $i++) {
+      $label = New-Object System.Text.StringBuilder 256
+      [void][PakmanInvokeMenu]::GetMenuString($m, [uint32]$i, $label, $label.Capacity, 0x400)
+      if ($label.ToString().Replace('&','') -ceq $name) {
+        $r = New-Object PakmanInvokeMenu+RECT
+        if ([PakmanInvokeMenu]::GetMenuItemRect($h, $m, [uint32]$i, [ref]$r)) {
+          $x=[int](($r.Left+$r.Right)/2); $y=[int](($r.Top+$r.Bottom)/2)
+          [void][PakmanInvokeMenu]::SetCursorPos($x,$y)
+          [PakmanInvokeMenu]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+          [PakmanInvokeMenu]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+          'PAKMAN_OK: opened native menu'; exit 0
+        }
+      }
+    }
+  }
+}
 if ($hits.Count -eq 0) { throw "No enabled '$role' control named '$name' in the active window." }
 if ($hits.Count -gt 1) { throw "More than one '$name' control is visible. Use the screen coordinates." }
 $e = $hits[0]
