@@ -151,8 +151,10 @@ class MissionGraph:
     def ready(self) -> list[AgentTask]:
         """Return dependency-satisfied tasks while respecting the concurrency ceiling."""
         self.refresh_dependencies()
-        running = sum(task.status == "running" for task in self.tasks.values())
-        slots = max(0, self.max_concurrency - running)
+        # Verification is still active work: it consumes a worker slot until the
+        # independent check finishes, otherwise ready() can over-schedule agents.
+        in_flight = sum(task.status in {"running", "verifying"} for task in self.tasks.values())
+        slots = max(0, self.max_concurrency - in_flight)
         if slots == 0:
             return []
         ready = [
