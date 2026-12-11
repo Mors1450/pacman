@@ -267,12 +267,22 @@ class Missions:
 
 
 
-    def _sync(self, part: dict) -> None:
-        job = self.bg.jobs.get(part.get("bid"))
-        if job and job["status"] != "running":
-            part["status"], part["result"] = job["status"], job["result"]
-            part["checkpoint"] = "completed" if job["status"] == "done" else "failed"
-            part["finished_at"] = time.time()
+    def _sync(self, part: dict) -> bool:
+        """Reconcile one live checkpoint with its worker; return True only when state changed."""
+        bid = part.get("bid")
+        if bid is None or part.get("status") != "running":
+            return False
+        job = self.bg.jobs.get(bid)
+        if not job or job.get("status") == "running":
+            return False
+        status = job.get("status")
+        if status not in ("done", "failed", "cancelled"):
+            return False
+        part["status"] = status
+        part["result"] = str(job.get("result", ""))
+        part["checkpoint"] = "completed" if status == "done" else "failed"
+        part["finished_at"] = time.time()
+        return True
 
     def _on_event(self, ev: dict) -> None:
         if ev.get("kind") == "estop":
@@ -359,8 +369,18 @@ class Missions:
     def get(self, mid: int) -> dict | None:
         m = self.live.get(int(mid))
         if m:
-            for p in m["parts"]:
-                self._sync(p)
+            # A status read can race the worker's completion event. Reconcile, persist and
+            # advance the mission here as well, so a fast restart cannot lose a completed
+            # checkpoint merely because the event callback has not run yet.
+            with self._lock:
+                changed = False
+                for p in m["parts"]:
+                    if self._sync(p):
+                        changed = True
+                        self._maybe_retry(m, p)
+                if changed:
+                    self._persist(m)
+            self._check_done(m)
             return m
         row = self.db.one("SELECT * FROM missions WHERE id=?", (int(mid),))
         if not row:
