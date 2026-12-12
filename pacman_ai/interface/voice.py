@@ -481,8 +481,18 @@ class Voice:
             p.stdin.write(text.encode("utf-8"))
             p.stdin.close()
             p.wait(timeout=90)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            # A missing Piper/player binary or a hung audio helper should not make
+            # Pakman silently lose the whole sentence. Preserve explicit interrupts:
+            # shut_up() advances the generation and stop() sets _stop before killing.
+            interrupted = gen != self._gen or self._stop.is_set()
             self._kill_procs()
+            if player and not interrupted and gen == self._gen and not self._stop.is_set():
+                self.piper_failures += 1
+                self.last_error = f"Piper playback failed ({exc}); switched to the Windows voice"
+                if self.bus:
+                    self.bus.publish("voice_fallback", reason=self.last_error)
+                self._say_sapi(text, gen)
 
     def _register_procs(self, procs: list[subprocess.Popen], gen: int) -> bool:
         """Publish spawned audio processes only if their utterance is still current.
