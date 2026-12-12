@@ -100,6 +100,19 @@ class SpeakerHelper(PMCase):
             v.piper_failures = 2
             self.assertEqual(v.engine(), "sapi")
 
+    def test_say_now_falls_back_when_piper_or_player_cannot_start(self):
+        from pacman_ai.interface import voice as V
+        app = self.make_app()
+        v = V.Voice(app.cfg, lambda *_: None)
+        said = []
+        with mock.patch.object(v, "_tts_cmds", return_value=(["missing-piper"], ["missing-player"])), \\
+             mock.patch.object(V.subprocess, "Popen", side_effect=FileNotFoundError("audio helper missing")), \\
+             mock.patch.object(v, "_say_sapi", side_effect=lambda text, _gen=None: said.append(text)):
+            v._say_now("please do not go silent")
+        self.assertEqual(said, ["please do not go silent"])
+        self.assertEqual(v.piper_failures, 1)
+        self.assertIn("switched to the Windows voice", v.last_error)
+
     def test_say_now_falls_back_when_piper_made_no_sound(self):
         from pacman_ai.interface import voice as V
         app = self.make_app()
