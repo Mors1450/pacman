@@ -113,6 +113,14 @@ class SpeakerHelper(PMCase):
         self.assertEqual(v.piper_failures, 1)
         self.assertIn("switched to the Windows voice", v.last_error)
 
+    def test_sapi_failure_is_reported_without_recursive_fallback(self):
+        from pacman_ai.interface import voice as V
+        app = self.make_app()
+        v = V.Voice(app.cfg, lambda *_: None)
+        with mock.patch.object(V.subprocess, "Popen", side_effect=FileNotFoundError("SAPI helper missing")):
+            v._say_sapi("hello")
+        self.assertIn("Windows speech fallback failed", v.last_error)
+
     def test_say_now_falls_back_when_piper_made_no_sound(self):
         from pacman_ai.interface import voice as V
         app = self.make_app()
