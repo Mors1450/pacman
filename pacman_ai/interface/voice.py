@@ -435,8 +435,17 @@ class Voice:
                 except (BrokenPipeError, OSError):
                     pass
                 p.wait(timeout=90)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            # If Piper or its player cannot even start, use Windows SAPI instead.
+            # A user interrupt must never trigger a fallback utterance.
+            interrupted = gen != self._gen or self._stop.is_set()
             self._kill_procs()
+            if player and not interrupted and gen == self._gen and not self._stop.is_set():
+                self.piper_failures += 1
+                self.last_error = f"Piper/player could not start ({exc}); switched to the Windows voice"
+                if self.bus:
+                    self.bus.publish("voice_fallback", reason=self.last_error)
+                self._say_sapi(text, gen)
 
     def _pump_audio(self, tts, play, rate: int) -> None:
         try:
@@ -482,17 +491,14 @@ class Voice:
             p.stdin.close()
             p.wait(timeout=90)
         except (OSError, subprocess.TimeoutExpired) as exc:
-            # A missing Piper/player binary or a hung audio helper should not make
-            # Pakman silently lose the whole sentence. Preserve explicit interrupts:
-            # shut_up() advances the generation and stop() sets _stop before killing.
+            # SAPI is the final fallback. Report its failure without recursively
+            # trying SAPI again or referencing the Piper-only player variable.
             interrupted = gen != self._gen or self._stop.is_set()
             self._kill_procs()
-            if player and not interrupted and gen == self._gen and not self._stop.is_set():
-                self.piper_failures += 1
-                self.last_error = f"Piper playback failed ({exc}); switched to the Windows voice"
+            if not interrupted and gen == self._gen and not self._stop.is_set():
+                self.last_error = f"Windows speech fallback failed ({exc})"
                 if self.bus:
                     self.bus.publish("voice_fallback", reason=self.last_error)
-                self._say_sapi(text, gen)
 
     def _register_procs(self, procs: list[subprocess.Popen], gen: int) -> bool:
         """Publish spawned audio processes only if their utterance is still current.
