@@ -6,18 +6,22 @@
 <div id="app">
   <nav>
     <div class="brand"><span class="orb" id="orb"></span><svg class="logo small-logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#9af0bd"/><stop offset="1" stop-color="#3ddc84"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg></div>
-    <button class="tab on" data-tab="jarvis">Pakman</button>
+    <button class="tab on" data-tab="pakman">Pakman</button>
     <button class="tab" data-tab="home">Home</button>
     <button class="tab" data-tab="assistant">Assistant</button>
+    <button class="tab" data-tab="screen">Screen Control</button>
     <button class="tab" data-tab="agents">Agents</button>
     <button class="tab" data-tab="tasks">Tasks <span id="taskbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="projects">Projects</button>
     <button class="tab" data-tab="files">Files</button>
     <button class="tab" data-tab="browser">Browser</button>
     <button class="tab" data-tab="memory">Memory</button>
+    <button class="tab" data-tab="devices">Devices</button>
     <button class="tab" data-tab="voice">Voice &amp; audio</button>
     <button class="tab" data-tab="ai">AI model</button>
     <button class="tab" data-tab="health">System <span id="healthbadge" class="badge" hidden></span></button>
+    <button class="tab" data-tab="capabilities">Capabilities</button>
+    <button class="tab" data-tab="skills">Skills</button>
     <button class="tab" data-tab="security">Security</button>
     <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="activity">Activity</button>
@@ -32,7 +36,7 @@
   <main>
     <div id="banner" class="banner" hidden></div>
 
-    <section id="tab-jarvis" class="tabpane on">
+    <section id="tab-pakman" class="tabpane on">
       <div id="jv">
         <button id="jv-menu" class="jvmenu" type="button" title="Menu">&#9776;</button>
         <div id="jv-dot" class="jvdot" title="Everything is fine"></div>
@@ -81,6 +85,48 @@
         </div>
       </div>
     </section>
+
+    <section id="tab-screen" class="tabpane">
+      <h2>Screen Control</h2>
+      <p class="dim small">Let Pakman inspect the desktop and operate applications with the mouse and keyboard. The live preview is captured locally and only runs while you enable it on this page.</p>
+      <div class="grid screen-grid">
+        <div class="card screen-card">
+          <div class="row screen-head"><h3>Live desktop</h3><button id="screen-refresh" class="ghost">Refresh</button><button id="screen-live" class="primary">Start live view</button></div>
+          <img id="screen-preview" class="screen-preview" alt="Desktop preview. Press Refresh or Start live view to capture the screen.">
+          <div id="screen-view-status" class="small dim">Live view is off.</div>
+        </div>
+        <div class="card screen-card">
+          <h3>Give Pakman a desktop task</h3>
+          <label>What should Pakman do on the screen?
+            <input id="screen-goal" maxlength="900" placeholder="e.g. Open Notepad, write a short note, and save it to my desktop">
+          </label>
+          <div class="row"><button id="screen-start" class="primary">Take control</button><button id="screen-stop" class="danger">Stop current task</button></div>
+          <div id="screen-task-status" class="small dim">Pakman will ask before taking control. Some consequential actions need a second approval.</div>
+          <div class="small dim screen-note">Pakman can move and click the mouse, drag, scroll, type text, use keyboard shortcuts, inspect accessible controls, and verify each step. Passwords, payment details and one-time codes are blocked.</div>
+          <div class="screen-tools">
+            <div class="screen-tool-group"><h3>Apps &amp; websites</h3>
+              <div class="row"><input id="screen-app-name" placeholder="App name, e.g. Spotify or Notepad"><button id="screen-open-app">Open app</button></div>
+              <div class="row"><input id="screen-url" placeholder="Website address, e.g. youtube.com"><button id="screen-open-url">Open website</button></div>
+            </div>
+            <div class="screen-tool-group"><h3>Windows &amp; Settings</h3>
+              <div class="row"><select id="screen-settings-page"><option value="system">System Settings</option><option value="display">Display</option><option value="sound">Sound</option><option value="bluetooth">Bluetooth</option><option value="wifi">Wi-Fi</option><option value="personalization">Personalization</option><option value="apps">Installed apps</option><option value="updates">Windows Update</option><option value="privacy">Privacy</option><option value="storage">Storage</option><option value="notifications">Notifications</option><option value="keyboard">Keyboard</option><option value="mouse">Mouse</option></select><button id="screen-settings-open">Open Settings</button></div>
+              <div class="row"><input id="screen-window-title" placeholder="Window title (blank = active window)"><select id="screen-window-action"><option value="maximize">Maximize</option><option value="restore">Restore</option><option value="minimize">Minimize</option><option value="fullscreen">Fullscreen</option><option value="left">Snap left</option><option value="right">Snap right</option><option value="center">Center</option><option value="monitor">Move to other monitor</option></select><button id="screen-window-apply">Apply</button></div>
+            </div>
+            <div class="screen-tool-group"><h3>System controls</h3>
+              <div class="row"><button data-screen-system="wifi" data-screen-value="on">Wi-Fi on</button><button data-screen-system="wifi" data-screen-value="off">Wi-Fi off</button><button data-screen-system="bluetooth" data-screen-value="on">Bluetooth on</button><button data-screen-system="bluetooth" data-screen-value="off">Bluetooth off</button></div>
+              <div class="row"><button id="screen-theme-toggle">Toggle light/dark mode</button><input id="screen-brightness-level" type="number" min="1" max="100" value="60" aria-label="Brightness percent"><button id="screen-brightness-set">Set brightness</button><button id="screen-windows-list">List open windows</button></div>
+            </div>
+            <div class="screen-tool-group"><h3>Music &amp; volume</h3>
+              <div class="row"><button data-screen-media="play">Play</button><button data-screen-media="pause">Pause</button><button data-screen-media="next">Next</button><button data-screen-media="previous">Previous</button><button data-screen-media="stop">Stop</button><button id="screen-now-playing">What's playing?</button></div>
+              <div class="row"><button data-screen-volume="down">Volume −</button><button data-screen-volume="up">Volume +</button><button data-screen-volume="mute">Mute</button><button data-screen-volume="unmute">Unmute</button></div>
+              <div class="row"><input id="screen-music-query" placeholder="Song or artist to find"><button id="screen-music-play" class="primary">Find &amp; play</button></div>
+            </div>
+            <div id="screen-quick-status" class="small dim">Quick controls use Pakman's normal security checks. Music search asks Pakman to find the track and verify playback.</div>
+          </div>
+        </div>
+      </div>
+      <p class="small dim screen-privacy">Privacy: screenshots stay on this PC for the local preview. When Pakman needs visual AI reasoning, the screenshot is sent to the vision-capable model you have selected; a cloud model's provider receives that image. Choose a local vision model for local-only screen analysis.</p>
+    </section>
     <section id="tab-agents" class="tabpane"><h2>Agents and background work</h2>
       <div class="dim small">What Pakman is doing without you, straight from its own status tools. Start things by asking in the Assistant, for example “research local ai agents overnight”, “run a mission to compare these three projects”, or “while I'm away, clean up my downloads”. Everything it does is in the Activity log and can be stopped here.</div>
       <div class="row"><button id="ag-refresh" class="primary">Refresh</button><button id="ag-stop" class="danger">Stop autopilot</button></div>
@@ -90,13 +136,36 @@
         <div class="row"><input id="sc-when" placeholder="When (optional), e.g. every day at 8:00, tomorrow at 9am, in 2 hours" autocomplete="off"><button id="sc-add" class="primary">Schedule</button><button id="sc-now">Do it now</button></div>
         <div id="sc-msg" class="small"></div><div id="sc-list"></div></div>
       <div class="dash"><div class="card"><h3>Autopilot</h3><pre id="ag-auto" class="toolout"></pre></div><div class="card"><h3>Background tasks</h3><pre id="ag-bg" class="toolout"></pre></div>
-      <div class="card"><h3>Missions</h3><pre id="ag-mission" class="toolout"></pre></div><div class="card"><h3>Overnight research</h3><pre id="ag-night" class="toolout"></pre></div></div></section>
+      <div class="card"><h3>Missions</h3><pre id="ag-mission" class="toolout"></pre></div><div class="card"><h3>Overnight research</h3><pre id="ag-night" class="toolout"></pre></div></div>
+      <div class="card"><h3>Operator missions</h3>
+        <div class="dim small">Typed steps with checkpoints. Each step is checked after it runs (verified / failed / unverified). Steps that need your OK wait here with their exact action; approving one approves only that exact action, for 15 minutes.</div>
+        <div id="op-list" aria-live="polite"></div></div>
+      <div class="card"><h3>Standing agents</h3>
+        <div class="dim small">Narrow agents that run on a schedule or when an event happens. They have a budget and their own tools, and anything risky waits for your approval. The same event never starts the same work twice.</div>
+        <div class="row wrap"><input id="sa-name" placeholder="Name, e.g. CI watcher" autocomplete="off" aria-label="Agent name"><input id="sa-purpose" placeholder="Narrow purpose" autocomplete="off" aria-label="Agent purpose">
+          <input id="sa-trigger" placeholder="daily:08:00, every:3600 or an event name" autocomplete="off" aria-label="Agent trigger">
+          <select id="sa-spec" aria-label="Specialist role"><option value="research_agent">Research Agent (read-only)</option><option value="intelligence_analyst">Intelligence Analyst (read-only)</option><option value="verification_agent">Verification Agent (read-only)</option><option value="windows_operator">Windows Operator</option><option value="software_engineer">Software Engineer</option><option value="memory_context">Memory &amp; Context</option></select></div>
+        <div class="row"><input id="sa-task" placeholder="What it does each time" autocomplete="off" aria-label="Agent task"><button id="sa-add" class="primary">Create agent</button></div>
+        <div id="sa-msg" class="small"></div><div id="sa-list"></div></div></section>
     <section id="tab-tasks" class="tabpane"><h2>Tasks</h2><div class="dim small">Everything Pakman is working on or has worked on this session. Running ones can be cancelled.</div><div id="tasklist"></div></section>
     <section id="tab-projects" class="tabpane"><h2>Projects</h2>
       <div class="card"><h3>New project</h3><div class="row"><input id="pj-title" placeholder="Name, e.g. Finish the Pakman website" autocomplete="off"><input id="pj-folder" placeholder="Folder (optional), e.g. C:\Users\you\code\site" autocomplete="off"><button id="pj-add" class="primary">Create</button></div>
         <div class="row"><input id="pj-desc" placeholder="What is it about? (optional)" autocomplete="off"></div><div id="pj-msg" class="small"></div></div>
       <div id="projectlist"></div>
+      <div class="card"><h3>Code changes</h3><div class="dim small">Every code job Pakman did, as one undoable step. Undo puts changed files back and removes files the job created; anything you edited afterwards is left alone.</div><div id="codechanges"></div></div>
       <div class="dim small">Tasks and notes are saved on this PC. "Scan" and "Run tests" only read or test the project's own folder; changing code always goes through the Assistant, which backs files up and asks first.</div></section>
+    <section id="tab-devices" class="tabpane">
+      <h2>Devices &amp; hardware</h2>
+      <p class="dim small">Read-only inventory from Windows. PakMan does not change device settings from this page.</p>
+      <div class="row"><button id="device-refresh" class="primary">Refresh device inventory</button><span id="device-status" class="small dim">Loading…</span></div>
+      <div class="grid">
+        <div class="card"><h3>Displays</h3><div id="device-displays" class="small"></div></div>
+        <div class="card"><h3>Printers</h3><div id="device-printers" class="small"></div></div>
+        <div class="card"><h3>Cameras</h3><div id="device-cameras" class="small"></div></div>
+        <div class="card"><h3>Bluetooth</h3><div id="device-bluetooth" class="small"></div></div>
+        <div class="card"><h3>Storage volumes</h3><div id="device-storage" class="small"></div></div>
+      </div>
+    </section>
     <section id="tab-voice" class="tabpane">
       <h2>Voice &amp; audio</h2>
       <div id="v-ears" class="dim small"></div>
@@ -125,6 +194,7 @@
           <label>Wake words (comma separated)<input id="s-voice.wake_words"></label>
           <label>Wake word confidence (0–1, higher = pickier)<input id="s-voice.wake_confidence" type="number" step="0.05" min="0" max="1"></label>
           <label>Keep listening after a reply (seconds)<input id="s-voice.follow_up_secs" type="number" min="0" max="60"></label>
+          <label>Spoken wait message delay (0 = no canned filler)<input id="s-voice.ack_after_secs" type="number" step="0.5" min="0" max="10"></label>
           <label class="check"><input id="s-voice.stop_word" type="checkbox"> Say “stop” to interrupt</label>
           <label class="check"><input id="s-voice.barge_in" type="checkbox"> Talk over Pakman to interrupt (best with headphones)</label>
           <label>Interruption sensitivity (1 = needs a loud, deliberate interruption, 10 = reacts to the slightest voice)<input id="s-voice.interrupt_sensitivity" type="number" min="1" max="10"></label>
@@ -143,24 +213,88 @@
           <div class="row"><button id="ollama-start" class="primary">Start Ollama</button></div></div>
         <div class="card"><h3>Model</h3>
           <label>Model Pakman uses<select id="s-brain.ollama_model"></select></label>
-          <label>Mode<select id="s-brain.mode"><option value="auto">Automatic local models</option><option value="local">Local only</option><option value="cloud">Cloud only</option></select></label>
+          <label>Mode<select id="s-brain.mode"><option value="auto">Automatic local models</option><option value="local">Local only</option><option value="hybrid">Hybrid: local first, cloud for harder tasks</option><option value="cloud">Cloud only</option></select></label>
           <label>Agent profile<select id="s-brain.agent_profile"><option value="balanced">Everyday assistant</option><option value="research">Research (compare sources and cite)</option><option value="coding">Code builder (inspect, edit, verify)</option></select></label>
-          <label>Preferred provider<select id="s-brain.preferred_provider"><option value="auto">Automatic</option><option value="ollama">Ollama</option><option value="openai_compatible">OpenAI-compatible endpoint</option><option value="anthropic_fast">Anthropic fast</option><option value="anthropic">Anthropic main</option></select></label>
+          <label>Preferred provider<select id="s-brain.preferred_provider"><option value="auto">Automatic</option><option value="ollama">Ollama (local)</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option><option value="openai_compatible">OpenAI-compatible endpoint</option><option value="anthropic_fast">Anthropic fast</option><option value="anthropic">Anthropic main</option></select></label>
           <label>Memory window (tokens)<input id="s-brain.num_ctx" type="number" min="2048" max="65536" step="1024"></label>
           <div class="dim small">Pakman tries your preferred provider first, then eligible providers if it is unavailable. Cloud providers require Cloud only mode and paid-call permission. Bigger windows remember more of the conversation but use more graphics memory.</div></div>
-        <div class="card"><h3>Other providers</h3>
+        <div class="card"><h3>AI providers</h3>
+          <label>OpenAI API URL<input id="s-brain.openai_url" type="url" maxlength="240"></label>
+          <label>OpenAI model ID<input id="s-brain.openai_model" list="openai-model-options" maxlength="120" placeholder="Check connections to load available models"></label><datalist id="openai-model-options"></datalist>
+          <label class="check"><input id="s-brain.openai_vision" type="checkbox"> OpenAI model supports image input</label>
+          <label>Gemini API URL<input id="s-brain.gemini_url" type="url" maxlength="240"></label>
+          <label>Gemini model ID<input id="s-brain.gemini_model" list="gemini-model-options" maxlength="120" placeholder="Check connections to load available models"></label><datalist id="gemini-model-options"></datalist>
+          <label class="check"><input id="s-brain.gemini_vision" type="checkbox"> Gemini model supports image input</label>
           <label>OpenAI-compatible API URL<input id="s-brain.openai_compatible_url" type="url" maxlength="240" placeholder="http://127.0.0.1:1234/v1"></label>
-          <label>Model ID<input id="s-brain.openai_compatible_model" maxlength="120" placeholder="model name from the provider"></label>
+          <label>Model ID<input id="s-brain.openai_compatible_model" list="compatible-model-options" maxlength="120" placeholder="model name from the provider"></label><datalist id="compatible-model-options"></datalist>
           <label class="check"><input id="s-brain.openai_compatible_vision" type="checkbox"> This model supports image input</label>
           <label>Anthropic main model ID<input id="s-brain.cloud_model" maxlength="120"></label>
           <label>Anthropic fast model ID<input id="s-brain.cloud_fast_model" maxlength="120"></label>
           <label class="check"><input id="s-brain.allow_paid_calls" type="checkbox"> Allow paid cloud calls in Cloud only mode</label>
-          <div class="dim small">Leave the URL on localhost for LM Studio or llama.cpp. A remote provider receives the prompts and context sent for that request. Remote providers run only with Cloud only mode and this opt-in enabled. Store credentials in the encrypted Vault as <code>openai_compatible_api_key</code>. Use Check connections to validate the configured providers.</div>
+          <div class="dim small">Leave the URL on localhost for LM Studio or llama.cpp. A remote provider receives the prompts and context sent for that request. Remote providers run only with Cloud only mode and this opt-in enabled. Store credentials in the encrypted Vault as <code>openai_api_key</code>, <code>gemini_api_key</code>, <code>anthropic_api_key</code>, or <code>openai_compatible_api_key</code>. OpenAI and Gemini keys are sent only to their configured providers. Use Check connections to validate the configured providers.</div>
           <div class="row"><button id="provider-check" class="ghost">Check connections</button><span id="provider-status" class="small"></span></div></div>
+        <div class="card wide" id="aip-card"><div class="row"><h3>AI providers &amp; routing</h3><button id="aip-refresh" class="ghost mini">Refresh</button></div>
+          <div class="dim small">Pick which AI powers Pakman, and which model. Local providers keep everything on this PC. Cloud providers are used only when Mode is Hybrid or Cloud only <b>and</b> paid calls are allowed (AI providers card), and never past the daily or monthly budget. Keys are stored only in the encrypted Vault.</div>
+          <div class="aipsum" id="aip-sum"></div>
+          <table class="aiptable"><thead><tr><th>Provider</th><th>Status</th><th>Model</th><th>Key</th><th></th></tr></thead><tbody id="aip-rows"></tbody></table>
+          <h4>Task routing</h4><div class="dim small">Send each kind of task to a provider (and optionally a model, as provider:model). Blank = automatic. Privacy, mode and budget rules still apply; if a route isn't allowed or fails, Pakman falls back to the next eligible provider with the same conversation.</div>
+          <div class="aiproutes" id="aip-routes"></div><datalist id="aip-route-opts"></datalist>
+          <label>Daily cloud budget (USD, 0 = no limit)<input id="aip-budget" type="number" min="0" max="1000" step="0.25"></label>
+          <label>Monthly cloud budget (USD, 0 = no limit)<input id="aip-budget-month" type="number" min="0" max="10000" step="1"></label>
+          <label class="check"><input id="aip-share" type="checkbox"> Let cloud providers see my memories, documents and PC details (off = they only get your request and the conversation)</label>
+          <h4>Used today</h4><div id="aip-usage" class="small mono"></div>
+          <h4>This month</h4><div id="aip-month" class="small mono"></div>
+          <div class="row"><h4>This PC &amp; local models</h4><button id="aip-hw" class="ghost mini">Check this PC</button></div>
+          <div class="dim small">Measures RAM and graphics memory on this PC and suggests Ollama models that fit, for each job. Nothing is downloaded unless you press Download and confirm.</div>
+          <div id="aip-hw-out" class="small"></div></div>
         <div class="card"><h3>Download a model</h3>
           <div class="row"><input id="pullname" placeholder="e.g. llama3.1:8b"><button id="pullbtn" class="primary">Download</button></div>
           <div class="row"><button id="pull-eyes" class="ghost" title="Lets Pakman SEE pictures and your screen (about 3 GB)">Give Pakman eyes (vision model, ~3 GB)</button></div>
           <div id="recommend" class="small"></div><div class="meter"><div id="pullbar"></div></div><div id="pullstatus" class="small"></div></div>
+        <div class="card"><div class="row"><h3>Performance &amp; speed</h3><button id="performance-refresh" class="ghost mini">Refresh</button></div>
+          <div class="dim small">Real measurements from Pakman's last 200 requests. See whether delays come from the model, prompt building or repeated tool calls.</div>
+          <div id="performance-summary" class="mono small">No measurements yet.</div>
+          <div id="performance-advice" class="small dim"></div>
+          <h4>Execution traces</h4><div id="performance-traces" class="mono small dim">No task traces recorded yet.</div>
+          <h4>Provider &amp; tool strategy</h4><div id="performance-strategy" class="mono small dim">No provider strategy data yet.</div></div>
+      </div>
+    </section>
+
+    <section id="tab-capabilities" class="tabpane">
+      <h2>Capabilities</h2>
+      <p class="dim">A live inventory of tools registered in this Pakman installation. Listing a capability does not grant it permission; Guardian approval rules still apply.</p>
+      <div class="grid">
+        <div class="card"><h3>Inventory status</h3><div id="cap-summary" class="mono small">Loading…</div><div id="cap-state" class="small dim"></div><button id="cap-refresh" class="ghost mini">Refresh inventory</button></div>
+        <div class="card"><h3>Categories</h3><div id="cap-categories" class="small"></div></div>
+      </div>
+      <div class="card"><div class="row wrap"><h3>Registered tools</h3><input id="cap-filter" placeholder="Filter by name, category or description"><select id="cap-risk"><option value="">All risk levels</option><option>read-only</option><option>low</option><option>medium</option><option>high</option><option>blocked</option><option>dynamic</option></select></div><div id="cap-tools" class="cap-tools"></div></div>
+      <p class="small dim">To change access rules, open Security. Capability switches will only appear when a real, revocable integration or permission control exists.</p>
+    </section>
+
+    <section id="tab-skills" class="tabpane">
+      <h2>Skills</h2>
+      <p class="dim" id="sk-note">Skills only reach the tools they declare; every step is still checked.</p>
+      <div class="grid">
+        <div class="card"><h3>Review and install</h3>
+          <div class="dim small">A folder, a .zip, a SKILL.md file, github:owner/repo@&lt;40-character commit&gt;/folder, or git+https://…@&lt;commit&gt;#folder. Nothing is installed until you press Install after reading the review.</div>
+          <div class="row"><input id="sk-src" aria-label="Skill source" placeholder="C:\skills\my-skill or github:owner/repo@commit/folder"><button id="sk-review" class="primary">Review</button></div>
+          <div id="sk-samples" class="small"></div>
+          <div id="sk-review-out" class="toolout" hidden></div>
+          <button id="sk-install" class="primary" hidden>Install exactly this</button>
+        </div>
+        <div class="card"><h3>Installed skills</h3><div id="sk-list"></div><div id="sk-out" class="toolout" hidden></div></div>
+      </div>
+      <h3>MCP servers</h3>
+      <div class="grid">
+        <div class="card"><h3>Add a server</h3>
+          <div class="dim small">A local MCP server started over stdio. It stays off until you approve its exact program and arguments. Put secrets in the Vault and reference them as "vault:&lt;name&gt;".</div>
+          <label>Name<input id="mcp-name" placeholder="files"></label>
+          <label>Program<input id="mcp-cmd" placeholder="npx, uvx, node, or C:\path\server.exe"></label>
+          <label>Arguments (JSON list)<input id="mcp-args" placeholder='["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\me\\Documents"]'></label>
+          <label>Environment (JSON object, optional)<input id="mcp-env" placeholder='{"GITHUB_TOKEN": "vault:github"}'></label>
+          <button id="mcp-add" class="primary">Add (not started)</button>
+        </div>
+        <div class="card"><h3>Your servers</h3><div id="mcp-list"></div><div id="mcp-out" class="toolout" hidden></div></div>
       </div>
     </section>
 
@@ -229,6 +363,17 @@
           <label class="check"><input type="checkbox" id="ph-push"> Send alerts to my phone</label>
           <div class="row"><input id="ph-time" placeholder="Morning briefing time, like 08:00"><button id="ph-set" class="primary">Save</button><button id="ph-brief" class="ghost">Send briefing now</button></div>
           <div id="ph-msg" class="small"></div></div>
+        <div class="card"><h3>Wi-Fi companion (phone page)</h3>
+          <div class="dim small">Off by default. When on, Pakman serves a private HTTPS page on your home network only (not the internet). A paired phone can see tasks and alerts, ask Pakman things, approve or deny each risky action, and press Emergency Stop. It can never run commands, administrator jobs or anything with your secrets, and it can't resume after a stop.</div>
+          <div class="row"><button id="rc-on" class="primary">Turn on</button><button id="rc-off" class="ghost">Turn off</button><button id="rc-pair" class="primary">Get pairing code</button></div>
+          <div id="rc-state" class="big"></div>
+          <div id="rc-url" class="small"></div>
+          <div id="rc-fp" class="small"></div>
+          <div id="rc-code" class="big"></div>
+          <div class="dim small">On the phone open the address above, check the certificate fingerprint matches, then type the code (valid 5 minutes, one use).</div>
+          <div id="rc-devs"></div>
+          <div class="row"><button id="rc-revall" class="ghost">Unpair every phone</button><button id="rc-cert" class="ghost">New certificate</button></div>
+          <div id="rc-msg" class="small"></div></div>
         <div class="card"><h3>AI calls for you</h3>
           <div class="dim small">An AI voice phones a business for you (book a table, ask opening hours, move an appointment) and tells you what was agreed. It says it's an AI assistant calling for you, never gives payment details, and Pakman asks you before every call. Needs a Bland AI account (bland.ai, about 9 cents a minute).</div>
           <div class="row"><input id="ac-key" type="password" placeholder="Bland API key" autocomplete="off"><button id="ac-save">Save key</button></div>
@@ -258,7 +403,8 @@
         <label class="check"><input type="checkbox" id="s-evolve.study"> Teach itself (study topics)</label>
         <label class="check"><input type="checkbox" id="s-evolve.tune"> Auto-tune settings</label>
         <label class="check"><input type="checkbox" id="s-evolve.code"> Write fixes for its own code</label>
-        <label class="check"><input type="checkbox" id="s-evolve.auto_apply"> Install passing fixes without asking</label></div>
+        <label class="check"><input type="checkbox" id="s-evolve.auto_apply"> Install passing fixes without asking</label>
+        <label class="check"><input type="checkbox" id="s-learning.record_execution_details"> Save detailed task diagnostics locally (prompts, answers and tool timings)</label></div>
       <div class="checks"><label class="check"><input type="checkbox" id="s-voice.second_opinion"> Second opinion on doubtful words</label>
         <label class="check"><input type="checkbox" id="s-voice.confirm_unsure"> Ask "did you say…?" when unsure</label>
         <button id="ev-run" class="primary">Work on itself now</button><button id="ev-undo" class="ghost">Undo last change</button></div>
@@ -281,14 +427,18 @@
       </div>
       <div class="card"><h3>Busiest programs</h3><div class="dim small">End asks you first. Windows system processes can't be ended from here.</div><div id="sy-procs"></div><pre id="sy-procs-out" class="toolout"></pre></div>
       <h3>Health check</h3><div class="row"><button id="health-run" class="primary">Check again</button><button id="fix-all" class="primary">Fix everything</button><button id="diag-copy">Copy diagnostics</button><button id="tool-run">Test every ability</button></div>
-      <div class="row"><button id="exam-quick" class="primary">Jarvis exam (quick)</button><button id="exam-full">Full exam (AI picks every tool)</button><span id="exam-prog" class="small dim"></span></div><div id="examgrid"></div><div id="checks"></div><div id="toolgrid"></div></section>
+      <div class="row"><button id="exam-quick" class="primary">Pakman self-test (quick)</button><button id="exam-full">Full exam (AI picks every tool)</button><span id="exam-prog" class="small dim"></span></div><div id="examgrid"></div>
+      <div class="card" id="tb-card"><h3>Task benchmark (synthetic)</h3><div class="dim small">Developer-written Windows requests, scored on the routing decision only: right tool, right details, risky ones ask first, vague ones get a question. Nothing is executed, so this is not proof that an action works on your PC.</div>
+        <div class="row"><button id="tb-run" class="primary">Run task benchmark</button><span id="tb-prog" class="small dim"></span></div><div id="tb-summary" class="small"></div><div id="tb-grid"></div><div id="tb-models"></div></div>
+      <div id="checks"></div><div id="toolgrid"></div></section>
 
     <section id="tab-settings" class="tabpane">
       <h2>Settings</h2>
       <div class="grid">
         <div class="card"><h3>Vault (passwords &amp; API keys)</h3><div id="vault-state" class="small dim"></div>
           <label>Master password (8+ characters)<input id="vault-pw" type="password" autocomplete="off"></label>
-          <div class="row"><button id="vault-go" class="primary">Unlock</button><button id="vault-lock" class="ghost">Lock</button></div>
+          <label class="check"><input id="vault-remember" type="checkbox"> Remember on this PC (Windows protects it for your account only)</label>
+          <div class="row"><button id="vault-go" class="primary">Unlock</button><button id="vault-lock" class="ghost">Lock</button><button id="vault-forget" class="ghost" hidden>Forget on this PC</button></div>
           <label>Secret name (e.g. smtp_password)<input id="vault-name"></label><label>Secret value<input id="vault-val" type="password" autocomplete="off"></label>
           <div class="row"><button id="vault-save" class="primary">Save secret</button></div><div id="vault-names" class="small mono"></div></div>
         <div class="card"><h3>AI engine</h3>
@@ -313,6 +463,9 @@
           <label class="check"><input id="s-app.start_with_windows" type="checkbox"> Start Pakman when I sign in to Windows</label>
           <label class="check"><input id="s-app.start_minimized" type="checkbox"> Start hidden in the tray</label>
           <label class="check"><input id="s-app.close_to_tray" type="checkbox"> Closing the window keeps Pakman listening in the tray</label>
+          <label class="check"><input id="s-awareness.enabled" type="checkbox"> Pakman knows which window I'm in (title + program only, kept in memory; private windows skipped; never sent to cloud AI unless you allow sharing context)</label>
+          <label class="check"><input id="s-notifications.read" type="checkbox"> Pakman can read my Windows notifications ("who messaged me?"; read on this PC only, never stored)</label>
+          <label class="check"><input id="s-app.orb" type="checkbox"> Status orb: always-on-top mic light, what Pakman is doing, and a STOP button</label>
           <div class="row"><button id="quit" class="ghost">Quit Pakman completely</button></div></div>
         <div class="card"><h3>Updates</h3>
           <label class="check"><input id="s-app.check_updates" type="checkbox"> Check for updates</label>
@@ -321,9 +474,9 @@
           <label>Or install from a file on this PC<input id="upd-file" placeholder="C:\Users\you\Downloads\Pakman-Setup.exe"></label><div class="row"><button id="upd-file-go" class="ghost">Install from file</button></div>
           <div class="dim small">Your settings, memory, conversations and projects are kept when updating.</div></div>
         <div class="card"><h3>Bring in my old Pakman</h3>
-          <div class="dim small">Import memory, conversations and settings from the Linux/WSL version or an export file. Your current data is backed up first.</div>
+          <div class="dim small">Import memory, conversations and settings from a Pakman backup file (.pmbak) or another Pakman data folder. Your current data is backed up first.</div>
           <div id="imports" class="small"></div>
-          <label>Folder or .pmbak file<input id="imp-path" placeholder="\\wsl$\Ubuntu\home\you\.pacman"></label>
+          <label>Folder or .pmbak file<input id="imp-path" placeholder="C:\Users\you\Documents\pakman-backup.pmbak"></label>
           <div class="row"><button id="imp-go" class="primary">Import</button></div><div id="imp-result" class="small"></div></div>
         <div class="card"><h3>Your data</h3><div id="datadir" class="mono small"></div><div class="dim small">Stored in your Windows profile, separate from the program, so updates and reinstalls never touch it.</div></div>
       </div>

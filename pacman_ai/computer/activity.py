@@ -99,14 +99,15 @@ class Segment:
 
 
 class Activity:
-    def __init__(self, db, cfg, window=None, app_name=None, idle=None, notify=None, estopped=None, now=time.time):
+    def __init__(self, db, cfg, window=None, app_name=None, idle=None, notify=None, estopped=None, now=time.time, on_change=None):
         self.db, self.cfg, self.now = db, cfg, now
-        self.window, self.app_name, self.idle, self.notify = window, app_name, idle, notify
+        self.window, self.app_name, self.idle, self.notify, self.on_change = window, app_name, idle, notify, on_change
         self.estopped = estopped or (lambda: False)
         self._paused_until = 0.0
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._open: int | None = None
+        self._last_context: tuple[str, str] | None = None
         db.script("""
         CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY, start REAL, end REAL, app TEXT, title TEXT);
         CREATE INDEX IF NOT EXISTS activity_start ON activity(start);
@@ -125,6 +126,7 @@ class Activity:
             return "Activity tracking resumed." if self.enabled() else "Activity tracking is off."
         self._paused_until = self.now() + minutes * 60
         self._open = None
+        self._last_context = None
         return f"Paused activity tracking for {minutes:.0f} minutes."
 
     def set_enabled(self, on: bool) -> str:
@@ -146,11 +148,13 @@ class Activity:
         """Take one reading. Returns True if something was recorded."""
         if not self.enabled() or self.paused() or self.estopped():
             self._open = None
+            self._last_context = None
             return False
         interval = float(self.cfg.get("activity.interval", 10))
         try:
             if self.idle and self.idle() > float(self.cfg.get("activity.idle_secs", 300)):
                 self._open = None
+                self._last_context = None
                 return False
         except Exception:  # noqa: BLE001
             pass
@@ -164,10 +168,21 @@ class Activity:
             app = ""
         if not title and not app:
             self._open = None
+            self._last_context = None
             return False
         title = self._clean_title(title)
         app = short(app, 40) or self._guess_app(title)
         now = self.now()
+        context = (app, title)
+        if context != self._last_context:
+            self._last_context = context
+            if self.on_change:
+                try:
+                    # Only the already-redacted window context is published. No screenshot,
+                    # selection, clipboard, keystroke or page contents are collected.
+                    self.on_change(app, title)
+                except Exception:  # noqa: BLE001
+                    pass
         if self._open:
             row = self.db.one("SELECT * FROM activity WHERE id=?", (self._open,))
             if row and row["app"] == app and row["title"] == title and now - row["end"] <= max(3 * interval, 30):
@@ -205,6 +220,7 @@ class Activity:
     def stop(self) -> None:
         self._stop.set()
         self._open = None
+        self._last_context = None
 
     # ---- reading it back
     def segments(self, start: float, end: float) -> list[Segment]:

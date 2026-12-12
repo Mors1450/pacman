@@ -4,7 +4,7 @@
   Incremental: only changed files are re-read. Deleted files drop out of the index.
 * A *knowledge pack* is a named folder of reference documents (a saved wiki, language docs, man pages as text, your course notes...).
   Packs are searched like everything else but can be asked for by name, and work with no internet at all.
-* Never indexed: hidden folders, ~/.ssh, ~/.gnupg, ~/.pacman, password databases, private keys, .env files, anything named
+* Never indexed: hidden folders, ~/.ssh, ~/.gnupg, Pakman's own data folder, password databases, private keys, .env files, anything named
   like a secret. Text is passed through the secret-redactor before it is stored.
 """
 from __future__ import annotations

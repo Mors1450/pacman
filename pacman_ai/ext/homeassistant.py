@@ -12,6 +12,7 @@ Safety design:
 from __future__ import annotations
 
 import difflib
+import fnmatch
 import json
 import os
 import re
@@ -80,6 +81,32 @@ class HomeAssistant:
             return bool(self.base() and self._token())
         except HomeError:
             return False
+
+    # ---- scoped entity permissions (connectors.home / home.entities, home.blocked_entities)
+    def entity_allowed(self, entity_id: str) -> tuple[bool, str]:
+        """home.entities = glob patterns Pakman may control (empty = any entity of an allowed type);
+        home.blocked_entities = patterns it may never control. Both are lists in config, edited by connector.home_scope."""
+        eid = entity_id.lower()
+        for pat in self.cfg.get("home.blocked_entities", []) or []:
+            if fnmatch.fnmatchcase(eid, str(pat).lower()):
+                return False, f"{entity_id} is on your blocked list (home.blocked_entities)"
+        allow = [str(p).lower() for p in (self.cfg.get("home.entities", []) or [])]
+        if allow and not any(fnmatch.fnmatchcase(eid, p) for p in allow):
+            return False, f"{entity_id} isn't in the devices you allowed me to control (home.entities: {', '.join(allow[:6])})"
+        return True, ""
+
+    def health(self) -> str:
+        """One real call: GET /api/ answers {"message": "API running."} when the URL and token are right."""
+        r = self._req("GET", "/api/")
+        msg = str((r or {}).get("message", "")) if isinstance(r, dict) else ""
+        if "running" not in msg.lower():
+            raise HomeError("Home Assistant answered, but not with 'API running'")
+        try:
+            cfg = self._req("GET", "/api/config")
+            ver = str(cfg.get("version", "")) if isinstance(cfg, dict) else ""
+        except HomeError:
+            ver = ""
+        return "Home Assistant API running" + (f" (version {ver})" if ver else "")
 
     def allowed_domains(self) -> tuple[str, ...]:
         extra = tuple(self.cfg.get("home.allow_sensitive", False) and SENSITIVE_DOMAINS or ())
@@ -166,6 +193,9 @@ class HomeAssistant:
             raise HomeError(f"{domain} devices (locks, garage doors, alarms) are blocked. Enable home.allow_sensitive to allow them (each use will still ask you).")
         if domain not in self.allowed_domains():
             raise HomeError(f"I'm not allowed to control '{domain}' devices.")
+        ok, why = self.entity_allowed(ent["entity_id"])
+        if not ok:
+            raise HomeError(why)
         if service not in SERVICES.get(domain, set()):
             raise HomeError(f"'{service}' isn't an allowed action for {domain}. Allowed: {', '.join(sorted(SERVICES.get(domain, [])))}")
         payload = {"entity_id": ent["entity_id"]}
@@ -179,6 +209,8 @@ class HomeAssistant:
         """Risk for the guardian BEFORE the call. Looks at the entity id prefix when possible (no network needed)."""
         m = re.match(r"^([a-z_]+)\.", entity.strip().lower())
         if m:
+            if m.group(1) in SENSITIVE_DOMAINS:
+                return 3, f"SECURITY DEVICE ({m.group(1)}): {entity[:40]} - check this is really what you want"
             return service_risk(m.group(1)), f"home: {entity[:40]}"
         low = entity.lower()
         if re.search(r"\b(door|lock|garage|gate|alarm|blind|shutter|siren)\b", low):

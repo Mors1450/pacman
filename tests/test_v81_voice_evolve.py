@@ -324,8 +324,6 @@ class SelfImproveGate(PMCase):
         old = (paths.PKG_DIR / "util.py").read_text(encoding="utf-8")
         good = Proposal("g1", "util.py", "noop", "r", old, old + "\n# harmless\n", "")
         bad = Proposal("b1", "util.py", "break", "r", old, old + "\nraise RuntimeError('x')\n", "")
-        if app.sandbox.mode == "rlimit":
-            pass
         ok, rep = app.improver.evaluate(bad)
         self.assertFalse(ok, rep)
         self.assertIn("FAILED", rep)
@@ -442,8 +440,10 @@ class SelfTestHarness(PMCase):
     def test_workflow_and_e2e_cover_the_lifecycle(self):
         root = Path(__file__).resolve().parent.parent
         wf = (root / ".github/workflows/build-windows.yml").read_text(encoding="utf-8")
+        build = (root / "windows/build.ps1").read_text(encoding="utf-8")
         e2e = (root / "windows/e2e.ps1").read_text(encoding="utf-8")
-        for needle in ("run_tests.py", "e2e.ps1", "windows-test-results", "Pakman-Setup"):
+        self.assertIn("run_tests.py", build)
+        for needle in ("e2e.ps1", "windows-test-results", "Pakman-Setup"):
             self.assertIn(needle, wf)
         for needle in ("clean install", "Start Menu shortcut", "desktop shortcut", "upgrade over an older version keeps data", "uninstall removes", "--selftest", "first launch"):
             self.assertIn(needle, e2e)

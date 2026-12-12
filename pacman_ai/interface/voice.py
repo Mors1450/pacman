@@ -1,10 +1,10 @@
-"""Voice: wake word + speech-to-text (Vosk, offline) and text-to-speech (Piper neural voice if installed, else espeak-ng).
+"""Voice: wake word + speech-to-text (Vosk/Whisper, offline) and text-to-speech (bundled Piper neural voice, else the Windows SAPI voice).
 
 Everything stays on your machine. One-command setup:   pacman-ai voice-setup
 Then `/voice on` in the dashboard (or `pacman-ai config set voice.enabled true`). Say "Pakman" ... then your request.
 
 Listening modes (say them any time): "start dictation" / "stop dictation" turns everything you say into a timestamped note file
-(~/.pacman/notes); "stay awake for 10 minutes" / "go to sleep" removes the need for the wake word for a while (auto-expires, 30 min max).
+(Pakman's notes folder); "stay awake for 10 minutes" / "go to sleep" removes the need for the wake word for a while (auto-expires, 30 min max).
 Pakman only listens locally; nothing is recorded to disk except dictation you start yourself.
 
 Hands-free conversation: after Pakman answers out loud it keeps listening for `voice.follow_up_secs` seconds, so you can
@@ -26,7 +26,6 @@ import threading
 import time
 
 from .. import paths
-from ..compat import IS_WIN
 
 _END_PHRASES = ("that's all", "thats all", "that is all", "thank you", "thanks", "never mind", "nevermind", "stop listening", "goodbye", "good bye", "dismissed")
 _EMOJI = re.compile("[\U00010000-\U0010ffff☀-➿←-⇿⌀-⏿■-◿️]+")
@@ -35,29 +34,43 @@ _EMOJI = re.compile("[\U00010000-\U0010ffff☀-➿←-⇿⌀-⏿■-◿️]+")
 def sapi_command(speed: float, volume: int, voice: str = "") -> list[str]:
     """Speak stdin with the Windows built-in voice (System.Speech). Text arrives on stdin so quotes in it can never break the command."""
     rate = max(-10, min(10, round((speed - 1.0) * 10)))
-    pick = ""
     if voice:
         pick = "try{$s.SelectVoice(" + "'" + voice.replace("'", "''") + "')}catch{};"
+    else:   # no choice made: a British male voice if Windows has one (e.g. "Microsoft George"), then any British one
+        pick = ("try{$vs=$s.GetInstalledVoices()|%{$_.VoiceInfo};$v=($vs|?{$_.Culture.Name -eq 'en-GB' -and $_.Gender -eq 'Male'}|select -First 1);"
+                "if(-not $v){$v=($vs|?{$_.Culture.Name -eq 'en-GB'}|select -First 1)};if($v){$s.SelectVoice($v.Name)}}catch{};")
     script = ("[Console]::InputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
               f"$s.Rate={rate};$s.Volume={max(0, min(100, int(volume)))};{pick}$t=[Console]::In.ReadToEnd();if($t.Trim()){{$s.Speak($t)}}")
     return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]
 
 
-_PULSE: list = []
-
-
-def pulse_ok(run=subprocess.run) -> bool:
-    """Is a PulseAudio/PipeWire sound server answering? (checked once; `pactl info` connects to it)"""
-    if _PULSE:
-        return _PULSE[0]
-    ok = False
-    if shutil.which("pactl"):
-        try:
-            ok = run(["pactl", "info"], capture_output=True, timeout=3).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            ok = False
-    _PULSE.append(ok)
-    return ok
+def piper_config(model: str) -> str | None:
+    """Voice files downloaded today often carry a settings file written by Piper 1.5, whose phoneme map also lists
+    diphthongs ("aɪ", "oʊ"...) as single symbols. The Piper program Pakman bundles rejects every sentence with
+    '"aɪ" is not a single codepoint' and makes NO sound (found in the user's piper_error.log). It phonemizes those
+    diphthongs as separate symbols anyway, so a copy of the settings without the multi-symbol entries is exactly what it
+    needs. Returns the path of that cleaned copy (kept beside Pakman's data, the original is untouched), or None when the
+    voice's own settings file is fine."""
+    src = model + ".json"
+    try:
+        st = os.stat(src)
+        with open(src, encoding="utf-8") as f:
+            conf = json.load(f)
+    except (OSError, ValueError):
+        return None
+    pmap = conf.get("phoneme_id_map")
+    if not isinstance(pmap, dict) or all(len(k) == 1 for k in pmap):
+        return None
+    conf["phoneme_id_map"] = {k: v for k, v in pmap.items() if len(k) == 1}
+    out = paths.sub("voices_fixed") / (os.path.basename(model) + ".json")
+    try:
+        if not out.is_file() or out.stat().st_mtime < st.st_mtime:
+            tmp = out.with_suffix(".tmp")
+            tmp.write_text(json.dumps(conf, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, out)
+    except OSError:
+        return None
+    return str(out)
 
 
 def clean_for_speech(text: str, limit: int = 400) -> str:
@@ -252,7 +265,9 @@ class Voice:
             except Exception:  # noqa: BLE001 - numpy missing or broken: barge-in simply works the old way
                 self.aec = None
         self._procs: list[subprocess.Popen] = []
+        self._proc_lock = threading.Lock()             # closes the spawn-vs-interrupt race
         self._q: queue.Queue = queue.Queue()
+        self._speaker_lock = threading.Lock()          # serialises queue handoff with worker shutdown
         self._gen = 0                                   # bumped by shut_up() so queued sentences are dropped
         self._turn = 0                                  # bumped by shut_up() and by every new request: speech from an OLDER turn is dropped
         self._followup_until = 0.0
@@ -284,15 +299,20 @@ class Voice:
             if f.is_file():
                 return str(f)
         found = sorted(glob.glob(str(paths.home() / "voices" / "*.onnx")))
-        found.sort(key=lambda f: ("small" in f, f))                       # a bigger, more accurate model beats a "small" one
+        # If the user has not explicitly chosen a voice, prefer the natural male
+        # high-quality Ryan pack installed by voice-setup. Keep an explicit choice
+        # authoritative, and use other installed voices as a fallback.
+        found.sort(key=lambda f: (0 if "en_GB-alan" in os.path.basename(f) else          # calm British male (the Jarvis the user asked for)
+                                  1 if "en_US-ryan-high" in os.path.basename(f) else
+                                  2 if "en_US-lessac-high" in os.path.basename(f) else
+                                  3, "small" in f, f))
         return found[0] if found else None
 
     def _piper_bin(self) -> list[str] | None:
-        if IS_WIN:
-            from ..winapp.platform import bundled_piper
-            b = bundled_piper()
-            if b:
-                return [b]
+        from ..winapp.platform import bundled_piper
+        b = bundled_piper()
+        if b:
+            return [b]
         if shutil.which("piper"):
             return ["piper"]
         try:
@@ -310,23 +330,9 @@ class Voice:
             return None
 
     def _player(self, rate: int, volume: float = 1.0) -> list[str] | None:
-        if IS_WIN:                                       # our own player: picks the right speaker, never silently drops audio
-            from ..winapp.platform import helper_cmd
-            return helper_cmd("play", "--rate", str(rate), "--volume", f"{max(0.05, min(1.0, volume)):.2f}",
-                              "--device", str(self.cfg.get("audio.output_device", "auto") or "auto"))
-        # PulseAudio/PipeWire first when its server answers (desktop Linux, WSLg): there `aplay` often has "no soundcards" and plays nothing.
-        # Plain ALSA (aplay) only when there is no sound server.
-        if shutil.which("paplay") and (pulse_ok() or not shutil.which("aplay")):
-            out = str(self.cfg.get("audio.output_device", "auto") or "auto")
-            cmd = ["paplay", "--raw", f"--rate={rate}", "--format=s16le", "--channels=1"]
-            if out not in ("auto", "default", ""):
-                cmd.append(f"--device={out}")
-            if volume < 0.99:
-                cmd.append(f"--volume={max(8000, int(65536 * volume))}")
-            return cmd
-        if shutil.which("aplay"):
-            return ["aplay", "-q", "-r", str(rate), "-f", "S16_LE", "-t", "raw", "-c", "1", "-"]
-        return None
+        from ..winapp.platform import helper_cmd       # our own player: picks the right speaker, never silently drops audio
+        return helper_cmd("play", "--rate", str(rate), "--volume", f"{max(0.05, min(1.0, volume)):.2f}",
+                          "--device", str(self.cfg.get("audio.output_device", "auto") or "auto"))
 
     def _model_rate(self, model: str) -> int:
         try:
@@ -339,8 +345,6 @@ class Voice:
 
     def _piper_log(self):
         """Piper's own error messages go to a file (they used to vanish), so 'why is it silent' has an answer."""
-        if not IS_WIN:
-            return subprocess.DEVNULL
         try:
             f = open(paths.file("piper_error.log"), "ab")
             if f.tell() > 200_000:
@@ -351,18 +355,13 @@ class Voice:
             return subprocess.DEVNULL
 
     def engine(self) -> str:
-        if IS_WIN and self.cfg.get("voice.force_windows_voice", False):
+        if self.cfg.get("voice.force_windows_voice", False):
             return "sapi"                                # you chose the built-in Windows voice (e.g. Piper can't be heard on your speakers)
-        if IS_WIN and self.piper_failures >= 2:
+        if self.piper_failures >= 2:
             return "sapi"                                # Piper made no sound twice: the Windows voice always can
         if self.piper_model() and self._piper_bin() and self._player(22050):
             return "piper"
-        if IS_WIN:
-            return "sapi"                                # the built-in Windows voice: always there, so Pakman is never mute
-        for e in ("espeak-ng", "spd-say", "espeak"):
-            if shutil.which(e):
-                return e
-        return "none"
+        return "sapi"                                    # the built-in Windows voice: always there, so Pakman is never mute
 
     def _tts_cmds(self, text: str) -> tuple[list[str], list[str] | None]:
         """Returns (command, player-or-None). With a player, the command's stdout is piped into it."""
@@ -372,39 +371,39 @@ class Voice:
             model = self.piper_model()
             st = self._style()
             speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)))
-            return (self._piper_bin() + ["--model", model, "--output-raw", "--length_scale", f"{1 / speed:.2f}", "--sentence_silence", str(self.cfg.get("voice.pause", 0.06))],
+            conf = piper_config(model)
+            return (self._piper_bin() + ["--model", model] + (["--config", conf] if conf else []) + ["--output-raw", "--length_scale", f"{1 / speed:.2f}", "--sentence_silence", str(self.cfg.get("voice.pause", 0.06))],
                     self._player(self._model_rate(model), user_vol * (st.volume if st else 1.0)))
         st = self._style()
         if eng == "sapi":
             speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)))
             return sapi_command(speed, int(100 * user_vol * (st.volume if st else 1.0)), str(self.cfg.get("voice.sapi_voice", "") or "")), None
-        rate = str(max(80, min(320, int(int(self.cfg.get("voice.rate", 165)) * (st.speed if st else 1.0)))))
-        amp = str(max(20, min(200, int(100 * user_vol * (st.volume if st else 1.0)))))
-        if eng == "espeak-ng":
-            return ["espeak-ng", "-s", rate, "-a", amp, "-p", "35", "-v", "en-gb+m3", "--", text], None
-        if eng == "spd-say":
-            return ["spd-say", "-w", "--", text], None
-        if eng == "espeak":
-            return ["espeak", "-s", rate, "-a", amp, "--", text], None
         return [], None
 
     def _say_now(self, text: str) -> None:
-        self._killed = False
+        # The queue generation is the cancellation token for this exact utterance.
+        # Never let an old sentence revive playback after shut_up() has advanced it.
+        gen = getattr(self._tls, "speech_gen", self._gen)
+        if gen != self._gen or self._stop.is_set():
+            return
         cmd, player = self._tts_cmds(text)
-        if not cmd:
+        if not cmd or gen != self._gen or self._stop.is_set():
             return
         try:
             if player:
                 tts = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._piper_log())
+                if not self._register_procs([tts], gen):
+                    return
                 tee = self.aec is not None and self.engine() == "piper"
                 play = subprocess.Popen(player, stdin=subprocess.PIPE if tee else tts.stdout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if not self._register_procs([tts, play], gen):
+                    return
                 pump = None
                 if tee:                                   # copy the audio on its way to the speakers: it is the reference the echo canceller subtracts
                     pump = threading.Thread(target=self._pump_audio, args=(tts, play, self._model_rate(self.piper_model() or "")), daemon=True, name="voice-pump")
                     pump.start()
                 else:
                     tts.stdout.close()
-                self._procs = [tts, play]
                 try:
                     tts.stdin.write(text.encode() + b"\n")
                     tts.stdin.close()
@@ -415,7 +414,7 @@ class Voice:
                     tts.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     pass
-                if IS_WIN and not self._stopped_by_user() and (play.returncode not in (0, None) or tts.returncode not in (0, None)):
+                if not self._stopped_by_user() and (play.returncode not in (0, None) or tts.returncode not in (0, None)):
                     silent = play.returncode == 4 or tts.returncode not in (0, None)
                     self.last_error = ("the Piper voice made no sound (exit %s); switched to the Windows voice" % tts.returncode if silent
                                        else f"speaker helper failed (exit {play.returncode}); used the Windows voice instead")
@@ -423,20 +422,30 @@ class Voice:
                         self.piper_failures += 1                 # twice in a row: stop using Piper for this run (engine() -> sapi)
                     if self.bus:
                         self.bus.publish("voice_fallback", reason=self.last_error)
-                    self._say_sapi(text)
-                elif IS_WIN and play.returncode == 0:
+                    self._say_sapi(text, gen)
+                elif play.returncode == 0:
                     self.piper_failures = 0
             else:
                 p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                self._procs = [p]
+                if not self._register_procs([p], gen):
+                    return
                 try:
                     p.stdin.write(text.encode("utf-8"))        # SAPI reads the text from stdin (no quoting problems); other engines ignore it
                     p.stdin.close()
                 except (BrokenPipeError, OSError):
                     pass
                 p.wait(timeout=90)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            # If Piper or its player cannot even start, use Windows SAPI instead.
+            # A user interrupt must never trigger a fallback utterance.
+            interrupted = gen != self._gen or self._stop.is_set()
             self._kill_procs()
+            if player and not interrupted and gen == self._gen and not self._stop.is_set():
+                self.piper_failures += 1
+                self.last_error = f"Piper/player could not start ({exc}); switched to the Windows voice"
+                if self.bus:
+                    self.bus.publish("voice_fallback", reason=self.last_error)
+                self._say_sapi(text, gen)
 
     def _pump_audio(self, tts, play, rate: int) -> None:
         try:
@@ -462,33 +471,77 @@ class Voice:
     def _stopped_by_user(self) -> bool:
         return self._killed or self._stop.is_set()
 
-    def _say_sapi(self, text: str) -> None:
+    def _say_sapi(self, text: str, gen: int | None = None) -> None:
+        gen = self._gen if gen is None else gen
+        if gen != self._gen or self._stop.is_set():
+            return
+        # Keep the Windows fallback consistent with Piper: honour the user's speed,
+        # voice-volume setting and the current time/mood style multiplier.
         try:
-            p = subprocess.Popen(sapi_command(float(self.cfg.get("voice.speed", 1.0) or 1.0), 100, str(self.cfg.get("voice.sapi_voice", "") or "")),
-                                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            self._procs = [p]
+            st = self._style()
+            speed = float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)
+            volume = float(self.cfg.get("voice.volume", 1.0) or 1.0) * (st.volume if st else 1.0)
+            speed = max(0.5, min(2.0, speed))
+            volume = max(0.05, min(1.0, volume))
+            cmd = sapi_command(speed, int(100 * volume), str(self.cfg.get("voice.sapi_voice", "") or ""))
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not self._register_procs([p], gen):
+                return
             p.stdin.write(text.encode("utf-8"))
             p.stdin.close()
             p.wait(timeout=90)
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            # SAPI is the final fallback. Report its failure without recursively
+            # trying SAPI again or referencing the Piper-only player variable.
+            interrupted = gen != self._gen or self._stop.is_set()
             self._kill_procs()
+            if not interrupted and gen == self._gen and not self._stop.is_set():
+                self.last_error = f"Windows speech fallback failed ({exc})"
+                if self.bus:
+                    self.bus.publish("voice_fallback", reason=self.last_error)
+
+    def _register_procs(self, procs: list[subprocess.Popen], gen: int) -> bool:
+        """Publish spawned audio processes only if their utterance is still current.
+
+        An interrupt can land between Popen() and assigning _procs. In that window
+        shut_up() cannot see the child, so registration must re-check the generation
+        and kill stale children before they can emit audio.
+        """
+        with self._proc_lock:
+            if gen != self._gen or self._stop.is_set():
+                for p in procs:
+                    try:
+                        if p.poll() is None:
+                            p.kill()
+                    except (OSError, AttributeError):
+                        pass
+                return False
+            self._procs = list(procs)
+            self._killed = False
+            return True
 
     def _kill_procs(self) -> None:
-        self._killed = True
-        for p in self._procs:
-            try:
-                if p.poll() is None:
-                    p.kill()
-            except OSError:
-                pass
+        with self._proc_lock:
+            self._killed = True
+            for p in self._procs:
+                try:
+                    if p.poll() is None:
+                        p.kill()
+                except OSError:
+                    pass
 
     def _speaker_loop(self) -> None:
         while True:
             try:
                 gen, sentence, last, follow = self._q.get(timeout=30)
             except queue.Empty:
-                self._speaker = None
-                return
+                # Do not lose a sentence queued at the exact moment the worker is
+                # exiting. speak()/end_turn enqueue under this same lock.
+                with self._speaker_lock:
+                    if self._q.empty():
+                        self._speaker = None
+                        return
+                continue
             if gen != self._gen:
                 continue
             if sentence:                                # "" is the end-of-turn marker from end_turn(): nothing to say, only reopen listening
@@ -497,6 +550,7 @@ class Voice:
                 self._speaking.set()
                 try:
                     self.now_saying = sentence
+                    self._tls.speech_gen = gen
                     self._say_now(sentence)
                     if gen == self._gen and sentence not in self.ACKS:
                         self._turn_spoken.append(sentence)
@@ -604,11 +658,12 @@ class Voice:
         sentences = split_sentences(text) if text else []
         if not sentences or self.engine() == "none":
             return
-        for i, s in enumerate(sentences):
-            self._q.put((self._gen, s, i == len(sentences) - 1, follow))
-        if not (self._speaker and self._speaker.is_alive()):
-            self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
-            self._speaker.start()
+        with self._speaker_lock:
+            for i, s in enumerate(sentences):
+                self._q.put((self._gen, s, i == len(sentences) - 1, follow))
+            if not (self._speaker and self._speaker.is_alive()):
+                self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
+                self._speaker.start()
 
     def is_busy(self) -> bool:
         return self._speaking.is_set() or not self._q.empty()
@@ -618,20 +673,25 @@ class Voice:
             return
         """The answer was spoken as it streamed in, so nothing is left to say - just reopen the 'no wake word needed' window afterwards."""
         self._cancel_ack()
-        self._q.put((self._gen, "", True, True))
-        if not (self._speaker and self._speaker.is_alive()):
-            self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
-            self._speaker.start()
+        with self._speaker_lock:
+            self._q.put((self._gen, "", True, True))
+            if not (self._speaker and self._speaker.is_alive()):
+                self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)
+                self._speaker.start()
 
     def shut_up(self) -> None:
         self._cancel_ack()
-        self._gen += 1
-        self._turn += 1
-        try:                                            # drop everything still waiting to be said, not just the sentence being spoken
-            while True:
-                self._q.get_nowait()
-        except queue.Empty:
-            pass
+        # Serialize cancellation with speak()/end_turn(): otherwise a fresh answer
+        # can be enqueued after the generation changes but before the old queue is
+        # drained, causing the cancellation to discard that new answer as well.
+        with self._speaker_lock:
+            self._gen += 1
+            self._turn += 1
+            try:                                        # drop everything still waiting to be said, not just the sentence being spoken
+                while True:
+                    self._q.get_nowait()
+            except queue.Empty:
+                pass
         self._followup_until = 0.0
         self._kill_procs()
 
@@ -651,28 +711,17 @@ class Voice:
             problems.append("python package 'vosk' missing (run: pacman-ai voice-setup)")
         if not self._model_path():
             problems.append("no Vosk speech model found (run: pacman-ai voice-setup)")
-        if IS_WIN:
-            try:
-                import sounddevice  # noqa: F401
-            except Exception as e:  # noqa: BLE001
-                problems.append(f"audio library missing ({e})")
-        elif not (shutil.which("arecord") or shutil.which("parecord")):
-            problems.append("no recorder (sudo apt install alsa-utils)")
+        try:
+            import sounddevice  # noqa: F401
+        except Exception as e:  # noqa: BLE001
+            problems.append(f"audio library missing ({e})")
         return (not problems), "; ".join(problems)
 
     def _recorder(self) -> list[str]:
-        if IS_WIN:
-            from .. import paths
-            from ..winapp.platform import helper_cmd
-            return helper_cmd("record", "--rate", "16000", "--device", str(self.cfg.get("audio.input_device", "auto") or "auto"),
-                              "--gain", str(self.cfg.get("audio.mic_gain", "auto")), "--level-file", str(paths.file("mic_level.json")))
-        if shutil.which("parecord") and (pulse_ok() or not shutil.which("arecord")):
-            cmd = ["parecord", "--format=s16le", "--rate=16000", "--channels=1", "--raw"]
-            src = str(self.cfg.get("audio.input_device", "auto") or "auto")
-            if src not in ("auto", "default", ""):
-                cmd.insert(1, f"--device={src}")          # your choice; otherwise the sound server's default source (e.g. RDPSource on WSLg)
-            return cmd
-        return ["arecord", "-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "raw"]
+        from .. import paths
+        from ..winapp.platform import helper_cmd
+        return helper_cmd("record", "--rate", "16000", "--device", str(self.cfg.get("audio.input_device", "auto") or "auto"),
+                          "--gain", str(self.cfg.get("audio.mic_gain", "auto")), "--level-file", str(paths.file("mic_level.json")))
 
     def hear_test(self, secs: float = 6) -> tuple[str, int]:
         """Record a few seconds and return (what was understood, loudest sample). For tuning your mic/model: `pacman-ai voice-test`."""
@@ -778,7 +827,7 @@ class Voice:
     _NUM.update({"fifteen": 15, "twenty": 20, "thirty": 30})
 
     def hot_active(self, now: float | None = None) -> bool:
-        if self.cfg.get("voice.open_mic", False):                # always listening: no wake word (see `pacman-ai jarvis --open-mic`)
+        if self.cfg.get("voice.open_mic", False):                # always listening: no wake word (Voice page > open mic)
             return True
         return (now or time.time()) < self._hot_until
 
@@ -856,7 +905,7 @@ class Voice:
     def start(self) -> str:
         ok, why = self.check()
         if not ok:
-            return f"voice input unavailable: {why}" + ("" if self.engine() != "none" else "; (no text-to-speech engine either: sudo apt install espeak-ng)")
+            return f"voice input unavailable: {why}"
         if self._thread and self._thread.is_alive():
             if not self._stop.is_set():
                 return "voice already listening"
@@ -1216,15 +1265,8 @@ class Voice:
             self._tap = None
 
     def _chime(self) -> None:
-        if IS_WIN:
-            try:
-                import winsound
-                winsound.MessageBeep(winsound.MB_OK)
-            except Exception:  # noqa: BLE001
-                pass
-            return
-        if shutil.which("paplay") and os.path.exists("/usr/share/sounds/freedesktop/stereo/message.oga"):
-            subprocess.Popen(["paplay", "/usr/share/sounds/freedesktop/stereo/message.oga"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            print("\a", end="", flush=True)
+        try:
+            import winsound
+            winsound.MessageBeep(winsound.MB_OK)
+        except Exception:  # noqa: BLE001
+            pass

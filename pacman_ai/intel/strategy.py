@@ -15,6 +15,8 @@ class StrategyOptimizer:
                                              secs REAL DEFAULT 0, PRIMARY KEY(ctx, arm));
         CREATE TABLE IF NOT EXISTS tool_stats(tool TEXT PRIMARY KEY, n INTEGER DEFAULT 0, ok INTEGER DEFAULT 0, secs REAL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS usage(day TEXT, arm TEXT, calls INTEGER DEFAULT 0, PRIMARY KEY(day, arm));
+        CREATE TABLE IF NOT EXISTS task_arm_stats(ctx TEXT, arm TEXT, n INTEGER DEFAULT 0, ok INTEGER DEFAULT 0,
+                                                  secs REAL DEFAULT 0, PRIMARY KEY(ctx, arm));
         """)
 
     # ---- recording
@@ -22,6 +24,14 @@ class StrategyOptimizer:
         self.db.run("INSERT INTO arm_stats(ctx,arm,n,ok,secs) VALUES (?,?,1,?,?) "
                     "ON CONFLICT(ctx,arm) DO UPDATE SET n=n+1, ok=ok+excluded.ok, secs=secs+excluded.secs",
                     (ctx, arm, int(ok), secs))
+
+    def record_task_arm(self, ctx: str, arm: str, ok: bool, secs: float) -> None:
+        """Record one final user-task outcome per selected provider, separately from tool-call feedback."""
+        if not arm or arm == "offline":
+            return
+        self.db.run("INSERT INTO task_arm_stats(ctx,arm,n,ok,secs) VALUES (?,?,1,?,?) "
+                    "ON CONFLICT(ctx,arm) DO UPDATE SET n=n+1, ok=ok+excluded.ok, secs=secs+excluded.secs",
+                    (str(ctx)[:32], str(arm)[:80], int(bool(ok)), max(0.0, float(secs))))
 
     def record_tool(self, tool: str, ok: bool, secs: float) -> None:
         self.db.run("INSERT INTO tool_stats(tool,n,ok,secs) VALUES (?,1,?,?) "
@@ -42,10 +52,13 @@ class StrategyOptimizer:
     def rank(self, ctx: str, arms: list[str], priors: dict[str, float] | None = None) -> list[str]:
         priors = priors or {}
         rows = {r["arm"]: r for r in self.db.query("SELECT * FROM arm_stats WHERE ctx=?", (ctx,))}
-        total = sum(r["n"] for r in rows.values())
+        task_rows = {r["arm"]: r for r in self.db.query("SELECT * FROM task_arm_stats WHERE ctx=?", (ctx,))}
+        use_task_outcomes = bool(task_rows)
+        total = sum(r["n"] for r in task_rows.values()) if use_task_outcomes else sum(r["n"] for r in rows.values())
         scored = []
         for a in arms:
-            r = rows.get(a, {"n": 0, "ok": 0})
+            # Once whole-task outcomes exist, every provider is compared on that same signal.
+            r = task_rows.get(a, {"n": 0, "ok": 0}) if use_task_outcomes else rows.get(a, {"n": 0, "ok": 0})
             rate = (r["ok"] + 1) / (r["n"] + 2)                      # Laplace-smoothed success rate
             explore = 0.25 * math.sqrt(math.log(total + 1) / (r["n"] + 1))
             scored.append((priors.get(a, 0.0) + rate - 0.5 + explore, a))
@@ -61,9 +74,12 @@ class StrategyOptimizer:
         return rows
 
     def arm_stats(self) -> list[dict]:
-        rows = self.db.query("SELECT * FROM arm_stats ORDER BY ctx, n DESC")
+        rows = self.db.query("SELECT * FROM task_arm_stats ORDER BY ctx, n DESC")
+        if not rows:
+            rows = self.db.query("SELECT * FROM arm_stats ORDER BY ctx, n DESC")
         for r in rows:
-            r["rate"] = r["ok"] / r["n"] if r["n"] else 0
+            r["rate"] = r["ok"] / r["n"] if r["n"] else 0            # what really happened (shown to the user)
+            r["score"] = (r["ok"] + 1) / (r["n"] + 2)               # the Laplace-smoothed rate the ranking uses
             r["avg"] = r["secs"] / r["n"] if r["n"] else 0
         return rows
 

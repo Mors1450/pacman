@@ -181,7 +181,7 @@ class Eyes:
 
     def _explain(self, ctx: dict, question: str, lookup: bool) -> str:
         if not (ctx["image"] or ctx["selection"]):
-            why = ctx.get("shot_error") or "no screenshot tool is installed (sudo apt install scrot)"
+            why = ctx.get("shot_error") or "Windows wouldn't give me a screenshot"
             return f"I couldn't see the screen: {why}. Select the text you mean and ask again, or paste it."
         parts: list[str] = []
         got = self._model_answer(ctx, question, with_image=bool(ctx["image"]))
@@ -267,7 +267,7 @@ class Eyes:
             from PIL import Image
             from pyzbar.pyzbar import decode
         except ImportError as e:
-            raise RuntimeError("reading barcodes needs zbar: sudo apt install zbar-tools") from e
+            raise RuntimeError("reading barcodes needs pyzbar (py -m pip install pyzbar)") from e
         return [(d.type, d.data.decode("utf-8", "replace")) for d in decode(Image.open(path))]
 
     def scan_codes(self, path: str | None = None) -> str:

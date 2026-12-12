@@ -14,8 +14,9 @@ from pathlib import Path
 from .. import paths
 
 VOSK_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
-PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/"
-PIPER_FILES = ("en_GB-alan-medium.onnx", "en_GB-alan-medium.onnx.json")      # calm British male voice
+# Ryan High is a natural-sounding male voice and the default Pakman voice.
+PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/"
+PIPER_FILES = ("en_US-ryan-high.onnx", "en_US-ryan-high.onnx.json")
 
 
 # Extra Piper voices. Folder names were checked against the public rhasspy/piper-voices listing on 2026-12-05 (alan/medium files, northern_english_male/medium,
@@ -24,7 +25,7 @@ VOICES = {
     "alan": ("en/en_GB/alan/medium/", "en_GB-alan-medium", "calm British male (the default)"),
     "northern": ("en/en_GB/northern_english_male/medium/", "en_GB-northern_english_male-medium", "Northern English male"),
     "lessac": ("en/en_US/lessac/medium/", "en_US-lessac-medium", "clear American"),
-    "ryan": ("en/en_US/ryan/high/", "en_US-ryan-high", "American male, high quality (bigger, slower)"),
+    "ryan": ("en/en_US/ryan/high/", "en_US-ryan-high", "natural American male, high quality (Pakman default)"),
 }
 VOICE_HOST = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 
@@ -72,9 +73,9 @@ def run(say=print, ask=input, do_pip: bool = True) -> int:
     say("\n  Pakman voice setup\n  " + "-" * 40)
     if do_pip:
         if ask("  Install the Python packages vosk + piper-tts (pip, user install)? [Y/n] ").strip().lower() != "n":
-            r = subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--break-system-packages", "vosk", "piper-tts"])
+            r = subprocess.run([sys.executable, "-m", "pip", "install", "vosk", "piper-tts"])
             say("  packages installed" if r.returncode == 0 else
-                "  pip failed - try:  pipx install vosk   or use a venv.  (espeak voice still works without Piper.)")
+                "  pip failed - try in a venv: py -m venv .venv  (the Windows voice still works without Piper)")
     models = paths.sub("models")
     voices = paths.sub("voices")
     try:
@@ -89,13 +90,10 @@ def run(say=print, ask=input, do_pip: bool = True) -> int:
         for name in PIPER_FILES:
             if not (voices / name).exists():
                 _download(PIPER_BASE + name, voices / name, say)
-        say("  Piper voice installed (en_GB alan)")
+        say("  Piper voice installed (Ryan High - natural male voice)")
     except Exception as e:  # noqa: BLE001
         say(f"  download failed: {type(e).__name__}: {e}\n  You can place a Vosk model in {models} and a Piper .onnx voice in {voices} manually.")
         return 1
-    missing = [t for t in ("arecord", "aplay") if not shutil.which(t)]
-    if missing:
-        say("  also run: sudo apt install alsa-utils")
-    say("\n  Done. Turn it on:  pacman-ai config set voice.enabled true   (or /voice on in the dashboard)\n"
+    say("\n  Done. Turn it on:  pacman-ai config set voice.enabled true   (or the Voice page in the Pakman window)\n"
         "  Test the voice:    pacman-ai say \"Good evening, sir. All systems are online.\"")
     return 0

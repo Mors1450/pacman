@@ -1,0 +1,109 @@
+"""Persistent, isolated specialist workspaces."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from pacman_ai.core.specialists import Scope, get
+from pacman_ai.core.workspaces import Workspaces
+
+
+class AgentWorkspaceTests(unittest.TestCase):
+    def test_mission_creates_shared_and_per_agent_folders(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(42)
+
+            self.assertTrue((root / "shared").is_dir())
+            self.assertTrue((root / "agents" / "software_engineer").is_dir())
+            self.assertTrue((root / "agents" / "research_agent").is_dir())
+
+    def test_agents_get_separate_folders_and_shared_handoff(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(7)
+            engineer = manager.agent_paths(root, "software_engineer")
+            researcher = manager.agent_paths(root, "research_agent")
+
+            self.assertIn(str(root / "shared"), engineer)
+            self.assertIn(str(root / "shared"), researcher)
+            self.assertIn("software_engineer", engineer[0])
+            self.assertIn("research_agent", researcher[0])
+            self.assertNotEqual(engineer[0], researcher[0])
+
+    def test_scope_limits_agent_to_own_workspace_and_shared(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(8)
+            paths = manager.agent_paths(root, "software_engineer")
+            scope = Scope(get("software_engineer"), paths=paths, workspace=str(root))
+
+            self.assertEqual(scope._path_problem({"path": str(Path(paths[0]) / "main.py")}), "")
+            self.assertEqual(scope._path_problem({"path": str(Path(paths[1]) / "handoff.txt")}), "")
+            self.assertIn("outside", scope._path_problem({"path": str(root / "agents" / "research_agent" / "private.txt")}))
+            self.assertIn("YOUR PERSISTENT WORKSPACE", scope.prompt_block())
+
+    def test_unknown_agent_and_invalid_mission_ids_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(temp)
+            with self.assertRaises(ValueError):
+                manager.ensure_mission(0)
+            manager.ensure_mission(1)
+            with self.assertRaises(ValueError):
+                manager.agent_paths(manager.mission_root(1), "not_a_real_agent")
+
+    def test_agent_workspace_rejects_symlink_into_another_agents_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(9)
+            engineer = root / "agents" / "software_engineer"
+            researcher = root / "agents" / "research_agent"
+            engineer.rmdir()
+            try:
+                engineer.symlink_to(researcher, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "links or junctions"):
+                manager.agent_paths(root, "software_engineer")
+
+    def test_agent_workspace_rejects_symlinked_shared_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(10)
+            shared = root / "shared"
+            shared.rmdir()
+            target = root / "agents" / "research_agent"
+            try:
+                shared.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "links or junctions"):
+                manager.agent_paths(root, "software_engineer")
+
+    def test_agent_paths_rejects_symlinked_agents_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(11)
+            agents = root / "agents"
+            moved = root / "agents-original"
+            agents.rename(moved)
+            try:
+                agents.symlink_to(root / "shared", target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+
+            with self.assertRaisesRegex(ValueError, "links or junctions"):
+                manager.agent_paths(root, "software_engineer")
+
+    def test_default_root_uses_local_appdata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {"LOCALAPPDATA": temp}):
+                manager = Workspaces()
+                self.assertEqual(manager.base, (Path(temp) / "PakMan" / "Workspaces").resolve())
+
+
+if __name__ == "__main__":
+    unittest.main()

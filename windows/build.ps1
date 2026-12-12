@@ -11,8 +11,10 @@ function Download($url, $out) {
 
 # ---- where the bundled speech parts come from (change a URL here if a download ever moves)
 $PiperUrl = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip"
-$VoiceName = "en_GB-alan-medium"
-$VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium"
+$VoiceName = "en_US-ryan-high"
+$VoiceBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high"
+$JarvisVoice = "en_GB-alan-medium"                     # calm British male: the default voice (the user asked for a calm British Jarvis)
+$JarvisBase = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium"
 $VoskUrl = "https://alphacephei.com/vosk/models/vosk-model-en-us-0.22-lgraph.zip"
 $WhisperBase = "https://huggingface.co/Systran/faster-distil-whisper-small.en/resolve/main"
 $WhisperModelName = "distil-small.en"
@@ -47,7 +49,9 @@ if ($LASTEXITCODE -ne 0) { throw "installing the build requirements failed" }
 Step "Tests"
 # A failing test stops the build: nothing gets packaged from code that doesn't pass.
 Push-Location "$Root\tests"
-& $vpy -X faulthandler "$Root\windows\run_tests.py" test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline test_v88_profiles_and_voice_model
+& $vpy -m compileall -q "$Root\pacman_ai"
+if ($LASTEXITCODE -ne 0) { throw "A Pakman Python file does not compile (syntax error) - see the output above." }
+& $vpy -X faulthandler "$Root\windows\run_tests.py" test_quality test_systems test_v89_notifications test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline test_v88_profiles_and_voice_model test_v87_mic_and_speaker test_computer_agent test_agent_growth test_v87_providers test_v50_missions test_v95_win32_monitor_handles test_v103_win32_awareness_handles test_v104_approval_atomic_resolution test_v96_windows_integrity_targets test_v97_seven_role_runtime test_v98_windows_desktop_boundaries test_v99_windows_sysinfo test_v101_mission_verification_scope test_v102_agent_workspaces test_v90_operator_missions test_v92_devices test_v91_device_inventory
 $testExit = $LASTEXITCODE
 Pop-Location
 if ($testExit -ne 0) { throw "Tests failed - not building. Fix the failures above (or send them to PacMan's author)." }
@@ -72,6 +76,8 @@ Copy-Item "$tmp\piper" "$App\piper" -Recurse -Force
 New-Item -ItemType Directory -Force "$App\voices" | Out-Null
 Download "$VoiceBase/$VoiceName.onnx" "$App\voices\$VoiceName.onnx"
 Download "$VoiceBase/$VoiceName.onnx.json" "$App\voices\$VoiceName.onnx.json"
+Download "$JarvisBase/$JarvisVoice.onnx" "$App\voices\$JarvisVoice.onnx"
+Download "$JarvisBase/$JarvisVoice.onnx.json" "$App\voices\$JarvisVoice.onnx.json"
 New-Item -ItemType Directory -Force "$App\models" | Out-Null
 Download $VoskUrl "$tmp\vosk.zip"
 Expand-Archive "$tmp\vosk.zip" -DestinationPath "$App\models" -Force

@@ -12,7 +12,7 @@ FRAME = re.compile(r'File "(.+?)", line (\d+), in (.+)')
 EXC = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt|Warning)): ?(.*)$", re.M)
 
 HINTS = {
-    "ModuleNotFoundError": "A module isn't installed or is misnamed. Check spelling; install with `pip install <pkg>` (or `sudo apt install python3-<pkg>` on Kali) inside the right environment.",
+    "ModuleNotFoundError": "A module isn't installed or is misnamed. Check spelling; install with `py -m pip install <pkg>` inside the right environment.",
     "ImportError": "The module exists but the name couldn't be imported - check for a version mismatch or a circular import.",
     "NameError": "A variable/function is used before it's defined or is misspelled. Check scope and import statements.",
     "AttributeError": "The object doesn't have that attribute - often a None where an object was expected, or a wrong type.",

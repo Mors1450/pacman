@@ -29,7 +29,8 @@ class ProviderRouting(PMCase):
         from pacman_ai.core.brain import Backend
 
         registry = default_provider_registry()
-        self.assertEqual(registry.names(), ("ollama", "openai_compatible", "anthropic_fast", "anthropic", "offline"))
+        self.assertEqual(registry.names(), ("ollama", "openai_compatible", "openai", "gemini", "anthropic_fast", "anthropic",
+                                            "deepseek", "xai", "mistral", "openrouter", "lmstudio", "offline"))   # + core/catalog.py
         built = registry.build(self.make_app().cfg)
         self.assertEqual(tuple(built), registry.names())
         self.assertTrue(all(isinstance(b, Backend) for b in built.values()))
@@ -70,6 +71,26 @@ class ProviderRouting(PMCase):
         app.strategy.count_call("cloud:some_other_provider")
         self.assertNotIn("cloud_test", app.router.arms("hard"))
 
+
+
+class ProviderFailureMessages(PMCase):
+    def test_connection_error_names_the_provider_instead_of_assuming_ollama(self):
+        from pacman_ai.core.router import why_no_model
+        app = self.make_app()
+        app.router.last_errors = ["gemini: connection failed: refused"]
+        message = why_no_model(app.router)
+        self.assertIn("Gemini", message)
+        self.assertNotIn("Ollama", message)
+
+    def test_cloud_mode_without_provider_errors_does_not_blame_local_ollama(self):
+        from pacman_ai.core.router import why_no_model
+        app = self.make_app()
+        app.cfg.set("brain.mode", "cloud")
+        app.cfg.set("brain.allow_paid_calls", True)
+        app.router.last_errors = []
+        message = why_no_model(app.router)
+        self.assertIn("cloud AI providers", message)
+        self.assertNotIn("Ollama", message)
 
 class OpenAICompatibleProvider(PMCase):
     def backend(self, url="http://127.0.0.1:1234/v1", model="test-model", vault=None):
@@ -185,3 +206,84 @@ class AnthropicProviderStreaming(PMCase):
                 mock.patch("pacman_ai.core.brain.urllib.request.urlopen", return_value=Response()):
             with self.assertRaises(Cancelled):
                 backend.complete([{"role": "user", "content": "hi"}], "system", stream=Stream(cancel=True))
+
+
+class FirstPartyAIProviders(PMCase):
+    def test_openai_and_gemini_have_separate_config_and_auth(self):
+        from pacman_ai.core.brain import OpenAIBackend, GeminiBackend
+        app = self.make_app()
+        app.cfg.set("brain.openai_model", "openai-test-model")
+        app.cfg.set("brain.gemini_model", "gemini-test-model")
+        openai = OpenAIBackend(app.cfg)
+        gemini = GeminiBackend(app.cfg)
+        self.assertEqual(openai.base_url, "https://api.openai.com/v1")
+        self.assertEqual(gemini.base_url, "https://generativelanguage.googleapis.com/v1beta/openai")
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "openai-secret", "GEMINI_API_KEY": "gemini-secret"}):
+            self.assertTrue(openai.available())
+            self.assertTrue(gemini.available())
+            self.assertEqual(openai._headers()["Authorization"], "Bearer openai-secret")
+            self.assertEqual(gemini._headers()["Authorization"], "Bearer gemini-secret")
+        with mock.patch.object(openai, "list_models", return_value=[]), mock.patch.object(gemini, "list_models", return_value=[]):
+            self.assertEqual(openai.model_info()["id"], "openai-test-model")
+            self.assertEqual(gemini.model_info()["id"], "gemini-test-model")
+
+    def test_openai_and_gemini_convert_function_calls_to_pakman_tool_protocol(self):
+        from pacman_ai.core.brain import OpenAIBackend, GeminiBackend
+        app = self.make_app()
+        app.cfg.set("brain.openai_model", "openai-test-model")
+        app.cfg.set("brain.gemini_model", "gemini-test-model")
+        tools = [{"type": "function", "function": {"name": "system__time", "parameters": {"type": "object"}}}]
+        reply = {"choices": [{"message": {"content": "", "tool_calls": [
+            {"id": "call_1", "type": "function", "function": {"name": "system__time", "arguments": "{}"}}
+        ]}}]}
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key", "GEMINI_API_KEY": "key"}), \
+                mock.patch("pacman_ai.core.brain._post", return_value=reply) as post:
+            for backend in (OpenAIBackend(app.cfg), GeminiBackend(app.cfg)):
+                out = json.loads(backend.complete([{"role": "user", "content": "What time is it?"}],
+                                                  "system", tools=tools))
+                self.assertEqual(out["tool"], "system.time")
+                self.assertTrue(backend.last_native)
+            self.assertEqual(post.call_args.args[1]["tool_choice"], "auto")
+            self.assertEqual(post.call_args.args[1]["tools"], tools)
+
+    def test_openai_streaming_collects_incremental_function_arguments(self):
+        from pacman_ai.core.brain import OpenAIBackend
+        app = self.make_app()
+        app.cfg.set("brain.openai_model", "openai-test-model")
+        backend = OpenAIBackend(app.cfg)
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def __iter__(self):
+                yield b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"system__time","arguments":"{"}}]}}]}\n'
+                yield b'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]}}]}\n'
+                yield b'data: [DONE]\n'
+        class Stream:
+            enabled = True
+            def begin_call(self, mode): self.mode = mode
+            def token(self, value): pass
+            def cancelled(self): return False
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key"}), \
+                mock.patch("pacman_ai.core.brain.urllib.request.urlopen", return_value=Response()):
+            out = json.loads(backend.complete([{"role": "user", "content": "time"}], "system",
+                                              tools=[{"type": "function"}], stream=Stream()))
+        self.assertEqual(out["tool"], "system.time")
+        self.assertEqual(out["args"], {})
+        self.assertTrue(backend.last_native)
+
+    def test_first_party_cloud_models_stay_out_of_auto_and_local_only_modes(self):
+        app = self.make_app()
+        app.cfg.set("brain.openai_model", "test-openai")
+        app.cfg.set("brain.gemini_model", "test-gemini")
+        from pacman_ai.core.brain import OpenAIBackend, GeminiBackend
+        app.router.backends["openai"] = OpenAIBackend(app.cfg)
+        app.router.backends["gemini"] = GeminiBackend(app.cfg)
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "key", "GEMINI_API_KEY": "key"}):
+            self.assertNotIn("openai", app.router.arms("hard"))
+            self.assertNotIn("gemini", app.router.arms("hard"))
+            app.cfg.set("brain.mode", "cloud")
+            app.cfg.set("brain.allow_paid_calls", True)
+            self.assertIn("openai", app.router.arms("hard"))
+            self.assertIn("gemini", app.router.arms("hard"))
+            self.assertNotIn("openai", app.router.arms("hard", local_only=True))
+            self.assertNotIn("gemini", app.router.arms("hard", local_only=True))

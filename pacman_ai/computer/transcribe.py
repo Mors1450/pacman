@@ -79,7 +79,7 @@ def pcm_chunks(path: str | Path, chunk: int = 32000):
     except OSError as e:
         raise TranscribeError(f"can't read {path}: {e}") from e
     if not shutil.which("ffmpeg"):
-        raise TranscribeError("this audio needs ffmpeg to be read: sudo apt install ffmpeg")
+        raise TranscribeError("this audio needs ffmpeg to be read: winget install --id Gyan.FFmpeg -e")
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-i", path, "-f", "s16le", "-ac", "1", "-ar", str(RATE), "-"],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
@@ -99,7 +99,7 @@ def pcm_chunks(path: str | Path, chunk: int = 32000):
 def to_wav16(path: str | Path, out: str | Path) -> str:
     """Convert anything to a 16 kHz mono WAV (needed by whisper.cpp)."""
     if not shutil.which("ffmpeg"):
-        raise TranscribeError("converting audio needs ffmpeg: sudo apt install ffmpeg")
+        raise TranscribeError("converting audio needs ffmpeg: winget install --id Gyan.FFmpeg -e")
     r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(RATE), "-c:a", "pcm_s16le", str(out)],
                        capture_output=True, text=True, timeout=3600)
     if r.returncode:

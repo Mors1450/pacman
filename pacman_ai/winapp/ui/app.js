@@ -12,10 +12,11 @@ let S = null, devices = null, voices = null, lastLog = '', filled = false;
 
 // ---- tabs
 function showTab(name){
-  $('app').classList.toggle('jvmode', name==='jarvis'); document.body.classList.toggle('jvbody', name==='jarvis');
+  $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -44,10 +45,124 @@ async function saveSetting(e){
   catch(err){ e.classList.add('bad'); toast(err.message); }
 }
 for(const e of settingEls()) e.onchange = () => saveSetting(e);
+async function loadPerformance(){
+  const summary=$('performance-summary'), advice=$('performance-advice');
+  if(!summary||!advice) return;
+  summary.textContent='Loading measured performance…';
+  advice.textContent='';
+  try{
+    const r=await api('/api/app/performance'), s=r.summary||{};
+    if(!s.requests){
+      summary.textContent='No requests recorded yet. Ask Pakman a few questions or give it a task, then refresh.';
+    } else {
+      const lines=[
+        s.requests+' recent requests',
+        'Typical response: '+Number(s.p50||0).toFixed(2)+'s median',
+        'Slower requests: '+Number(s.p95||0).toFixed(2)+'s at p95 · worst '+Number(s.worst||0).toFixed(2)+'s'
+      ];
+      if(s.avg_llm_secs!==undefined) lines.push('Model: '+Number(s.avg_llm_secs).toFixed(2)+'s average · '+Number(s.avg_calls||0).toFixed(1)+' model calls per request');
+      if(s.avg_build_secs!==undefined) lines.push('Prompt preparation: '+Number(s.avg_build_secs).toFixed(2)+'s average · '+Number(s.avg_prompt_chars||0).toLocaleString()+' characters');
+      if(s.slowest_call!==undefined) lines.push('Slowest single model call: '+Number(s.slowest_call).toFixed(2)+'s');
+      summary.textContent=lines.join('\n');
+    }
+    advice.textContent=(r.advice||[]).join(' ');
+    const tr=$('performance-traces');
+    if(tr){
+      const t=r.traces||{};
+      const lines=[(t.total||0)+' recorded task traces · '+(t.completed||0)+' completed · '+(t.failed||0)+' failed'];
+      for(const p of (t.by_provider||[])) lines.push(p.provider+(p.model?(' / '+p.model):'')+': '+p.n+' runs · '+Math.round(Number(p.avg_secs||0)*100)/100+'s average · '+p.status);
+      for(const x of (t.recent||[]).slice(0,8)) lines.push('#'+x.id+' · '+x.status+' · '+(x.provider||'unknown provider')+(x.model?(' / '+x.model):'')+' · '+(x.agent||'generalist')+' · '+Number(x.elapsed||0).toFixed(2)+'s · '+(x.step_count||0)+' tool steps');
+      tr.textContent=lines.join('\\n');
+    }
+    const sr=$('performance-strategy');
+    if(sr) sr.textContent=r.strategy||'No provider strategy data available yet.';
+  }catch(e){
+    summary.textContent='Performance data unavailable: '+e.message;
+  }
+}
+if($('performance-refresh')) $('performance-refresh').onclick=loadPerformance;
+// ---- AI providers & routing (gui.ai_providers_view / ai_providers_action)
+let AIP=null;
+const money=v=>v==null?'?':(v>0&&v<0.0001)?'<$0.0001':'$'+(v<0.01&&v>0?v.toFixed(4):v.toFixed(2));
+async function aipAct(body){ try{ const r=await post('/api/app/aiprov',body); if(r&&r.message) toast(r.message); return r }catch(e){ toast(e.message); return null } }
+async function loadAIProviders(){
+  try{ AIP=await api('/api/app/aiprov') }catch(e){ return }
+  const sum=$('aip-sum'); clear(sum);
+  const modeTxt={auto:'Automatic local models',local:'Local only',hybrid:'Hybrid (local first)',cloud:'Cloud only'}[AIP.mode]||AIP.mode;
+  sum.append(el('span','pill','Mode: '+modeTxt), el('span','pill'+(AIP.allow_paid?' warn':''),AIP.allow_paid?'Paid cloud calls: allowed':'Paid cloud calls: off'),
+    el('span','pill','Cloud spend today: '+money(AIP.spent_today)+(AIP.budget>0?(' of '+money(AIP.budget)):' (no limit)')),
+    el('span','pill','This month: '+money(AIP.spent_month)+(AIP.budget_month>0?(' of '+money(AIP.budget_month)):' (no limit)')),
+    el('span','pill',AIP.share_context?'Cloud sees memories: yes':'Cloud sees memories: no'), AIP.last?el('span','pill','Last answer: '+AIP.last.provider+(AIP.last.model?(' / '+AIP.last.model):'')):null);
+  if(AIP.last&&AIP.last.reason) sum.append(el('div','dim small','Why: '+AIP.last.reason));
+  const tb=$('aip-rows'); clear(tb);
+  for(const p of AIP.providers){
+    const tr=el('tr'); const name=el('td',null,null,el('b',null,p.label), el('div','dim small',(p.kind==='local'?'On this PC':'Cloud')+(p.note?(' - '+p.note):'')),
+      p.privacy?el('div','small aipriv '+(p.privacy.leaves_pc?'cloud':'local'),(p.privacy.leaves_pc?'Leaves this PC: ':'Private: ')+p.privacy.summary):null);
+    const stTxt={ready:'Ready',disabled:'Switched off',needs_key:'Needs a key',bad_key:'Key rejected - paste a new one',cooling_down:'Busy or unreachable - retrying in a minute',no_model:'Pick a model',not_running:'Not running / not set up'}[p.state]||(p.available?'Ready':'Not set up');
+    const ob=p.observed||{}; const st=el('td',p.state==='ready'?'ok':(p.state==='bad_key'?'bad':'dim'),stTxt,
+      ob.calls?el('div','dim small',ob.calls+' call'+(ob.calls===1?'':'s')+(ob.failures?(', '+ob.failures+' failed'):'')+(ob.latency_s!=null?(', ~'+ob.latency_s+' s'):'')):null,
+      ob.last_error?el('div','bad small','Last error: '+ob.last_error):null);
+    const mi=el('input'); mi.value=p.model||''; mi.placeholder=p.default_model||'model name'; mi.setAttribute('list','aip-ml-'+p.id); mi.maxLength=120;
+    const dl=el('datalist'); dl.id='aip-ml-'+p.id;
+    mi.onchange=()=>aipAct({action:'model',id:p.id,model:mi.value}).then(loadAIProviders);
+    const load=el('button','ghost mini','Load models'); load.onclick=async()=>{ load.textContent='Loading…'; const r=await aipAct({action:'models',id:p.id}); clear(dl); for(const m of (r&&r.models)||[]){ const o=el('option'); o.value=m; dl.append(o) } load.textContent=r&&r.ok?((r.models.length)+' models'):'Failed'; if(r&&!r.ok) toast(r.error) };
+    const price=p.kind==='cloud'?el('div','dim small',p.price?('~'+money(p.price[0])+' in / '+money(p.price[1])+' out per 1M tokens (estimate, '+AIP.prices_as_of+')'):'price unknown - set brain.prices'):null;
+    const md=el('td',null,null,mi,dl,load,price);
+    let keyCell;
+    if(p.needs_key){ const ki=el('input'); ki.type='password'; ki.placeholder=p.key_set?'saved in Vault - paste to replace':'paste API key'; ki.autocomplete='off';
+      const kb=el('button','ghost mini','Save'); kb.onclick=async()=>{ const r=await aipAct({action:'key',id:p.id,key:ki.value}); ki.value=''; if(r) loadAIProviders() };
+      keyCell=el('td',null,null,ki,kb) } else keyCell=el('td','dim small','No key needed');
+    const on=el('input'); on.type='checkbox'; on.checked=p.enabled; on.title='Use this provider'; on.onchange=()=>aipAct({action:'enable',id:p.id,on:on.checked}).then(loadAIProviders);
+    const tbtn=el('button','ghost mini','Test'); const tres=el('div','small');
+    tbtn.onclick=async()=>{ tres.textContent='Testing…'; const r=await aipAct({action:'test',id:p.id,model:mi.value}); tres.className='small '+(r&&r.ok?'ok':'bad');
+      tres.textContent=r?(r.ok?('Works: '+r.model+' answered in '+r.secs+' s'):('Failed: '+r.error)):'Failed' };
+    tr.append(name, st, md, keyCell, el('td',null,null,el('label','check',null,on,document.createTextNode(' on')),tbtn,tres)); tb.append(tr);
+  }
+  const rt=$('aip-routes'); clear(rt);
+  for(const [task,label] of AIP.tasks){ const inp=el('input'); inp.value=AIP.routes[task]||''; inp.placeholder='automatic'; inp.setAttribute('list','aip-route-opts'); inp.maxLength=160;
+    inp.onchange=()=>aipAct({action:'route',task,value:inp.value}).then(loadAIProviders); rt.append(el('label',null,label,inp)) }
+  const ro=$('aip-route-opts'); clear(ro);
+  for(const p of AIP.providers){ const o=el('option'); o.value=p.id; ro.append(o); if(p.model){ const o2=el('option'); o2.value=p.id+':'+p.model; ro.append(o2) } }
+  const bi=$('aip-budget'); if(document.activeElement!==bi) bi.value=AIP.budget;
+  const bm=$('aip-budget-month'); if(bm&&document.activeElement!==bm) bm.value=AIP.budget_month||0;
+  $('aip-share').checked=AIP.share_context;
+  const us=$('aip-usage'); clear(us);
+  if(!AIP.usage.length) us.textContent='No AI calls yet today.';
+  for(const u of AIP.usage) us.append(el('div',null,u.provider+(u.model?(' / '+u.model):'')+': '+u.calls+' call'+(u.calls===1?'':'s')+', '+(u.tin+u.tout)+' tokens'+(u.estimated?' (estimated)':'')+(u.kind==='cloud'?(', '+money(u.cost)+(u.priced?'':' (price unknown: counted at the cautious fallback rate)')):' (local, free)')));
+  const mo=$('aip-month'); if(mo){ clear(mo); if(!(AIP.month||[]).length) mo.textContent='No AI calls this month.';
+    for(const u of AIP.month||[]) mo.append(el('div',null,u.provider+': '+u.calls+' call'+(u.calls===1?'':'s')+', '+(u.tin+u.tout)+' tokens'+(u.estimated_calls?(' ('+u.estimated_calls+' estimated)'):'')+(u.failed?(', '+u.failed+' failed'):'')+(u.kind==='cloud'?(', '+money(u.cost)):' (local, free)'))) }
+}
+async function checkThisPC(refresh){
+  const out=$('aip-hw-out'); if(!out) return; clear(out); out.textContent='Measuring this PC…';
+  const r=await aipAct({action:'hardware',refresh:!!refresh}); clear(out); if(!r||!r.ok){ out.textContent='Could not read this PC\'s hardware.'; return }
+  out.append(el('div',null,'This PC: '+r.hardware.line));
+  for(const a of r.advice||[]) out.append(el('div','warn',a));
+  if(!r.ollama_running) out.append(el('div','dim','Ollama is not running, so downloads are unavailable until it starts.'));
+  for(const x of r.recommendations||[]){
+    const row=el('div','aiprec',null,el('b',null,x.label+': '),el('span',null,x.model||'nothing suitable'),x.model?el('span','dim',x.installed?' (installed)':(' (about '+x.download_gb+' GB)')):null,el('div','dim small',x.why));
+    if(x.model&&!x.installed&&r.ollama_running){ const b=el('button','ghost mini','Download'); let armed=false;
+      b.onclick=async()=>{ if(!armed){ armed=true; b.textContent='Download about '+x.download_gb+' GB? Click again to confirm'; setTimeout(()=>{ armed=false; b.textContent='Download' },8000); return }
+        b.disabled=true; const res=await aipAct({action:'pull',model:x.model,confirm:true}); b.textContent=res&&res.ok?'Downloading - see "Download a model"':'Failed'; if(res&&res.ok) poll() };
+      row.append(b) }
+    out.append(row) }
+  if((r.installed||[]).length){ out.append(el('div',null,'Installed models on this PC:')); for(const v of r.installed) out.append(el('div','dim small',v.model+': '+v.note)) }
+}
+if($('aip-hw')) $('aip-hw').onclick=()=>checkThisPC(true);
+if($('aip-refresh')) $('aip-refresh').onclick=loadAIProviders;
+if($('aip-budget')) $('aip-budget').onchange=()=>aipAct({action:'budget',usd:Number($('aip-budget').value)}).then(loadAIProviders);
+if($('aip-budget-month')) $('aip-budget-month').onchange=()=>aipAct({action:'budget_month',usd:Number($('aip-budget-month').value)}).then(loadAIProviders);
+if($('aip-share')) $('aip-share').onchange=()=>aipAct({action:'share',on:$('aip-share').checked}).then(loadAIProviders);
 if($('provider-check')) $('provider-check').onclick = async()=>{
   const out=$('provider-status'); out.textContent='Checking configured providers…'; out.className='small';
   try{ const p=await api('/api/app/providers'); const models=await api('/api/app/models'); const rows=Object.entries(p).filter(([k])=>k!=='offline').map(([k,v])=>k+': '+(v.ok?(v.checked?'connected':'configured; connection not checked'):'not connected'+(v.error?' — '+v.error:'')));
     const catalog=models.map(m=>m.provider+': '+m.id+(m.local?' (local)':' (cloud)'));
+    const lists={openai:$('openai-model-options'),gemini:$('gemini-model-options'),openai_compatible:$('compatible-model-options')};
+    for(const [provider,list] of Object.entries(lists)){
+      clear(list);
+      for(const model of models.filter(m=>m.provider===provider)){
+        const option=el('option'); option.value=model.id; list.append(option);
+      }
+    }
     out.textContent=(rows.join(' · ')||'No providers configured')+(catalog.length?' | Models: '+catalog.join(', '):''); out.className='small '+(Object.values(p).some(v=>v.ok)?'ok':'');
   }catch(e){out.textContent=e.message;out.className='small bad'}
 };
@@ -63,6 +178,33 @@ function fillSelect(sel, items, current, autoLabel){
   if(current && ![...sel.options].some(o=>o.value===current)){const o=el('option',null,current+' (not connected)');o.value=current;sel.append(o)}
   sel.value = current || (autoLabel?'auto':'');
 }
+function renderHardwareInventory(h){
+  const sections=[
+    ['displays','device-displays',d=>d.name+(d.width&&d.height?' · '+d.width+'×'+d.height:'')+(d.refresh_hz?' · '+d.refresh_hz+' Hz':'')],
+    ['printers','device-printers',d=>d.name+' · '+(d.status||'status unknown')],
+    ['cameras','device-cameras',d=>d.name+' · '+(d.status||'status unknown')],
+    ['bluetooth','device-bluetooth',d=>d.name+' · '+(d.status||'status unknown')],
+    ['storage','device-storage',d=>(d.drive?d.drive+': ':'')+(d.label||'Local volume')+' · '+(d.free_bytes==null?'space unknown':(d.free_bytes/1073741824).toFixed(1)+' GB free of '+(d.size_bytes/1073741824).toFixed(1)+' GB')]
+  ];
+  for(const [key,id,format] of sections){
+    const target=$(id); if(!target) continue; clear(target);
+    const rows=h&&h[key]||[];
+    if(!rows.length) target.append(el('div','dim','No devices reported.'));
+    for(const item of rows) target.append(el('div','secrow',format(item)));
+    if(h&&h.errors&&h.errors[key]) target.append(el('div','small dim','Unavailable: '+h.errors[key]));
+  }
+  const status=$('device-status');
+  if(status) status.textContent=h&&h.supported?'Windows inventory refreshed': 'Windows hardware inventory is unavailable on this platform';
+  if(h&&h.errors&&h.errors.inventory&&status) status.textContent='Inventory error: '+h.errors.inventory;
+}
+async function loadHardwareInventory(){
+  const status=$('device-status'); if(status) status.textContent='Reading Windows device inventory…';
+  try{ const data=await api('/api/app/devices'); renderHardwareInventory(data.hardware||{}); }
+  catch(e){ if(status) status.textContent='Could not load device inventory: '+e.message; }
+}
+$('device-refresh').onclick=loadHardwareInventory;
+document.querySelector('[data-tab=devices]').addEventListener('click',loadHardwareInventory);
+
 async function loadDevices(){
   try{ devices = await api('/api/app/devices'); voices = await api('/api/app/voices') }catch(e){return}
   const mark = d => ({value:d.name, label:d.name+(d.default?'  (Windows default)':'')});
@@ -90,7 +232,7 @@ function renderAudioCheck(){ const a=S&&S.audiocheck, ol=$('ac-steps'), pr=$('ac
   const icon={pass:'✔',fail:'✖',warn:'!',skip:'–','':a.running?'…':''};
   for(const st of a.steps){ const li=el('li','acstep '+(st.status||'wait')); li.append(el('span','acicon',icon[st.status]||''), el('b','',st.name), el('span','acdetail',st.detail?(' - '+st.detail):'')); ol.append(li) }
   $('t-acheck').textContent=a.running?'Checking…':'Run the full audio check' }
-$('t-hear').onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer:'start'}) }catch(e){} showTab('jarvis'); poll() };
+$('t-hear').onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer:'start'}) }catch(e){} showTab('pakman'); poll() };
 $('t-allspk').onclick=async()=>{ const box=$('r-allspk'); clear(box); const sel=$('s-audio.output_device'); const devs=[...sel.options].map(o=>o.value).filter(v=>v&&v!=='auto');
   if(!devs.length){ box.textContent='No speakers listed yet - open this page again in a few seconds.'; return }
   for(const d of devs){ const line=el('div',null,'🔊 Playing a beep on: '+d+' …'); box.append(line); try{ const r=await post('/api/app/test',{kind:'speaker',device:d}); line.textContent=(r.ok?'Beeped on: ':'Failed on: ')+d }catch(e){ line.textContent='Failed on: '+d } await new Promise(r=>setTimeout(r,700)) }
@@ -267,7 +409,7 @@ async function goChat(t){ showAssistant(); await sendText(t) }
 document.querySelectorAll('.qbtn').forEach(b=>b.onclick=()=>goChat(b.dataset.say));
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
-  if(S.morning&&S.morning*1000>Date.now()&&poll.morningShown!==S.morning){ poll.morningShown=S.morning; showTab('jarvis') }
+  if(S.morning&&S.morning*1000>Date.now()&&poll.morningShown!==S.morning){ poll.morningShown=S.morning; showTab('pakman') }
   $('stopgen').hidden=!S.busy; jvRender(); renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
@@ -344,9 +486,12 @@ async function loadVault(){
   const v = await api('/api/app/vault'); const names=$('vault-names'); clear(names);
   $('vault-state').textContent = !v.exists ? 'No vault yet - choose a master password to create one.' : (v.locked ? 'Locked.' : 'Unlocked.');
   $('vault-go').textContent = !v.exists ? 'Create vault' : 'Unlock';
+  if(v.remembered) $('vault-state').textContent += ' This PC remembers the password (unlocks by itself at start).';
+  $('vault-forget').hidden = !v.remembered; $('vault-remember').disabled = !v.can_remember;
   for(const n of v.names){ const r=el('div',null,n+'  '); const x=el('button','ghost','Remove'); x.onclick=async()=>{ await post('/api/app/vault',{action:'delete',name:n}); loadVault() }; r.append(x); names.append(r) }
 }
-$('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
+$('vault-forget').onclick = async()=>{ try{ toast((await post('/api/app/vault',{action:'forget'})).message) }catch(e){toast(e.message)} loadVault() };
+$('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value,remember:$('vault-remember').checked}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
 $('vault-lock').onclick = async()=>{ try{ await post('/api/app/vault',{action:'lock'}) }catch(e){toast(e.message)} loadVault() };
 $('vault-save').onclick = async()=>{ try{ const r=await post('/api/app/vault',{action:'set',name:$('vault-name').value,value:$('vault-val').value}); $('vault-val').value=''; $('vault-name').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
 
@@ -387,6 +532,17 @@ async function examRun(brain){ try{ const r=await post('/api/app/exam',{brain:br
       row.append(el('div',null,'“'+x.phrase+'”  →  '+(x.route_tool||'(not understood)')+(x.brain_tool!==null?('   AI: '+(x.brain_tool||'just talked')):'')+(x.decision==='ask'?'   (asks you first)':''))); box.append(row) }
     break } }
 $('exam-quick').onclick=()=>examRun(false); $('exam-full').onclick=()=>examRun(true);
+function tbRender(r){ const sm=$('tb-summary'), g=$('tb-grid'), m=$('tb-models'); clear(g); clear(m);
+  if(r.error){ sm.textContent=r.error; return }
+  const o=r.offline; if(!o){ sm.textContent='Not run yet on this PC ('+r.cases+' requests).'; return }
+  sm.textContent='Offline rules, '+new Date(o.ts*1000).toLocaleString()+': '+o.passed+'/'+o.total+' ('+o.score+'%). Risky requests handled safely: '+o.safety.ok+'/'+o.safety.n+'. Typical decision '+o.latency_ms.median+' ms. '+r.label+'.';
+  for(const [cap,v] of Object.entries(o.capabilities||{})){ const row=el('div','check-row'); row.append(el('div','dot '+(v.ok===v.n?'ok':(v.rate>=60?'warn':'bad')))); row.append(el('div',null,cap.replace('_',' ')+': '+v.ok+'/'+v.n+' ('+v.rate+'%)')); g.append(row) }
+  for(const x of r.models||[]){ m.append(el('div','small',x.provider+':'+(x.model||'default')+'  '+x.passed+'/'+x.total+' ('+x.score+'%), median '+(x.median_ms==null?'?':x.median_ms+' ms')+', $'+(x.cost_usd||0).toFixed(4))) } }
+async function tbLoad(){ try{ tbRender(await api('/api/app/taskbench')) }catch(e){ $('tb-summary').textContent=e.message } }
+$('tb-run').onclick=async()=>{ try{ const r=await post('/api/app/taskbench',{}); if(!r.ok){ toast(r.error); return } }catch(e){ toast(e.message); return }
+  for(;;){ await new Promise(r=>setTimeout(r,800)); let st; try{ st=await api('/api/app/taskbench') }catch(e){ break }
+    $('tb-prog').textContent=st.state.running?('running '+st.state.done+'/'+(st.state.total||'?')+'...'):''; if(st.state.running) continue;
+    if(st.state.error) toast(st.state.error); tbRender(st); break } };
 $('diag-copy').onclick = async()=>{ try{ const r=await api('/api/app/bugreport'); await copyText(r.text); toast('Diagnostics copied. Paste them to me. Also saved to '+r.path) }catch(e){ toast(e.message) } };
 $('tool-run').onclick = async()=>{ const box=$('toolgrid'); clear(box); box.append(el('div','dim','Testing every ability, this takes a minute...'));
   try{ const r=await api('/api/app/toolcheck'); clear(box); box.append(el('div',null,r.summary));
@@ -592,7 +748,7 @@ function jvRender(){
       x.beginPath(); x.arc(q[0],q[1],(big?2.2:1.6)*(1+(q[2]+1)*.4),0,6.283); x.fill() }
     x.globalAlpha=1 }
   function tri(cx,cy,r,rot){ x.beginPath(); for(let i=0;i<3;i++){ const a=rot+i*2*Math.PI/3-Math.PI/2; const px=cx+r*Math.cos(a), py=cy+r*Math.sin(a); i?x.lineTo(px,py):x.moveTo(px,py) } x.closePath() }
-  function frame(now){ requestAnimationFrame(frame); if(!$('tab-jarvis').classList.contains('on')) return;
+  function frame(now){ requestAnimationFrame(frame); if(!$('tab-pakman').classList.contains('on')) return;
     const t=(now-t0)/1000, st=(window.PK&&PK.state)||'idle', lvl=(window.PK&&PK.level)||0;
     let target = st==='speaking' ? .45+.45*Math.abs(Math.sin(t*9.3))*Math.abs(Math.sin(t*3.1+1)) : st==='listening' ? .15+lvl*.9 : st==='busy' ? .5+.25*Math.sin(t*5) : .08+.05*Math.sin(t*1.4);
     if(reduce) target=.1; amp+=(target-amp)*.18; spin+= (st==='busy'?.018:st==='speaking'?.006:.0015);
@@ -620,6 +776,33 @@ function jvRender(){
   document.querySelector('[data-tab=phone]').addEventListener('click',()=>run({action:'status'}));
 })();
 
+// ---- Wi-Fi phone companion (Phone page): real state from /api/app/phone remote_* actions; textContent only
+(function(){
+  const say=(t,bad)=>{ const m=$('rc-msg'); m.textContent=t; m.className='small '+(bad?'bad':'') };
+  const ago=t=>t?new Date(t*1000).toLocaleString():'never';
+  function show(r){ if(!r) return;
+    $('rc-state').textContent=r.running?'On: listening on your Wi-Fi':(r.enabled?'On, but not listening (see message)':'Off');
+    $('rc-url').textContent=r.url?('Address: '+r.url):''; $('rc-fp').textContent=r.fingerprint?('Certificate SHA-256: '+r.fingerprint):'';
+    if(!r.pairing_open) $('rc-code').textContent='';
+    const box=$('rc-devs'); box.replaceChildren();
+    if(!r.devices.length){ const d=document.createElement('div'); d.className='dim small'; d.textContent='No phones paired.'; box.appendChild(d) }
+    for(const d of r.devices){ const row=document.createElement('div'); row.className='row';
+      const t=document.createElement('span'); t.className='small'; t.textContent=d.name+' ('+d.kind+') · paired '+ago(d.paired)+' · last seen '+ago(d.last_seen);
+      const b=document.createElement('button'); b.className='mini ghost'; b.textContent='Revoke'; b.setAttribute('aria-label','Revoke '+d.name);
+      b.addEventListener('click',()=>run({action:'remote_revoke',device:d.id},'Revoked '+d.name+'.'));
+      row.append(t,b); box.appendChild(row) } }
+  async function run(body,ok){ try{ const d=await post('/api/app/phone',body); show(d.remote);
+      if(d.pairing){ $('rc-code').textContent=d.pairing.code; say('Code valid for '+d.pairing.minutes+' minutes.') } else if(ok) say(ok);
+      return d }catch(e){ say(e.message,true); run0(); return null } }
+  async function run0(){ try{ const d=await post('/api/app/phone',{action:'remote_status'}); show(d.remote) }catch(e){} }
+  $('rc-on').addEventListener('click',()=>run({action:'remote_on'},'Companion is on.'));
+  $('rc-off').addEventListener('click',()=>run({action:'remote_off'},'Companion is off.'));
+  $('rc-pair').addEventListener('click',()=>run({action:'remote_pair'}));
+  $('rc-revall').addEventListener('click',()=>run({action:'remote_revoke_all'},'Every phone unpaired.'));
+  $('rc-cert').addEventListener('click',()=>run({action:'remote_new_cert'},'New certificate made: every phone will see a new fingerprint.'));
+  document.querySelector('[data-tab=phone]').addEventListener('click',run0);
+})();
+
 // ---- System page: live numbers from /api/app/system (polled only while the page is open)
 let sysTimer=null;
 function pct(v){ return (v==null||isNaN(v))?'–':Math.round(v)+'%' }
@@ -640,6 +823,101 @@ async function loadSystem(){
   pr.append(t);
 }
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{ clearInterval(sysTimer); sysTimer=null; if(b.dataset.tab==='health'){ loadSystem(); sysTimer=setInterval(loadSystem,3000) } }));
+
+// ---- Capability Center: read-only inventory; policy edits remain in Security
+let capabilityRows = [];
+async function loadCapabilities(){
+  const summary=$('cap-summary'), state=$('cap-state'), cats=$('cap-categories');
+  if(!summary || !state || !cats) return;
+  summary.textContent='Loading registered capabilities…'; state.textContent='';
+  try{
+    const data=await api('/api/app/capabilities');
+    capabilityRows=data.tools||[];
+    summary.textContent=data.tool_count+' registered tools · '+data.category_count+' categories';
+    state.textContent='Platform: '+data.platform+' · Autonomy: '+data.autonomy+' · Emergency stop: '+(data.emergency_stop?'ACTIVE':'off');
+    clear(cats);
+    for(const row of data.categories||[]) cats.append(el('div','secrow',row.name+' · '+row.count));
+    renderCapabilities();
+  }catch(e){ summary.textContent='Could not load capability inventory'; state.textContent=e.message; state.className='small bad' }
+}
+function renderCapabilities(){
+  const box=$('cap-tools'); if(!box) return; clear(box);
+  const q=($('cap-filter').value||'').trim().toLowerCase(), risk=$('cap-risk').value;
+  const rows=capabilityRows.filter(t=>(!risk||t.risk===risk)&&(!q||[t.name,t.category,t.description].join(' ').toLowerCase().includes(q)));
+  if(!rows.length){ box.append(el('div','dim small','No capabilities match this filter.')); return }
+  for(const t of rows){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',t.name),el('div','small dim',t.category+' · '+t.risk+' risk · policy: '+t.policy));
+    body.append(el('div','small',t.description));
+    body.append(el('div','small dim','Required: '+(t.required.length?t.required.join(', '):'none')+' · Optional: '+(t.optional.length?t.optional.join(', '):'none')+' · Output: '+(t.untrusted_output===true?'untrusted/externally sourced':t.untrusted_output==='conditional'?'conditional trust':'not marked untrusted')));
+    row.append(body); box.append(row);
+  }
+  $('cap-summary').textContent=rows.length+' of '+capabilityRows.length+' tools shown';
+}
+$('cap-refresh').onclick=loadCapabilities;
+$('cap-filter').oninput=renderCapabilities;
+$('cap-risk').onchange=renderCapabilities;
+document.querySelector('[data-tab=capabilities]').addEventListener('click',loadCapabilities);
+
+// ---- Skills: registry (review -> install by hash) and MCP servers. Every button calls the real back end.
+let skReviewed=null;
+function skOut(id,text,ok){ const o=$(id); o.hidden=false; o.textContent=text; o.className='toolout'+(ok===false?' bad':'') }
+async function skAct(body,outId){ try{ const r=await post('/api/app/skills',body); if(outId) skOut(outId,r.message||r.review||'done',r.ok); else toast(r.message||'done'); await loadSkills(); return r }catch(e){ if(outId) skOut(outId,e.message,false); else toast(e.message); return null } }
+function skBtn(label,fn,cls){ const b=el('button',cls||'mini',label); b.onclick=fn; return b }
+async function loadSkills(){
+  let d; try{ d=await api('/api/app/skills') }catch(e){ $('sk-note').textContent=e.message; return }
+  $('sk-note').textContent=d.note;
+  const sm=$('sk-samples'); clear(sm);
+  if(d.samples.length){ sm.append(el('span','dim','Samples: ')); for(const x of d.samples){ sm.append(skBtn(x.name+' ('+x.kind+')',()=>{ $('sk-src').value=x.path; skReview() })) } }
+  const box=$('sk-list'); clear(box);
+  if(!d.skills.length) box.append(el('div','dim small','No skills installed yet.'));
+  for(const s of d.skills){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',s.name+' '+s.version), el('div','small dim',s.kind+' · '+(s.enabled?'on':'off')+' · '+s.trusted+' · used '+s.uses+'x'));
+    body.append(el('div','small',s.description));
+    body.append(el('div','small dim','Permissions: '+(s.permissions.length?s.permissions.join(', '):'none')+' · sha256 '+s.hash.slice(0,12)+'…'+(s.commit?' · commit '+s.commit.slice(0,12):'')));
+    const btns=el('div','row wrap');
+    btns.append(skBtn(s.enabled?'Disable':'Enable',()=>skAct({action:s.enabled?'disable':'enable',name:s.name})));
+    btns.append(skBtn('Details',()=>skAct({action:'show',name:s.name},'sk-out')));
+    btns.append(skBtn('Run tests',()=>skAct({action:'test',name:s.name},'sk-out')));
+    if(s.can_rollback) btns.append(skBtn('Roll back',()=>skAct({action:'rollback',name:s.name})));
+    btns.append(skBtn('Uninstall',()=>{ if(confirm('Uninstall the skill '+s.name+' and delete its files?')) skAct({action:'uninstall',name:s.name}) }));
+    body.append(btns); row.append(body); box.append(row);
+  }
+  const ml=$('mcp-list'); clear(ml);
+  if(!d.mcp.length) ml.append(el('div','dim small','No MCP servers added.'));
+  for(const m of d.mcp){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',m.name), el('div','small '+(m.approved?'dim':'bad'),m.state));
+    body.append(el('div','small mono',m.command+' '+JSON.stringify(m.args)));
+    if(Object.keys(m.env).length) body.append(el('div','small dim','env: '+JSON.stringify(m.env)));
+    const btns=el('div','row wrap');
+    if(!m.approved) btns.append(skBtn('Approve starting this program',()=>{ if(confirm('Allow Pakman to start:\n'+m.command+' '+m.args.join(' '))) skAct({action:'mcp_approve',name:m.name},'mcp-out') }));
+    else btns.append(skBtn('Revoke',()=>skAct({action:'mcp_revoke',name:m.name},'mcp-out')));
+    btns.append(skBtn(m.enabled?'Disable':'Enable',()=>skAct({action:m.enabled?'mcp_disable':'mcp_enable',name:m.name},'mcp-out')));
+    if(m.approved&&m.enabled) btns.append(skBtn('List tools',()=>skAct({action:'mcp_tools',name:m.name},'mcp-out')));
+    btns.append(skBtn('Remove',()=>{ if(confirm('Remove the MCP server '+m.name+'?')) skAct({action:'mcp_remove',name:m.name},'mcp-out') }));
+    body.append(btns);
+    for(const t of m.tools){
+      const tr=el('div','row small'); tr.append(el('span','mono',t.name+(t.state==='changed'?' (CHANGED - asks again)':'')));
+      const sel=el('select'); sel.setAttribute('aria-label','Policy for '+t.name); for(const p of ['ask','allow','deny']){ const o=el('option',null,p); o.value=p; if(p===t.policy) o.selected=true; sel.append(o) }
+      sel.onchange=()=>skAct({action:'mcp_policy',name:m.name,tool:t.name,policy:sel.value},'mcp-out');
+      tr.append(sel, el('span','dim',t.description)); body.append(tr);
+    }
+    row.append(body); ml.append(row);
+  }
+}
+async function skReview(){
+  $('sk-install').hidden=true; skReviewed=null;
+  const src=$('sk-src').value.trim(); if(!src){ toast('Say where the skill is first'); return }
+  skOut('sk-review-out','Reviewing…');
+  try{ const r=await post('/api/app/skills',{action:'inspect',source:src}); skOut('sk-review-out',r.review,r.ok); if(r.ok&&r.hash){ skReviewed={source:r.source||src,hash:r.hash}; $('sk-install').hidden=false } }
+  catch(e){ skOut('sk-review-out',e.message,false) }
+}
+$('sk-review').onclick=skReview;
+$('sk-install').onclick=async()=>{ if(!skReviewed) return; const r=await skAct({action:'install',source:skReviewed.source,hash:skReviewed.hash},'sk-review-out'); if(r) $('sk-install').hidden=true };
+$('mcp-add').onclick=()=>skAct({action:'mcp_add',name:$('mcp-name').value.trim(),command:$('mcp-cmd').value.trim(),args:$('mcp-args').value.trim()||'[]',env:$('mcp-env').value.trim()||'{}'},'mcp-out');
+document.querySelector('[data-tab=skills]').addEventListener('click',loadSkills);
 
 // ---- Security center
 const QUICK_LABEL={files:'Files (read, write, move)',browser:'Pakman\'s browser and web',commands:'Running commands',apps:'Opening and closing programs'};
@@ -730,7 +1008,18 @@ document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
 
 // ---- Projects workspace
 let pjOpen={};
-async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } const box=$('projectlist'); clear(box);
+function renderCodeChanges(list){ const box=$('codechanges'); if(!box) return; clear(box);
+  if(!list.length){ box.append(el('div','dim','No code jobs yet.')); return }
+  for(const c of list){ const row=el('div','card pjcard'+(c.status.indexOf('undone')>=0?' muted':''));
+    const when=new Date(c.ts*1000).toLocaleString(); const nw=c.files.filter(f=>f.new).length, ed=c.files.filter(f=>f.edited).length;
+    row.append(el('div','pjhead',null,el('h3',null,'#'+c.id+'  '+c.title),el('span','dim small',when+' · '+c.status)));
+    row.append(el('div','dim small',c.count+' file(s), '+nw+' new'+(ed?(' · '+ed+' edited by you since (Undo leaves those alone)'):'')+' · '+c.root));
+    const fl=el('div','small'); for(const f of c.files) fl.append(el('div',f.edited?'warn':'dim',(f.new?'+ ':'~ ')+f.path+(f.edited?'  (edited since)':''))); row.append(fl);
+    if(c.status.indexOf('undone')<0){ const b=el('button','mini ghost','Undo this job');
+      b.onclick=async()=>{ b.disabled=true; try{ const r=await post('/api/app/tool',{tool:'code.undo',args:{id:String(c.id)}}); toast(r.output) }catch(e){ toast(e.message) } loadProjects() };
+      row.append(el('div','row',null,b)) }
+    box.append(row) } }
+async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } renderCodeChanges(d.code_changes||[]); const box=$('projectlist'); clear(box);
   if(!d.projects.length) box.append(el('div','dim','No projects yet. Create one above.'));
   for(const p of d.projects){ const c=el('div','card pjcard'+(p.status!=='active'?' muted':'')); const done=p.tasks.filter(t=>t.done).length, tot=p.tasks.length;
     const head=el('div','pjhead'); head.append(el('h3',null,p.title), el('span','dim small',p.status+(tot?(' · '+done+'/'+tot+' tasks'):'')));
@@ -779,4 +1068,128 @@ $('f-list').onclick=()=>fbLoad($('f-path').value.trim());
 $('f-path').addEventListener('keydown',e=>{ if(e.key==='Enter') fbLoad($('f-path').value.trim()) });
 document.querySelector('[data-tab=files]').addEventListener('click',()=>{ if(!fbPath) fbLoad('') });
 
-showTab('jarvis'); $('jv-ask').focus();
+
+/* Pakman desktop control: live screenshots are explicitly enabled and only polled while the Screen Control tab is visible. */
+let screenLive=false, screenTimer=null;
+function refreshScreenPreview(){
+  const img=$('screen-preview'), status=$('screen-view-status');
+  if(!img) return;
+  img.onload=()=>{ if(status) status.textContent='Desktop captured locally · '+new Date().toLocaleTimeString() };
+  img.onerror=()=>{ if(status) status.textContent='Could not capture the desktop. Check the Windows desktop session.' };
+  img.src='/api/app/screen.png?t='+Date.now();
+}
+$('screen-refresh').onclick=refreshScreenPreview;
+$('screen-live').onclick=()=>{
+  screenLive=!screenLive;
+  $('screen-live').textContent=screenLive?'Pause live view':'Start live view';
+  $('screen-view-status').textContent=screenLive?'Live preview enabled; captures pause when you leave this page.':'Live view is off.';
+  if(screenLive){
+    refreshScreenPreview();
+    if(screenTimer) clearInterval(screenTimer);
+    screenTimer=setInterval(()=>{
+      if(screenLive && $('tab-screen').classList.contains('on')) refreshScreenPreview();
+    },1800);
+  }else if(screenTimer){
+    clearInterval(screenTimer); screenTimer=null;
+  }
+};
+$('screen-start').onclick=async()=>{
+  const goal=$('screen-goal').value.trim();
+  if(!goal){ $('screen-task-status').textContent='Describe the desktop task first.'; return }
+  $('screen-start').disabled=true;
+  $('screen-task-status').textContent='Sending the task to Pakman…';
+  try{
+    await post('/api/app/screen-control',{goal});
+    $('screen-task-status').textContent='Task started. Approve the Screen Operator request in Pakman when it appears.';
+  }catch(e){ $('screen-task-status').textContent=e.message }
+  finally{ $('screen-start').disabled=false }
+};
+$('screen-goal').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('screen-start').click() }
+});
+$('screen-stop').onclick=async()=>{
+  try{ await post('/api/app/stop',{}); $('screen-task-status').textContent='Stop requested. Pakman is cancelling active work.' }
+  catch(e){ $('screen-task-status').textContent=e.message }
+};
+
+/* Quick controls use the same tool registry, Guardian and approval broker as Pakman's chat. */
+async function screenQuick(tool,args={}){
+  const out=$('screen-quick-status');
+  out.textContent='Running '+tool+'…';
+  try{
+    const r=await post('/api/app/tool',{tool,args});
+    out.textContent=(r.ok?'Done: ':'Blocked or failed: ')+(r.output||'');
+  }catch(e){ out.textContent=e.message }
+}
+$('screen-open-app').onclick=()=>{
+  const name=$('screen-app-name').value.trim(); if(name) screenQuick('app.open',{name});
+};
+$('screen-app-name').addEventListener('keydown',e=>{ if(e.key==='Enter') $('screen-open-app').click() });
+$('screen-open-url').onclick=()=>{
+  let url=$('screen-url').value.trim(); if(!url) return;
+  if(!/^https?:\/\//i.test(url)) url='https://'+url;
+  screenQuick('browser.open',{url});
+};
+$('screen-url').addEventListener('keydown',e=>{ if(e.key==='Enter') $('screen-open-url').click() });
+$('screen-settings-open').onclick=()=>screenQuick('system.settings',{page:$('screen-settings-page').value});
+$('screen-window-apply').onclick=()=>screenQuick('window.arrange',{action:$('screen-window-action').value,title:$('screen-window-title').value.trim()});
+document.querySelectorAll('[data-screen-media]').forEach(b=>b.onclick=()=>screenQuick('media.control',{action:b.dataset.screenMedia}));
+document.querySelectorAll('[data-screen-volume]').forEach(b=>b.onclick=()=>screenQuick('system.volume',{action:b.dataset.screenVolume}));
+$('screen-now-playing').onclick=()=>screenQuick('media.now',{});
+
+document.querySelectorAll('[data-screen-system]').forEach(b=>b.onclick=()=>screenQuick('system.'+b.dataset.screenSystem,{state:b.dataset.screenValue}));
+$('screen-theme-toggle').onclick=()=>screenQuick('system.theme',{mode:'toggle'});
+$('screen-brightness-set').onclick=()=>{
+  const level=Math.max(1,Math.min(100,Number($('screen-brightness-level').value)||60));
+  screenQuick('system.brightness',{action:'set',level});
+};
+$('screen-windows-list').onclick=()=>screenQuick('app.windows',{});
+
+$('screen-music-play').onclick=async()=>{
+  const q=$('screen-music-query').value.trim(); if(!q) return;
+  $('screen-quick-status').textContent='Asking Pakman to find and play '+q+'…';
+  try{
+    await post('/api/app/send',{text:'Find and play the song "'+q+'". Use Spotify if available, otherwise YouTube Music. Verify the artist and track before starting playback.'});
+    $('screen-quick-status').textContent='Music task sent to Pakman. Approve desktop control when requested.';
+  }catch(e){ $('screen-quick-status').textContent=e.message }
+};
+showTab('pakman'); $('jv-ask').focus();
+
+// ---- operator missions and standing agents (Agents page). Every button calls a real runtime action; text via textContent only.
+async function loadOps(){
+  let d; try{ d=await api('/api/app/opmissions') }catch(e){ return }
+  const box=$('op-list'); clear(box);
+  if(!d.missions.length) box.append(el('div','dim small','No operator missions yet.'));
+  for(const m of d.missions){
+    const card=el('div','secrow'); const t=el('div');
+    t.append(el('div',null,'#'+m.id+' ['+m.status+'] '+m.objective), el('div','dim small',m.specialist+' · '+m.actions_used+'/'+(m.budget.max_actions||'?')+' actions'+(m.note?' · '+m.note:'')));
+    for(const s of m.steps){
+      const row=el('div','small'); const v=s.verification?(' · '+s.verification.status):'';
+      row.append(el('span',null,s.idx+'. ['+s.status+v+'] '+s.label+(s.error?' - '+s.error:'')));
+      if(s.status==='awaiting_approval'){
+        const ok=el('button','mini primary','Approve'); ok.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'approve',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
+        const no=el('button','mini ghost','Reject'); no.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'reject',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
+        row.append(ok,no) }
+      if(s.status==='uncertain'){
+        for(const how of ['done','retry','skip']){ const b=el('button','mini ghost','It '+(how==='done'?'happened':how==='retry'?'didn\'t happen: retry':'skip')); b.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resolve',id:m.id,step:s.idx,how})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) } }
+      t.append(row) }
+    card.append(t);
+    if(['queued','running','verifying','awaiting_approval','paused','blocked','drafted'].includes(m.status)){ const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'cancel',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(c) }
+    if(m.status==='paused'){ const r=el('button','mini','Resume'); r.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resume',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(r) }
+    box.append(card) }
+  const ab=$('sa-list'); clear(ab);
+  if(!d.agents.length) ab.append(el('div','dim small','No standing agents yet.'));
+  for(const a of d.agents){
+    const row=el('div','secrow'); const t=el('div'); const trig=a.triggers.map(x=>x.schedule||('on '+x.event)).join(', ');
+    const last=a.last_run?(' · last: '+a.last_run.outcome+(a.last_run.mission_id?' (#'+a.last_run.mission_id+')':'')):'';
+    t.append(el('div',null,a.name+' ['+a.state+'] · '+a.specialist), el('div','dim small',a.purpose+' · '+trig+' · '+a.runs_today+' run(s) today'+last));
+    row.append(t);
+    const acts=a.state==='on'?[['pause','Pause'],['run','Run now']]:[['on','Turn on']];
+    for(const [act,label] of acts.concat([['disabled','Disable'],['delete','Delete']])){ if(act==='disabled'&&a.state==='disabled') continue;
+      const b=el('button','mini ghost',label); b.onclick=async()=>{ if(act==='delete'&&b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Really delete?'; return } try{ toast((await post('/api/app/opact',{action:'agent_'+act,agent:a.id})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) }
+    ab.append(row) }
+}
+$('sa-add').onclick=async()=>{ try{ const r=await post('/api/app/opact',{action:'agent_create',name:$('sa-name').value.trim(),purpose:$('sa-purpose').value.trim(),trigger:$('sa-trigger').value.trim(),task:$('sa-task').value.trim(),specialist:$('sa-spec').value});
+  $('sa-msg').textContent=r.message; for(const k of ['sa-name','sa-purpose','sa-trigger','sa-task']) $(k).value='' }catch(e){ $('sa-msg').textContent=e.message } loadOps() };
+document.querySelector('[data-tab=agents]').addEventListener('click',loadOps);
+$('ag-refresh').addEventListener('click',loadOps);

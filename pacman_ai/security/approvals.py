@@ -67,9 +67,12 @@ class ApprovalBroker(Approver):
         self._ids = itertools.count(1)
         self._pending: dict[int, tuple[ApprovalRequest, threading.Event]] = {}
         self._lock = threading.Lock()
+        # Exact desktop goals only; process-local and expiring, never blanket tool permission.
+        self._task_trust: dict[str, float] = {}
 
     def request(self, req: ApprovalRequest) -> bool:
         req.id = next(self._ids)
+        req.created = time.time()
         ev = threading.Event()
         with self._lock:
             self._pending[req.id] = (req, ev)
@@ -90,20 +93,91 @@ class ApprovalBroker(Approver):
         self.bus.publish("approval_done", id=req.id, approved=approved)
         return approved
 
+    @staticmethod
+    def _task_key(goal: str) -> str:
+        import hashlib
+        return hashlib.sha256(" ".join(str(goal).lower().split()).encode("utf-8")).hexdigest()
+
+    def grant_task_trust(self, goal: str, ttl: float = 1800) -> bool:
+        """Remember consent for one exact desktop goal, for at most 30 minutes."""
+        goal = str(goal or "").strip()
+        if not goal:
+            return False
+        ttl = max(1.0, min(float(ttl), 30 * 60))
+        key = self._task_key(goal)
+        with self._lock:
+            self._task_trust[key] = time.time() + ttl
+        if self.audit:
+            self.audit.log("screen_task_trusted", goal_hash=key[:16], ttl=round(ttl))
+        return True
+
+    def task_trusted(self, goal: str) -> bool:
+        """True only for the exact desktop goal explicitly trusted in this app session."""
+        key = self._task_key(goal)
+        with self._lock:
+            expires = self._task_trust.get(key, 0.0)
+            if expires <= time.time():
+                self._task_trust.pop(key, None)
+                return False
+            return True
+
+    def revoke_task_trust(self, goal: str | None = None) -> int:
+        """Revoke one exact desktop task, or every task trust grant."""
+        with self._lock:
+            if goal is None:
+                n = len(self._task_trust)
+                self._task_trust.clear()
+                return n
+            return int(self._task_trust.pop(self._task_key(goal), None) is not None)
+
     def pending(self) -> list[ApprovalRequest]:
         with self._lock:
             return [r for r, _ in self._pending.values()]
 
+    def cancel_all(self) -> int:
+        """Deny every pending approval when the user presses Stop; no deferred action can run afterward."""
+        with self._lock:
+            ids = list(self._pending)
+        return sum(1 for req_id in ids if self.resolve(req_id, False))
+
     def resolve(self, req_id: int, approve: bool, remember: bool = False) -> bool:
+        # Resolution is a one-way state transition. Keep the result assignment and
+        # event signal under the same lock so Approve and Emergency Stop cannot
+        # overwrite each other in the gap between reading the pending request and
+        # setting its result.
+        trusted_goal = ""
+        expired = False
         with self._lock:
             item = self._pending.get(req_id)
-        if not item:
-            return False
-        req, ev = item
-        req.result, req.remember = approve, remember
-        if approve and remember and req.level <= 2:
-            self.permissions.grant(req.tool)
+            if not item:
+                return False
+            req, ev = item
+            if req.result is not None:
+                return False
+            timeout = max(0.0, float(self.cfg.get("security.approval_timeout", 120)))
+            if time.time() >= req.created + timeout:
+                # A delayed UI click must not approve a request after its wait
+                # period has elapsed, even if the waiting thread is not yet
+                # scheduled to remove the pending row.
+                req.result, req.remember = False, False
+                self._pending.pop(req_id, None)
+                ev.set()
+                expired = True
+            else:
+                req.result, req.remember = bool(approve), bool(remember)
+                if approve and remember and req.level <= 2:
+                    self.permissions.grant(req.tool)
+                elif approve and remember and req.tool == "screen.agent" and req.level == 3:
+                    trusted_goal = str((req.args or {}).get("goal", "")).strip()
+                    if trusted_goal:
+                        key = self._task_key(trusted_goal)
+                        self._task_trust[key] = time.time() + 1800
+                ev.set()
         if self.audit:
-            self.audit.log("approval", id=req_id, tool=req.tool, approved=approve, remember=remember)
-        ev.set()
-        return True
+            if expired:
+                self.audit.log("approval_timeout", tool=req.tool, id=req_id)
+            else:
+                self.audit.log("approval", id=req_id, tool=req.tool, approved=bool(approve), remember=bool(remember))
+                if trusted_goal:
+                    self.audit.log("screen_task_trusted", goal_hash=self._task_key(trusted_goal)[:16], ttl=1800)
+        return not expired

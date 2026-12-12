@@ -3,6 +3,7 @@
 `parse` is pure (JSON text -> node dicts) so it is tested without Windows."""
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 
@@ -31,7 +32,36 @@ for ($i = 0; $i -lt [Math]::Min($found.Count, %MAX%); $i++) {
   $e = $found.Item($i); $c = $e.Current; $r = $c.BoundingRectangle
   if ($c.IsOffscreen -or $r.IsEmpty -or [double]::IsInfinity($r.X)) { continue }
   $st = @('showing'); if ($c.IsEnabled) { $st += 'enabled' }; if ($c.HasKeyboardFocus) { $st += 'focused' }
-  [void]$out.Add(@{ role = $c.ControlType.ProgrammaticName.Replace('ControlType.', '').ToLower(); name = $c.Name; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height; app = $app; states = $st })
+  $role = $c.ControlType.ProgrammaticName.Replace('ControlType.', '').ToLower()
+  if ($c.IsPassword) { $role = 'password text' }
+  [void]$out.Add(@{ role = $role; name = $c.Name; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height; app = $app; states = $st })
+}
+# Classic Win32 menu bars are not consistently exposed in the UI Automation tree.
+# Read their real labels and screen rectangles through user32 so the same semantic
+# tree can represent both classic and modern Windows applications.
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class PakmanNativeMenu {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr hMenu);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetMenuString(IntPtr hMenu, uint item, StringBuilder text, int max, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr hWnd, IntPtr hMenu, uint item, out RECT rect);
+}
+'@
+$nativeMenu = [PakmanNativeMenu]::GetMenu($h)
+if ($nativeMenu -ne [IntPtr]::Zero) {
+  $count = [PakmanNativeMenu]::GetMenuItemCount($nativeMenu)
+  for ($i = 0; $i -lt [Math]::Min($count, 40); $i++) {
+    $label = New-Object System.Text.StringBuilder 256
+    [void][PakmanNativeMenu]::GetMenuString($nativeMenu, [uint32]$i, $label, $label.Capacity, 0x400)
+    $rect = New-Object PakmanNativeMenu+RECT
+    if ($label.Length -gt 0 -and [PakmanNativeMenu]::GetMenuItemRect($h, $nativeMenu, [uint32]$i, [ref]$rect)) {
+      [void]$out.Add(@{ role = 'menu item'; name = $label.ToString().Replace('&',''); x = $rect.Left; y = $rect.Top; w = $rect.Right-$rect.Left; h = $rect.Bottom-$rect.Top; app = $app; states = @('showing','enabled') })
+    }
+  }
 }
 $out | ConvertTo-Json -Compress -Depth 4
 """
@@ -59,9 +89,148 @@ def parse(text: str) -> list[dict]:
 
 
 def nodes(max_nodes: int = 400, seconds: float = 8.0) -> list[dict]:
+    """Controls of the window in front. Output is forced to UTF-8 (the console code page mangled names like 'Größe' or 'café')."""
+    global last_error
+    script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n" + SCRIPT.replace("%MAX%", str(int(max_nodes)))
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     try:
-        r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", SCRIPT.replace("%MAX%", str(int(max_nodes)))],
-                           capture_output=True, text=True, encoding="utf-8", timeout=seconds, creationflags=CREATE_NO_WINDOW)
-    except (OSError, subprocess.SubprocessError):
+        r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds, creationflags=CREATE_NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        last_error = f"UI Automation didn't answer within {seconds:g} s"
         return []
-    return parse(r.stdout) if r.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError) as e:
+        last_error = f"couldn't start PowerShell: {e}"
+        return []
+    found = parse(r.stdout) if r.returncode == 0 else []
+    last_error = "" if found or (r.returncode == 0 and r.stdout.strip() in ("", "[]")) else \
+        f"exit {r.returncode}; out: {r.stdout.strip()[:160]!r}; err: {_clixml(r.stderr)[:300]!r}"
+    return found
+
+
+last_error = ""                     # why the last nodes() call returned nothing (empty when it simply found no controls)
+
+DUMP = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PMD
+$A = [System.Windows.Automation.AutomationElement]
+$h = [PMD.W]::GetForegroundWindow()
+"foreground=" + $h
+if ($h -eq [IntPtr]::Zero) { exit }
+$root = $A::FromHandle($h)
+"root=" + $root.Current.Name + " | " + $root.Current.ClassName + " | " + $root.Current.FrameworkId
+$all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+"descendants=" + $all.Count
+for ($i = 0; $i -lt [Math]::Min($all.Count, 40); $i++) { $c = $all.Item($i).Current
+  $c.ControlType.ProgrammaticName + " '" + $c.Name + "' offscreen=" + $c.IsOffscreen + " rect=" + $c.BoundingRectangle }
+"""
+
+
+def debug_tree(seconds: float = 20.0) -> str:
+    """Raw UI Automation view of the window in front (for diagnostics: what Windows really exposes)."""
+    encoded = base64.b64encode(DUMP.encode("utf-16le")).decode("ascii")
+    try:
+        r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds, creationflags=CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"couldn't run: {e}"
+    return (r.stdout.strip() + ("\nERR: " + _clixml(r.stderr)[:300] if r.returncode else ""))[:4000]
+
+
+def _clixml(err: str) -> str:
+    """-EncodedCommand reports errors as CLIXML; keep just the message text."""
+    import re
+    msgs = re.findall(r'<S S="Error">(.*?)</S>', err or "")
+    return " ".join(m.replace("_x000D__x000A_", " ") for m in msgs).strip() or (err or "").strip()
+
+
+def invoke(name: str, role: str = "") -> str:
+    """Invoke a visible Windows UI Automation control by exact name, without guessing its pixel position."""
+    import os
+    if os.name != "nt":
+        raise RuntimeError("direct UI Automation patterns are only available on Windows")
+    name = str(name or "").strip()[:200]
+    role = str(role or "").strip().lower()[:60]
+    if not name:
+        raise ValueError("a control name is required")
+    name64 = base64.b64encode(name.encode("utf-8")).decode("ascii")
+    role64 = base64.b64encode(role.encode("utf-8")).decode("ascii")
+    script = r"""
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+$name = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%NAME%'))
+$role = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%ROLE%'))
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PM
+$A = [System.Windows.Automation.AutomationElement]
+$root = $A::FromHandle([PM.W]::GetForegroundWindow())
+if (-not $root) { throw 'No active window.' }
+$map = @{
+  'push button'='Button'; 'button'='Button'; 'link'='Hyperlink'; 'menu item'='MenuItem';
+  'tool bar button'='ToolBar'; 'check box'='CheckBox'; 'toggle button'='Button';
+  'radio button'='RadioButton'; 'combo box'='ComboBox'; 'page tab'='TabItem'
+}
+$want = $map[$role]
+$all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$hits = @()
+for ($i=0; $i -lt $all.Count; $i++) {
+  $e = $all.Item($i); $c = $e.Current
+  if ($c.Name -ceq $name -and $c.IsEnabled -and (-not $want -or $c.ControlType.ProgrammaticName -match ('\.' + $want + '$'))) { $hits += $e }
+}
+if ($hits.Count -eq 0 -and ($role -eq 'menu item' -or -not $role)) {
+  # Classic Win32 menu bars are not UIA elements. Resolve the exact native label,
+  # then click its measured menu rectangle instead of guessing a screen coordinate.
+  Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class PakmanInvokeMenu {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr hMenu);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetMenuString(IntPtr hMenu, uint item, StringBuilder text, int max, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetMenuItemRect(IntPtr hWnd, IntPtr hMenu, uint item, out RECT rect);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+}
+'@
+  $h = [PM.W]::GetForegroundWindow(); $m = [PakmanInvokeMenu]::GetMenu($h)
+  if ($m -ne [IntPtr]::Zero) {
+    for ($i=0; $i -lt [PakmanInvokeMenu]::GetMenuItemCount($m); $i++) {
+      $label = New-Object System.Text.StringBuilder 256
+      [void][PakmanInvokeMenu]::GetMenuString($m, [uint32]$i, $label, $label.Capacity, 0x400)
+      if ($label.ToString().Replace('&','') -ceq $name) {
+        $r = New-Object PakmanInvokeMenu+RECT
+        if ([PakmanInvokeMenu]::GetMenuItemRect($h, $m, [uint32]$i, [ref]$r)) {
+          $x=[int](($r.Left+$r.Right)/2); $y=[int](($r.Top+$r.Bottom)/2)
+          [void][PakmanInvokeMenu]::SetCursorPos($x,$y)
+          [PakmanInvokeMenu]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+          [PakmanInvokeMenu]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+          'PAKMAN_OK: opened native menu'; exit 0
+        }
+      }
+    }
+  }
+}
+if ($hits.Count -eq 0) { throw "No enabled '$role' control named '$name' in the active window." }
+if ($hits.Count -gt 1) { throw "More than one '$name' control is visible. Use the screen coordinates." }
+$e = $hits[0]
+try { $p = $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $p.Invoke(); 'PAKMAN_OK: invoked'; exit 0 } catch {}
+try { $p = $e.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern); $p.Toggle(); 'PAKMAN_OK: toggled'; exit 0 } catch {}
+try { $p = $e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern); $p.Select(); 'PAKMAN_OK: selected'; exit 0 } catch {}
+try { $p = $e.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern); if ($p.Current.ExpandCollapseState -eq 'Collapsed') { $p.Expand() } else { $p.Collapse() }; 'PAKMAN_OK: expanded/collapsed'; exit 0 } catch {}
+throw "The '$name' control doesn't expose an invokable UI Automation pattern."
+"""
+    script = script.replace("%NAME%", name64).replace("%ROLE%", role64)
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    try:
+        r = subprocess.run(
+            ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            capture_output=True, text=True, encoding="utf-8", timeout=15, creationflags=CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"Windows UI Automation failed: {e}") from None
+    out = (r.stdout or "").strip()
+    if r.returncode or "PAKMAN_OK:" not in out:
+        why = (r.stderr or out or "UI Automation couldn't invoke that control.").strip()
+        raise RuntimeError(why[-260:])
+    return out.split("PAKMAN_OK:", 1)[1].strip()

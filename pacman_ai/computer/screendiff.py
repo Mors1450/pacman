@@ -1,8 +1,8 @@
 """Did the screen change? A tiny PNG decoder (standard library only) that reduces a screenshot to a coarse brightness grid.
 
 Comparing two grids tells the screen agent whether its last click or key press actually did anything, while ignoring a blinking
-cursor or a ticking clock (small local differences). Handles 8-bit grayscale/RGB/RGBA, non-interlaced PNGs (what scrot, maim, grim
-and gnome-screenshot produce). Anything else returns None and callers fall back to comparing file bytes."""
+cursor or a ticking clock (small local differences). Handles 8-bit grayscale/RGB/RGBA, non-interlaced PNGs (what Windows screenshots
+produce). Anything else returns None and callers fall back to comparing file bytes."""
 from __future__ import annotations
 
 import hashlib

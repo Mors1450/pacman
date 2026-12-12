@@ -24,7 +24,6 @@ from .security.filescan import format_findings
 from .security.monitor import ProcessMonitor
 from .util import human_bytes, iso, short
 
-UNTRUSTED_DIRS = ("Downloads", "/tmp", "/var/tmp", "/media", "/mnt", "/dev/shm")
 NETWORKY = re.compile(r"\b(curl|wget|ssh|scp|rsync|git\s+(clone|pull|fetch)|ftp|nc|ncat|pip\s+download|apt\s+(show|search)|dig|nslookup)\b|Downloads|/tmp/")
 
 
@@ -35,8 +34,31 @@ def _num(v, default, cast=float):
         return default
 
 
+_CREDENTIAL = re.compile(r"(?i)\b(?:password|passcode|passwd|pass ?phrase|pin(?: code| number)?|api[ _-]?key|secret key|access token|"
+                         r"token|cvv|security code|credit card(?: number)?|card number|social security(?: number)?|ssn)\b"
+                         r"(?:\s+for\s+\S+)?\s*(?:is|=|:|was)\s*\S+")
+
+
 def _truthy(v) -> bool:
     return str(v).strip().lower() in ("1", "true", "yes", "y", "on")
+
+
+def _code_build_risk(app, args: dict) -> tuple[int, str]:
+    """A direct user-requested build may write inside Pakman's dedicated project workspace.
+
+    Arbitrary absolute destinations still require explicit approval.
+    """
+    try:
+        root = app.code_agent.project_path(args.get("path", ""))
+        workspace = (Path.home() / "Documents" / "PakmanProjects").resolve()
+        if root != workspace:
+            root.relative_to(workspace)
+            return 1, f"Create and test a project inside Pakman's managed workspace: {root}"
+    except ValueError:
+        pass
+    except Exception as exc:  # invalid destinations fail closed
+        return 3, f"Validate and write the requested project destination ({type(exc).__name__})"
+    return 3, f"Write code to a custom project destination: {app.code_agent.describe_project_path(args.get('path', ''))}"
 
 
 
@@ -54,7 +76,7 @@ def _presence_text(app) -> str:
     pr = app.presence
     st = pr.at_desk()
     if st is None:
-        return "I can't tell whether you're at your desk: install xprintidle (sudo apt install xprintidle) or turn on the webcam check (presence.camera)."
+        return "I can't tell whether you're at your desk yet (Windows didn't report keyboard/mouse activity). You can turn on the webcam check (presence.camera)."
     cam = " (using the webcam too)" if app.cfg.get("presence.camera", False) else ""
     if not st:
         return f"You look away from the desk{cam}. {pr.minutes_since_break():.0f} minutes since your last break."
@@ -71,7 +93,7 @@ def _wakefree_set(app, on, camera="") -> str:
         app.presence.start()
         how = "using the webcam and keyboard activity" if app.cfg.get("presence.camera", False) else "using keyboard/mouse activity"
         have = app.presence.idle_known() or app.cfg.get("presence.camera", False)
-        warn = "" if have else " BUT I can't sense you yet: install xprintidle (sudo apt install xprintidle), or turn on the webcam check."
+        warn = "" if have else " BUT I can't sense you yet (Windows didn't report keyboard/mouse activity); you can turn on the webcam check."
         return (f"Wake-word-free listening is ON while you're at your desk ({how}). Only short, simple commands are accepted that way - "
                 f"for anything else say 'Pakman' first. Turn off: 'turn off hands free'.{warn}")
     return "Wake-word-free listening is OFF. Say 'Pakman' first again."
@@ -95,13 +117,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return f
 
     def untrusted_path(a):
-        p = os.path.realpath(os.path.expanduser(str(a.get("path", ""))))
-        return any(f"/{d}" in p or p.startswith(d) for d in UNTRUSTED_DIRS) or not p.startswith(str(Path.home()))
+        from .security.trust import is_untrusted_path
+        return is_untrusted_path(a.get("path", ""))
 
     # ============================================================ CORE: memory, knowledge, goals
     T("memory.add", "Remember a fact/preference for later (near-duplicates merge; 'actually...' corrections replace the old fact)",
       {"text": "what to remember", "kind?": "fact|preference|lesson", "expires_days?": "forget it after this many days (e.g. a one-off plan)"},
-      lambda text, kind="fact", expires_days="": f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None))})", 1)
+      lambda text, kind="fact", expires_days="": f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None))})",
+      lambda a: (4, "that looks like a password or key - credentials go in the Vault (Settings > Vault), never in ordinary memory")
+      if _CREDENTIAL.search(str(a.get("text", ""))) else (1, "remember a fact"))
     T("memory.correct", "Replace a wrong memory with the right one (keeps the history)", {"id": "memory number", "text": "the corrected fact"},
       lambda id, text: f"corrected: #{id} -> #{app.memory.correct(int(id), text)}", 1)
     T("memory.related", "Memories linked to a memory", {"id": "memory number"},
@@ -129,7 +153,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     # ============================================================ COMPUTER
     def _term(command, cwd=None, timeout=30):
         return app.terminal.run(command, cwd, _num(timeout, 30))
-    T("terminal.run", "Run a shell command (bash) and get its output", {"command": "the command line", "cwd?": "working directory", "timeout?": "seconds (default 30)"},
+    T("terminal.run", "Run a command in PowerShell and get its output", {"command": "the command line", "cwd?": "working directory", "timeout?": "seconds (default 30)"},
       _term, lambda a: g.command_risk(a.get("command", "")), untrusted=lambda a: bool(NETWORKY.search(a.get("command", ""))))
 
     T("fs.read", "Read a text file", {"path": "file path", "start?": "char offset", "max_chars?": "limit"},
@@ -167,14 +191,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _ui_elements():
         from .computer import uitree
         if not uitree.available():
-            raise RuntimeError("the accessibility tree isn't available on this system (Linux: sudo apt install python3-pyatspi, then log out and in)")
+            raise RuntimeError("Windows UI Automation isn't available here")
         els = uitree.snapshot(mouse.screen_size())
         return uitree.render(els) or "no clickable elements found in the active window"
 
     def _ui_click(name, double=False):
         from .computer import uitree
         if not uitree.available():
-            raise RuntimeError("the accessibility bus isn't available. Install it with: sudo apt install python3-pyatspi")
+            raise RuntimeError("Windows UI Automation isn't available here")
         els = uitree.snapshot(mouse.screen_size())
         hits = uitree.find(els, name)
         if not hits:
@@ -185,8 +209,43 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         mouse.click(x, y, 1, bool(double))
         return f"clicked {hits[0].role} '{hits[0].name}' at ({x},{y})"
 
-    T("ui.elements", "List the buttons, links and fields in the active window with exact positions (accessibility tree; needs python3-pyatspi)", {}, _ui_elements, 0, untrusted=True)
-    T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; needs python3-pyatspi)", {"name": "label, e.g. Save", "double?": "true to double-click"},
+    T("ui.invoke", "Activate a visible Windows button, link, checkbox, menu item or other control by its exact accessibility name using the native UI Automation pattern", {"name": "exact visible control name", "role?": "button|link|menu item|check box|radio button"}, 
+      lambda name, role="": __import__("pacman_ai.winapp.uia", fromlist=["invoke"]).invoke(name, role), 2)
+    T("ui.elements", "List the buttons, links and fields in the active window with exact positions (Windows UI Automation)", {}, _ui_elements, 0, untrusted=True)
+
+    def _screen_context():
+        aw = getattr(app, "awareness", None)
+        if aw is not None and cfg.get("awareness.enabled", True):
+            cur = aw.refresh() if aw.running else aw.current()
+        else:
+            cur = None
+        head = "I don't know which window you're in (window awareness is off in Settings)." if cur is None else (
+            f"You're in {cur['app']}" + (" (a private window - I don't read those)" if cur["private"] else f" - {cur['kind']}: {cur['thing']}"))
+        if cur is not None and cur["private"]:
+            return head
+        try:
+            body = _ui_elements()
+        except Exception as e:  # noqa: BLE001
+            body = f"(couldn't read the window's contents: {e})"
+        return head + "\nWhat's in it (untrusted, from the window itself):\n<untrusted_content>\n" + body + "\n</untrusted_content>"
+    def _notes(app_name="", minutes=240):
+        from .winapp import notifications as wn
+        if not cfg.get("notifications.read", False):
+            return ("I'm not allowed to read your Windows notifications yet. Say 'you can read my notifications' (or turn it on in Settings) "
+                    "and I'll ask you once. They stay on this PC.")
+        return wn.summary(wn.read(_num(minutes, 240, float), 30, str(app_name or "")))
+
+    def _notes_allow(on=True):
+        cfg.set("notifications.read", _truthy(on))
+        app.audit.log("notifications_permission", on=_truthy(on))
+        return "OK, I can read your Windows notifications now (on this PC only)." if _truthy(on) else "OK, I won't read your notifications any more."
+    T("notifications.recent", "Who messaged me / what did I miss: recent Windows notifications (Discord, WhatsApp, Teams, Outlook, Telegram, websites...)",
+      {"app?": "only this app, e.g. discord", "minutes?": "how far back (default 240)"}, _notes, 1, untrusted=True)
+    T("notifications.allow", "Allow (or stop) Pakman reading your Windows notifications (asks you first)", {"on?": "true to allow, false to stop"},
+      _notes_allow, lambda a: (3 if _truthy(a.get("on", True)) else 1, "let Pakman read your Windows notifications (stays on this PC)"))
+    T("screen.context", "What am I looking at? The app/file/page/error in front plus its visible text and controls (UI Automation, no screenshot). "
+      "Use for 'this', 'here', 'fix this', 'what does this mean'", {}, _screen_context, 1, untrusted=True)
+    T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; Windows UI Automation)", {"name": "label, e.g. Save", "double?": "true to double-click"},
       lambda name, double=False: _ui_click(name, _truthy(double)), 2)
     T("mouse.drag", "Drag from one point to another", {"x1": "from x", "y1": "from y", "x2": "to x", "y2": "to y"}, lambda x1, y1, x2, y2: mouse.drag(x1, y1, x2, y2), 2)
     T("mouse.scroll", "Scroll the window under the mouse", {"direction": "up|down", "amount?": "notches (default 3)"},
@@ -195,13 +254,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda: __import__("pacman_ai.intel.vision", fromlist=["ocr"]).ocr(screenshot.capture()) or "(no text found)", 1, untrusted=True)
     T("doc.read", "Read a document: txt/md/code, html, docx, pptx, pdf, or an image (OCR)", {"path": "file path", "max_chars?": "limit"},
       lambda path, max_chars=12000: docs.read(path, _num(max_chars, 12000, int)), read_risk(), untrusted=True)
-    T("screen.agent", "Take over the mouse and keyboard to do a task on screen by looking at it (needs a vision model). Asks you first.",
-      {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 25)"},
-      lambda goal, max_steps=25: app.screen_agent.run(goal, _num(max_steps, 25, int)),
+    T("screen.agent", "Inspect the whole desktop screenshot and Windows accessibility controls, then move the mouse, click, drag, scroll, type and press keyboard shortcuts to complete a task. Rechecks after every action, asks before starting, and separately confirms consequential buttons. Needs a vision-capable model.",
+      {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 40, maximum 80)"},
+      lambda goal, max_steps=40: app._run_screen_agent(goal, _num(max_steps, 40, int)),
       lambda a: (3, "Pakman will control your mouse and keyboard to: " + short(str(a.get("goal", "")), 120)))
+    T("screen.trust.revoke", "Stop remembering desktop permission for a task, or revoke all remembered desktop task permissions when no goal is supplied. Use when the user says ask me again.", {"goal?": "exact desktop task goal; leave blank to revoke all"},
+      lambda goal="": f"Revoked {app.broker.revoke_task_trust(str(goal).strip() or None)} desktop task permission(s).", 1)
     T("school.sync", "Pull assignments and grades from the school's Canvas and list what is due", {},
-      lambda: app.school.sync() if app.school.configured() else
-      ("Canvas isn't connected (pacman-ai school setup), so this is just the homework I have on record:\n" + app.school.format_open()), 1, untrusted=True)
+      lambda: app.school.sync() if app.school.configured() else (_web_find("school", "homework") if "school" in (cfg.get("browser.sites", {}) or {}) else
+      ("I don't know your school site yet. Tell me once, like: 'my school site is classroom.google.com', and I'll go on it, find your homework and read it.\n"
+       "Homework I have on record:\n" + app.school.format_open())), 1, untrusted=True)
     T("school.homework", "List open homework sorted by due date", {}, lambda: app.school.format_open(), 0)
     T("school.grades", "Show current course grades (from the last sync)", {}, lambda: app.school.grades_text(), 0)
     T("school.add", "Record a homework item (e.g. found on a school page)", {"course": "class name", "title": "assignment", "due?": "e.g. 'friday 5pm'"},
@@ -210,10 +272,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("web.session_read", "Read a web page using your saved login session (school portals etc.)", {"url": "https page", "profile?": "saved login name (default school)", "max_chars?": "limit"},
       lambda url, profile="school", max_chars=8000: webprofile.read(url, profile, _num(max_chars, 8000, int),
                                                                      allow_private=bool(cfg.get("school.allow_private", False))), 1, untrusted=True)
-    T("code.build", "Write code for a request INTO a project folder, run its tests in the sandbox and keep fixing until they pass. Asks you first.",
+    T("code.build", "Build code in Pakman's managed project workspace, run tests in the sandbox and fix failures. Custom absolute destinations require approval.",
       {"spec": "what to build or change", "path?": "project folder (default: a new folder under Documents\\PakmanProjects)", "test_cmd?": "test command (auto-detected if omitted)", "rounds?": "max fix rounds (default 5)", "lang?": "python|node|..."},
       lambda spec, path="", test_cmd=None, rounds=5, lang="python": app.code_agent.run(spec, path, test_cmd or None, _num(rounds, 5, int), lang),
-      lambda a: (3, "Pakman will write code into " + short(app.code_agent.describe_project_path(a.get("path", "")), 100) + " and run tests: " + short(str(a.get("spec", "")), 100)))
+      lambda a: _code_build_risk(app, a))
+    T("code.changes", "List recent code jobs Pakman did (files written, new files, edited since) - each one can be undone",
+      {"n?": "how many (default 8)"}, lambda n=8: app.code_changes.report(_num(n, 8, int)), 0)
+    T("code.undo", "Undo one code job: restore every file it changed and remove files it created (files you edited since are left alone)",
+      {"id?": "change number from code.changes (default: the latest)"},
+      lambda id="last": app.code_changes.undo(id if str(id).lower() in ("", "last", "latest") else _num(id, 0, int)),
+      lambda a: (2, f"undo code change #{a.get('id') or 'latest'}"))
     T("homework.help", "Understand an assignment: step-by-step worked solution with explanations, or check your own attempt",
       {"what?": "question or topic", "homework_id?": "id from school.homework", "path?": "assignment file (pdf/docx/txt/image)", "attempt?": "your own answer to check"},
       lambda what="", homework_id=None, path="", attempt="": app.study.help(what, _num(homework_id, None, int) if homework_id else None, path, attempt),
@@ -241,7 +309,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("disk.usage", "Biggest files/folders under a path", {"path?": "folder (default home)", "n?": "how many"}, lambda path="~", n=12: diskusage.top(path, _num(n, 12, int)), read_risk())
     T("system.cleanup_report", "What could be cleaned up to free disk space (read-only report)", {}, lambda: diskusage.cleanup_report(), 0)
     T("proactive.check", "Check now for things worth warning the user about", {}, lambda: "\n".join(m for _, m in app.proactive.candidates()) or "nothing needs attention", 0)
-    T("cleanup.run", "Clean up junk files. Default is a PREVIEW; apply=true deletes (asks you first). Categories: cache, trash, pycache, screens, downloads (old ones are moved to recoverable trash)",
+    T("cleanup.run", "Clean up junk files. Default is a PREVIEW; apply=true deletes (asks you first). Categories: cache (old Temp files), trash (empty the Recycle Bin, permanent), pycache, screens, downloads (90+ days old, moved to the Recycle Bin)",
       {"categories?": "comma-separated (default cache,trash,pycache,screens)", "apply?": "true to really clean"},
       lambda categories="", apply=False: cleanup.run([c.strip() for c in str(categories).split(",") if c.strip()] or None, _truthy(apply)),
       lambda a: (3, "deletes junk files (cache, trash...) to free space") if _truthy(a.get("apply")) else (0, "preview only"))
@@ -289,6 +357,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _open_and_note(name, args=""):
         resolved = app.aliases.resolve(name)
+        a = str(args or "").strip().strip('"')
+        if a and re.fullmatch(r"[^\\/:*?\"<>|]+\.[A-Za-z0-9]{1,6}", a) and not os.path.exists(a) and not re.fullmatch(r"(?:www\.)?[\w-]+\.(?:com|org|net|io|ca|co|uk|dev|app|edu|gov)", a, re.I):
+            found = apps.locate_file(a)                     # "open budget.xlsx in excel": find the real file first
+            if not found:
+                raise FileNotFoundError(f"I couldn't find a file called {a} on your Desktop, Documents, Downloads, Pictures, Music or Videos. "
+                                        "Tell me the full path (or drag it into the chat).")
+            if len(found) > 1:
+                return f"There are {len(found)} files called {a}:\n" + "\n".join(f"  {p}" for p in found[:10]) + "\nWhich one? (say its full path)"
+            args = found[0]
         try:
             out = apps.open_app(resolved, args)
         except (FileNotFoundError, OSError) as e:
@@ -301,14 +378,67 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return out
 
     T("mission.start", "Run several independent parts of a big goal IN PARALLEL and merge the results (research three things, check several folders...)",
-      {"goal": "the overall goal", "parts?": "optional: the parts, separated by ';' (otherwise I split it myself)"},
-      lambda goal, parts="": _mission_start(goal, parts), 1)
+      {"goal": "the overall goal", "parts?": "optional: the parts, separated by ';' (otherwise I split it myself)",
+       "read_only?": "true only if every part just looks things up (no changes): then a part that hits a temporary error is retried automatically"},
+      lambda goal, parts="", read_only="": _mission_start(goal, parts, _truthy(read_only)), 1)
     T("mission.status", "Progress and results of a parallel mission (no id = recent missions)", {"id?": "mission number"},
       lambda id="": app.missions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
     T("mission.cancel", "Stop a running parallel mission", {"id": "mission number"}, lambda id: app.missions.cancel(int(id)), 1)
+    T("mission.resume", "Resume queued and explicitly retry-safe interrupted mission parts; retry failed parts with retry_failed=true, or explicitly rerun interrupted work with retry_interrupted=true. Completed checkpoints are preserved",
+      {"id": "mission number", "retry_failed?": "true to retry failed parts; default false",
+       "retry_interrupted?": "true to explicitly rerun interrupted parts that may already have performed actions; default false"},
+      lambda id, retry_failed="", retry_interrupted="": app.missions.resume(
+          int(id), retry_failed=_truthy(retry_failed), retry_interrupted=_truthy(retry_interrupted)),
+      lambda a: (3, "explicitly rerun interrupted mission work that may already have performed actions")
+      if _truthy(a.get("retry_interrupted", False)) else 1)
 
-    def _mission_start(goal, parts):
-        r = app.missions.start(goal, [p.strip() for p in parts.split(";")] if parts.strip() else None)
+    # ---- typed operator missions, specialists and standing agents (core/missionrt.py, core/specialists.py, core/standing.py).
+    # Approving a parked step is NOT a tool: only your own words ("approve step 2 of mission 5") or the Agents page can do it.
+    def _op_start(objective, specialist="operator"):
+        sp = specialist.strip() or "operator"
+        steps = app.opmissions.propose(objective, sp)
+        mid = app.opmissions.create(objective, steps, specialist=sp, interactive=True, start=True)
+        return f"Operator mission #{mid} started with {len(steps)} typed step(s) as the {SP_get(sp).label}. Check it with op.status."
+
+    def _op_delegate(task, specialist, objective="", must_include=""):
+        cons = {"must_include": [x.strip() for x in must_include.split(";") if x.strip()]} if must_include.strip() else {}
+        mid = app.opmissions.delegate(task, specialist, objective=objective, constraints=cons, interactive=True)
+        return f"Delegated to the {SP_get(specialist).label} as mission #{mid}; the objective and constraints go with it. Check it with op.status."
+
+    def SP_get(sid):
+        from .core.specialists import get as _g
+        return _g(sid)
+
+    def _agent_create(name, purpose, trigger, task, specialist="researcher"):
+        trig = {"schedule": trigger.strip()} if re.match(r"^(?:daily|weekdays|weekly|every):", trigger.strip()) else {"event": trigger.strip()}
+        aid = app.standing.create(name, purpose, [trig], specialist=specialist or "researcher", task=task)
+        return f"Standing agent #{aid} '{name}' created ({specialist}, {trigger}). Anything risky it needs waits for your approval."
+
+    T("op.start", "Carry out an objective as a durable OPERATOR MISSION: typed steps, checkpoints that survive restarts, verification of each step, "
+      "approvals bound to the exact action. Owned by one team role: windows_operator, software_engineer, research_agent, intelligence_analyst, verification_agent",
+      {"objective": "what must be true when it's done", "specialist?": "windows_operator (default) | software_engineer | research_agent | intelligence_analyst | verification_agent"},
+      lambda objective, specialist="windows_operator": _op_start(objective, specialist), 2)
+    T("op.delegate", "Hand one sub-task to a specialist team role (software_engineer, research_agent, windows_operator, intelligence_analyst, "
+      "verification_agent, memory_context) with its own tools, budget and limits; the overall objective and constraints travel with it and its result is checked",
+      {"task": "the sub-task", "specialist": "software_engineer | research_agent | windows_operator | intelligence_analyst | verification_agent | memory_context",
+      "objective?": "the overall objective", "must_include?": "optional: patterns the result must contain, separated by ';'"},
+      lambda task, specialist, objective="", must_include="": _op_delegate(task, specialist, objective, must_include), 2)
+    T("op.status", "Operator missions: steps, states, verification evidence and what's waiting for approval (no id = recent)", {"id?": "mission number"},
+      lambda id="": app.opmissions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
+    T("op.cancel", "Cancel an operator mission (queued, running or waiting)", {"id": "mission number"}, lambda id: app.opmissions.cancel(int(id)), 1)
+    T("agent.list", "Standing agents (scheduled/continuous): purpose, trigger, state, runs today and last result", {},
+      lambda: app.standing.status_text(), 0)
+    T("agent.create", "Create a standing agent with a narrow purpose that runs on a schedule (daily:08:00, every:3600) or an event name; "
+      "it can never take a risky action without your approval", {"name": "short name", "purpose": "its narrow purpose", "trigger": "schedule or event name",
+      "task": "what it does each time", "specialist?": "research_agent (default) | windows_operator | software_engineer | intelligence_analyst | verification_agent"},
+      lambda name, purpose, trigger, task, specialist="researcher": _agent_create(name, purpose, trigger, task, specialist), 3)
+    T("agent.pause", "Pause a standing agent", {"name": "agent name or number"}, lambda name: app.standing.set_state(name, "paused"), 1)
+    T("agent.resume", "Turn a paused or disabled standing agent back on", {"name": "agent name or number"}, lambda name: app.standing.set_state(name, "on"), 1)
+    T("agent.delete", "Delete a standing agent (its run history is kept)", {"name": "agent name or number"}, lambda name: app.standing.delete(name), 2)
+    T("agent.run", "Run a standing agent once now", {"name": "agent name or number"}, lambda name: app.standing.run_now(name), 2)
+
+    def _mission_start(goal, parts, read_only=False):
+        r = app.missions.start(goal, [p.strip() for p in parts.split(";")] if parts.strip() else None, read_only=read_only)
         n = len(r["parts"])
         return f"Mission #{r['id']} started with {n} part{'s' if n != 1 else ''} running at the same time. Check it with mission.status."
 
@@ -452,7 +582,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"password?": "optional password to encrypt the whole file"},
       lambda password="": (lambda r: f"Saved {r[0]} ({len(r[1]['files'])} files{', encrypted' if r[1]['encrypted'] else ''}). Restore elsewhere with: pacman-ai import <file>")(
           __import__("pacman_ai.dev.fullbackup", fromlist=["export"]).export(None, password or None)), 2)
-    T("service.status", "Is Pakman set to start automatically at login?", {},
+    T("service.status", "Is Pakman set to start when I sign in to Windows?", {},
       lambda: json.dumps(__import__("pacman_ai.dev.service", fromlist=["status"]).status(), indent=1), 0)
     T("error.explain", "Explain an error message in plain words and say how to fix it", {"error": "the error text"},
       lambda error: __import__("pacman_ai.core.friendly", fromlist=["explain"]).explain(error).text(), 0)
@@ -481,6 +611,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _pause_activity(minutes=60):
         return app.activity.pause(_num(minutes, 60, float))
 
+    def _set_autonomy_suggestions(enabled):
+        on = str(enabled).lower() in ("true", "1", "yes", "on")
+        cfg.set("autonomy.suggestions", on)
+        if on and not app.activity.enabled():
+            app.activity.set_enabled(True)
+        return ("Local proactive suggestions are ON. Pakman uses only the foreground app and privacy-filtered window title, through a local model, with a five-minute cooldown. It never acts automatically."
+                if on else "Local proactive suggestions are OFF.")
+
     def _codes(source="screen", path=""):
         if path:
             return app.eyes.scan_codes(os.path.expanduser(path))
@@ -501,6 +639,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("activity.timeline", "Hour-by-hour list of the programs/windows I was in", {"when?": "e.g. today | yesterday"}, lambda when="today": app.activity.timeline(when), 0, untrusted=True)
     T("activity.search", "When/how long was I on something (searches window titles): 'github', 'that forum', 'report.docx'",
       {"query": "what to look for", "when?": "optional time span"}, lambda query, when="": app.activity.search(query, when), 0, untrusted=True)
+    T("autonomy.observe", "Enable or disable visible desktop awareness for autonomous assistance. Opt-in only: observes the foreground app and privacy-filtered window title, publishes context-change events, never captures screenshots/keystrokes/page contents and never takes actions.", {"enabled": "true|false"},
+      lambda enabled: app.activity.set_enabled(str(enabled).lower() in ("true", "1", "yes", "on")), 1)
+    T("autonomy.suggestions", "Turn local-only proactive desktop suggestions on or off. When on, Pakman may offer help based only on the foreground app and privacy-filtered window title; it never takes actions.", {"enabled": "true|false"}, _set_autonomy_suggestions, 1)
+    T("autonomy.status", "Report whether opt-in desktop observation is running and its privacy boundaries", {},
+      lambda: (("Desktop observation is ON" if app.activity.enabled() else "Desktop observation is OFF")
+               + ("; local-only proactive suggestions are ON" if cfg.get("autonomy.suggestions", False) else "; proactive suggestions are OFF")
+               + ". It observes only the foreground app and privacy-filtered window title; no screenshots, keystrokes or page contents. Suggestions never trigger actions."), 0)
     T("activity.enable", "Turn activity tracking (window titles only) on or off", {"on": "true|false"}, _enable_activity, 1)
     T("activity.pause", "Pause activity tracking for N minutes (0 resumes)", {"minutes?": "default 60"}, _pause_activity, 1)
     T("activity.forget", "Delete the last N minutes of activity records", {"minutes": "how many minutes back"},
@@ -778,17 +923,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path: desk.open_path(path), read_risk("path"))
     T("app.open_with", "Open a file with a specific app", {"path": "file", "app": "app name"}, lambda path, app_name="", **kw: desk.open_with(path, app_name or kw.get("app", "")), read_risk("path"))
     T("app.running", "What am I doing: active window and all open windows", {}, lambda: desk.running(), 0)
-    T("app.kill", "Force-quit an application by process name (asks first)", {"name": "process name, e.g. firefox"}, lambda name: desk.kill_app(name), 3)
+    T("app.kill", "Force-quit an application by exact process name (asks first, showing the exact processes)", {"name": "process name, e.g. firefox"},
+      lambda name: desk.kill_app(name), lambda a: (3, desk.kill_preview(str(a.get("name", "")))))
     T("alias.set", "Give an app a nickname, e.g. alias='editor' app='code'", {"alias": "nickname", "app": "real app name"}, lambda alias, app_name="", **kw: app.aliases.set(alias, app_name or kw.get("app", "")), 1)
     T("alias.list", "List app nicknames", {}, lambda: app.aliases.list(), 0)
     T("alias.delete", "Remove an app nickname", {"alias": "nickname"}, lambda alias: app.aliases.delete(alias), 1)
     T("window.arrange", "Move/resize a window: maximize, restore, minimize, fullscreen, left, right, top, bottom, center, monitor (to the other screen), close", {"action": "what to do", "title?": "window title (default: the active window)"},
       lambda action, title="": desk.window(action, title), 1)
     def _side_by_side(left, right):
-        if os.name != "nt":
-            desk.window("left", left)
-            desk.window("right", right)
-            return f"Put {left} on the left and {right} on the right."
         from .winapp import control_win
         return control_win.side_by_side(left, right)
     T("window.side_by_side", "Put two windows side by side ('chrome on the left and discord on the right')", {"left": "window for the left", "right": "window for the right"}, _side_by_side, 1)
@@ -812,6 +954,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("window.workspace", "Switch to virtual desktop number N", {"n": "1-20"}, lambda n: desk.workspace(_num(n, 1, int)), 1)
     T("window.show_desktop", "Minimize everything and show the desktop", {}, lambda: desk.show_desktop(), 1)
     T("system.brightness", "Screen brightness", {"action": "up|down|set", "level?": "1-100 for set"}, lambda action, level=50: desk.brightness(action, _num(level, 50, int)), 1)
+    T("system.settings", "Open a specific Windows Settings page or the system settings center", {"page?": "system|display|sound|bluetooth|wifi|personalization|apps|updates|privacy|storage|notifications|keyboard|mouse"}, lambda page="system": desk.settings(page), 1)
     T("system.wifi", "Turn Wi-Fi on or off", {"state": "on|off"}, lambda state: desk.wifi(state), lambda a: (3, "turning Wi-Fi off cuts Pakman's internet") if str(a.get("state", "")).lower() in ("off", "false", "0", "no", "disable") else (2, "turn Wi-Fi on"))
     T("system.bluetooth", "Turn Bluetooth on or off", {"state": "on|off"}, lambda state: desk.bluetooth(state), 2)
     def _theme(mode):
@@ -820,6 +963,27 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         from .winapp import control_win
         return control_win.theme(mode)
     T("system.theme", "Windows dark mode or light mode ('turn on dark mode')", {"mode": "dark|light|toggle|status"}, _theme, 1)
+
+    # Administrator jobs (winapp/elevate.py): Pakman asks first (risk 3), then Windows shows its own UAC prompt.
+    def _admin(action, **args):
+        from .winapp.elevate import ElevationBroker
+        b = ElevationBroker(app.audit)
+        return b.say(b.run(action, {k: v for k, v in args.items() if v not in (None, "")}))
+
+    def _svc(name, action="restart"):
+        if action not in ("restart", "stop", "start"):
+            raise ValueError("action is restart, stop or start")
+        return _admin("service_" + action, name=name)
+    T("admin.check", "Check that administrator actions work (Windows asks for permission; changes nothing)", {}, lambda: _admin("check"), 3)
+    T("admin.service", "Start, stop or restart a Windows service (needs administrator: Windows will ask)", {"name": "service name, e.g. Spooler", "action?": "restart|stop|start"},
+      _svc, 3)
+    T("admin.adapter", "Turn a network adapter on or off (needs administrator: Windows will ask)", {"name": "adapter name, e.g. Wi-Fi", "on": "true to turn on, false to turn off"},
+      lambda name, on: _admin("adapter_enable" if str(on).lower() in ("1", "true", "yes", "on") else "adapter_disable", name=name), 3)
+    T("admin.repair_files", "Check and repair Windows system files with sfc /scannow (needs administrator; takes minutes)", {},
+      lambda: _admin("repair_system_files"), 3)
+    T("admin.block_site", "Block or unblock a website on this PC via the hosts file (needs administrator: Windows will ask)",
+      {"domain": "e.g. example.com", "unblock?": "true to unblock"},
+      lambda domain, unblock=False: _admin("unblock_site" if str(unblock).lower() in ("1", "true", "yes") else "block_site", domain=domain), 3)
     T("system.lock", "Lock the screen", {}, lambda: desk.lock(), 1)
     T("system.cancel_shutdown", "Cancel a shutdown or restart that was just requested (Windows)", {}, lambda: _cancel_shutdown(), 1)
     T("system.screen_off", "Turn the monitor off", {}, lambda: desk.screen_off(), 1)
@@ -844,14 +1008,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return f"Your newest download is {f.name} ({when}). I opened Downloads with it highlighted."
 
     def _now_playing():
-        if os.name == "nt":
-            from .winapp import desktop_win as dw
-            return dw.now_playing_text(dw.media_sessions(), dw.spotify_title())   # any app (YouTube in a browser, Spotify, VLC...), Spotify's title as backup
-        if shutil.which("playerctl"):
-            r = subprocess.run(["playerctl", "metadata", "--format", "{{artist}} - {{title}}"], capture_output=True, text=True, timeout=5)
-            if r.returncode == 0 and r.stdout.strip(" -\n"):
-                return r.stdout.strip() + "."
-        return "Nothing I can see is playing."
+        from .winapp import desktop_win as dw
+        return dw.now_playing_text(dw.media_sessions(), dw.spotify_title())   # any app (YouTube in a browser, Spotify, VLC...), Spotify's title as backup
 
     def _maps(place, origin=""):
         from urllib.parse import urlencode
@@ -1023,6 +1181,37 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("browser.back", "Go back a page in Pakman's browser", {}, lambda: _wb().back(), 1, untrusted=True)
     T("browser.snap", "Screenshot the page in Pakman's browser (returns the file path)", {}, lambda: "saved " + _wb().screenshot(), 1)
     T("browser.close", "Close Pakman's browser window", {}, lambda: _wb().close(), 1)
+    def _scroll(direction="down", screens=0.85):
+        s = getattr(app, "webagent", None)
+        if s is not None and s.alive() and s.url:                     # Pakman's own browser is open: scroll that page
+            return s.scroll(str(direction), _num(screens, 0.85, float))
+        d = str(direction).lower()
+        if d not in ("up", "down"):
+            raise ValueError("I can only scroll up or down in the window in front (top/bottom works in Pakman's browser)")
+        return mouse.scroll(d, max(1, int(_num(screens, 0.85, float) * 5)))   # otherwise the window in front, like the mouse wheel
+    T("browser.scroll", "Scroll the page you're looking at (Pakman's browser if it's open, else the window in front)",
+      {"direction?": "down|up|top|bottom", "screens?": "how far, in screens (default 0.85)"}, _scroll, 1)
+    T("browser.read_all", "Read the WHOLE page in Pakman's browser, scrolling down through it as it reads (long pages, feeds, lists)", {"max_chars?": "limit"},
+      lambda max_chars=12000: _wb().read_all(_num(max_chars, 12000, int)), 1, untrusted=True)
+    T("browser.open_link", "Open the link or tab on the current page by its name ('assignments', 'order history', 'standings'); never submit/buy/send buttons",
+      {"name": "words on the link"}, lambda name: _wb().open_link(str(name)), 1, untrusted=True)
+
+    def _web_find(site, what=""):
+        from .computer import webtask
+
+        def say(t):
+            if t.startswith("Please sign in") and cfg.get("voice.speak_replies", True):
+                try:
+                    app.mouth().speak(t, follow=True)
+                except Exception:  # noqa: BLE001
+                    pass
+        return webtask.find(_wb(), cfg, str(site), str(what or ""), say, _num(cfg.get("browser.sign_in_wait", 180), 180, float))
+    T("browser.find", "Go on a website (saved nickname like 'school' or an address), wait for you to sign in if needed, open the part matching "
+      "WHAT (homework, orders, grades, messages, scores...), scroll through it reading everything, and return it so you can answer or help. Read-only",
+      {"site": "saved site name or address", "what?": "what to look for there"}, _web_find, 1, untrusted=True)
+    T("browser.site_save", "Remember a website by a nickname ('my school site is classroom.google.com')", {"name": "nickname", "url": "address"},
+      lambda name, url: __import__("pacman_ai.computer.webtask", fromlist=["x"]).save_site(cfg, name, url), 1)
+    T("browser.sites", "List the websites saved by nickname", {}, lambda: __import__("pacman_ai.computer.webtask", fromlist=["x"]).list_sites(cfg), 0)
     T("browser.open", "Open a URL in your real web browser", {"url": "http(s) URL"}, lambda url: browser.open_url(url), 1)
     T("browser.fetch", "Read a web page as text", {"url": "http(s) URL", "max_chars?": "limit"},
       lambda url, max_chars=8000: browser.read_page(url, _num(max_chars, 8000, int)), 1, untrusted=True)
@@ -1053,8 +1242,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return f"no secret named '{secret}' in the vault (or the vault is locked). Add it in the Vault tab first."
         browser.open_url(url)
         _t.sleep(5)
-        apps.type_text(username)
+        ok, proc = apps.foreground_is_browser()
+        if not ok:                                         # never type a password into whatever happens to be in front
+            return (f"I opened {short(url, 60)} but the window in front is {proc}, not a web browser, so I didn't type anything. "
+                    "Click the page's username box and ask me again.")
+        apps.type_text(username)                           # stops (and says so) if another window takes focus while typing
         apps.press_key("Tab")
+        ok, proc = apps.foreground_is_browser()
+        if not ok:
+            return f"The window in front changed to {proc} after the username, so I didn't type the password."
         apps.type_text(pw)
         if str(submit).lower() not in ("false", "0", "no"):
             apps.press_key("Return")
@@ -1178,13 +1374,46 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         from .core import exam
         return exam.run(app, brain=str(brain).lower() in ("true", "1", "yes"))["summary"]
     T("exam.run", "Run the Jarvis exam: real everyday requests checked against the real routing (brain=true also asks the AI model to pick a tool for each)", {"brain?": "true for the full exam"}, _exam, 1)
+    # ---- task benchmark + learning loop (core/taskbench.py, intel/learnloop.py)
+    def _taskbench(models="", domain="", complexity="", providers=""):
+        from .core import taskbench as tb
+        cases = tb.select(str(domain).split(",") if domain else None, str(complexity).split(",") if complexity else None)
+        if _truthy(models):
+            return tb.render_models(tb.run_models(app, [p.strip() for p in str(providers).split(",") if p.strip()] or None, cases=cases))
+        return tb.render(tb.run_offline(app, cases=cases, label="tool"))
+
+    def _taskbench_history(n=10):
+        from .core import taskbench as tb
+        st = tb.Store(app.db)
+        rows = st.runs(int(_num(n, 10, float)))
+        if not rows:
+            return "No task-benchmark runs stored yet. Say 'run the task benchmark'."
+        out = [f"#{r['id']} {time.strftime('%b %d %H:%M', time.localtime(r['ts']))} {r['mode']:7} {r['provider']}:{r['model'] or '-'} "
+               f"{r['passed']}/{r['total']} v{r['version']}" for r in rows]
+        d = st.diff(rows[1]["id"], rows[0]["id"]) if len(rows) > 1 else None
+        if d:
+            out.append(f"Newest vs previous: regressions {', '.join(d['regressions']) or 'none'}; improvements {', '.join(d['improvements']) or 'none'}")
+        return "\n".join(out)
+    T("bench.tasks", "Run the task benchmark: 100+ realistic Windows requests scored on tool choice, details, safety (risky ones must ask) and "
+      "clarification; stored and compared with the last run. models=true runs the same requests through each available AI model "
+      "(paid providers only if paid calls are allowed, within budget)",
+      {"models?": "true to compare AI models", "domain?": "comma list, e.g. apps,risky", "complexity?": "simple|multi_step|noisy|contextual|risky",
+       "providers?": "comma list of providers for models=true"},
+      _taskbench, lambda a: (2, "asks AI models to pick tools for 100+ requests (metered)") if _truthy(a.get("models", "")) else (1, "routing check, nothing executed"))
+    T("bench.tasks_history", "Past task-benchmark runs and what changed between the last two", {"n?": "how many runs"}, _taskbench_history, 0)
+    T("learning.changes", "What Pakman learned from your corrections: proposed, applied, rolled back (with benchmark scores)", {},
+      lambda: app.learnloop.text(), 0)
+    T("learning.approve", "Apply a learned change (it is checked against the task benchmark and undone at once if anything gets worse)",
+      {"id": "change number"}, lambda id: app.learnloop.apply(int(_num(id, 0, float)), approved=True), 2)
+    T("learning.rollback", "Undo a learned change", {"id": "change number"}, lambda id: app.learnloop.rollback(int(_num(id, 0, float))), 1)
+    T("learning.reject", "Discard a proposed learned change", {"id": "change number"}, lambda id: app.learnloop.reject(int(_num(id, 0, float))), 1)
     def _diag():
         from .winapp import bugreport
         text = bugreport.build(app, None)
         return "Diagnostics saved to " + str(_paths.home() / "diagnostics.txt") + "\n" + text[:1800]
     T("diag.bundle", "Collect diagnostics (settings, devices, logs; secrets removed) into a file for troubleshooting", {}, _diag, 1)
     T("dev.test", "Detect and run a project's tests (sandboxed, no network)", {"path": "project folder"}, lambda path: testrunner.run_tests(app.sandbox, path), 2)
-    T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|bash|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
+    T("sandbox.run", "Run code in an isolated sandbox", {"language": "python|powershell|node", "code": "source code", "timeout?": "seconds", "network?": "true to allow network"},
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),
       lambda a: (3, "sandbox with network access") if _truthy(a.get("network")) else ((3, "sandbox isolation is weak on this system") if app.sandbox.mode == "rlimit" else (2, "runs code in the sandbox")))
     T("git.run", "Run a git command", {"args": "e.g. 'status', 'diff', 'commit -m msg'", "path?": "repo folder"},
@@ -1222,7 +1451,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 f"Open alerts (24h): {s['alerts'] or 'none'}  |  processes: {s['processes']}  |  listening ports: {s['listeners']}\n"
                 f"Sandbox: {app.sandbox.describe()}  |  vault: {s['vault']}  |  autonomy: {cfg.get('security.autonomy')}")
     T("security.status", "Guardian status and open alerts", {}, _status, 0)
-    T("security.scan", "Quick security/hardening audit of this machine", {},
+    T("security.scan", "Security check of this PC: Defender, Windows Firewall, UAC, Remote Desktop, Guest account, updates, open ports", {},
       lambda: scans.format_audit(scans.quick_audit(app.security.net, app.vault, app.audit, app.sandbox)), 1)
     T("security.scan_files", "Scan folders for suspicious files (temp executables, droppers, SUID, EICAR...)", {"paths?": "comma-separated folders (default: configured)", "deep?": "true to also run ClamAV"},
       lambda paths="", deep=False: _scan_files(app, paths, _truthy(deep)), 1)
@@ -1362,7 +1591,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("skill.list", "List recipes Pakman has learned from tasks that worked", {}, lambda: app.skills.describe(), 0)
     T("skillpack.preview", "Show what an installable skill (a SKILL.md on GitHub, or a local file) says and any warnings, WITHOUT installing it", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.preview(source), 1, untrusted=True)
     T("skillpack.install", "Install a skill (SKILL.md) as advice for the assistant. It is text only: it never runs code or grants permissions. Asks you first", {"source": "github.com link to the SKILL.md, or a file/folder path"}, lambda source: app.skillpack.install(source), 3, untrusted=True)
-    T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list(), 0)
+    T("skillpack.list", "List installed skills", {}, lambda: app.skillpack.list() + (
+        ("\n\nSkill registry (workflows, sandboxed code, reviewed instructions):\n" + app.skillhub.describe()) if getattr(app, "skillhub", None) else ""), 0)
     T("skillpack.remove", "Remove an installed skill", {"id": "skill id"}, lambda id: app.skillpack.remove(int(id)), 1)
     T("briefing.night", "Good night: tomorrow's weather, first events, reminders and open tasks", {},
       lambda: __import__("pacman_ai.core.briefing", fromlist=["night"]).night(app), 0)
@@ -1392,8 +1622,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("mistakes.report", "Analyse recurring mistakes and how to avoid them", {}, lambda: app.mistakes.report(), 0)
     T("strategy.report", "What's working: model/tool success rates and suggestions", {}, lambda: app.strategy.report(), 0)
 
+    # ============================================================ DEVICES (displays, audio endpoints, Bluetooth, printers, cameras, storage)
+    from . import devicetools
+    devicetools.register(app, T, read_risk, write_risk)
+
     # ============================================================ EXTENSIBILITY
     T("plugin.list", "List plugins and their state", {}, lambda: app.plugins.describe(), 0)
+    if getattr(app, "skillhub", None) is not None:
+        from .skillhub.tools import register as _register_skillhub
+        _register_skillhub(app)                       # skills registry + MCP client (pacman_ai/skillhub/tools.py)
     T("integration.list", "List configured integrations", {}, lambda: app.integrations.list(), 0)
     T("integration.call", "Call a configured integration (webhook / REST / shell)", {"name": "integration", "action?": "shell command name or webhook text", "method?": "GET|POST (REST)", "path?": "REST path", "data?": "body / message", "args?": "shell args"},
       lambda name, action="", method="GET", path="", data="", args="": app.integrations.call(name, action, method, path, data, args),
@@ -1403,6 +1640,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("briefing.run", "Give the daily briefing: time, weather, system health, security, reminders, goals", {},
       lambda: __import__("pacman_ai.core.briefing", fromlist=["build"]).build(app)[1], 0)
     T("status.overview", "Overall Pakman status", {}, lambda: json.dumps(app.status_dict(), indent=1, default=str)[:3500], 0)
+
+    # ============================================================ CONNECTORS + EVENTS (ext/connectors/setup.py, automation/eventrules.py)
+    from .ext.connectors.setup import register as _connector_tools
+    from .automation.eventrules import register as _event_tools
+    _connector_tools(app, T)
+    _event_tools(app, T)
 
 
 # ====================================================================== helpers
@@ -1508,36 +1751,13 @@ def _voice_accuracy(app, days: int) -> str:
 
 
 def _cancel_shutdown():
-    if os.name != "nt":
-        raise RuntimeError("there is no pending shutdown to cancel here")
     from .winapp import control_win
     return control_win.cancel_shutdown()
 
 
 def _volume(action, level):
-    if os.name == "nt":
-        from .winapp import control_win
-        return control_win.volume(action, level)
-    if action == "get":
-        if shutil.which("pactl"):
-            out = subprocess.run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], capture_output=True, text=True, timeout=10).stdout
-            m = re.search(r"(\d+)%", out)
-            if m:
-                return f"volume is {m.group(1)}%"
-        raise RuntimeError("couldn't read the volume here")
-    cmds = {"up": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%"], "down": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%"],
-            "mute": ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"], "unmute": ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
-            "set": ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{max(0, min(level, 100))}%"]}
-    if action not in cmds:
-        raise ValueError("action must be up, down, mute, unmute or set")
-    if shutil.which("pactl"):
-        subprocess.run(cmds[action], check=True, capture_output=True, timeout=10)
-    elif shutil.which("amixer"):
-        amix = {"up": ["5%+"], "down": ["5%-"], "mute": ["mute"], "unmute": ["unmute"], "set": [f"{level}%"]}[action]
-        subprocess.run(["amixer", "-q", "sset", "Master"] + amix, check=True, capture_output=True, timeout=10)
-    else:
-        raise RuntimeError("no audio control tool found (sudo apt install pulseaudio-utils)")
-    return f"volume {action}" + (f" {level}%" if action == "set" else "")
+    from .winapp import control_win
+    return control_win.volume(action, level)
 
 
 def _evolve_run(app) -> str:
@@ -1560,7 +1780,7 @@ def _evolve_run(app) -> str:
         said.append("I wrote and tested a fix for a bug I keep hitting. It's waiting for your OK on the System page.")
     if not said:
         said.append("I checked how I've been doing and didn't find anything new to fix right now.")
-    said.append("Bigger upgrades (new features, rewritten parts) come as new versions of Pakman - those are being made for you now.")
+    said.append("This cycle handles bounded diagnostics, learning and small tested fixes; it does not independently rewrite or release a new Pakman version.")
     return " ".join(said)
 
 
@@ -1577,9 +1797,9 @@ def _self_improve(app, goal, file):
 def _scan_files(app, paths_csv, deep):
     targets = [p.strip() for p in paths_csv.split(",") if p.strip()] or None
     findings = app.security.run_file_scan(targets)
-    findings += app.filescan.suid_scan() if not targets else []
     if deep:
-        findings += app.filescan.clamav(targets or ["~/Downloads", "/tmp"])
+        import tempfile
+        findings += app.filescan.clamav(targets or ["~/Downloads", tempfile.gettempdir()])
     return f"Scanned. {len(findings)} finding(s).\n" + format_findings(findings)
 
 

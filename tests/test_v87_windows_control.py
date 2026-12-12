@@ -23,7 +23,7 @@ class Phrases(PMCase):
     def test_side_by_side_moves_both(self):
         app = self.make_app()
         moved = []
-        with mock.patch("os.name", "posix"), mock.patch("pacman_ai.computer.desk.window", side_effect=lambda a, t="": moved.append((a, t)) or "ok"):
+        with mock.patch("pacman_ai.winapp.control_win.window", side_effect=lambda a, t="": moved.append((a, t)) or "ok"):   # Win32 move stubbed
             r = app.registry.call("window.side_by_side", {"left": "chrome", "right": "discord"}, CallContext(approver=AlwaysYes()))
         self.assertEqual(moved, [("left", "chrome"), ("right", "discord")])
         self.assertEqual(r.output, "Put chrome on the left and discord on the right.")

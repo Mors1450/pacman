@@ -1,6 +1,8 @@
 """Configuration system: JSON file with defaults, dotted get/set, atomic saves."""
 from __future__ import annotations
 
+import tempfile
+
 import copy
 import json
 import os
@@ -9,11 +11,37 @@ from pathlib import Path
 
 from . import paths
 
+# Windows 10/11 is the only supported product platform. Keep security and scan defaults
+# aligned with the real per-user locations used by the installer and runtime.
+_USER_PROFILE = Path.home()
+_ROAMING_APP_DATA = Path(os.environ.get("APPDATA") or (_USER_PROFILE / "AppData" / "Roaming"))
+_LOCAL_APP_DATA = Path(os.environ.get("LOCALAPPDATA") or (_USER_PROFILE / "AppData" / "Local"))
+_TEMP_DIR = Path(os.environ.get("TEMP") or (_LOCAL_APP_DATA / "Temp"))
+_PAKMAN_DATA = _ROAMING_APP_DATA / "PacMan"
+
+
+def _outside_profile(p: str) -> list[str]:
+    try:
+        Path(p).resolve().relative_to(_USER_PROFILE.resolve())
+        return []
+    except ValueError:
+        return [p]
+
+
+_TEMP_ROOT = _outside_profile(tempfile.gettempdir())
+
 DEFAULTS: dict = {
     "name": "Pakman",
     "user_name": "",
     "brain": {
-        "mode": "auto",                      # auto | local | cloud
+        "mode": "auto",                      # auto (local models) | local | hybrid (local first, cloud for harder tasks) | cloud
+        "providers": {},                     # per catalog provider (core/catalog.py): {"deepseek": {"model": "...", "enabled": true}}
+        "routes": {},                        # task -> "provider[:model]", e.g. {"code": "deepseek:deepseek-v4-pro", "general": "ollama"}
+        "cloud_budget_usd_day": 1.0,         # cloud spending stops for the day at this estimate (0 = no limit)
+        "cloud_budget_usd_month": 0.0,       # cloud spending stops for the calendar month at this estimate (0 = no limit)
+        "unpriced_usd_per_mtok": [5.0, 25.0],  # cost assumed for a cloud model with no known price (in, out per 1M tokens), so budgets still hold
+        "cloud_share_context": False,        # False: cloud providers never see your memories, documents, goals or PC details
+        "prices": {},                        # your own price overrides: {"provider:model": [usd_per_1M_in, usd_per_1M_out]}
         "preferred_provider": "auto",       # auto | ollama | openai_compatible | anthropic_fast | anthropic
         "agent_profile": "balanced",       # balanced | research | coding; inspired by OpenJarvis's named agent presets
         "allow_paid_calls": False,            # remote providers need a deliberate cloud-mode selection and this explicit opt-in
@@ -23,6 +51,14 @@ DEFAULTS: dict = {
         "openai_compatible_model": "",
         "openai_compatible_key_name": "openai_compatible_api_key",
         "openai_compatible_vision": False,
+        "openai_url": "https://api.openai.com/v1",
+        "openai_model": "",
+        "openai_key_name": "openai_api_key",
+        "openai_vision": False,
+        "gemini_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "gemini_model": "",
+        "gemini_key_name": "gemini_api_key",
+        "gemini_vision": False,
         "auto_download": True,                # first launch: download the best model for this GPU by itself (once)
         "base_model": "",                  # the open model your 'pacman' model is built on
         "num_ctx": 8192,                   # context window sent to Ollama (needs ~1-3 GB extra RAM); raise to 16384+ if you have the memory
@@ -47,6 +83,9 @@ DEFAULTS: dict = {
         "lean_tools": 6, "max_tokens_lean": 300,
         "auto_fast": True,                 # use a small installed model (<= 4B, e.g. llama3.2:3b) for plain chat if you have one
         "fast_model": "", "fast_num_ctx": 4096,
+        "auto_strong": True,               # HARD tasks use a bigger installed model only when it fits in this PC's GPU memory (core/hardware)
+        "hard_model": "",                  # or name the model for hard tasks yourself
+        "openai_compatible_stream_usage": False,  # ask a custom endpoint for token counts while streaming (only if it supports stream_options)
         "prewarm": True,
         "verify_actions": True,            # after an action, check it really happened before claiming success                   # load the models into memory when Pakman starts
         "native_tools": True,              # structured tool calling for local models that support it (JSON protocol is the fallback)
@@ -54,11 +93,11 @@ DEFAULTS: dict = {
     "security": {
         "autonomy": "balanced",              # cautious | balanced | autonomous
         "approval_timeout": 120,
-        "fs_roots": [str(Path.home()), "/tmp"],
-        "protected_paths": ["/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/var/lib",
-                            "~/.ssh", "~/.gnupg", "~/.pacman/vault.enc", "~/.pacman/audit.log",
-                            "~/.pacman/config.json"],
-        "scan_paths": ["/tmp", "/var/tmp", "/dev/shm", "~/Downloads", "~"],
+        "fs_roots": [str(_USER_PROFILE)] + _TEMP_ROOT,   # + %TEMP% only when it is redirected outside the profile
+        "protected_paths": [str(_USER_PROFILE / ".ssh"), str(_USER_PROFILE / ".gnupg"),
+                            str(_PAKMAN_DATA / "vault.enc"), str(_PAKMAN_DATA / "audit.log"),
+                            str(_PAKMAN_DATA / "config.json")],
+        "scan_paths": [str(_TEMP_DIR), str(_USER_PROFILE / "Downloads"), str(_USER_PROFILE)],
         "monitor_interval": 3,
         "file_scan_interval": 900,
         "integrity_interval": 3600,
@@ -74,7 +113,7 @@ DEFAULTS: dict = {
     "backup": {"auto": True, "keep": 7, "copy_to": ""},
     "digest": {"weekly": True, "weekly_day": 0, "last_weekly": ""},
     "crm": {"followup_days": 7, "stale_days": 21},
-    "style": {"formality": 6, "humor": 3, "verbosity": 4, "auto_time": True, "auto_mood": True, "night_start": "22:00", "night_end": "06:00",
+    "style": {"formality": 4, "humor": 3, "verbosity": 5, "auto_time": True, "auto_mood": True, "night_start": "22:00", "night_end": "06:00",
               "morning_end": "09:00", "night_volume": 0.6},
     "mood": {"enabled": True, "audio": True, "min_confidence": 0.5, "baseline_frozen": False},      # tone hint: local, labels only, 14 days
     "dialog": {"enabled": True, "ttl_minutes": 30, "interrupt_secs": 25},                         # follow-ups: "send that to him", "no, the other one"
@@ -90,18 +129,18 @@ DEFAULTS: dict = {
     "proactive": {"enabled": True, "max_per_day": 6},
     "knowledge": {"watch_paths": []},                # folders Pakman keeps re-reading, e.g. ["~/Documents/notes", "~/school"]
     "school": {"canvas_url": "", "allow_private": False},
-    "screen_agent": {"max_steps": 25, "allow_terminal": False},
-    "persona": {"address": "sir", "style": "jarvis"},       # how Pakman addresses you ("sir", "boss", your name...)
+    "screen_agent": {"max_steps": 40, "allow_terminal": False, "use_accessibility": True, "stuck_after": 5},
+    "persona": {"address": "", "style": "pakman"},       # how Pakman addresses you ("sir", "boss", your name...)
     "briefing": {"on_start": True, "speak_on_start": True, "morning": "wake", "morning_time": "07:30", "weather_location": "", "news": False, "mail": True},
     "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": True,
                "interval_minutes": 30, "max_proposals_per_day": 3},
     "voice": {
         "enabled": False,
-        "wake_words": ["pac man", "pacman", "hey pac man", "jarvis", "hey jarvis"],
+        "wake_words": ["pac man", "pacman", "hey pac man", "hey pakman"],
         "vosk_model": "",                    # path to an unpacked Vosk model directory
         "speak_replies": True,
-        "piper_model": "",                   # path to a Piper .onnx voice (much nicer than espeak); auto-detected in ~/.pacman/voices
-        "rate": 165,                         # espeak words per minute
+        "piper_model": "",                   # path to a Piper .onnx voice (much nicer than the Windows SAPI voice); auto-detected in %APPDATA%\\PacMan\\voices
+        "rate": 165,                         # base speaking rate (words per minute; SAPI is scaled from this)
         "follow_up_secs": 8,
         "hot_max_minutes": 30,                 # after answering, keep listening this long without needing the wake word
         "max_spoken_chars": 280,
@@ -109,9 +148,9 @@ DEFAULTS: dict = {
         "sapi_voice": "",                    # Windows built-in voice name (blank = the Windows default)
         "force_windows_voice": False,        # Settings > Voice: use the built-in Windows voice instead of Piper
         "hear_confirmed": False,             # you pressed Yes on "Can you hear me?" (until then the Pakman screen asks once per launch)
-        "piper_voice": "",                   # name of an installed voice in ~/.pacman/voices (see: pacman-ai voice-setup --list)
-        "speed": 1.15,                       # speaking speed (0.5 - 2.0); 1.15 is a natural conversational pace
-        "volume": 1.0, "pause": 0.06,        # voice loudness (0.05-1) and the gap between sentences (seconds)
+        "piper_voice": "",                   # name of an installed voice in %APPDATA%\PacMan\voices (see: pacman-ai voice-setup --list)
+        "speed": 1.0,                        # speaking speed (0.5 - 2.0); 1.0 is a calm, unhurried Jarvis pace
+        "volume": 1.0, "pause": 0.14,        # voice loudness (0.05-1) and the gap between sentences (seconds)
         "vad_sensitivity": 6, "interrupt_sensitivity": 6,   # 1-10: how readily it notices you speaking / talking over it
         "echo_cancel": True, "echo_parts": 16,   # hear you over its own voice on speakers (interface/aec.py); 16 parts = up to 0.8 s of speaker delay
         "auto_gain": True,                   # raise a quiet microphone to a healthy level (interface/agc.py)
@@ -120,10 +159,10 @@ DEFAULTS: dict = {
         "disfluency": True,                  # understand "um", stutters and "no wait, I mean..." (pacman_ai/interface/disfluency.py)
         "wait_for_finish": True,             # a sentence that trails off ("open the...") gets a few more seconds instead of being acted on
         "barge_ratio": 2.4, "barge_floor": 2500,
-        "ack_after_secs": 1.4,               # say "on it" / "let me think" if an answer takes longer than this (0 = never)
+        "ack_after_secs": 0,                  # no canned spoken filler; enable with a positive delay if you prefer it
         "conversation_minutes": 10,          # "let's talk": no wake word needed for this long
         "wake_confidence": 0.5,              # ignore a wake word the recogniser was unsure about
-        "chunk_bytes": 3200,
+        "chunk_bytes": 1600,                  # 50 ms at 16 kHz mono; quicker wake-word and interruption response
         "speaker_mode": "off",               # off | soft (unknown voices get safe requests only) | strict (unknown voices are ignored)
         "speaker_strictness": 1.0,           # >1 = pickier about whose voice it is
         "speaker_adapt": False,              # slowly follow your voice as it changes (only from sentences that match you confidently)
@@ -132,7 +171,7 @@ DEFAULTS: dict = {
         "whisper_gpu": True,                 # use the graphics card for Whisper when CUDA is available (falls back to the CPU)
         "speech_peak": 1500,                 # how loud counts as speech: `pacman-ai voice-tune` sets this for your mic and room
         "silence_secs": 1.2,                 # how long a pause ends a push-to-talk sentence
-        "stream": True, "stop_word": True, "wake_free": False, "open_mic": False,                   # no wake word needed, always listening (best with speaker_mode soft/strict; `pacman-ai jarvis --open-mic`)
+        "stream": True, "stop_word": True, "wake_free": False, "open_mic": False,                   # no wake word needed, always listening (best with speaker_mode soft/strict)
         "narrate": True,                     # in `jarvis` mode, say short updates while it works ("Opening Firefox.")
         "announce": True,                    # in `jarvis` mode, say when a background job / mission finishes or a serious alert fires
         "quiet_hours": "23:00-07:00",        # nothing is spoken unprompted then (except CRITICAL security alerts)
@@ -140,7 +179,10 @@ DEFAULTS: dict = {
         "approve_by_voice": True,            # answer "yes"/"no" out loud when Pakman asks (high-risk actions need the word "approve")
     },
     "audio": {"input_device": "auto", "output_device": "auto", "mic_gain": "auto"},       # "auto" = whatever Windows has selected in Sound settings
-    "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "check_updates": True, "update_url": "https://github.com/Mors1450/pacman/releases/download/v4-latest/latest.json", "update_skip": "", "setup_done": False, "hotkey": "ctrl+alt+space", "hotkey_opens": "mini"},
+    "config_version": 3,                     # see migrate(): bumps change old shipped defaults in saved configs
+    "awareness": {"enabled": True},
+    "notifications": {"read": False},
+    "app": {"start_with_windows": False, "start_minimized": False, "close_to_tray": True, "orb": True, "check_updates": True, "update_url": "https://github.com/Mors1450/pacman/releases/download/v4-latest/latest.json", "update_skip": "", "setup_done": False, "hotkey": "ctrl+alt+space", "hotkey_opens": "mini"},
     "routines": {"enabled": True},
     "lectures": {"local_only": True, "keep_audio": False, "reminder_minutes": 20, "max_hours": 3},
     "transcribe": {"engine": "auto", "model": "small", "whisper_model": ""},
@@ -160,10 +202,12 @@ DEFAULTS: dict = {
     "index": {"folders": [], "packs": {}, "max_files": 20000},
     "focus": {"distractions": [], "suggest_cards": True},
     "phone": {"enabled": False, "chat_ids": [], "allow_high": False, "push_notifications": False, "rate_per_minute": 12, "approval_timeout": 120},
+    "remote": {"enabled": False, "bind": "", "port": 8766, "skew": 60, "approval_ttl": 120, "rate_per_minute": 120, "asks_per_minute": 6},
     "home": {"url": "", "allow_sensitive": False, "timeout": 10},
     "hud": {"port": 8765, "allow_actions": False},
     "translate": {"local_only": False},
-    "learning": {"auto_reflect": True, "phrases": True, "reflect_min_steps": 1, "auto_skills": True, "record_traces": True,
+    "learning": {"auto_reflect": True, "phrases": True, "reflect_min_steps": 1, "auto_skills": True, "record_traces": True, "record_execution_details": False,
+                 "auto_apply_lessons": True,   # learning loop (intel/learnloop.py): needs record_execution_details (opt-in) to have any data
                  "interests": [],                                   # e.g. ["rust", "kali linux tools"]: topics Pakman studies on its own
                  "web": {"enabled": True, "max_topics_per_day": 6, "use_goals": False}},
     "research": {"max_sources": 5, "timeout": 15, "search_backend": "ddg", "searxng_url": ""},
@@ -188,7 +232,7 @@ def _windows_defaults() -> None:
     import tempfile
     home = str(Path.home())
     data = str(paths.default_home())
-    DEFAULTS["security"]["fs_roots"] = [home, tempfile.gettempdir()]
+    DEFAULTS["security"]["fs_roots"] = [home] + _outside_profile(tempfile.gettempdir())   # %TEMP% only if redirected outside the profile
     DEFAULTS["security"]["protected_paths"] = [os.environ.get("SystemRoot", r"C:\Windows"), os.environ.get("ProgramFiles", r"C:\Program Files"),
                                                os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), os.environ.get("ProgramData", r"C:\ProgramData"),
                                                home + r"\.ssh", home + r"\.gnupg", home + r"\AppData\Roaming\Microsoft", data + r"\vault.enc",
@@ -202,6 +246,32 @@ if os.name == "nt":
     _windows_defaults()
 
 
+CONFIG_VERSION = 3
+
+
+def migrate(saved: dict) -> dict:
+    """Upgrade a saved config from an older Pakman. config.json stores EVERY value, including defaults the user never
+    touched, so a changed default never reached existing installs (found on the user's PC: Whisper stayed off because the
+    old default "vosk" was saved, and auto-updates stayed off because the old empty update_url was saved). Only values that
+    equal an old shipped default are changed; anything the user picked is kept. Runs once per version step."""
+    ver = int(saved.get("config_version", 1) or 1)
+    if ver < 2:
+        voice, app = saved.get("voice"), saved.get("app")
+        if isinstance(voice, dict) and voice.get("stt_engine") == "vosk":
+            voice["stt_engine"] = DEFAULTS["voice"]["stt_engine"]          # Whisper re-hears requests when it's installed
+        if isinstance(app, dict) and app.get("update_url", None) == "":
+            app["update_url"] = DEFAULTS["app"]["update_url"]              # new versions are noticed by the app
+    if ver < 3:                                                           # calm British Jarvis pace (user's request, 2026-12-08)
+        voice = saved.get("voice")
+        if isinstance(voice, dict):
+            if voice.get("speed") == 1.15:
+                voice["speed"] = DEFAULTS["voice"]["speed"]
+            if voice.get("pause") == 0.06:
+                voice["pause"] = DEFAULTS["voice"]["pause"]
+    saved["config_version"] = CONFIG_VERSION
+    return saved
+
+
 class Config:
     def __init__(self, path: str | Path | None = None):
         self.path = Path(path) if path else paths.file("config.json")
@@ -213,7 +283,19 @@ class Config:
         with self._lock:
             if self.path.exists():
                 try:
-                    _merge(self.data, json.loads(self.path.read_text(encoding="utf-8")))
+                    saved = json.loads(self.path.read_text(encoding="utf-8"))
+                    # These were internal defaults, not user-facing preferences. Migrate
+                    # their old shipped values so existing installs also get low-latency
+                    # voice chunks and no repetitive spoken filler.
+                    if isinstance(saved, dict) and isinstance(saved.get("voice"), dict):
+                        voice = saved["voice"]
+                        if voice.get("chunk_bytes") == 3200:
+                            voice["chunk_bytes"] = 1600
+                        if voice.get("ack_after_secs") == 1.4:
+                            voice["ack_after_secs"] = 0.0
+                    if isinstance(saved, dict):
+                        migrate(saved)
+                    _merge(self.data, saved)
                 except (OSError, ValueError):
                     pass
 

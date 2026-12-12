@@ -84,7 +84,7 @@ class Queue(Night):
         msg = ov.queue("  the best budget SDR kits.  ", "quick")
         self.assertIn("Queued #1", msg)
         self.assertIn("01:00-06:00", msg)
-        self.assertIn("service", msg)                                           # honest: PacMan must be running
+        self.assertIn("Start with Windows", msg)                                # honest: Pakman must be running
         self.assertIn("already in the queue", ov.queue("The best budget SDR kits"))
         with self.assertRaisesRegex(ValueError, "What should I research"):
             ov.queue("hi")

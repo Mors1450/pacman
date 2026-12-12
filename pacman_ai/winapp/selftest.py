@@ -7,6 +7,7 @@ SKIPPED with the reason - never as passed."""
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,13 @@ PASS, FAIL, SKIP = "pass", "fail", "skip"
 
 CHECK_TIMEOUT = 90.0                                 # one stuck check (a dead network call, a locked device) must not freeze the whole self-test
 _SAVE = {"fn": None}                                 # set by run(): writes the results so far after every check, so a kill still leaves a report
+
+
+def _console_print(line: str) -> None:
+    """Write status lines even when a Windows console uses a legacy code page."""
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    safe = str(line).encode(encoding, errors="backslashreplace").decode(encoding)
+    print(safe, flush=True)
 
 
 def _run(results: list, name: str, fn, timeout: float | None = None) -> None:
@@ -43,7 +51,7 @@ def _run(results: list, name: str, fn, timeout: float | None = None) -> None:
     else:
         status, detail = box["r"]
     results.append({"name": name, "status": status, "detail": str(detail)[:400], "secs": round(time.time() - t0, 2)})
-    print(f"[{status.upper():4}] {name}: {str(detail)[:200]}", flush=True)
+    _console_print(f"[{status.upper():4}] {name}: {str(detail)[:200]}")
     if _SAVE["fn"]:
         try:
             _SAVE["fn"]()
@@ -63,11 +71,15 @@ def _wav_pcm16k(path: Path) -> bytes:
 
 def _synth_piper(text: str, out: Path) -> tuple[bool, str]:
     from . import platform as P
+    from ..interface.voice import piper_config
     exe = P.bundled_piper()
     voices = sorted((P.bundled("voices")).glob("*.onnx")) if P.bundled("voices").is_dir() else []
     if not exe or not voices:
         return False, "Piper or its voice is not bundled" + ("" if getattr(sys, "frozen", False) else " (only the installed app bundles them)")
-    r = subprocess.run([exe, "--model", str(voices[0]), "--output_file", str(out)], input=text.encode(), capture_output=True, timeout=120)
+    model = str(voices[0])
+    conf = piper_config(model)
+    cmd = [exe, "--model", model] + (["--config", conf] if conf else []) + ["--output_file", str(out)]
+    r = subprocess.run(cmd, input=text.encode(), capture_output=True, timeout=120)
     ok = out.exists() and out.stat().st_size > 2000
     return ok, "" if ok else (r.stderr.decode(errors="ignore")[-200:] or "no audio produced")
 
@@ -268,9 +280,9 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
         out = tmp / "sapi.wav"
         cmd = sapi_command(1.0, 100, "")
         script = " ".join(cmd) if False else None  # noqa: F841
-        r = subprocess.run(["powershell", "-NoProfile", "-Command",
-                            f"Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('{out}'); $s.Speak('hello from pacman'); $s.Dispose()"],
-                           capture_output=True, timeout=60)
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",                # the path rides in an env var: a name like O'Brien broke the quotes
+                            "Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile($env:PAKMAN_WAV); $s.Speak('hello from pacman'); $s.Dispose()"],
+                           capture_output=True, timeout=60, env=dict(os.environ, PAKMAN_WAV=str(out)))
         return (PASS, "Windows voice (SAPI) produced audio") if out.exists() and out.stat().st_size > 2000 else (FAIL, r.stderr.decode(errors="ignore")[-200:] or "no audio")
     _run(results, "spoken responses: Windows built-in voice (fallback)", sapi)
 
@@ -352,7 +364,7 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
     summary = _summary()
     if out_path:
         Path(out_path).write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"\nSELFTEST: {summary['passed']} passed, {summary['failed']} failed, {summary['skipped']} skipped (could not be tried here)")
+    _console_print(f"\nSELFTEST: {summary['passed']} passed, {summary['failed']} failed, {summary['skipped']} skipped (could not be tried here)")
     return 1 if summary["failed"] else 0
 
 

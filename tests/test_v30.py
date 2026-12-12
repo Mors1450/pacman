@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from unittest import mock
 from base import AlwaysYes, PMCase
@@ -6,27 +7,9 @@ from pacman_ai.ext.registry import CallContext
 from pacman_ai.security.approvals import DenyApprover
 
 
-class Calls:
-    """Records every command instead of running it."""
-    def __init__(self, tools=("wmctrl", "xdotool", "nmcli", "rfkill", "brightnessctl", "xdg-open", "playerctl", "xset", "loginctl")):
-        self.argv, self.tools = [], set(tools)
-
-    def run(self, argv, timeout=10):
-        self.argv.append(list(argv))
-        out = "1920 1080" if argv[:2] == ["xdotool", "getdisplaygeometry"] else ""
-        return mock.Mock(returncode=0, stdout=out, stderr="")
-
-    def which(self, n):
-        return "/usr/bin/" + n if n in self.tools else None
-
-
 class Desk(PMCase):
     def setUp(self):
         super().setUp()
-        self.c = Calls()
-        for target, new in (("pacman_ai.computer.desk._run", self.c.run), ("pacman_ai.computer.desk.shutil.which", self.c.which)):
-            p = mock.patch(target, new); p.start(); self.addCleanup(p.stop)
-        self.popen = mock.patch("pacman_ai.computer.desk.subprocess.Popen"); self.pm = self.popen.start(); self.addCleanup(self.popen.stop)
         self.app = self.make_app()
 
     def call(self, tool, args, ap=None):
@@ -51,63 +34,44 @@ class Desk(PMCase):
             out = desk.open_many("firefox, nope and code")
         self.assertIn("launched firefox", out); self.assertIn("nope: not found", out); self.assertIn("launched code", out)
 
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests the Linux xdg-open route")
-    def test_open_path_folder_words_and_missing(self):
-        import os
-        os.makedirs(os.path.expanduser("~/Downloads"), exist_ok=True)
-        desk.open_path("downloads")
-        self.assertEqual(self.pm.call_args[0][0][0], "xdg-open")
-        with self.assertRaises(FileNotFoundError):
-            desk.open_path("/definitely/not/here")
-
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "wmctrl is a Linux tool; Windows uses winapp.control_win")
-    def test_window_actions(self):
-        desk.window("maximize")
-        self.assertIn("add,maximized_vert,maximized_horz", self.c.argv[-1])
-        desk.window("left", "Firefox")
-        self.assertEqual(self.c.argv[-1], ["wmctrl", "-r", "Firefox", "-e", "0,0,0,960,1080"])
-        desk.window("right")
-        self.assertEqual(self.c.argv[-1][-1], "0,960,0,960,1080")
-        with self.assertRaises(ValueError):
-            desk.window("explode")
-
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "wmctrl is a Linux tool; Windows uses its own window layer")
-    def test_missing_tool_gives_install_hint(self):
-        self.c.tools.discard("wmctrl")
-        with self.assertRaises(RuntimeError) as e:
-            desk.window("maximize")
-        self.assertIn("apt install wmctrl", str(e.exception))
-
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests Linux brightnessctl/playerctl routes")
-    def test_switches(self):
-        self.assertIn("off", desk.wifi("off")); self.assertEqual(self.c.argv[-1], ["nmcli", "radio", "wifi", "off"])
-        desk.bluetooth("on"); self.assertEqual(self.c.argv[-1], ["rfkill", "unblock", "bluetooth"])
-        desk.brightness("up"); self.assertEqual(self.c.argv[-1], ["brightnessctl", "set", "+10%"])
-        desk.brightness("set", 500); self.assertEqual(self.c.argv[-1], ["brightnessctl", "set", "100%"])
-        desk.media("toggle"); self.assertEqual(self.c.argv[-1], ["playerctl", "play-pause"])
-        with self.assertRaises(ValueError):
-            desk.wifi("maybe")
-        with self.assertRaises(ValueError):
-            desk.media("rm -rf")
-
     def test_wifi_off_and_power_and_kill_always_ask(self):
-        for tool, args in (("system.wifi", {"state": "off"}), ("system.power", {"action": "shutdown"}), ("app.kill", {"name": "firefox"})):
-            r = self.call(tool, args, DenyApprover())
-            self.assertTrue(r.denied, tool)
-        self.assertEqual(self.pm.call_count, 0)
-        self.assertTrue(self.call("system.power", {"action": "suspend"}).ok)
-        want = ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"] if __import__("os").name == "nt" else ["systemctl", "suspend"]
-        self.assertEqual(self.pm.call_args[0][0], want)
+        with mock.patch("subprocess.Popen") as pm, mock.patch("pacman_ai.winapp.control_win._need"):   # labelled mocks: nothing really sleeps
+            for tool, args in (("system.wifi", {"state": "off"}), ("system.power", {"action": "shutdown"}), ("app.kill", {"name": "firefox"})):
+                r = self.call(tool, args, DenyApprover())
+                self.assertTrue(r.denied, tool)
+            self.assertEqual(pm.call_count, 0)
+            self.assertTrue(self.call("system.power", {"action": "suspend"}).ok)
+            self.assertEqual(pm.call_args[0][0], ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
+
+    def test_switches_validate_before_touching_windows(self):
+        from pacman_ai.winapp import control_win as cw
+        with mock.patch.object(cw, "wifi", return_value="Wi-Fi off") as wf, mock.patch.object(cw, "window", return_value="ok") as w:
+            self.assertEqual(desk.wifi("off"), "Wi-Fi off")
+            wf.assert_called_with(False)
+            desk.window("maximize", "x; rm -rf ~")
+            w.assert_called_with("maximize", "x; rm -rf ~")                   # one plain argument; control_win never builds a shell string
+            with self.assertRaises(ValueError):
+                desk.wifi("maybe")
+            with self.assertRaises(ValueError):
+                desk.media("rm -rf")
+            self.assertEqual(wf.call_count, 1)
 
     def test_kill_refuses_dangerous_names(self):
-        for n in ("systemd", "sshd", "a b", "$(reboot)", "x"):
+        for n in ("lsass", "svchost.exe", "MsMpEng", "explorer", "sshd", "a b", "$(reboot)", "x"):
             with self.assertRaises(ValueError):
                 desk.kill_app(n)
 
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "wmctrl is a Linux tool; Windows uses winapp.control_win")
-    def test_shell_metacharacters_are_inert(self):
-        desk.window("maximize", "x; rm -rf ~")
-        self.assertEqual(self.c.argv[-1][:3], ["wmctrl", "-r", "x; rm -rf ~"])      # passed as ONE argument, never to a shell
+    def test_kill_shows_the_exact_targets_and_checks_afterwards(self):
+        procs = [{"pid": 4100, "name": "chrome.exe", "exe": r"C:\Program Files\Google\Chrome\Application\chrome.exe"},
+                 {"pid": 4200, "name": "chrome.exe", "exe": r"C:\Program Files\Google\Chrome\Application\chrome.exe"},
+                 {"pid": 50, "name": "chromedriver.exe", "exe": "x"}]                       # labelled fake process list
+        prev = desk.kill_preview("chrome", procs)
+        self.assertIn("2 process(es) named chrome.exe", prev)
+        self.assertIn("4100, 4200", prev)
+        self.assertIn(r"Chrome\Application\chrome.exe", prev)                       # exact name: chromedriver is not included
+        with mock.patch.object(desk, "_run", return_value=subprocess.CompletedProcess([], 0, "SUCCESS", "")):
+            self.assertIn("checked: none left", desk.kill_app("chrome", procs_after=lambda: []))
+            self.assertIn("still running", desk.kill_app("chrome", procs_after=lambda: procs[:1]))
 
     def test_intents(self):
         from pacman_ai.core.offline import intent as i

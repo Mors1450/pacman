@@ -60,6 +60,17 @@ def resolve_app(name: str, apps: dict[str, str] | None = None) -> tuple[str, str
     return ("exe", exe) if exe else None
 
 
+def split_args(args: str) -> list[str]:
+    """Arguments for an app: an existing path stays ONE argument even with spaces (C:\\Users\\Jo Smith\\a.txt);
+    otherwise Windows-style splitting where "double quotes" group words."""
+    a = str(args or "").strip()
+    if not a:
+        return []
+    if os.path.exists(os.path.expandvars(a.strip('"'))):
+        return [os.path.expandvars(a.strip('"'))]
+    return [m.group(1) if m.group(1) is not None else m.group(2) for m in re.finditer(r'"([^"]*)"|(\S+)', a)]
+
+
 def open_app(name: str, args: str = "") -> str:
     _need_windows()
     r = resolve_app(name)
@@ -68,11 +79,16 @@ def open_app(name: str, args: str = "") -> str:
         close = difflib.get_close_matches(name.lower(), list(apps), n=3, cutoff=0.5)
         raise FileNotFoundError(f"couldn't find an app called '{name}'." + (f" Did you mean: {', '.join(close)}?" if close else ""))
     kind, target = r
-    if kind == "exe" and args:
-        subprocess.Popen([target] + args.split(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    argv = split_args(args)
+    if kind == "exe" and argv:
+        subprocess.Popen([target] + argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif argv and kind == "lnk":                              # a Start Menu shortcut: the file/argument must reach the app too
+        os.startfile(target, "open", subprocess.list2cmdline(argv))   # noqa: S606 - ShellExecute with quoted parameters
+    elif argv:
+        raise ValueError(f"'{name}' opens through a Windows link ({target}), which can't take extra arguments")
     else:
         os.startfile(target)                                  # noqa: S606 - the shell's own "open": handles .lnk, .exe, ms-settings:
-    return f"launched {name}"
+    return f"launched {name}" + (f" with {len(argv)} argument(s)" if argv else "")
 
 
 def list_apps(query: str = "") -> str:
@@ -186,14 +202,33 @@ def _find(title: str) -> int:
     raise RuntimeError(f"no window matching '{title}'")
 
 
-def focus(title: str) -> str:
+def foreground() -> int:
+    f = ctypes.windll.user32.GetForegroundWindow
+    f.restype = ctypes.c_void_p                               # a handle, not a C int (no sign flip on high values)
+    return int(f() or 0)
+
+
+def focus(title: str, wait: float = 2.0) -> str:
+    """Bring the window to the front and CHECK it is the active window (Windows may refuse; then say so)."""
     h = _find(title)
     u = ctypes.windll.user32
-    u.ShowWindow(h, 9)                                        # SW_RESTORE
-    u.keybd_event(0x12, 0, 0, 0)                              # a tap of Alt lets us take the foreground
-    u.keybd_event(0x12, 0, 2, 0)
-    u.SetForegroundWindow(h)
-    return f"focused '{title}'"
+    if u.IsIconic(h):
+        u.ShowWindow(h, 9)                                    # SW_RESTORE only when minimised (keeps a maximised window maximised)
+    deadline = time.time() + wait
+    while True:
+        u.keybd_event(0x12, 0, 0, 0)                          # a tap of Alt lets us take the foreground
+        u.keybd_event(0x12, 0, 2, 0)
+        u.SetForegroundWindow(h)
+        if foreground() == int(h):
+            # Windows can report the new foreground HWND before its input queue has
+            # finished leaving a menu/dialog transition. Require it to remain active
+            # briefly so the next SendInput call doesn't lose its first keystroke.
+            time.sleep(0.08)
+            if foreground() == int(h):
+                return f"focused '{title}' (checked: it is the active window)"
+        if time.time() > deadline:
+            raise RuntimeError(f"Windows didn't let me bring '{title}' to the front (another window kept focus). Click it once and ask again.")
+        time.sleep(0.1)
 
 
 def close(title: str) -> str:
@@ -251,17 +286,46 @@ class _IN(ctypes.Structure):
     _fields_ = [("type", ctypes.c_ulong), ("u", _U)]
 
 
+BROWSERS = {"msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "iexplore.exe", "arc.exe"}
+
+
+def foreground_is_browser() -> tuple[bool, str]:
+    """(is a web browser, process name) for the active window: secrets are only ever typed into a browser."""
+    h = foreground()
+    name = _proc_name(h) if h else ""
+    return name in BROWSERS, name or "nothing"
+
+
+SHOULD_STOP = lambda: False                                   # noqa: E731 - the app points this at Guardian's Emergency Stop
+
+
+def utf16_units(text: str) -> list[int]:
+    """UTF-16 code units: emoji and other characters above U+FFFF become a surrogate pair (KEYEVENTF_UNICODE needs that)."""
+    data = text.encode("utf-16-le")
+    return [int.from_bytes(data[i:i + 2], "little") for i in range(0, len(data), 2)]
+
+
 def type_text(text: str, delay_ms: int = 15) -> str:
+    """Type into the active window. Windows reports how many key events it accepted; 0 means it was blocked
+    (for example the window runs as administrator and Pakman doesn't), and that is reported, not hidden."""
     _need_windows()
     u = ctypes.windll.user32
-    for ch in text:
+    target = foreground()
+    sent = 0
+    for unit in utf16_units(text.replace("\r\n", "\n").replace("\n", "\r")):   # Enter is \r for edit controls
+        if SHOULD_STOP():
+            raise RuntimeError(f"Emergency Stop: typing stopped after {sent} of {len(text)} characters")
         for flags in (0x0004, 0x0004 | 0x0002):               # KEYEVENTF_UNICODE down, then up
             i = _IN(type=1)
-            i.ki = _KI(0, ord(ch) if ord(ch) < 0x10000 else 0x3F, flags, 0, None)
-            u.SendInput(1, ctypes.byref(i), ctypes.sizeof(_IN))
+            i.ki = _KI(0, unit, flags, 0, None)
+            if u.SendInput(1, ctypes.byref(i), ctypes.sizeof(_IN)) != 1:
+                raise RuntimeError(f"Windows blocked the typing after {sent} of {len(text)} characters (the window may be running as administrator)")
+        sent += 1
         if delay_ms:
             time.sleep(delay_ms / 1000)
-    return f"typed {len(text)} characters"
+        if foreground() != target:
+            raise RuntimeError(f"stopped typing after {sent} characters: a different window came to the front")
+    return f"typed {len(text)} characters into the active window"
 
 
 def click(x: int, y: int, button: int = 1) -> str:
@@ -287,10 +351,10 @@ def volume(action: str, level: int = 50) -> str:
     _need_windows()
     u = ctypes.windll.user32
     if action in ("up", "down"):
-        for _ in range(3):                                    # each key press is 2%; 3 presses ~ 5% like the Linux version
+        for _ in range(3):                                    # each key press is 2%: about 6%
             _tap([VOLUME[action]])
-    elif action in ("mute", "unmute"):
-        _tap([VOLUME["mute"]])
+    elif action in ("mute", "unmute"):                          # the key TOGGLES: pressing it for "unmute" on an unmuted PC mutes it
+        raise RuntimeError("the mute key is a toggle and the current mute state is unknown; use control_win.volume")
     elif action == "set":
         for _ in range(50):
             _tap([VOLUME["down"]])
@@ -312,24 +376,54 @@ def clipboard_get(max_chars: int = 8000) -> str:
     r = _ps("[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-Clipboard -Raw")
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[:120] or "clipboard is empty")
-    return r.stdout[:max_chars]
+    out = r.stdout
+    if out.endswith("\r\n"):                                 # PowerShell adds a line break after the value
+        out = out[:-2]
+    elif out.endswith("\n"):
+        out = out[:-1]
+    return out[:max_chars]
 
 
 def clipboard_set(text: str) -> str:
     r = _ps("[Console]::InputEncoding=[Text.Encoding]::UTF8;$t=[Console]::In.ReadToEnd();Set-Clipboard -Value $t", stdin=text)
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[:120] or "couldn't set the clipboard")
-    return f"copied {len(text)} characters to the clipboard"
+    norm = lambda s: s.replace("\r\n", "\n").rstrip("\n")       # noqa: E731
+    try:
+        back = clipboard_get(max(len(text) + 16, 8000))
+    except RuntimeError:
+        back = None
+    if back is None or norm(back) != norm(text):
+        raise RuntimeError("Windows didn't keep the text on the clipboard (another app may be holding it) - try again")
+    return f"copied {len(text)} characters to the clipboard (checked)"
+
+
+SHOT_SCRIPT = (
+    # DPI-aware first: otherwise Windows hands a scaled-down virtual screen to PowerShell and at 125-150 % only part is captured
+    "Add-Type -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();' -Name D -Namespace PMShot;"
+    "[PMShot.D]::SetProcessDPIAware() | Out-Null;"
+    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
+    "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;$g=[System.Drawing.Graphics]::FromImage($bmp);"
+    "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
+    "$bmp.Save($env:PAKMAN_SHOT,[System.Drawing.Imaging.ImageFormat]::Png);$g.Dispose();$bmp.Dispose();"
+    "Write-Output ('{0}x{1}' -f $b.Width,$b.Height)")
 
 
 def screenshot(out: str) -> str:
-    script = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
-              "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;$g=[System.Drawing.Graphics]::FromImage($bmp);"
-              "$g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);$bmp.Save($args[0]);$g.Dispose();$bmp.Dispose()")
-    r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", f"& {{ {script} }}", out], capture_output=True, text=True,
-                       timeout=30, creationflags=CREATE_NO_WINDOW)
-    if r.returncode or not Path(out).exists():
-        raise RuntimeError(r.stderr.strip()[:120] or "screenshot failed")
+    """The whole virtual desktop (all monitors) as PNG. The path travels in an environment variable: after -Command,
+    PowerShell joins extra arguments into the command text, so 'C:\\Users\\Jo Smith\\...' was split (and could be code)."""
+    import base64
+    env = dict(os.environ, PAKMAN_SHOT=str(out))
+    enc = base64.b64encode(SHOT_SCRIPT.encode("utf-16-le")).decode("ascii")
+    r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc], capture_output=True, text=True,
+                       timeout=30, env=env, creationflags=CREATE_NO_WINDOW)
+    p = Path(out)
+    try:
+        ok = p.stat().st_size > 64 and p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    except OSError:
+        ok = False
+    if r.returncode or not ok:
+        raise RuntimeError(r.stderr.strip()[:160] or "screenshot failed (no PNG was written)")
     return out
 
 

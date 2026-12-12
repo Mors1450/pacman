@@ -3,15 +3,46 @@
 Pakman runs on your Windows PC with local Ollama models or an optional configured cloud provider. Paid cloud inference is disabled unless you choose Cloud mode and explicitly allow it. The `pacman-ai` command remains the legacy CLI name for compatibility; the desktop app and installer are branded Pakman.
 
 ## Install
-    bash install.sh
-    pacman-ai setup        # pick a brain (Ollama local / Claude API key into the encrypted vault)
-    pacman-ai dashboard    # the HUD: chat, system, security, live tasks, approvals
+
+### Windows 10/11 (only supported platform)
+Download the latest tested installer: [Pakman-Setup.exe](https://github.com/Mors1450/pacman/releases/latest/download/Pakman-Setup.exe). The release also includes a SHA-256 checksum. The Windows installer bundles the desktop app and offline voice assets; the build is published only after the Windows test and installer end-to-end workflow succeeds.
+
+Pakman is a Windows 10/11 application. On first launch, connect a local Ollama model or configure a cloud provider in **AI model** settings. Cloud inference is opt-in and paid calls remain disabled unless you explicitly enable them.
+
+For visual desktop control, configure a vision-capable model in **AI model** settings. A local vision model keeps screenshots on your PC; screenshots sent to a cloud vision provider are received by that provider. Pakman asks before starting a desktop task and requires separate approval for consequential on-screen actions.
+
 
 Other commands: `ask "..."`, `chat`, `daemon`, `status`, `doctor`, `estop`, `resume`, `approvals`, `vault`, `config`,
 `perm`, `plugins`, `scan`, `audit verify`, `backup`, `goals`, `mem`, `kb`, `tools`.
 Works with **no model at all** (offline command mode: goals, reminders, run commands, system info...); a model makes it conversational.
 
-## v2.6 - more Jarvis
+## Mission Operator
+
+Pakman has an execution-first **Mission Operator** for requests such as "do everything for me from start to finish", "handle everything", or "run a mission". It treats those as delegated work, not a request to return a checklist: it plans internally, starts useful actions, keeps working across apps and tools, recovers from a failed approach, and verifies the result before reporting completion.
+
+Mission requests receive a larger but bounded action budget (up to the configured `autopilot.max_steps`, capped at 50). Pakman still uses the normal Guardian, permissions, audit log and Emergency Stop. Broad permission to help does not bypass step-up approval for messages, publishing, purchases, transfers, irreversible deletion, sign-in or other consequential actions. When a task is blocked by credentials or an unavailable capability, Pakman reports the precise blocker instead of pretending it finished.
+
+## Conversation quality and speed
+
+Pakman's default conversation style is calm, plainspoken and confident rather than formal or scripted. It avoids repeated honorifics and canned spoken acknowledgements. The Voice page lets you tune speech speed, volume, interruption sensitivity and the optional spoken wait-message delay.
+
+The Windows voice loop uses 50 ms microphone chunks by default for quicker wake-word and talk-over response. Existing configs that still contain the old shipped 100 ms chunk and 1.4-second acknowledgement defaults are migrated, while custom values are kept. The Windows SAPI fallback honours the same speed and volume settings as Piper.
+
+Open **AI model → Performance & speed** to see measured response median/p95, model time, prompt-build time, model round-trips and advice based on Pakman's recent requests. It reports measured timings; it does not promise a fixed response speed. Model size, GPU memory, context size and provider latency still matter.
+
+## AI providers
+
+Pakman uses local Ollama by default. You can also configure separate OpenAI, Google Gemini, and Anthropic providers, or any OpenAI-compatible endpoint such as a local LM Studio server or a compatible gateway.
+
+In the desktop app, open **AI model**:
+- Set the provider's model ID. OpenAI and Gemini use the default API URLs shown in the settings.
+- Store credentials in the encrypted Vault as `openai_api_key`, `gemini_api_key`, or `anthropic_api_key`. For the generic compatible endpoint, use `openai_compatible_api_key`.
+- For remote providers, switch to **Cloud only** and explicitly enable **Allow paid cloud calls**. In Auto or Local mode, Pakman does not send requests to paid providers.
+- Enable the image-input capability only for a model that actually supports vision. API model IDs and access depend on your provider account.
+
+OpenAI and Gemini support native tool calling through Pakman's existing Guardian and approval flow. Their returned tool requests still go through the same registry, permission checks, audit log, and emergency stop as local tools. No provider API key is bundled with Pakman.
+
+## v2.6 - more tools
 - **Calendar** (read-only): `pacman-ai calendar add school "<private .ics link>"` (Google/Outlook/Apple/Canvas all give one). Today's events go in the briefing and it warns you 15 minutes before each one (notification + voice). "What's on my calendar", "what's coming up".
 - **Email** (read-only): `pacman-ai mail setup` with an app password in the vault. "Check my email" lists unread; "read email 7" opens one. It can't send, delete or even mark read, and treats email text as untrusted (nobody can email Pakman orders).
 - **News:** `pacman-ai config set news.feeds '["https://feeds.bbci.co.uk/news/rss.xml"]'` then "what's in the news"; add to the briefing with `briefing.news=true`.
@@ -21,9 +52,9 @@ Works with **no model at all** (offline command mode: goals, reminders, run comm
 - **Proactive nudges:** it warns you about a nearly full disk, low battery, 2+ weeks of uptime, a week without a backup, or piled-up security alerts - max 6 a day, each kind once a day.
 
 ## v2.5 - builds code, tutors, listens, grows
-- **Code agent** (`code.build`): "build me X in ~/proj" - it writes the files, runs the tests in the sandbox, reads the failures, fixes its own code and repeats (up to 5 rounds), then tells you honestly if it got stuck. Asks you first; can only write inside that folder; backs up anything it overwrites.
+- **Code agent** (`code.build`): "build me X in %USERPROFILE%\\Projects\\example" - it writes the files, runs the tests in the sandbox, reads the failures, fixes its own code and repeats (up to 5 rounds), then tells you honestly if it got stuck. Asks you first; can only write inside that folder; backs up anything it overwrites.
 - **Homework tutor** (`homework.help`, `study.quiz`): point it at a homework item, a PDF/Word/image of the assignment, or paste a question. You get a full worked solution with the reasoning, or it checks your own attempt and corrects it. Pakman has no tool that submits anything to a school site; handing work in is always you.
-- **Listening modes:** "start dictation" turns everything you say into timestamped notes (`~/.pacman/notes`) until "stop dictation"; "stay awake for 10 minutes" drops the wake word for a while (auto-expires, 30 min cap); "go to sleep" ends it. Slash versions: `/dictate on|off`, `/hot 10`. There is deliberately no secret always-recording mode.
+- **Listening modes:** "start dictation" turns everything you say into timestamped notes (`%APPDATA%\\Pakman/notes`) until "stop dictation"; "stay awake for 10 minutes" drops the wake word for a while (auto-expires, 30 min cap); "go to sleep" ends it. Slash versions: `/dictate on|off`, `/hot 10`. There is deliberately no secret always-recording mode.
 - **Grows by itself:** nightly it reviews the day's clean exchanges and keeps durable facts about you; `kb.watch` keeps your notes/school folders re-read hourly; recipes and training examples accumulate; `self.new_plugin` lets it write new abilities (left disabled until you review and enable them).
 - Date parsing now understands "friday 5pm", "next wed", "tomorrow 5pm".
 
@@ -35,7 +66,6 @@ Honest version: nobody can train a brand-new language model from scratch at home
 Turn recording off with `learning.record_traces=false`; delete everything with `pacman-ai model clear`.
 
 ## v2.3 - hands, eyes, school
-- **Mouse + screen:** `mouse.move/click/drag/scroll`, `screen.read` (OCR, no model needed) and `screen.agent` - give it a goal ("open my downloads and sort by date") and it looks at the screen, clicks and types until done. Needs a vision model (Claude API key is best). It asks you first, every step is logged and checked, the emergency stop works mid-task, it won't type into terminal windows, and it treats everything on screen as data, not orders. Needs X11 (xdotool); on Wayland switch to an Xorg session.
 - **Documents:** `doc.read` understands PDF (poppler-utils), Word, PowerPoint, HTML, text/code and images (OCR).
 - **School:** `pacman-ai school setup` (Canvas address + access token in your vault) -> it syncs assignments and grades every 3 hours, warns you (notification + voice) when something is due within 24 hours, and adds homework to your morning briefing. Ask "what homework do I have", "what's due", "my grades". Other portals (Google Classroom, Schoology, PowerSchool...): `pacman-ai login school <url>` once, sign in yourself in the window it opens, and Pakman can read those pages later (`web.session_read`) and record items with `school.add`. It never sees your password and only READS.
 
@@ -64,9 +94,9 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
 - Extensibility: plugins (music included), integrations, tool registry, local socket API, config, encrypted vault
 
 ## v2.7 - self-test, cleanup, documents, money, shopping
-- `pacman-ai selftest` ACTIVELY tests screen, mouse, clipboard, speakers, microphone (records 1 s), speech recognition, the AI model (live JSON test), network, sandbox, database, audit chain - and prints the exact fix for anything broken. Saved to `~/.pacman/selftest.txt`.
-- Crashes are written (secrets redacted) to `~/.pacman/crash.log`. `pacman-ai bugreport` bundles self-test + crash log + audit tail into one pasteable file.
-- Cleanup: "clean my pc" = PREVIEW only. "run the cleanup" applies it (asks first): old cache, trash, `__pycache__`, old Pakman screenshots; old Downloads (90+ days) are MOVED to a recoverable trash. sudo-level cleanup is only suggested, never run silently.
+- `pacman-ai selftest` ACTIVELY tests screen, mouse, clipboard, speakers, microphone (records 1 s), speech recognition, the AI model (live JSON test), network, sandbox, database, audit chain - and prints the exact fix for anything broken. Saved to `%APPDATA%\\Pakman/selftest.txt`.
+- Crashes are written (secrets redacted) to `%APPDATA%\\Pakman/crash.log`. `pacman-ai bugreport` bundles self-test + crash log + audit tail into one pasteable file.
+- Cleanup: "clean my pc" = PREVIEW only. "run the cleanup" applies it (asks first): Temp files older than 7 days, `__pycache__`, old Pakman screenshots. Only when you ask: empty the Recycle Bin (permanent, the preview says so) and old Downloads (90+ days), which go to the Recycle Bin so you can restore them. Windows Update leftovers: Settings > System > Storage > Cleanup recommendations.
 - `doc.create`: Word (.docx), .html, .md, .txt, .csv. Existing files are backed up first.
 - Money (all local): `money.add / import / report / budget / subscriptions`, `invoice.create / paid / list` (Word invoices), `opportunity.scan / list` (finds leads on the web using `money.skills` in config). Pakman does bookkeeping and finds leads; it cannot guarantee income and never moves money.
 - Shopping: `shop.watch` (price alerts every 6 h), `shop.compare`, `shop.buy`, `shop.bought`. Set `shopping.monthly_limit`. **Pakman opens the product page; YOU click Buy. It has no payment tools at all** (a hidden instruction on a web page must never be able to spend your money).
@@ -79,15 +109,13 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
 
 ## v2.9 - pull things up, research with notes
 - "google rust lifetimes" opens Google in your real browser. "pull up info on black holes" searches and opens the top 3 results as tabs (max 5; only public https pages, never local or file links).
-- "research X and take notes" (or "take notes on X") researches, writes a cited note and saves it. Notes live in the database AND as markdown files in `~/.pacman/notes`.
+- "research X and take notes" (or "take notes on X") researches, writes a cited note and saves it. Notes live in the database AND as markdown files in `%APPDATA%\\Pakman/notes`.
 - Notes: "take a note: ...", "show my notes", "find notes about physics"; tools `note.add/append/list/search/show/delete` (deleted notes go to Pakman's trash).
 
 ## v3.0 - desk control
 - **Open anything**: "open firefox and spotify" (several at once), "open downloads" (folders), nicknames ("call code my editor", then "open my editor"), `app.open_with`, "what's open".
-- **Window layout** (needs `wmctrl`, `xdotool`; X11): maximize, minimize, fullscreen, snap left/right/top/bottom/center, show desktop, switch workspace N.
 - **Switches**: brightness, Wi-Fi, Bluetooth, lock screen, screen off, media keys, suspend/reboot/shutdown/logout.
 - Safety: everything is run as an argument list (never through a shell). Wi-Fi OFF, power actions and force-quit always ask you.
-- Install helpers: `sudo apt install wmctrl xdotool brightnessctl playerctl network-manager rfkill xdg-utils`.
 
 ## v3.1 - talk-it-through mode, advice, better voice testing
 - **Talk mode** (private): say "I need to talk", "I've had a rough day", "I'm so stressed"... Pakman listens, reflects and asks one gentle question at a time until you say "that's enough" / "back to work". It is NOT a therapist and says so.
@@ -105,7 +133,6 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
 - **Fixed:** `pacman-ai doctor` crashed with `NameError: name 'v' is not defined` (voice section). **Fixed:** `config.py` defined `"learning"` twice, so the second silently erased `learning.interests` and `learning.web.*`; they are merged now. Regression tests (`tests/test_quality.py`): doctor runs to the end, no duplicate keys anywhere in DEFAULTS, all learning settings survive, every CLI subcommand's `--help` works, and a static scan of the whole package finds no undefined names.
 - **Math** (safe calculator that never uses eval; exact equations): "what is 15% of 80", "solve x^2-5x+6=0" (exact roots, radicals and complex numbers), "solve 2x+y=5; x-y=1" (exact linear systems), unit conversion ("10 miles to km", temperatures, data sizes...), statistics, regression, numeric derivative/integral (symbolic with `pip install sympy`).
 - **Data**: "analyze sales.csv" (types, gaps, outliers, correlations, things to check), group/filter, charts as SVG (bar, line, scatter, histogram, pie): "make a bar chart of units by region from sales.csv".
-- **3D design**: "design me a phone stand" writes editable OpenSCAD, builds a real STL and a two-angle preview with a filament estimate for box (with lid), cylinder/tube, sphere, block, phone stand. Bracket, gear and keychain need `sudo apt install openscad` for the STL. Your own OpenSCAD code is validated (no include/import/surface).
 
 ## v3.4 - a smarter brain
 
@@ -151,7 +178,6 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
 - **Self-benchmark** (`pacman-ai bench`): 14 real tasks in a throw-away folder (maths, files, multi-step, data, honesty about missing files,
   ignoring prompt-injection, refusing destructive requests, memory). A task passes only if the RESULT is right. `--models` ranks every installed
   local model on your PC, `--history` / `--compare OLD NEW` shows regressions after an upgrade.
-- **Accessibility tree** (`computer/uitree.py`): with `sudo apt install python3-pyatspi`, Pakman reads buttons/links/fields and their exact positions.
   New tools `ui.elements` and `ui.click "Save"`; the screen agent gets a numbered element list and can `click_element` instead of guessing pixels.
 - **Screen agent reliability**: detects when a click did nothing (and gives slow pages a second look), warns the model, stops after 5 useless actions
   instead of clicking blindly, calls out new windows and dialogs, remembers where things were in each app (`intel/layouts.py`).
@@ -164,7 +190,6 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
 ## v3.7 - runs by itself, updates safely, protects itself, remembers what you saw
 
 **Keeps itself running**
-- `pacman-ai service install` (or `bash install.sh --service`): Pakman's background service starts at login and restarts itself if it crashes
   (`--window` also opens the desktop window at login, `--boot` runs it before you log in). `service uninstall` / `service status`. No root needed.
 - `pacman-ai update pacman-v2.zip`: checks the zip (no unsafe paths or links), saves a rollback point, compiles every file, starts the new version in a
   throw-away home and asks it a question, only THEN installs it, tests the installed copy and rolls back by itself if that fails.
@@ -178,7 +203,7 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
   checks file permissions on your private data, risky settings you switched on, programs listening on all network interfaces, and waiting system updates.
 - Fixed in this release: the database file is now created owner-only (it was world-readable on some systems).
 - **Plain-language errors**: "ConnectionRefusedError 11434" becomes "Ollama isn't running - start it with `ollama serve`"; failed tools get a fix hint appended, the CLI never
-  dumps a traceback (details go to `~/.pacman/crash.log`), and `explain this error: ...` works.
+  dumps a traceback (details go to `%APPDATA%\\Pakman/crash.log`), and `explain this error: ...` works.
 
 **Remembers what you saw** (all OFF until you turn it on, text only, nothing leaves your PC)
 - Clipboard and screen-text history: "find that link I copied yesterday", "what was that error I saw about docker". Secrets (keys, passwords, card numbers),
@@ -194,17 +219,14 @@ Turn recording off with `learning.record_traces=false`; delete everything with `
   failed SPF/DKIM, pressure to click) and emails that try to instruct an AI. Drafts replies with your LOCAL model (`mail.local_only`), saves them, and exports an `.eml`
   you open and send yourself. **It cannot send, delete or move email.**
 - **Desktop window** (`pacman-ai window`): chat, mic button, big STOP button, approval pop-ups, tray icon, push-to-talk hotkey (`desktop.hotkey`, default Ctrl+Alt+Space).
-  Needs `sudo apt install python3-tk`; without it the command opens the web dashboard instead. `pacman-ai ptt` = push-to-talk once - bind it to any key in your desktop's keyboard settings.
 - **3D parts**: `enclosure` (screw posts + lid), `pi_case` (Raspberry Pi 4, real mounting pattern), `hinge` (two leaves + pin).
 
 Honest limits: the desktop window's Tk drawing, the tray icon, the hotkey and push-to-talk recording were NOT run on a real screen or microphone here (the logic behind them is
 tested; the tool for drawing a window wasn't installable in the build environment). The `.scad` for the new 3D parts wasn't compiled (no OpenSCAD there) - the STL files are generated by Pakman itself and volume-checked.
-The OSV lookup and `systemctl` calls need your real internet / systemd. The mail triage rules are heuristics: a clean result is not proof an email is safe.
 
 ## v3.8 - lecture notes, terminal watcher, only-my-voice, overnight research
 
 **Lecture and meeting recorder** ("record this lecture" ... "stop recording")
-- Records from your microphone (`arecord`, `sudo apt install alsa-utils`), then **transcribes offline** and makes: key points, key terms with definitions, homework/exam/deadline
   items (with the moment they were said), a one-paragraph summary, a note in your notes, and a **flashcard deck** of the terms. Ask later: "what did the professor say about mitosis",
   "show the to-dos for lecture 3", "add lecture 3's to-dos to my goals". Or transcribe a file you already have: "transcribe ~/Downloads/class.mp3" (needs `ffmpeg`).
 - Speech-to-text engines, best first (first one installed wins; override with `transcribe.engine`): `faster-whisper` (`pip install --user --break-system-packages faster-whisper`, best),
@@ -214,13 +236,12 @@ The OSV lookup and `systemctl` calls need your real internet / systemd. The mail
 - Summaries use your LOCAL model (`lectures.local_only`); anything the model adds is checked against the transcript and dropped if the transcript doesn't support it. With no model at all you
   still get the rule-based version. The notes say which was used. Speech recognition gets names and numbers wrong: the full timestamped transcript is always saved.
 
-**Terminal watcher** (`pacman-ai shell-hook --install`, bash/zsh/fish)
-- "why did that fail" explains the last failed command in plain words with things to try (typos get "did you mean nmap?", Kali's `externally-managed-environment`, apt locks,
-  docker permissions, git conflicts, full disks, ports in use, missing DNS...). It **never re-runs your command**; fixes are suggestions.
-- The hook records the command, its exit code and folder (not the output). For output-aware help run `pacman-ai run -- <command>` (copies stderr, explains on failure) then `pacman-ai explain`
-  (adds a suggestion from your local model if you have one; terminal text is never sent to a cloud model). grep finding nothing, diff finding a difference, Ctrl-C and `| head` aren't "failures".
-- Automatic notices are OFF until `termwatch.enabled` is true (rate-limited to `termwatch.max_per_hour`). The history file is private (0600), trimmed to 2000 lines, and passwords/tokens/`KEY=value`/URL
-  credentials are masked whenever Pakman reads or rewrites it - but the shell writes what you typed, so don't type secrets on command lines. "wipe my terminal history" clears it.
+**PowerShell diagnostics** - explains failed commands (command not found, access denied, git conflicts, full disks, ports in use, missing DNS...).
+  It **never re-runs your command**; fixes are suggestions.
+- `pacman-ai run -- <command>` records the command, its exit code and folder, copies stderr, and explains a failure; `pacman-ai explain` adds a suggestion from your local model if you
+  have one (terminal text is never sent to a cloud model). findstr finding nothing, fc finding a difference and Ctrl-C aren't "failures".
+- Automatic notices are OFF until `termwatch.enabled` is true (rate-limited to `termwatch.max_per_hour`). The history file is in your Pakman folder, trimmed to 2000 lines, and
+  passwords/tokens/`KEY=value`/URL credentials are masked whenever Pakman reads or rewrites it. "wipe my terminal history" clears it.
 - **Repo watch**: "watch repo ~/code/project", "check repo", "check my repos": branch, ahead/behind (as of your last fetch; it never fetches), uncommitted files, conflicts, last commit; it mentions
   stale uncommitted work, unpushed commits and falling behind through the normal nudges.
 
@@ -235,11 +256,11 @@ The OSV lookup and `systemctl` calls need your real internet / systemd. The mail
 - Queued jobs run between `overnight.start` and `overnight.end` (01:00-06:00), one at a time, up to `overnight.max_per_night` (3) a night, each limited to `overnight.minutes_per_job`. Same researcher as
   "research X": cited report, source reliability scores, a check of how much rests on a single source. A job that fails because the PC was offline is retried once on a later night.
 - You get a notification when one finishes and it's in your **morning briefing** ("While you slept I finished 2 research reports"). "what did you find overnight", "show overnight report 3",
-  "cancel overnight job 2", "run the overnight queue now". **Pakman must be running (and the PC awake) during the window** - `pacman-ai service` keeps it running; it can't wake a sleeping PC.
+  "cancel overnight job 2", "run the overnight queue now". **Pakman must be running (and the PC awake) during the window** - `pacman-ai service` (= Settings > Start with Windows) starts it when you sign in; it can't wake a sleeping PC.
 
-**Honest limits (v3.8):** none of this has run on a real microphone, real Whisper/Vosk model, or in an interactive shell on your PC. What WAS exercised: the recorder with a stand-in program that behaves like `arecord`
-(start, SIGINT, time limit, crash, restart recovery), the transcription engines with fake models, the bash hook in a real interactive bash on a pseudo-terminal, the voice check on synthetic voices (made-up
-harmonic "people" - real voices will behave differently), and the night scheduler against a fake clock. Run `pacman-ai selftest` - it now reports the transcription engine, recorder, hook and speaker check.
+**Honest limits (v3.8):** none of this has run on a real microphone, real Whisper/Vosk model, or in an interactive shell on your PC. What WAS exercised: the recorder with a stand-in process
+(start, stop, time limit, crash, restart recovery), the transcription engines with fake models, the voice check on synthetic voices (made-up
+harmonic "people" - real voices will behave differently), and the night scheduler against a fake clock. Run `pacman-ai selftest` - it now reports the transcription engine, recorder and speaker check.
 
 ## v4.0 - Pakman
 
@@ -261,7 +282,6 @@ harmonic "people" - real voices will behave differently), and the night schedule
 - **Speed.** Default speaking speed 1.15 (adjustable), short 0.06 s gaps between sentences, shorter spoken replies (280 characters), 50 ms audio chunks for faster end-of-speech detection.
 - **Settings (Voice tab):** microphone, speaker, speech recognition model, speaking speed, voice volume, voice, wake-word confidence, voice-activity sensitivity, interruption sensitivity.
 
-**What was actually tested (Linux, 29 new tests):** the parser and repair on your exact examples and on look-alike real words; YouTube search -> play, next, latest-from-creator and the ask-then-answer flow end to end through the app with a fake web response (real YouTube was NOT contacted, so the page-format parsing is checked against a fixture); the real listening loop with a real "speaking" process and a real-time audio stream: stop time from the first loud audio, queue cancelled, old text dropped, own steady voice never interrupts itself, and the new command is handled after.
 **Not tested here:** a real microphone, real Vosk accuracy, real YouTube pages, Piper audio quality/speed by ear. `Pakman.exe --selftest` on Windows now synthesises your YouTube sentences with Piper, recognises them with the real Vosk model and runs them through this same pipeline. Speakers next to the mic can still echo into the detector; lower the interruption sensitivity or use headphones.
 **Not done:** the Windows installer still needs the project on GitHub to be built (see v3.20).
 
@@ -279,12 +299,10 @@ Microphone/speaker/RTX 5060 checks can only pass on your PC (GitHub's machines h
 - The window: Edge (built into Windows 10/11) is used in app mode; if it can't be found, your default browser opens Pakman instead. It is an Edge-powered window, not a classic native-widget app.
 - Vault: Settings -> "Vault" creates/unlocks it and stores secrets (API keys, SMTP password) from the window; values are never sent back to the page.
 - Spoken-English clean-up before matching: "you tube", "open up X", "...you have my permission", "...for me", "go on youtube and find X"; and "fix your code / make yourself smarter / teach yourself" now start a self-improvement cycle instead of a chat answer.
-- **Linux-only on Windows (no twin yet):** wmctrl-style window snapping/workspaces, xdotool mouse/keyboard automation, brightness/Wi-Fi/Bluetooth switches, playerctl players, KDE Connect messaging, bubblewrap sandbox (Windows uses limits only), `xprintidle`-based presence, the terminal dashboard/chat UIs, systemd service. Everything else has a Windows path but is only simulation-tested.
 - **Not done, and I can't do from here:** building and testing `Pakman-Setup.exe` on real Windows. The repo's GitHub Actions workflow (`.github/workflows/build-windows.yml`) builds it on a real Windows machine and runs the tests first; the output is the installer.
 
 ## v3.18 - smarter ears, and a Pakman that works on itself
 
-**Status, honestly:** all 1166 automated tests pass on Linux (36 new). Not run on real Windows or a real microphone; the self-written-code path was exercised with scripted models, not a real LLM.
 
 **Fewer voice errors.** (`interface/repair.py`) Per-word confidence from Vosk; learned corrections (say "no, I said open firefox" once and that mishearing is fixed forever; `voice.fixes` lists them, `voice.forget_fix` removes one);
 doubtful words snap to YOUR vocabulary (contacts, app names); an optional Whisper second opinion if you have one installed; and when it is genuinely unsure it asks "Did you say...?" instead of acting on garbage.
@@ -302,7 +320,6 @@ The overlay/packaged-exe path and the Windows sandbox environment are untested o
 
 ## v3.17 - Pakman for Windows (native app, installer, GUI)
 
-**Status, honestly:** everything below is written and the parts that can run on Linux are tested (1166 tests pass, 78 of them new: fake microphones/speakers, device
 fallback, auto-gain, the GUI server over real HTTP, PowerShell safety rules, importing your old data, the verified updater, and a full start-up of the app runtime).
 **Not tested, because it needs real Windows:** the real PortAudio driver, PowerShell/SAPI speech, Piper playback, the registry start-up entry, the Edge app window, the tray icon,
 PyInstaller and Inno Setup output, and the RTX 5060 path. I could not build `Pakman-Setup.exe` here (no Windows toolchain), so the build is one double-click or one button - see `BUILD-WINDOWS.md`.
@@ -313,18 +330,16 @@ What you get
   Activity log, Health, Settings. Tray icon (open / stop listening / emergency stop / quit). Closing the window keeps Pakman listening in the tray.
 * **Installer** (`windows/installer.iss`): desktop shortcut, Start Menu entry, optional "start with Windows", no admin rights needed, upgrade-in-place, uninstall asks before touching your data.
 * **Audio that sets itself up**: uses the microphone and speakers Windows has selected, falls back through every real device if one fails, ignores "Stereo Mix"-style virtual devices unless nothing else works,
-  lifts a quiet microphone automatically, re-opens a device that was unplugged, and shows a live level meter. No `RDPSource`, no `aplay`/`paplay`: Pakman's own recorder/player helpers do it
+  lifts a quiet microphone automatically, re-opens a device that was unplugged, and shows a live level meter. Pakman's own Windows recorder/player helpers handle the audio path
   (and if the speaker helper ever fails, Pakman speaks with the built-in Windows voice instead of going silent).
 * **Voice**: Piper neural voice and the Vosk speech model are bundled and installed on first run; wake words, confidence, follow-up time, barge-in, quiet hours are all in the GUI.
 * **Ollama + GPU**: finds Ollama, starts it if it's installed but stopped, reads your graphics card and recommends a model that fits (an 8 GB RTX 5060 -> llama3.1:8b), downloads it with a progress bar. Update Ollama to the latest version for RTX 50-series support.
 * **No more mismatched copies**: the Health tab detects two installs sharing one memory, wrong versions, missing speech parts, a chosen device that was unplugged, and offers one-click fixes.
-* **Your data**: `%APPDATA%\Pakman` (settings, memory, conversations, projects). Never overwritten by updates. **Bring in my old Pakman** imports from your WSL install (`\\wsl$\...\.pacman`) or a `.pmbak` export, backs up first, skips Linux-only settings, never overwrites Windows data.
 * **Updates**: Settings > Updates checks an https manifest, verifies the installer's SHA-256 before running it (a tampered download is refused), or install from a file.
-* **Safety on Windows**: PowerShell/cmd commands are classified like the Linux ones (read-only runs, anything unrecognised asks, formatting disks / disabling Defender / `iex` downloads / deleting system folders are blocked);
+* **Safety on Windows**: PowerShell/cmd commands are classified (read-only runs, anything unrecognised asks, formatting disks / disabling Defender / `iex` downloads / deleting system folders are blocked);
   Windows system folders are protected; approvals, emergency stop, audit log all work as before. A trap fixed: `os.kill(pid, 0)` terminates a process on Windows, so every liveness check was rewritten.
 * Windows tools: open apps (Start Menu + common names), list/focus/close windows, type, keys, click, clipboard, media keys, volume, screenshots, security monitor (processes + connections).
 
-Known limits on Windows (the vault now has a Settings panel in v3.19): Linux-only tools (`xdotool` selection, `playerctl` players, Linux package helpers) have no Windows twin yet;
 keyboard/mouse control is basic; unsigned installers trigger SmartScreen ("More info -> Run anyway").
 
 ## v3.16 - speed pass: "hello" is instant
@@ -341,7 +356,7 @@ Honest limits: the speedup on a real CPU with real Ollama was **not measured her
 - **Follow-ups.** "text him I'm late", "send that to him", "open it", "say that again", "do that again", "make it shorter", "translate that to Spanish" all work from what you were just doing (who, which file, which app, what I said). It expires after 30 minutes (`dialog.ttl_minutes`), survives a restart, and never guesses on risky verbs: "delete it" with no clear target gets a question back. "Forget what we were talking about" wipes it.
 - **Corrections and interruptions.** "No, the other one", "I meant John Doe", "wrong one", "try again": Pakman is told its last action was wrong and is blocked from repeating that exact action. If you cut it off with "stop"/"wait", it remembers how far it got, and your next words (within 25 s) are taken as a reply to what it was saying. "No thanks" is not a correction.
 - **Tone hint.** From loudness, speed and pitch compared with YOUR usual (it learns that over your first ~20 requests) plus words ("ugh", "I already told you", saying the same thing twice): tense, low, upbeat or neutral. It only changes HOW I talk (calmer, shorter, no jokes; gentler when you sound tired) - never what I do. Labels only are kept (14 days), no audio. "How do I sound", "forget my mood data", `mood.enabled`. Rough hint: it cannot tell anger from excitement, and one loud sentence isn't a mood (it takes two signs).
-- **Personality sliders.** "Be more formal", "fewer jokes", "keep it short", "explain more", "set humor to 8", "reset personality", "how are you set up". Plus automatic time-of-day tuning: quieter, slower and briefer at night (22:00-06:00), snappier in the morning. Volume control works with espeak and paplay; Piper through aplay can't be made quieter.
+- **Personality sliders.** "Be more formal", "fewer jokes", "keep it short", "explain more", "set humor to 8", "reset personality", "how are you set up". Plus automatic time-of-day tuning: quieter, slower and briefer at night (22:00-06:00), snappier in the morning. Windows voice output uses the configured SAPI/Piper audio path and respects the app's volume setting.
 - **Hands-free at your desk** (`wakefree.set`, off by default; asks first): no "Pakman" needed while you're at the desk (keyboard/mouse activity via `xprintidle`; optional webcam face check `presence.camera`, one frame at a time, nothing kept). Because it hears the whole room, only SHORT, SIMPLE commands it already understands are accepted that way (time, volume, music, open an app, stop). Messages, mail, shell, money and anything the model would have to interpret need the wake word. Enroll your voice for the best protection.
 - **Smarter nudges.** Persistent across restarts. Each kind has a cooldown that doubles every time you ignore it and goes quiet for 14 days after 4 ignores. Say "thanks" (helpful), "not now" (snooze), "stop reminding me about water" (mute), "turn break reminders back on". Quiet hours and focus sessions hold everything but battery/disk/alerts. New nudges: stuck on the same error for 10+ minutes (needs screen history on) and a break / lunch / dinner reminder after ~110 min at the desk (needs `xprintidle`). "Nudge status" shows what helps and what you ignore.
 - **Autopilot.** "Handle my inbox", "autopilot: tidy my downloads", "research X in the background". It works with the normal brain and the normal safety rules, but anything that needs your approval is saved as a CHECKPOINT instead of asking (you're not watching). You get a spoken/notified summary. "Show checkpoints", "approve 2", "approve all", "reject 3". Only YOUR typed or spoken words can approve - the model has no approve tool, so nothing it reads can approve its own checkpoint. At most 2 jobs, 30 steps and 20 minutes each.
@@ -357,7 +372,6 @@ Honest limits: the speedup on a real CPU with real Ollama was **not measured her
 - **Automatic backups.** Daily, verified (checksums re-read), rotated (`backup.keep`, default 7), skipped when nothing changed, optional second copy (`backup.copy_to`, e.g. a USB drive). "back up now", "when was the last backup". Restore: `pacman-ai import <file>`. Turn off: `backup.auto`.
 - **Learns how you talk.** Fillers and politeness ("um, hey pacman, could you maybe please...") are stripped before parsing. If you ask for the same single action three times and it always works, Pakman offers to make it instant: "learn that" / "learn the shortcut X" / "list shortcuts" / "forget the shortcut X". Learned shortcuts skip the model but still go through the same safety checks, safe mode and approvals. Turn off: `learning.phrases`.
 - **Already there (checked, not rebuilt):** screen memory (`history.*`, opt-in, secrets and sensitive windows skipped; now understands "what was that error a minute ago"), smart home (`home.*`), focus coach, routines by voice ("run the X protocol"; a routine named like a mode, e.g. "study mode", now wins over the built-in mode), meeting notes (`lecture.*`).
-- **Fixes:** "text john smith hi" now finds multi-word contacts; "show me my screen" reads the screen instead of web-searching it; "call john smith" no longer renames an app; face size uses the primary monitor (also Wayland/DRM fallback) instead of the combined width of all monitors.
 - **Not tested for real:** the vosk stop-word listener and streaming against a real microphone and a real Ollama server (both tested with fakes only). The deal forecast is rough arithmetic, not a prediction.
 
 ## v3.13 - do it on anything, messages, verify, hardware, modes, self-audit
@@ -367,7 +381,7 @@ Honest limits: the speedup on a real CPU with real Ollama was **not measured her
 - **Verify, don't assume.** After saving/deleting a file, making a folder, opening an app, controlling playback or setting a reminder, Pakman checks it really happened. If not, the result becomes a failure it can see and react to, instead of "done". (`brain.verify_actions`)
 - **`pacman-ai hardware`** (or "can my PC run you?"): reads RAM, CPU and GPU/VRAM, says whether your model fits, roughly how fast, and which installed or downloadable model fits best. RAM, VRAM and disk are never confused.
 - **Modes**: say "developer mode", "research mode", "operator mode", "sysadmin mode", "learning mode", "normal mode". Each offers the right tools first and adds a focus note. **"safe mode"** is enforced by the Guardian: only read-only actions run until you say "normal mode".
-- **`pacman-ai self-audit`** (or "what needs fixing"): read-only ranked list of what is weak - code security scan, audit-log integrity, speed, model vs hardware, recent failures, unverified actions, missing helper programs (playerctl, mpv, yt-dlp...), setup you haven't done. Fixing still goes through the existing approved self-improvement pipeline.
+- **`pacman-ai self-audit`** (or "what needs fixing"): read-only ranked list of what is weak - code security scan, audit-log integrity, speed, model vs hardware, recent failures, unverified actions, missing optional Windows integrations, setup you haven't done. Fixing still goes through the existing approved self-improvement pipeline.
 - Already existed and unchanged: persistent plans that survive reboots (checkpoint/pause/resume), the code agent that writes, tests and fixes projects in the sandbox, the guarded self-improvement pipeline with rollback.
 
 **Honest limits (v3.13):** "run my businesses" is not a thing a program can safely do alone. Pakman can keep contacts/customers, draft and send emails with your approval, set follow-ups, research, watch things and run plans - but it will never move money, sign contracts or message people without you confirming each time. Messaging, Spotify playback, KDE Connect and SMTP were tested against fakes; NOT against real accounts, a real phone or the real Spotify app.
@@ -395,7 +409,6 @@ What changed:
 
 ## v3.11 - one-command setup, no-typing everything, always-on polish
 
-- **`pacman-ai setup-all`** (or `bash install.sh --all`): installs the system tools (mic recorder, speech output, window control, barcode reader, a browser for the face...), downloads the speech recogniser and natural voice,
   installs Ollama and a model sized to your RAM (and builds your own `pacman` model on it), swaps out the old background service, sets full-screen start-at-login, and fingerprints the files. It asks before changing anything
   (`--yes` to not ask, `--check` to only look, `--skip voice` etc., `--vision` for a small vision model, `--keyring` for the next point), never stops at the first failure, skips what's done, and ends with a plain list of what still needs you.
 - **Vault without typing**: `pacman-ai vault-remember` keeps the vault password in your desktop keyring (needs `libsecret-tools`) and Pakman unlocks the vault by itself at login; `--forget` removes it.
@@ -403,7 +416,6 @@ What changed:
 - **Teach it your voice by talking**: say "learn my voice" - it reads six sentences, listens, asks again if one wasn't clear, then switches only-my-voice on in soft mode. (The first time you run it, it reminds you once.)
 - **Talks to you the whole time**: it says out loud when a background job or mission finishes or a serious security alert fires (`voice.announce`; silent 23:00-07:00 except critical alerts: `voice.quiet_hours`),
   gives a short **morning briefing the first time it starts each day** (`jarvis.briefing`), and a **watchdog** restarts the microphone loop if it dies (unplugged mic, sound-server restart) and says so on screen if it can't.
-- `install.sh` now also ships `extras/` (the fine-tune script) so self-training can find it.
 
 **Honest limits (v3.11):** the wizard, keyring, enrolment, announcer and watchdog are tested against a fake system and fake microphone: the real `apt`/`curl | sh` Ollama installer/downloads, `secret-tool` and a real microphone were NOT run here.
 The Ollama step runs the official installer script from ollama.com (it asks first). Voice enrolment on a real mic in a real room can need a retry. A distro without `apt` gets the package list to install by hand.
@@ -429,7 +441,6 @@ on. It needs a speech model (`pacman-ai voice-setup`) and an AI model (`ollama` 
 
 ## v3.9 - eyes, object memory, better voice, self-training
 
-**Fixes**: updates now also install `tests/`, `README.md`, `install.sh` and `extras/` (best-effort; a broken test file can't block an update) with rollback covering them too; the voice-download
 folder names were re-checked against the public piper-voices listing; "what have you learned this week" no longer collides with the older learning report.
 
 **It can see what you're doing** (all local; `eyes.local_only` is on by default)
@@ -443,7 +454,7 @@ folder names were re-checked against the public piper-voices listing; "what have
 **Object memory** (teach it things; it is NOT a face recogniser and shouldn't be taught people)
 - Hold something up: "remember this as my multimeter" (webcam, or "on screen"). Later: "what am I holding?" -> "That looks like your multimeter (91% match)". Wrong? "no, that's actually the oscilloscope probe"
   teaches it AND notes the wrong guess as a "not this". "what objects do you know", "forget the object mug". Show it from 2-3 angles for reliable results.
-- How it works: a small colour/edge/layout fingerprint of each photo you teach (kept as small private thumbnails under `~/.pacman/objects`), compared to what you show it. That recognises *your specific thing*;
+- How it works: a small colour/edge/layout fingerprint of each photo you teach (kept as small private thumbnails under `%APPDATA%\\Pakman/objects`), compared to what you show it. That recognises *your specific thing*;
   it does not recognise arbitrary objects. For "what is this?" on things you never taught, a local vision model (`ollama pull llava`) gives a labelled guess, shown your closest examples as context.
 
 **Voice**: `voice.stt_engine = whisper` makes push-to-talk (`pacman-ai ptt`, the window's mic) use faster-whisper / whisper.cpp for much better accuracy (falls back to Vosk; silence "Thank you." hallucinations are dropped).
@@ -468,10 +479,9 @@ before anything medium or above. **Ctrl-X in the dashboard (or `pacman-ai estop`
 Self-improvement can never edit the security core; changes are tested, need your approval, and are rollbackable.
 
 ## Honest limits
-- Automated tests (1184) pass in a Linux container with the offline brain. **Not tested on real Kali (or against a real school/Canvas):** the screen agent with a real vision model, the microphone/wake-word loop, Piper playback, screenshots, xdotool/wmctrl app control, clipboard, voice/wake word, Ollama and Claude API calls, bubblewrap sandbox. Run `pacman-ai doctor` first and tell me what it flags.
 - Plugins run in-process (hash-pinned, off until you enable them) — only enable code you trust.
 - The shell-command classifier is defense in depth, not a perfect jail. Keep autonomy on "balanced".
-- Run tests: `python3 -m unittest discover -s tests`
+- Run tests (PowerShell): `py scripts/dev/check.py --full`
 
 
 ## v4.1 - freedom, screen control, talking like people
@@ -482,3 +492,22 @@ Self-improvement can never edit the security core; changes are tested, need your
   (`brain.auto_download`, off with `PACMAN_NO_AUTODOWNLOAD=1`).
 - **Voice:** understands "um", stutters and "no wait, I mean..." (`voice.disfluency`) and waits when a sentence trails off (`voice.wait_for_finish`).
 - **Screen control on Windows:** mouse move/click/drag/scroll and the real clickable-element list (UI Automation) now work, so "click Save" and the screen agent work by name.
+
+
+## Full desktop control
+
+The Windows app includes a **Screen Control** page. It can inspect the virtual desktop across monitors, read the active window's Windows UI Automation controls, open and focus apps, open websites, move/resize windows, click, drag, scroll, type and use shortcuts. For accessible buttons, links, menus and toggles it tries native UI Automation patterns first, then falls back to coordinates. It can also use Pakman's browser session to inspect links and forms.
+
+To use visual desktop reasoning, configure a **vision-capable model** in Settings → AI model (either a local vision model or a cloud provider with image input enabled). Screen screenshots stay on the PC for the local preview; screenshots sent to a cloud vision provider are received by that provider. Use a local vision model for local-only screen analysis.
+
+Every screen-control task asks before it starts. Consequential buttons and browser form submissions can require a second approval. Password, payment, recovery-code and one-time-code fields are not typed by the screen agent. Shell commands are routed through the normal Guardian command-risk checks rather than typed into an arbitrary terminal. The Emergency Stop button cancels Pakman's current work. Use **Stop current task** on the Screen Control page to stop the task.
+
+The page also has quick controls for app launch, website opening, Windows Settings, window arrangement, media playback and volume. For music requests, Pakman can search Spotify or YouTube Music, start the closest exact match and verify the current track.
+
+## Desktop consent and autonomous observation
+
+- The normal desktop workflow still asks before taking control. In the local HUD approval, you can select **Trust this exact desktop task for 30 minutes**. That grant is tied to the exact task goal, expires, and does not grant blanket access to other tools or tasks.
+- You can also say or type **"you don't need to ask me for this task"**, **"don't ask me again for this task"** or **"remember this task"** while its approval is pending or while it is running. Say **"ask me again"** or **"ask every time"** to revoke task trust. Stop and Emergency Stop revoke all active desktop task trust.
+- Task trust can suppress routine repeated confirmations for that task. Destructive, payment, transfer and credential-related actions still require separate approval. Password, payment, recovery-code and one-time-code fields remain blocked from automated typing.
+- Desktop observation is opt-in and off by default. Say **"turn on desktop observation"** to publish foreground app/window changes to Pakman's local event bus and HUD. It records only the app and a privacy-filtered window title; it does not collect screenshots, keystrokes, clipboard contents or page contents.
+- Optional **local proactive suggestions** can be enabled separately. They use only that app/window metadata with a local model and a five-minute cooldown. Suggestions are offers for help only; they never move the mouse, type, click or start tasks automatically. Turn them off with **"turn off local proactive suggestions"**.

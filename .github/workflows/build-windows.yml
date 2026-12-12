@@ -3,15 +3,55 @@
 name: Build Windows installer
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main, master]
   push:
     branches: [main, master]
     tags: ["v*"]
 permissions:
   contents: write
-concurrency:                  # one build at a time; a newer push replaces any build still WAITING (a running one finishes)
-  group: windows-installer
-  cancel-in-progress: false
+concurrency:
+  # Keep release publishing serialized; cancel stale builds when a PR receives a newer commit.
+  group: ${{ github.event.pull_request.number && format('windows-installer-pr-{0}', github.event.pull_request.number) || 'windows-installer-release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Every test file on a real Windows machine (the installer gate above runs a fixed subset so builds stay fast).
+  # Not blocking yet: it reports which tests fail on Windows so they can be fixed; it becomes blocking once it is green.
+  full-suite:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test requirements
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip | Out-Null
+          python -m pip install -r windows/requirements.txt
+      - name: Full test suite + Windows desktop acceptance (real Notepad, UIA, PowerShell)
+        shell: pwsh
+        timeout-minutes: 60
+        env:
+          PACMAN_TEST_TIMEOUT: "180"
+        run: |
+          Push-Location tests
+          python -X faulthandler ../windows/run_tests.py 2>&1 | Tee-Object -FilePath ../full-suite-windows.txt
+          $code = $LASTEXITCODE
+          Pop-Location
+          "## Full suite on Windows" | Out-File $env:GITHUB_STEP_SUMMARY
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Select-String -Path full-suite-windows.txt -Pattern '^(FAIL|ERROR):' | ForEach-Object { $_.Line }) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content full-suite-windows.txt | Select-Object -Last 4) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-suite-windows
+          path: full-suite-windows.txt
   build:
     runs-on: windows-latest
     timeout-minutes: 100
@@ -20,18 +60,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Full unit-test suite on Windows
-        shell: pwsh
-        timeout-minutes: 25
-        continue-on-error: true     # the installer is still built so you can use it; the result is reported honestly below
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          python -m pip install -q vosk sounddevice numpy cryptography pystray Pillow tzdata
-          Push-Location tests
-          python -X faulthandler ../windows/run_tests.py . 2>&1 | Tee-Object -FilePath ../dist/unittest-windows.txt
-          $code = $LASTEXITCODE
-          Pop-Location
-          exit $code
       - name: Build (gate tests, app, voice parts, installer)
         shell: pwsh
         timeout-minutes: 40

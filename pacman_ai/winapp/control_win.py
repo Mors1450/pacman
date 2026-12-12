@@ -8,6 +8,7 @@ import ctypes
 import os
 import re
 import subprocess
+import time
 
 from ..compat import CREATE_NO_WINDOW
 from . import desktop_win as dw
@@ -91,26 +92,34 @@ def set_mute(on: bool) -> bool:
     return on
 
 
-def volume(action: str, level: int = 50) -> str:
-    """up | down | mute | unmute | set (exact) | get. Falls back to the volume keys if the exact route is unavailable."""
+def volume(action: str, level: int = 50, api=None) -> str:
+    """up | down | mute | unmute | set (exact) | get, read back from Windows after every change.
+    `api` (get, set, muted, mute) lets unit tests pass a labelled fake of the Windows endpoint."""
+    get, put, muted, mute = api or (get_volume, set_volume, is_muted, set_mute)
     a = action.lower()
+    if a not in ("up", "down", "mute", "unmute", "set", "get"):
+        raise ValueError("action must be up, down, mute, unmute, set or get")
     try:
         if a == "get":
-            return f"volume is {get_volume()}%"
-        if a == "set":
-            return f"volume set to {set_volume(level)}%"
-        if a in ("up", "down"):
-            cur = get_volume()
-            new = set_volume(cur + (10 if a == "up" else -10))
-            return f"volume {a}: {new}%"
+            return f"volume is {get()}%" + (" (muted)" if muted() else "")
         if a in ("mute", "unmute"):
-            set_mute(a == "mute")
-            return "muted" if a == "mute" else "unmuted"
-    except (RuntimeError, subprocess.TimeoutExpired):
-        if a == "get":
-            raise
-        return dw.volume(a, level)                          # volume keys still work when the COM route doesn't
-    raise ValueError("action must be up, down, mute, unmute, set or get")
+            mute(a == "mute")
+            now = muted()
+            if now != (a == "mute"):
+                return f"I asked Windows to {a}, but it still reads as {'muted' if now else 'not muted'}."
+            return ("muted" if now else "unmuted") + " (checked)"
+        want = max(0, min(100, int(level))) if a == "set" else max(0, min(100, get() + (10 if a == "up" else -10)))
+        put(want)
+        got = get()
+        if abs(got - want) > 1:
+            return f"I set the volume to {want}%, but Windows reads back {got}%."
+        note = " (still muted - say 'unmute')" if got > 0 and muted() else ""
+        return (f"volume {a}: {got}%" if a in ("up", "down") else f"volume set to {got}%") + " (checked)" + note
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        if a in ("get", "mute", "unmute"):
+            raise RuntimeError(f"couldn't reach Windows' volume control to {a}"
+                               + (" (the mute key is a toggle, so I won't press it blind)" if a != "get" else "")) from None
+        return dw.volume(a, level) + " - by volume keys; Windows' volume control didn't answer, so I couldn't check the result"
 
 
 # ------------------------------------------------------------------------------------------------- window layout
@@ -130,12 +139,34 @@ def snap_geometry(action: str, work: tuple[int, int, int, int]) -> tuple[int, in
             "center": (x + w // 6, y + h // 6, w * 2 // 3, h * 2 // 3)}[action]
 
 
+def _rect(hwnd) -> tuple[int, int, int, int]:
+    r = _RECT()
+    ctypes.windll.user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(r))
+    return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
+def _wait(cond, secs: float = 2.0) -> bool:
+    end = time.time() + secs
+    while True:
+        if cond():
+            return True
+        if time.time() > end:
+            return False
+        time.sleep(0.1)
+
+
+def _monitor(hwnd) -> int:
+    f = ctypes.windll.user32.MonitorFromWindow
+    f.restype = ctypes.c_void_p
+    return int(f(ctypes.c_void_p(hwnd), 2) or 0)                       # MONITOR_DEFAULTTONEAREST
+
+
 def window(action: str, title: str = "") -> str:
     """maximize | restore | minimize | fullscreen | left | right | top | bottom | center. Blank title = the window in front."""
     _need()
     u = ctypes.windll.user32
     a = action.strip().lower().replace("full screen", "fullscreen").replace("snap ", "").replace("maximise", "maximize")
-    hwnd = dw._find(title) if title.strip() else u.GetForegroundWindow()
+    hwnd = dw._find(title) if title.strip() else dw.foreground()
     if not hwnd:
         raise RuntimeError("no window to move")
     name = (title or _title_of(hwnd) or "that window").strip()
@@ -144,12 +175,19 @@ def window(action: str, title: str = "") -> str:
         if re.search(r"\bpak ?man\b", _title_of(hwnd), re.I) and not title:
             return "That's my own window - tell me which app to close."
         u.PostMessageW(hwnd, 0x0010, 0, 0)                          # WM_CLOSE: the app closes itself (and asks about unsaved work)
-        return f"Closed {short_name}."
+        if _wait(lambda: not u.IsWindow(ctypes.c_void_p(hwnd)), 2.5):
+            return f"Closed {short_name}."
+        return f"Asked {short_name} to close, but it's still open - it may be asking you to save something."
     if a in ("monitor", "other monitor", "next monitor", "other screen"):
+        if u.GetSystemMetrics(80) < 2:                              # SM_CMONITORS
+            return "You only have one screen connected, so there's nowhere to move it."
+        before = _monitor(hwnd)
         u.ShowWindow(hwnd, 9)
         u.SetForegroundWindow(hwnd)
         dw.press_key("win+shift+right")                            # Windows' own "move to the next display"
-        return f"Moved {short_name} to your other screen."
+        if _wait(lambda: _monitor(hwnd) != before, 2.0):
+            return f"Moved {short_name} to your other screen."
+        return f"I pressed Windows' move-to-next-screen keys, but {short_name} is still on the same screen."
     if a == "maximize" or a == "fullscreen":
         u.ShowWindow(hwnd, 3)
     elif a == "minimize":
@@ -165,7 +203,22 @@ def window(action: str, title: str = "") -> str:
     said = {"maximize": "Made {n} full size.", "fullscreen": "Made {n} full size.", "minimize": "Minimized {n}.", "restore": "Restored {n}.",
             "left": "Put {n} on the left.", "right": "Put {n} on the right.", "top": "Put {n} on the top half.", "bottom": "Put {n} on the bottom half.",
             "center": "Centered {n}."}[a]
+    if not _wait(lambda: _arranged(u, hwnd, a), 1.5):              # read the window's state back before saying it happened
+        return f"I asked Windows to {a} {short_name}, but the window didn't change (the app may not allow resizing)."
     return said.format(n=short_name)
+
+
+def _arranged(u, hwnd, a: str) -> bool:
+    h = ctypes.c_void_p(hwnd)
+    if a in ("maximize", "fullscreen"):
+        return bool(u.IsZoomed(h))
+    if a == "minimize":
+        return bool(u.IsIconic(h))
+    if a == "restore":
+        return not u.IsIconic(h) and not u.IsZoomed(h)
+    want = snap_geometry(a, _work_area())
+    got = _rect(hwnd)
+    return all(abs(g - w) <= 24 for g, w in zip(got, want))         # Windows 10/11 add invisible resize borders (~7 px each side)
 
 
 def _title_of(hwnd) -> str:
@@ -262,7 +315,10 @@ def brightness(action: str, level: int = 50) -> str:
     r = _ps(f"(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods).WmiSetBrightness(1,{target})")
     if r.returncode:
         raise RuntimeError("couldn't change the brightness")
-    return f"brightness set to {target}%"
+    back = re.search(r"\d+", _ps("(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness).CurrentBrightness").stdout or "")
+    if back and abs(int(back.group(0)) - target) > 5 and target != now:      # panels round to their own steps: allow a little
+        return f"I asked for {target}% brightness, but the screen reads back {back.group(0)}% (it may have its own limits)."
+    return f"brightness set to {target}%" + (" (checked)" if back else "")
 
 
 _RADIO_PS = r'''
@@ -275,20 +331,35 @@ Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.R
 $radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
 $r = $radios | Where-Object { $_.Kind -eq '%KIND%' }
 if (-not $r) { Write-Output 'NORADIO'; exit 3 }
-Await ($r.SetStateAsync('%STATE%')) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null
-Write-Output 'OK'
+$r = @($r)[0]
+$st = Await ($r.SetStateAsync('%STATE%')) ([Windows.Devices.Radios.RadioAccessStatus])
+Start-Sleep -Milliseconds 400
+Write-Output ('RESULT ' + $st + ' ' + $r.State)
 '''
+
+
+def parse_radio(out: str, want_on: bool, label: str) -> str:
+    """'RESULT <access> <state>' -> what to tell you. Windows' answer is checked, and the radio's state is read back."""
+    import re as _re
+    if "NORADIO" in out:
+        raise RuntimeError(f"this PC has no {label} adapter")
+    m = _re.search(r"RESULT (\w+) (\w+)", out or "")
+    if not m:
+        raise RuntimeError(f"couldn't switch {label} {'on' if want_on else 'off'} from here; open Windows Settings to do it")
+    access, state = m.group(1), m.group(2)
+    if access != "Allowed":
+        why = {"DeniedByUser": "you turned off apps' access to radios (Settings > Privacy > Radios)",
+               "DeniedBySystem": "Windows doesn't allow it right now (Airplane mode, or a policy)"}.get(access, access)
+        raise RuntimeError(f"Windows refused to switch {label} {'on' if want_on else 'off'}: {why}")
+    if (state == "On") != want_on:
+        raise RuntimeError(f"Windows accepted the request but {label} still reads as {state.lower()}")
+    return f"{label} {'on' if want_on else 'off'} (checked)"
 
 
 def _radio(kind: str, on: bool, label: str) -> str:
     _need()
     r = _ps(_RADIO_PS.replace("%KIND%", kind).replace("%STATE%", "On" if on else "Off"), timeout=40)
-    out = (r.stdout or "").strip()
-    if "NORADIO" in out:
-        raise RuntimeError(f"this PC has no {label} adapter")
-    if r.returncode or "OK" not in out:
-        raise RuntimeError(f"couldn't switch {label} {'on' if on else 'off'} from here; open Windows Settings to do it")
-    return f"{label} {'on' if on else 'off'}"
+    return parse_radio((r.stdout or "").strip(), on, label)
 
 
 def wifi(on: bool) -> str:

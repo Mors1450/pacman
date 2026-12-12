@@ -8,8 +8,8 @@ Rules it follows:
   * It uses the same researcher as 'research X' (web search, source reliability scoring, claim-support check), so the report
     says how much of it rests on a single source. Web pages are treated as untrusted text.
   * A job that fails because the PC was offline is retried once on a later night; after that it says why it failed.
-  * Pakman has to be RUNNING (and the PC awake) during the window - `pacman-ai service` keeps it running; it cannot wake a sleeping PC.
-  * Reports are saved as markdown files in ~/.pacman/reports. Nothing is sent anywhere."""
+  * Pakman has to be RUNNING (and the PC awake) during the window - Settings > Start with Windows keeps it running; it cannot wake a sleeping PC.
+  * Reports are saved as markdown files in Pakman's reports folder. Nothing is sent anywhere."""
 from __future__ import annotations
 
 import os
@@ -118,7 +118,7 @@ class Overnight:
         pos = self.db.one("SELECT COUNT(*) c FROM overnight WHERE status='queued' AND id<=?", (rid,))["c"]
         when = "starting now" if self.in_window() else f"it runs {self.window_text()}"
         return (f"Queued #{rid}: '{short(topic, 70)}' ({depth}). {pos} in line; {when}. I'll tell you when the report is ready and put it in your "
-                "morning briefing. (Pakman has to be running then - `pacman-ai service` keeps it running; I can't wake a sleeping PC.)")
+                "morning briefing. (Pakman has to be running then - Settings > Start with Windows keeps it running; I can't wake a sleeping PC.)")
 
     def cancel(self, rid) -> str:
         row = self._row(rid)

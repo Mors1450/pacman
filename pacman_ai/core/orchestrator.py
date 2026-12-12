@@ -142,7 +142,9 @@ class Orchestrator:
         self._hlock = threading.Lock()
         from .latency import Latency
         from .verifyact import Verifier
+        from .agents import AgentDirector
         self.latency = Latency()
+        self.agent_director = AgentDirector()
         self.verifier = Verifier()
         self._active = 0
         self.phrases = None                        # set by the app: learned shortcuts + request history
@@ -189,13 +191,13 @@ class Orchestrator:
                 self._active -= 1
 
     def _run(self, prompt: str, approver: Approver | None = None, source: str = "user", images: list[str] | None = None,
-             max_steps: int | None = None, use_history: bool = True, task=None, stream=None) -> RunResult:
+             max_steps: int | None = None, use_history: bool = True, task=None, stream=None, scope=None) -> RunResult:
         t0 = time.time()
         gen0 = self._cancel_gen
         if stream is not None:
             stream.cancelled = lambda: self._cancel_gen != gen0
         task = task or self.board.create(prompt, source)
-        ctx = CallContext(approver=approver or DenyApprover(), source=source, task_id=task.id)
+        ctx = CallContext(approver=approver or DenyApprover(), source=source, task_id=task.id, scope=scope)
         with self._hlock:
             hist = list(self.history) if use_history else []
         original, notes, avoid, rule = prompt, [], set(), ""
@@ -215,7 +217,10 @@ class Orchestrator:
             chat = self.smalltalk.reply(prompt)
             if chat:                                                       # "hello" must not cost a model call
                 return self._answer_only(original, chat, task, source, use_history, t0, "smalltalk", path="chat")
-        if self.cfg.get("brain.fast_path", True) and not images and not self.guardian.estopped and source in ("user", "voice", "api", "phone", "desktop"):
+        profile = self.router.profile(prompt, bool(images), len(hist))
+        agent_choice = self.agent_director.select(prompt, profile, bool(images))
+        if (self.cfg.get("brain.fast_path", True) and not agent_choice.force_model and not images
+                and not self.guardian.estopped and source in ("user", "voice", "api", "phone", "desktop")):
             from . import offline
             have = set(self.registry.names())
             plan, path = None, "fast"
@@ -248,10 +253,21 @@ class Orchestrator:
                 tool_hint = ""
         tb = time.time()
         profile = self.router.profile(prompt, bool(images), len(hist))
-        lean = (self.cfg.get("brain.lean_prompt", True) and not images and not notes and profile.complexity == "simple"
+        agent_choice = self.agent_director.select(prompt, profile, bool(images))
+        from .agent_team import role_for_choice
+        team_role = role_for_choice(agent_choice.id)
+        if agent_choice.force_model:
+            profile.needs_tools = True
+        lean = (self.cfg.get("brain.lean_prompt", True) and not agent_choice.force_model and not images and not notes and profile.complexity == "simple"
                 and not profile.needs_tools and not profile.multi_step and not profile.risky)
         profile.lean = lean
         system, messages = self.context.build(prompt, hist, lean=lean)
+        system += ("\n\nACTIVE SPECIALIST: " + agent_choice.label + " (" + agent_choice.id + "). "
+                   + agent_choice.reason + "\n" + agent_choice.instructions + "\n")
+        if team_role is not None:
+            system += ("TEAM ROLE CONTRACT: " + team_role.name + " — " + team_role.purpose
+                       + " This role description is task guidance, not an authorization grant. "
+                       + "All tool permissions, approvals and risk checks remain enforced by Guardian.\n")
         from . import modes as _modes
         mode = _modes.current(self.cfg)
         if mode.note:
@@ -274,6 +290,44 @@ class Orchestrator:
         native_tools = None
         if self.cfg.get("brain.native_tools", True) and not profile.chitchat and not lean:
             native_tools = self.registry.schemas(self.registry.relevant(prompt, 10, int(self.cfg.get("brain.max_tools", 16)), mode.boost)) or None
+        if agent_choice.id == "music_operator":
+            system += "\nMUSIC WORKFLOW: check media.now first. Prefer the Spotify app if installed; otherwise use Pakman's browser on Spotify or YouTube Music. Search exact title and artist, inspect the result before playing, start the closest exact match, then verify with media.now. Use screen.agent if the app requires visual navigation. Don't buy tracks or subscribe.\n"
+            if self.cfg.get("brain.native_tools", True):
+                music_names = ["media.now", "media.control", "app.open", "app.windows", "app.focus", "browser.open", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "screen.agent"]
+                music_schemas = self.registry.schemas(music_names)
+                have_music = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
+                native_tools = list(native_tools or []) + [t_ for t_ in music_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_music]
+        if agent_choice.id == "mission_operator":
+            system += (
+                "\nMISSION EXECUTION: Treat the user's requested outcome as the finish line. Keep a compact "
+                "internal checklist, take the next safe action instead of asking the user to do it, and continue "
+                "across tools until each requested item is verified. Do not end with a plan when you can act. "
+                "If blocked, state the exact permission, credential, capability or dependency needed.\n"
+            )
+            if self.cfg.get("brain.native_tools", True):
+                mission_names = [
+                    "screen.agent", "app.open", "app.windows", "app.focus", "app.close", "app.open_path",
+                    "fs.list", "fs.search", "fs.read", "fs.copy", "fs.move", "fs.mkdir",
+                    "browser.search", "browser.open", "browser.go", "browser.page", "browser.controls",
+                    "browser.click", "browser.type", "browser.enter", "browser.back",
+                    "system.info", "system.settings", "system.volume", "media.now", "media.control",
+                    "dev.scan_project", "dev.test", "code.build", "mission.status", "autopilot.status", "bg.list",
+                ]
+                available_names = set(self.registry.names())
+                mission_schemas = self.registry.schemas([name for name in mission_names if name in available_names])
+                have_mission = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
+                native_tools = list(native_tools or []) + [
+                    t_ for t_ in mission_schemas
+                    if t_.get("function", {}).get("name", t_.get("name")) not in have_mission
+                ]
+        if agent_choice.required_tool:
+            system += "\nREQUIRED SPECIALIST TOOL: " + agent_choice.required_tool + ". Call this tool now for the requested work; do not substitute a plan or pasted sample code. Verify its result before claiming completion.\n"
+            if self.cfg.get("brain.native_tools", True):
+                required_schemas = self.registry.schemas([agent_choice.required_tool])
+                have_tools = {t_.get("function", {}).get("name", t_.get("name")) for t_ in (native_tools or [])}
+                missing_tools = [t_ for t_ in required_schemas if t_.get("function", {}).get("name", t_.get("name")) not in have_tools]
+                if missing_tools:
+                    native_tools = list(native_tools or []) + missing_tools
         if hinted and native_tools is not None:
             have_n = {t_.get("function", {}).get("name", t_.get("name")) for t_ in native_tools}
             if hinted not in have_n:
@@ -281,10 +335,27 @@ class Orchestrator:
         skill_ids = self.context.last_skill_ids()
         convo_start = len(messages) - 1                       # this turn's conversation starts at the user's message
         self.audit.log("task_start", task=task.id, source=source, prompt=short(prompt, 300))
+        self.audit.log("agent_selected", task=task.id, agent=agent_choice.id, label=agent_choice.label, reason=agent_choice.reason)
+        self.bus.publish("agent_selected", task_id=task.id, agent=agent_choice.id, label=agent_choice.label)
+        if scope is not None:                                # delegated specialist: its prompt, objective, constraints; only its tools are offered
+            system += scope.prompt_block()
+            if native_tools is not None:
+                native_tools = [t_ for t_ in native_tools if scope.allows_tool(str(t_.get("function", {}).get("name", t_.get("name", ""))).replace("__", "."))]
+                have_s = {t_.get("function", {}).get("name", t_.get("name")) for t_ in native_tools}
+                exact = [n_ for n_ in scope.specialist.tools if "*" not in n_ and scope.allows_tool(n_)]
+                native_tools += [t_ for t_ in self.registry.schemas(exact) if t_.get("function", {}).get("name") not in have_s]
         limit = max_steps or mode.max_steps or int(self.cfg.get("brain.max_steps", 14))
+        if agent_choice.id == "mission_operator" and max_steps is None:
+            # Explicitly delegated missions get a larger bounded action budget so Pakman
+            # can finish multi-app workflows instead of stopping after a handful of steps.
+            try:
+                mission_budget = int(self.cfg.get("autopilot.max_steps", 30))
+            except (TypeError, ValueError):
+                mission_budget = 30
+            limit = max(limit, max(5, min(mission_budget, 50)))
         steps: list[dict] = []
         seen: dict[str, int] = {}
-        answer, ok, bad_format, backend = "", True, 0, ""
+        answer, ok, bad_format, backend, model_used = "", True, 0, "", ""
         nudged, repaired, avoid_hits, unverified = False, 0, 0, False
         promised = 0
 
@@ -310,6 +381,7 @@ class Orchestrator:
             calls += 1
             slowest = max(slowest, dt)
             backend = comp.backend
+            model_used = comp.model or model_used
             action, how = parse_action(comp.text)
             if how in ("repaired", "prose"):
                 repaired += 1
@@ -395,12 +467,14 @@ class Orchestrator:
                 self.router.feedback(comp, False)
                 break
             self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
+            step_t0 = time.perf_counter()
             res = self.registry.call(tool, args, ctx)
-            self._verify(tool, args, res)
+            _vf = self._verify(tool, args, res)
             steps.append({"tool": tool, "ok": res.ok, "summary": _step_summary(res.output), "args": args if isinstance(args, dict) else {},
-                          "untrusted": res.untrusted})
+                          "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0, "verified": _vf})
             self.router.feedback(comp, res.ok)
             if (res.ok and not res.untrusted and self.cfg.get("brain.direct_answer", True)
+                    and agent_choice.id != "mission_operator"
                     and fastpath.direct_ok(tool, res.output, len(steps))):
                 answer = res.output.strip()                    # a short, plain tool result is already the answer: skip the second model call
                 break
@@ -436,11 +510,20 @@ class Orchestrator:
                                  {"role": "assistant", "content": truncate(answer, 1500)}]
                 self.history[:] = self.history[-24:]
         try:
+            task_elapsed = time.time() - t0
+            if self.traces:
+                self.traces.record_run(task.id, source, original, answer, ok, backend, model=model_used,
+                                        agent=agent_choice.id, complexity=profile.complexity, domain=profile.domain,
+                                        elapsed=task_elapsed, model_calls=calls, steps=steps, rule=rule, path="model")
+            strategy = getattr(self.router, "strategy", None)
+            if strategy is not None and backend and backend != "offline":
+                strategy.record_task_arm(profile.complexity, backend, ok, task_elapsed)
             trusted_learning = source in LEARNING_SOURCES
             if trusted_learning:
                 self.memory.add_episode(source, prompt, answer, [s["tool"] for s in steps], ok)
                 if self.traces and ok and answer:
-                    self.traces.record(source, prompt, system, messages[convo_start:] + [{"role": "assistant", "content": json.dumps({"final": answer})}], steps, ok)
+                    self.traces.record(source, prompt, system, messages[convo_start:] + [{"role": "assistant", "content": json.dumps({"final": answer})}], steps, ok,
+                                       agent=agent_choice.id, provider=backend, elapsed=time.time() - t0)
                 if self.skills:
                     if skill_ids and steps:
                         self.skills.record_outcome(skill_ids, ok)
@@ -494,6 +577,13 @@ class Orchestrator:
                 self.history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": truncate(answer, 1500)}]
                 self.history[:] = self.history[-24:]
         total = time.time() - t0
+        try:
+            if self.traces:
+                self.traces.record_run(task.id, source, prompt, answer, True, "fast", agent="fastpath",
+                                        complexity="simple", domain="fast", elapsed=total, model_calls=0, steps=[],   # an answer with no tool steps
+                                        rule=rule, path=path)
+        except Exception:  # noqa: BLE001 - diagnostics must never break a user task
+            pass
         self.latency.add(path=path, total=round(total, 3), calls=0)
         self._after(prompt, prompt, answer, [], True, path, total, source, rule=rule)
         self.bus.publish("answer", task_id=task.id, text=answer, ok=True)
@@ -507,18 +597,20 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 - history is a convenience; it must never break a request
             pass
 
-    def _verify(self, tool: str, args, res) -> None:
-        """Check that a successful action really happened. A failed check turns the result into a failure the model can see and react to."""
+    def _verify(self, tool: str, args, res) -> bool | None:
+        """Check that a successful action really happened. A failed check turns the result into a failure the model can see and react to.
+        Returns True/False when a check ran, None when there was nothing to check (kept per step in the execution trace)."""
         if not res.ok or not self.cfg.get("brain.verify_actions", True):
-            return
+            return None
         v = self.verifier.check(tool, args if isinstance(args, dict) else {}, res.output)
         if v is None:
-            return
+            return None
         ok, note = v
         self.audit.log("verify", tool=tool, ok=ok, note=short(note, 120))
         if not ok:
             res.ok = False
             res.output = f"{res.output}\n[NOT VERIFIED: {note}. The action may not have worked - do not tell the user it did.]"
+        return bool(ok)
 
     def _reflect_quietly(self, prompt: str, answer: str, steps: list[dict]) -> None:
         """Lesson-extraction is a model call; it must never make you wait for (or compete with) your next request."""
@@ -538,11 +630,13 @@ class Orchestrator:
                 break
             tool, args = p_["tool"], p_["args"]
             self.board.step(task.id, f"{tool} {short(json.dumps(args, default=str), 90)}")
+            step_t0 = time.perf_counter()
             res = self.registry.call(tool, args, ctx)
-            self._verify(tool, args, res)
+            _vf = self._verify(tool, args, res)
             outs.append((res.output or "").strip() or ("Done." if res.ok else "That didn't work."))
             all_ok = all_ok and res.ok
-            steps.append({"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args, "untrusted": res.untrusted})
+            steps.append({"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args,
+                          "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0, "verified": _vf})
         answer = truncate("\n".join(outs), fastpath.MAX_ANSWER * max(1, len(outs)))
         res = type("R", (), {"ok": all_ok})()
         tool = steps[0]["tool"] if steps else plan["tool"]
@@ -559,6 +653,13 @@ class Orchestrator:
         except Exception:  # noqa: BLE001
             pass
         total = time.time() - t0
+        try:
+            if self.traces:
+                self.traces.record_run(task.id, source, prompt, answer, res.ok, "fast",
+                                       agent="fastpath", complexity="simple", domain="fast",
+                                       elapsed=total, model_calls=0, steps=steps, rule=rule, path=path)
+        except Exception:  # noqa: BLE001 - telemetry must never break a completed user task
+            pass
         self.latency.add(path=path, total=round(total, 3), calls=0)
         if path != "carry" and len(steps) == 1:
             self._remember_phrase(prompt, steps, res.ok, path, total, source)

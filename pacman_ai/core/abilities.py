@@ -20,26 +20,73 @@ def _risk0(tool) -> bool:
     return isinstance(r, int) and r <= 0
 
 
-HIGHLIGHTS = [
-    ("Talk", "say \"Jarvis\" or \"Hey Pakman\", or press the mic. Talk over me or say \"stop\" to interrupt"),
-    ("Music", "\"play lofi on Spotify\", \"skip this song\", \"stop the music\""),
-    ("Your screen", "\"what am I looking at\", \"fix this error on my screen\""),
-    ("Web", "\"search for ebikes under 2000\", \"research local AI agents\" (a report with sources), \"go to wikipedia.org in your browser\""),
-    ("Pictures", "\"draw me a picture of a neon tiger in the rain\""),
-    ("Calls", "\"call Luigi's at 416 555 0100 and book a table for three at 7\" (an AI voice calls for you; asks first)"),
-    ("Your phone", "\"send my morning briefing to my phone\" (free Telegram bot, Phone page)"),
-    ("Your day", "\"good morning\", \"remind me at 5 to call mum\", \"what's on my calendar\""),
-    ("Your PC", "\"open Chrome\", \"volume down\", \"take a screenshot\", \"what's using my CPU\", \"find my physics essay\""),
-    ("Work", "\"every day at 8 research AI news\" (Agents page), projects with tasks (Projects page), \"run the tests\""),
-    ("Memory", "\"remember that I like short answers\", \"what do you know about me\""),
-]
-
-
 def highlights(registry) -> str:
-    """The friendly answer to "what can you do": the big things with an example each, then how to see everything."""
-    lines = ["Here's what I'm good at - just say it in your own words:"]
-    lines += [f"- **{k}**: {v}" for k, v in HIGHLIGHTS]
-    lines.append(f"\nThat's the short version: I have {len(registry.names())} abilities in all. Say \"list every ability\" to see them all.")
+    """Describe only individual capabilities backed by tools registered in this installation."""
+    names = set(registry.names())
+    groups = []
+
+    desktop = []
+    if "app.open" in names:
+        desktop.append("open installed apps")
+    if "screen.agent" in names:
+        desktop.append("inspect and operate the desktop")
+    if "window.arrange" in names:
+        desktop.append("arrange supported windows")
+    if desktop:
+        groups.append(("Desktop", desktop))
+
+    files = []
+    if "fs.search" in names:
+        files.append("find files in permitted folders")
+    if "fs.read" in names:
+        files.append("read files")
+    if "fs.write" in names:
+        files.append("create and edit files")
+    if "fs.copy" in names or "fs.move" in names:
+        files.append("copy or move files")
+    if files:
+        groups.append(("Files", files))
+
+    web = []
+    if "browser.search" in names:
+        web.append("search the web")
+    if "browser.open" in names:
+        web.append("open websites")
+    if "research.run" in names:
+        web.append("produce sourced research")
+    if web:
+        groups.append(("Web", web))
+
+    coding = []
+    if "code.build" in names:
+        coding.append("create project files and run their tests")
+    if "dev.scan_project" in names:
+        coding.append("inspect a codebase for issues")
+    if "dev.test" in names:
+        coding.append("run project tests")
+    if coding:
+        groups.append(("Coding", coding))
+
+    if names.intersection({"voice.doctor", "mic.autoconfig", "voice.speaker_status"}):
+        groups.append(("Voice diagnostics", ["check supported microphone and speech configuration"]))
+    if names.intersection({"media.control", "media.now", "music.play", "music.control"}):
+        groups.append(("Music", ["control supported playback and check the current track"]))
+    if names.intersection({"calendar.today", "calendar.upcoming", "reminder.add", "reminder.list"}):
+        groups.append(("Calendar and reminders", ["check calendar entries and manage reminders"]))
+    if names.intersection({"memory.add", "memory.search", "memory.about_me"}):
+        groups.append(("Memory", ["save and retrieve information you ask me to remember"]))
+    if names.intersection({"autopilot.start", "autopilot.status", "mission.start", "mission.status"}):
+        groups.append(("Background work", ["run background jobs and report their actual progress"]))
+    if names.intersection({"evolve.run", "evolve.status"}):
+        groups.append(("Self-improvement", ["run diagnostics and bounded self-improvement checks"]))
+    if "image.generate" in names:
+        groups.append(("Images", ["generate images when the image service is configured"]))
+
+    lines = ["Here are the capabilities registered in this Pakman installation:"]
+    for label, items in groups:
+        lines.append(f"- **{label}**: " + "; ".join(items) + ".")
+    lines.append("A registered tool can still depend on a configured model, installed app, external service or permission. I'll report missing dependencies and failed actions honestly.")
+    lines.append(f"To inspect exact tools and arguments, say \"list every ability\". There are {len(names)} registered tools.")
     return "\n".join(lines)
 
 
@@ -48,11 +95,11 @@ def catalog(registry, limit_per_group: int = 40) -> str:
     groups: dict[str, list] = {}
     for t in registry.all():
         groups.setdefault(t.name.split(".")[0], []).append(t)
-    lines = [f"I can do {sum(len(v) for v in groups.values())} things. Here is everything, by area:"]
+    lines = [f"There are {sum(len(v) for v in groups.values())} registered tools. Here is the catalog, by area:"]
     for g in sorted(groups):
         names = ", ".join(sorted(t.name.split(".", 1)[-1] for t in groups[g])[:limit_per_group])
         lines.append(f"- {g}: {names}")
-    lines.append("Say what you want in plain words. 'tools find <thing>' shows the details of any ability.")
+    lines.append("Registered tools may still depend on a configured model, installed app, external service or permission. I will report missing dependencies or failures honestly.")
     return "\n".join(lines)
 
 

@@ -23,15 +23,18 @@ FAST_TOOLS = frozenset({
     "disk.usage", "phrases.learn", "phrases.suggest", "phrases.list", "phrases.forget", "backup.auto_run", "backup.auto_status", "crm.followups", "crm.pipeline", "crm.deals", "crm.customer", "digest.weekly", "speed.report", "mode.set", "mode.status", "hardware.check", "audit.self", "briefing.run", "overnight.queue",
     "style.set", "style.show", "style.reset", "tone.status", "tone.report", "tone.forget", "tone.enable", "dialog.repeat", "dialog.forget",
     "diag.last", "diag.slow", "diag.recent", "nudges.status", "nudges.unmute", "presence.status", "wakefree.set",
-    "autopilot.start", "autopilot.status", "autopilot.checkpoints", "autopilot.cancel",
+    "autopilot.start", "autopilot.status", "autopilot.checkpoints", "autopilot.cancel", "mission.status", "evolve.run",
     # v4.1: more of the everyday ones skip the model too (the Guardian still decides anything that needs asking, e.g. turning Wi-Fi off)
     "screen.capture", "voice.doctor", "briefing.run", "files.search", "memory.search", "memory.about_me", "mic.autoconfig", "voice.read_last", "person.birthdays", "system.dnd", "voice.quiet", "clipboard.copy_last", "abilities.list", "dev.fix_screen", "system.wifi", "system.bluetooth", "note.search",
     "image.generate", "image.show", "pakman.whats_new", "weather.get", "briefing.night", "reminder.cancel", "system.cancel_shutdown", "clipboard.set", "app.list", "window.show_desktop",
     # v4.2.x: "pull up ___" and friends were waiting for the model (slow) although the parser already knew exactly what to do
     "browser.pullup", "browser.search", "browser.google", "browser.open", "image.pullup", "maps.open", "media.now", "files.latest_download",
     "app.open_path", "app.open_many", "news.headlines", "translate", "eyes.explain", "eyes.get", "audio.check", "system.theme", "window.side_by_side", "price.get", "sports.score", "sports.set_team",
+    # device control: read-only listings, plus keep/undo of a trial display change (they must not wait for a model: the change reverts in 20 s)
+    "display.list", "display.keep", "display.undo", "window.to_display", "layout.list", "layout.restore", "layout.save", "audio.devices", "audio.test_tone",
+    "bluetooth.devices", "printer.list", "printer.jobs", "scanner.list", "camera.list", "storage.drives", "storage.recycle_bin",
 })
-DIRECT = FAST_TOOLS | {"news.headlines", "mission.status", "plan.status", "health.report", "mood.report", "security.status"}
+DIRECT = FAST_TOOLS | {"news.headlines", "mission.status", "autopilot.status", "autopilot.checkpoints", "evolve.run", "plan.status", "health.report", "mood.report", "security.status"}
 
 _MULTI = re.compile(r"\b(?:and then|then|after that|afterwards|also|and also|, and)\b|;", re.I)
 MAX_PROMPT = 140
@@ -108,4 +111,5 @@ def whole_wins(prompt: str, intent, plans: list[dict] | None = None) -> bool:
 
 def direct_ok(tool: str, output: str, n_steps: int) -> bool:
     """May the model's first tool result be the final answer as-is?"""
-    return n_steps == 1 and tool in DIRECT and 0 < len((output or "").strip()) <= MAX_ANSWER
+    limit = 8000 if tool in {"autopilot.status", "autopilot.checkpoints", "mission.status"} else MAX_ANSWER
+    return n_steps == 1 and tool in DIRECT and 0 < len((output or "").strip()) <= limit
