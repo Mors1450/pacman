@@ -105,8 +105,8 @@ class SpeakerHelper(PMCase):
         app = self.make_app()
         v = V.Voice(app.cfg, lambda *_: None)
         said = []
-        with mock.patch.object(v, "_tts_cmds", return_value=(["missing-piper"], ["missing-player"])), \\
-             mock.patch.object(V.subprocess, "Popen", side_effect=FileNotFoundError("audio helper missing")), \\
+        with mock.patch.object(v, "_tts_cmds", return_value=(["missing-piper"], ["missing-player"])), \
+             mock.patch.object(V.subprocess, "Popen", side_effect=FileNotFoundError("audio helper missing")), \
              mock.patch.object(v, "_say_sapi", side_effect=lambda text, _gen=None: said.append(text)):
             v._say_now("please do not go silent")
         self.assertEqual(said, ["please do not go silent"])
