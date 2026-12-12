@@ -72,6 +72,7 @@ class ApprovalBroker(Approver):
 
     def request(self, req: ApprovalRequest) -> bool:
         req.id = next(self._ids)
+        req.created = time.time()
         ev = threading.Event()
         with self._lock:
             self._pending[req.id] = (req, ev)
@@ -145,6 +146,7 @@ class ApprovalBroker(Approver):
         # overwrite each other in the gap between reading the pending request and
         # setting its result.
         trusted_goal = ""
+        expired = False
         with self._lock:
             item = self._pending.get(req_id)
             if not item:
@@ -152,17 +154,30 @@ class ApprovalBroker(Approver):
             req, ev = item
             if req.result is not None:
                 return False
-            req.result, req.remember = bool(approve), bool(remember)
-            if approve and remember and req.level <= 2:
-                self.permissions.grant(req.tool)
-            elif approve and remember and req.tool == "screen.agent" and req.level == 3:
-                trusted_goal = str((req.args or {}).get("goal", "")).strip()
-                if trusted_goal:
-                    key = self._task_key(trusted_goal)
-                    self._task_trust[key] = time.time() + 1800
-            ev.set()
+            timeout = max(0.0, float(self.cfg.get("security.approval_timeout", 120)))
+            if time.time() >= req.created + timeout:
+                # A delayed UI click must not approve a request after its wait
+                # period has elapsed, even if the waiting thread is not yet
+                # scheduled to remove the pending row.
+                req.result, req.remember = False, False
+                self._pending.pop(req_id, None)
+                ev.set()
+                expired = True
+            else:
+                req.result, req.remember = bool(approve), bool(remember)
+                if approve and remember and req.level <= 2:
+                    self.permissions.grant(req.tool)
+                elif approve and remember and req.tool == "screen.agent" and req.level == 3:
+                    trusted_goal = str((req.args or {}).get("goal", "")).strip()
+                    if trusted_goal:
+                        key = self._task_key(trusted_goal)
+                        self._task_trust[key] = time.time() + 1800
+                ev.set()
         if self.audit:
-            self.audit.log("approval", id=req_id, tool=req.tool, approved=bool(approve), remember=bool(remember))
-            if trusted_goal:
-                self.audit.log("screen_task_trusted", goal_hash=self._task_key(trusted_goal)[:16], ttl=1800)
-        return True
+            if expired:
+                self.audit.log("approval_timeout", tool=req.tool, id=req_id)
+            else:
+                self.audit.log("approval", id=req_id, tool=req.tool, approved=bool(approve), remember=bool(remember))
+                if trusted_goal:
+                    self.audit.log("screen_task_trusted", goal_hash=self._task_key(trusted_goal)[:16], ttl=1800)
+        return not expired
