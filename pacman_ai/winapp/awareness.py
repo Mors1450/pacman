@@ -9,8 +9,10 @@ turns off in Settings ("Pakman knows which window I'm in"); the status orb shows
 websites, so they are handed to the AI as untrusted data, never as instructions."""
 from __future__ import annotations
 
+import ctypes
 import re
 import threading
+from ctypes import wintypes
 import time
 
 PRIVATE_EXES = {"1password", "keepass", "keepassxc", "bitwarden", "lastpass", "dashlane", "enpass", "credentialuibroker", "consent"}
@@ -155,32 +157,56 @@ class Awareness:
             self._ready.set()
 
 
+def _configure_window_apis(user32, kernel32) -> None:
+    """Declare pointer-safe Win32 signatures before passing HWND/HANDLE values.
+
+    ctypes otherwise defaults many arguments to 32-bit C integers, which can
+    truncate window/process handles in 64-bit Pakman builds.
+    """
+    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.GetForegroundWindow.argtypes = []
+    user32.GetForegroundWindow.restype = wintypes.HWND
+
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+    ]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+
 def window_info(hwnd) -> tuple[str, str, int]:
     """(title, program name, pid) of a window. Windows only."""
-    import ctypes
-    from ctypes import wintypes
-    u, k = ctypes.windll.user32, ctypes.windll.kernel32
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    _configure_window_apis(u, k)
     n = u.GetWindowTextLengthW(hwnd)
     buf = ctypes.create_unicode_buffer(n + 1)
     u.GetWindowTextW(hwnd, buf, n + 1)
     pid = wintypes.DWORD()
     u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     exe = ""
-    k.OpenProcess.restype = wintypes.HANDLE
     h = k.OpenProcess(0x1000, False, pid.value)                                       # PROCESS_QUERY_LIMITED_INFORMATION
     if h:
         try:
             size = wintypes.DWORD(520)
             path = ctypes.create_unicode_buffer(520)
             if k.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(size)):
-                exe = path.value.replace("/", "\\").rsplit("\\", 1)[-1]
+                exe = path.value.replace("/", "\\\\").rsplit("\\\\", 1)[-1]
         finally:
             k.CloseHandle(h)
     return buf.value, exe, pid.value
 
 
 def front_window() -> tuple[str, str, int]:
-    import ctypes
-    ctypes.windll.user32.GetForegroundWindow.restype = ctypes.c_void_p
-    hwnd = ctypes.windll.user32.GetForegroundWindow()
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    _configure_window_apis(u, ctypes.WinDLL("kernel32", use_last_error=True))
+    hwnd = u.GetForegroundWindow()
     return window_info(hwnd) if hwnd else ("", "", 0)
