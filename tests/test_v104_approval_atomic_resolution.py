@@ -52,6 +52,17 @@ class ApprovalAtomicResolutionTests(unittest.TestCase):
         self.assertIs(req.result, False)
         self.assertTrue(event.is_set())
 
+    def test_late_approval_is_rejected_after_timeout(self):
+        req = ApprovalRequest(tool="screen.agent", summary="Open a document", level=3,
+                              reason="User approval required", args={"goal": "Open a document"})
+        broker, _permissions, event = self.make_broker_with_pending(req)
+        req.created -= 121
+
+        self.assertFalse(broker.resolve(req.id, True))
+        self.assertIs(req.result, False)
+        self.assertTrue(event.is_set())
+        self.assertNotIn(req.id, broker._pending)
+
     def test_remembered_low_risk_grant_occurs_only_for_winning_resolution(self):
         req = ApprovalRequest(tool="fs.write", summary="Write a file", level=2,
                               reason="User approval required")
