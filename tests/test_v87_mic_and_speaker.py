@@ -178,9 +178,9 @@ class SelfTestRobustness(PMCase):
                 out.write_bytes(b"x" * 3000)
                 return mock.Mock(stderr=b"")
 
-            with mock.patch.object(P, "bundled_piper", return_value="piper.exe"), \\
-                 mock.patch.object(P, "bundled", return_value=voices), \\
-                 mock.patch.object(voice, "piper_config", return_value="cleaned-voice.json"), \\
+            with mock.patch.object(P, "bundled_piper", return_value="piper.exe"), \
+                 mock.patch.object(P, "bundled", return_value=voices), \
+                 mock.patch.object(voice, "piper_config", return_value="cleaned-voice.json"), \
                  mock.patch.object(selftest.subprocess, "run", side_effect=synth):
                 ok, why = selftest._synth_piper("hello", out)
             self.assertTrue(ok, why)
