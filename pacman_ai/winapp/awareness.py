@@ -199,7 +199,7 @@ def window_info(hwnd) -> tuple[str, str, int]:
             size = wintypes.DWORD(520)
             path = ctypes.create_unicode_buffer(520)
             if k.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(size)):
-                exe = path.value.replace("/", "\\\\").rsplit("\\\\", 1)[-1]
+                exe = path.value.rsplit(chr(92), 1)[-1]
         finally:
             k.CloseHandle(h)
     return buf.value, exe, pid.value
