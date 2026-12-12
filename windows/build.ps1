@@ -51,7 +51,7 @@ Step "Tests"
 Push-Location "$Root\tests"
 & $vpy -m compileall -q "$Root\pacman_ai"
 if ($LASTEXITCODE -ne 0) { throw "A Pakman Python file does not compile (syntax error) - see the output above." }
-& $vpy -X faulthandler "$Root\windows\run_tests.py" test_quality test_systems test_v89_notifications test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline test_v88_profiles_and_voice_model test_v87_mic_and_speaker test_computer_agent test_agent_growth test_v87_providers test_v50_missions test_v95_win32_monitor_handles test_v103_win32_awareness_handles test_v96_windows_integrity_targets test_v97_seven_role_runtime test_v98_windows_desktop_boundaries test_v99_windows_sysinfo test_v101_mission_verification_scope test_v102_agent_workspaces test_v90_operator_missions test_v92_devices test_v91_device_inventory
+& $vpy -X faulthandler "$Root\windows\run_tests.py" test_quality test_systems test_v89_notifications test_v80_windows test_v81_voice_evolve test_v51_voice test_v78_voice_life test_v82_voice_pipeline test_v88_profiles_and_voice_model test_v87_mic_and_speaker test_computer_agent test_agent_growth test_v87_providers test_v50_missions test_v95_win32_monitor_handles test_v103_win32_awareness_handles test_v104_approval_atomic_resolution test_v96_windows_integrity_targets test_v97_seven_role_runtime test_v98_windows_desktop_boundaries test_v99_windows_sysinfo test_v101_mission_verification_scope test_v102_agent_workspaces test_v90_operator_missions test_v92_devices test_v91_device_inventory
 $testExit = $LASTEXITCODE
 Pop-Location
 if ($testExit -ne 0) { throw "Tests failed - not building. Fix the failures above (or send them to PacMan's author)." }
