@@ -140,19 +140,29 @@ class ApprovalBroker(Approver):
         return sum(1 for req_id in ids if self.resolve(req_id, False))
 
     def resolve(self, req_id: int, approve: bool, remember: bool = False) -> bool:
+        # Resolution is a one-way state transition. Keep the result assignment and
+        # event signal under the same lock so Approve and Emergency Stop cannot
+        # overwrite each other in the gap between reading the pending request and
+        # setting its result.
+        trusted_goal = ""
         with self._lock:
             item = self._pending.get(req_id)
-        if not item:
-            return False
-        req, ev = item
-        req.result, req.remember = approve, remember
-        if approve and remember and req.level <= 2:
-            self.permissions.grant(req.tool)
-        elif approve and remember and req.tool == "screen.agent" and req.level == 3:
-            goal = str((req.args or {}).get("goal", "")).strip()
-            if goal:
-                self.grant_task_trust(goal, 1800)
+            if not item:
+                return False
+            req, ev = item
+            if req.result is not None:
+                return False
+            req.result, req.remember = bool(approve), bool(remember)
+            if approve and remember and req.level <= 2:
+                self.permissions.grant(req.tool)
+            elif approve and remember and req.tool == "screen.agent" and req.level == 3:
+                trusted_goal = str((req.args or {}).get("goal", "")).strip()
+                if trusted_goal:
+                    key = self._task_key(trusted_goal)
+                    self._task_trust[key] = time.time() + 1800
+            ev.set()
         if self.audit:
-            self.audit.log("approval", id=req_id, tool=req.tool, approved=approve, remember=remember)
-        ev.set()
+            self.audit.log("approval", id=req_id, tool=req.tool, approved=bool(approve), remember=bool(remember))
+            if trusted_goal:
+                self.audit.log("screen_task_trusted", goal_hash=self._task_key(trusted_goal)[:16], ttl=1800)
         return True
