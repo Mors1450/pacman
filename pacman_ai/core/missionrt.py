@@ -387,17 +387,27 @@ class MissionRuntime:
 
     def reject(self, mid: int, step: int | None = None) -> str:
         mid = int(mid)
-        rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and (step is None or s["idx"] == int(step) or s["id"] == int(step))]
-        if not rows:
-            return f"Mission #{mid} has no step waiting for approval."
-        for s in rows:
-            self._set_step(s["id"], status=SS.SKIPPED, error="rejected by you", error_kind="rejected", ended=self.now())
-            self._journal(mid, s["id"], "rejected")
-        m = self._m(mid)
-        if m and m["status"] == MS.AWAITING_APPROVAL:
-            self._set_status(mid, MS.QUEUED)
+        with self._lock:
+            rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and
+                    (step is None or s["idx"] == int(step) or s["id"] == int(step))]
+            if not rows:
+                return f"Mission #{mid} has no step waiting for approval."
+            rejected = 0
+            for s in rows:
+                current = self._step(s["id"])
+                if not current or current["status"] != SS.AWAITING_APPROVAL:
+                    continue
+                self._set_step(s["id"], status=SS.SKIPPED, error="rejected by you", error_kind="rejected", ended=self.now())
+                self._journal(mid, s["id"], "rejected")
+                rejected += 1
+            m = self._m(mid)
+            queued = bool(m and m["status"] == MS.AWAITING_APPROVAL and
+                          not any(s["status"] == SS.AWAITING_APPROVAL for s in self._steps(mid)))
+            if queued:
+                self._set_status(mid, MS.QUEUED)
+        if queued:
             self._pump()
-        return f"Rejected {len(rows)} step(s) of mission #{mid}. Nothing was done for them."
+        return f"Rejected {rejected} step(s) of mission #{mid}. Nothing was done for them."
 
     def resolve(self, mid: int, step: int, action: str) -> str:
         """For an 'uncertain' step (interrupted mid-flight): the user checked and says done / retry / skip."""
