@@ -7,7 +7,18 @@ continues through Guardian, approvals, audit and Emergency Stop.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import wraps
+import threading
 from typing import Iterable
+
+
+def _synchronized(method):
+    """Serialize access to a MissionGraph, including nested scheduler operations."""
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapped
 
 
 @dataclass(frozen=True)
@@ -84,6 +95,7 @@ class MissionGraph:
     TERMINAL = frozenset({"done", "failed", "cancelled", "blocked"})
 
     def __init__(self, tasks: Iterable[AgentTask], max_concurrency: int = 3):
+        self._lock = threading.RLock()
         if not 1 <= int(max_concurrency) <= 5:
             raise ValueError("max_concurrency must be between 1 and 5")
         self.max_concurrency = int(max_concurrency)
@@ -133,6 +145,7 @@ class MissionGraph:
         for task_id in self.tasks:
             visit(task_id)
 
+    @_synchronized
     def refresh_dependencies(self) -> int:
         """Block descendants of failed/cancelled work and release them after dependencies recover."""
         changed = 0
@@ -148,6 +161,7 @@ class MissionGraph:
                 changed += 1
         return changed
 
+    @_synchronized
     def ready(self) -> list[AgentTask]:
         """Return dependency-satisfied tasks while respecting the concurrency ceiling."""
         self.refresh_dependencies()
@@ -164,6 +178,7 @@ class MissionGraph:
         ]
         return ready[:slots]
 
+    @_synchronized
     def start(self, task_id: str) -> AgentTask:
         task = self._get(task_id)
         if task.status != "queued":
@@ -174,6 +189,7 @@ class MissionGraph:
         task.attempts += 1
         return task
 
+    @_synchronized
     def finish(self, task_id: str, *, ok: bool, result: str = "", evidence: Iterable[str] = (), error: str = "") -> AgentTask:
         task = self._get(task_id)
         if task.status != "running":
@@ -184,6 +200,7 @@ class MissionGraph:
         task.status = "done" if ok else "failed"
         return task
 
+    @_synchronized
     def begin_verification(self, task_id: str) -> AgentTask:
         """Move completed work into verification without treating the worker's claim as proof."""
         task = self._get(task_id)
@@ -192,6 +209,7 @@ class MissionGraph:
         task.status = "verifying"
         return task
 
+    @_synchronized
     def verify(self, task_id: str, *, passed: bool, evidence: Iterable[str] = (),
                warning: str = "") -> AgentTask:
         """Record an independent verification decision and its evidence."""
@@ -207,6 +225,7 @@ class MissionGraph:
             task.warnings = tuple((*task.warnings, task.error))[-20:]
         return task
 
+    @_synchronized
     def retry(self, task_id: str) -> AgentTask:
         task = self._get(task_id)
         if task.status not in {"failed", "interrupted"}:
@@ -218,6 +237,7 @@ class MissionGraph:
         task.status, task.error = "queued", ""
         return task
 
+    @_synchronized
     def cancel_pending(self) -> int:
         """Cancel queued work; running workers must receive cancellation from the host runtime."""
         count = 0
@@ -228,6 +248,7 @@ class MissionGraph:
         self.refresh_dependencies()
         return count
 
+    @_synchronized
     def handoff(self, task_id: str, *, inputs: Iterable[dict] = (), expected_output: str = "text",
                 warnings: Iterable[str] = (), confidence: float | None = None) -> AgentTask:
         """Attach a bounded, serializable handoff without granting new tool permissions."""
@@ -251,6 +272,7 @@ class MissionGraph:
             task.confidence = value
         return task
 
+    @_synchronized
     def snapshot(self) -> dict:
         return {
             "max_concurrency": self.max_concurrency,
