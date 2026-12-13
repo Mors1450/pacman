@@ -318,12 +318,14 @@ class MissionRuntime:
         if m["status"] in MS.TERMINAL:
             return f"Mission #{mid} is already {m['status']}."
         with self._lock:
+            # Serialize grant revocation with approve(): once cancellation wins this lock,
+            # no concurrent approval can create a fresh grant for the cancelled mission.
             self._cancel.setdefault(mid, threading.Event()).set()
             tid = self._tasks.get(mid)
             worker = self._threads.get(mid)
+            self.grants.revoke_scope(f"mission:{mid}:")
         if tid:
             self.board.cancel(tid)
-        self.grants.revoke_scope(f"mission:{mid}:")
         if not (worker and worker.is_alive()):
             self._finish_cancelled(mid, reason)
         return f"Mission #{mid} cancelled."
@@ -350,22 +352,38 @@ class MissionRuntime:
     # ------------------------------------------------------------------ user decisions (never exposed as model tools)
     def approve(self, mid: int, step: int | None = None, ttl: float | None = None, by: str = "user") -> str:
         mid = int(mid)
-        rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and (step is None or s["idx"] == int(step) or s["id"] == int(step))]
-        if not rows:
-            return f"Mission #{mid} has no step waiting for approval" + (f" at {step}." if step else ".")
-        if self.guardian.estopped:
-            return "Emergency stop is active - say 'resume' first."
-        ttl = float(ttl if ttl is not None else self.cfg.get("missions.approval_ttl", 900))
-        for s in rows:
-            spec = ActionSpec.from_dict(json.loads(s["spec"]))
-            g = self.grants.issue(spec.tool, spec.args, f"mission:{mid}:step:{s['id']}", ttl, by)
-            self._set_step(s["id"], status=SS.PENDING, error="", error_kind="")
-            self._journal(mid, s["id"], "approved", grant=g.id, tool=spec.tool, expires_in=round(ttl))
-        m = self._m(mid)
-        if m and m["status"] == MS.AWAITING_APPROVAL:
-            self._set_status(mid, MS.QUEUED)
+        # Approval creation and the cancellation/estop transition share _lock. This
+        # closes the window where revoke_scope() could run just before issue().
+        with self._lock:
+            m = self._m(mid)
+            if not m or m["status"] in MS.TERMINAL or self._cancel.get(mid, threading.Event()).is_set():
+                return f"Mission #{mid} is no longer awaiting approval."
+            if self.guardian.estopped:
+                return "Emergency stop is active - say 'resume' first."
+            rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and
+                    (step is None or s["idx"] == int(step) or s["id"] == int(step))]
+            if not rows:
+                return f"Mission #{mid} has no step waiting for approval" + (f" at {step}." if step else ".")
+            ttl = float(ttl if ttl is not None else self.cfg.get("missions.approval_ttl", 900))
+            for s in rows:
+                # Re-read the step under the same lock: a reject/cancel may have won
+                # after the initial UI snapshot was rendered.
+                current = self._step(s["id"])
+                if not current or current["status"] != SS.AWAITING_APPROVAL:
+                    continue
+                spec = ActionSpec.from_dict(json.loads(current["spec"]))
+                g = self.grants.issue(spec.tool, spec.args, f"mission:{mid}:step:{s['id']}", ttl, by)
+                self._set_step(s["id"], status=SS.PENDING, error="", error_kind="")
+                self._journal(mid, s["id"], "approved", grant=g.id, tool=spec.tool, expires_in=round(ttl))
+            m = self._m(mid)
+            queued = bool(m and m["status"] == MS.AWAITING_APPROVAL and
+                          any(s["status"] == SS.PENDING for s in self._steps(mid)))
+            if queued:
+                self._set_status(mid, MS.QUEUED)
+        if queued:
             self._pump()
-        return f"Approved {len(rows)} step(s) of mission #{mid} (valid {int(ttl // 60)} min, exact arguments only)."
+        approved = len(rows)
+        return f"Approved {approved} step(s)) of mission #{mid} (valid {int(ttl // 60)} min, exact arguments only)."
 
     def reject(self, mid: int, step: int | None = None) -> str:
         mid = int(mid)
