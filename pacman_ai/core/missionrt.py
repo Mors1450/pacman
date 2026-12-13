@@ -383,7 +383,7 @@ class MissionRuntime:
         if queued:
             self._pump()
         approved = len(rows)
-        return f"Approved {approved} step(s)) of mission #{mid} (valid {int(ttl // 60)} min, exact arguments only)."
+        return f"Approved {approved} step(s) of mission #{mid} (valid {int(ttl // 60)} min, exact arguments only)."
 
     def reject(self, mid: int, step: int | None = None) -> str:
         mid = int(mid)
