@@ -190,7 +190,7 @@ class MissionRuntime:
 
     # ------------------------------------------------------------------ restart recovery
     # ------------------------------------------------------------------ the seven-role graph (core/agent_team.py)
-    _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "queued", SS.RUNNING: "running", SS.VERIFYING: "done",
+    _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "queued", SS.RUNNING: "running", SS.VERIFYING: "verifying",
                      SS.DONE: "done", SS.FAILED: "failed", SS.SKIPPED: "failed", SS.CANCELLED: "cancelled", SS.UNCERTAIN: "interrupted"}
 
     def _graph_tasks(self, m: dict, rows: list[dict] | None = None, specs: list[ActionSpec] | None = None) -> list:
@@ -204,7 +204,8 @@ class MissionRuntime:
             tasks.append(AgentTask(id=str(r["idx"]), role=role, objective=spec.label()[:500], depends_on=tuple(str(d) for d in spec.depends_on),
                                    status=self._GRAPH_STATUS.get(r["status"], "queued"), attempts=int(r["attempts"] or 0),
                                    max_attempts=spec.max_retries + 1, result=str(r.get("result") or ""), error=str(r.get("error") or ""),
-                                   retry_safe=spec.idempotent is True))
+                                   retry_safe=spec.idempotent is True,
+                                   requires_verification=(spec.kind != "delegate" or spec.verify is not None)))
         return tasks
 
     def graph(self, mid: int):
