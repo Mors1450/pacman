@@ -114,7 +114,7 @@ class MissionGraph:
                 raise ValueError(f"task {task.id} max_attempts must be positive")
             if not isinstance(task.requires_verification, bool):
                 raise ValueError(f"task {task.id} requires_verification must be a boolean")
-            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled", "blocked", "verifying"}:
+            if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled", "blocked", "verifying", "awaiting_approval"}:
                 raise ValueError(f"task {task.id} has invalid status: {task.status}")
             self.tasks[task.id] = task
         self._validate_dependencies()
