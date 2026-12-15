@@ -44,6 +44,22 @@ class AgentWorkspaceTests(unittest.TestCase):
             self.assertIn("outside", scope._path_problem({"path": str(root / "agents" / "research_agent" / "private.txt")}))
             self.assertIn("YOUR PERSISTENT WORKSPACE", scope.prompt_block())
 
+    def test_scope_checks_common_path_parameter_aliases(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(12)
+            paths = manager.agent_paths(root, "software_engineer")
+            scope = Scope(get("software_engineer"), paths=paths, workspace=str(root))
+            allowed = Path(paths[0]) / "project"
+            denied = root / "agents" / "research_agent" / "private.txt"
+
+            for key in ("file_path", "directory", "dir", "working_dir", "working_directory",
+                        "project_path", "repo_path", "target_path", "source_path",
+                        "destination_path", "input_path", "output_path", "folder_path"):
+                with self.subTest(key=key):
+                    self.assertEqual(scope._path_problem({key: str(allowed)}), "")
+                    self.assertIn("outside", scope._path_problem({key: str(denied)}))
+
     def test_unknown_agent_and_invalid_mission_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = Workspaces(temp)
