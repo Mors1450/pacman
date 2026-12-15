@@ -243,11 +243,11 @@ class SevenRoleRuntimeTests(unittest.TestCase):
 
     def test_required_verification_blocks_dependents_until_independent_check(self):
         graph = MissionGraph([
-            AgentTask("build", "software_engineer", "Make a change"),
+            AgentTask("build", "software_engineer", "Make a change", requires_verification=True),
             AgentTask("review", "verification_agent", "Independently verify the change", ("build",)),
         ], max_concurrency=1)
         graph.start("build")
-        graph.finish("build", ok=True, result="Worker reports success", requires_verification=True)
+        graph.finish("build", ok=True, result="Worker reports success")
 
         self.assertEqual(graph.tasks["build"].status, "verifying")
         self.assertEqual(graph.ready(), [])
@@ -258,7 +258,7 @@ class SevenRoleRuntimeTests(unittest.TestCase):
 
     def test_failed_required_verification_blocks_dependents(self):
         graph = MissionGraph([
-            AgentTask("build", "software_engineer", "Make a change"),
+            AgentTask("build", "software_engineer", "Make a change", requires_verification=True),
             AgentTask("deploy", "windows_operator", "Perform dependent action", ("build",)),
         ], max_concurrency=1)
         graph.start("build")
@@ -268,6 +268,24 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         self.assertEqual(graph.tasks["build"].status, "failed")
         self.assertEqual(graph.ready(), [])
         self.assertEqual(graph.tasks["deploy"].status, "blocked")
+
+    def test_verification_requirement_survives_checkpoint_restore(self):
+        graph = MissionGraph([
+            AgentTask("build", "software_engineer", "Make a change", requires_verification=True),
+        ])
+        restored = MissionGraph.from_snapshot(graph.snapshot())
+        self.assertTrue(restored.tasks["build"].requires_verification)
+        restored.start("build")
+        restored.finish("build", ok=True, result="Worker reports success")
+        self.assertEqual(restored.tasks["build"].status, "verifying")
+
+    def test_verification_requirement_rejects_non_boolean_override(self):
+        graph = MissionGraph([
+            AgentTask("build", "software_engineer", "Make a change", requires_verification=True),
+        ])
+        graph.start("build")
+        with self.assertRaisesRegex(TypeError, "boolean"):
+            graph.finish("build", ok=True, requires_verification="false")
 
 
 if __name__ == "__main__":
