@@ -22,6 +22,12 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         self.assertEqual(verifying.status, "verifying")
         self.assertTrue(verifying.requires_verification)
 
+        parked_row = {"idx": 1, "status": SS.AWAITING_APPROVAL, "attempts": 0, "result": "", "error": ""}
+        parked = runtime._graph_tasks({"specialist": "software_engineer"}, rows=[parked_row], specs=[spec])[0]
+        parked_graph = MissionGraph([parked], max_concurrency=1)
+        self.assertEqual(parked.status, "awaiting_approval")
+        self.assertEqual(parked_graph.ready(), [])
+
     def test_registry_contains_the_seven_defined_roles(self):
         self.assertEqual(len(ROLE_MANIFESTS), 7)
         self.assertEqual(
