@@ -2,9 +2,26 @@ import unittest
 import threading
 
 from pacman_ai.core.agent_team import AgentTask, MissionGraph, ROLE_MANIFESTS, role_for_choice
+from pacman_ai.core.actions import ActionSpec, StepState as SS
+from pacman_ai.core.missionrt import MissionRuntime
 
 
 class SevenRoleRuntimeTests(unittest.TestCase):
+    def test_mission_runtime_preserves_verification_in_graph_contract(self):
+        runtime = object.__new__(MissionRuntime)
+        spec = ActionSpec.from_dict({
+            "tool": "fs.write",
+            "verify": {"kind": "builtin"},
+        })
+
+        queued = runtime._graph_tasks({"specialist": "software_engineer"}, specs=[spec])[0]
+        self.assertTrue(queued.requires_verification)
+
+        row = {"idx": 1, "status": SS.VERIFYING, "attempts": 1, "result": "written", "error": ""}
+        verifying = runtime._graph_tasks({"specialist": "software_engineer"}, rows=[row], specs=[spec])[0]
+        self.assertEqual(verifying.status, "verifying")
+        self.assertTrue(verifying.requires_verification)
+
     def test_registry_contains_the_seven_defined_roles(self):
         self.assertEqual(len(ROLE_MANIFESTS), 7)
         self.assertEqual(
