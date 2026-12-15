@@ -190,14 +190,16 @@ class MissionGraph:
         return task
 
     @_synchronized
-    def finish(self, task_id: str, *, ok: bool, result: str = "", evidence: Iterable[str] = (), error: str = "") -> AgentTask:
+    def finish(self, task_id: str, *, ok: bool, result: str = "", evidence: Iterable[str] = (),
+               error: str = "", requires_verification: bool = False) -> AgentTask:
+        """Record worker completion; optionally keep dependencies blocked pending independent verification."""
         task = self._get(task_id)
         if task.status != "running":
             raise ValueError(f"task {task_id} is not running")
         task.result = str(result)[:20000]
         task.evidence = tuple(str(item)[:500] for item in evidence)[:20]
         task.error = str(error)[:2000]
-        task.status = "done" if ok else "failed"
+        task.status = ("verifying" if requires_verification else "done") if ok else "failed"
         return task
 
     @_synchronized
