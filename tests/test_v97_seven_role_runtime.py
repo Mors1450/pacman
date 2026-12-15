@@ -241,5 +241,34 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         self.assertEqual(graph.tasks["next"].status, "queued")
 
 
+    def test_required_verification_blocks_dependents_until_independent_check(self):
+        graph = MissionGraph([
+            AgentTask("build", "software_engineer", "Make a change"),
+            AgentTask("review", "verification_agent", "Independently verify the change", ("build",)),
+        ], max_concurrency=1)
+        graph.start("build")
+        graph.finish("build", ok=True, result="Worker reports success", requires_verification=True)
+
+        self.assertEqual(graph.tasks["build"].status, "verifying")
+        self.assertEqual(graph.ready(), [])
+        self.assertEqual(graph.tasks["review"].status, "queued")
+
+        graph.verify("build", passed=True, evidence=["fresh test run passed"])
+        self.assertEqual([task.id for task in graph.ready()], ["review"])
+
+    def test_failed_required_verification_blocks_dependents(self):
+        graph = MissionGraph([
+            AgentTask("build", "software_engineer", "Make a change"),
+            AgentTask("deploy", "windows_operator", "Perform dependent action", ("build",)),
+        ], max_concurrency=1)
+        graph.start("build")
+        graph.finish("build", ok=True, result="Worker reports success", requires_verification=True)
+        graph.verify("build", passed=False, evidence=["expected output missing"])
+
+        self.assertEqual(graph.tasks["build"].status, "failed")
+        self.assertEqual(graph.ready(), [])
+        self.assertEqual(graph.tasks["deploy"].status, "blocked")
+
+
 if __name__ == "__main__":
     unittest.main()
