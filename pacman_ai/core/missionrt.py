@@ -190,7 +190,7 @@ class MissionRuntime:
 
     # ------------------------------------------------------------------ restart recovery
     # ------------------------------------------------------------------ the seven-role graph (core/agent_team.py)
-    _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "queued", SS.RUNNING: "running", SS.VERIFYING: "verifying",
+    _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "awaiting_approval", SS.RUNNING: "running", SS.VERIFYING: "verifying",
                      SS.DONE: "done", SS.FAILED: "failed", SS.SKIPPED: "failed", SS.CANCELLED: "cancelled", SS.UNCERTAIN: "interrupted"}
 
     def _graph_tasks(self, m: dict, rows: list[dict] | None = None, specs: list[ActionSpec] | None = None) -> list:
