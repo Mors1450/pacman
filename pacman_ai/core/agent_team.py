@@ -87,6 +87,7 @@ class AgentTask:
     expected_output: str = "text"
     warnings: tuple[str, ...] = ()
     confidence: float | None = None
+    requires_verification: bool = False
 
 
 class MissionGraph:
@@ -111,6 +112,8 @@ class MissionGraph:
                 raise ValueError(f"task {task.id} has an empty objective")
             if task.max_attempts < 1:
                 raise ValueError(f"task {task.id} max_attempts must be positive")
+            if not isinstance(task.requires_verification, bool):
+                raise ValueError(f"task {task.id} requires_verification must be a boolean")
             if task.status not in {"queued", "running", "interrupted", "done", "failed", "cancelled", "blocked", "verifying"}:
                 raise ValueError(f"task {task.id} has invalid status: {task.status}")
             self.tasks[task.id] = task
@@ -191,15 +194,18 @@ class MissionGraph:
 
     @_synchronized
     def finish(self, task_id: str, *, ok: bool, result: str = "", evidence: Iterable[str] = (),
-               error: str = "", requires_verification: bool = False) -> AgentTask:
-        """Record worker completion; optionally keep dependencies blocked pending independent verification."""
+               error: str = "", requires_verification: bool | None = None) -> AgentTask:
+        """Record worker completion; keep dependencies blocked when the task requires independent verification."""
         task = self._get(task_id)
         if task.status != "running":
             raise ValueError(f"task {task_id} is not running")
+        if requires_verification is not None and not isinstance(requires_verification, bool):
+            raise TypeError("requires_verification must be a boolean")
+        verify_required = task.requires_verification if requires_verification is None else requires_verification
         task.result = str(result)[:20000]
         task.evidence = tuple(str(item)[:500] for item in evidence)[:20]
         task.error = str(error)[:2000]
-        task.status = ("verifying" if requires_verification else "done") if ok else "failed"
+        task.status = ("verifying" if verify_required else "done") if ok else "failed"
         return task
 
     @_synchronized
@@ -287,7 +293,8 @@ class MissionGraph:
                  "correlation_id": task.correlation_id,
                  "inputs": [dict(item) for item in task.inputs],
                  "expected_output": task.expected_output,
-                 "warnings": list(task.warnings), "confidence": task.confidence}
+                 "warnings": list(task.warnings), "confidence": task.confidence,
+                 "requires_verification": task.requires_verification}
                 for task in self.tasks.values()
             ],
         }
@@ -322,6 +329,7 @@ class MissionGraph:
                 expected_output=str(item.get("expected_output", "text")),
                 warnings=tuple(str(value)[:500] for value in item.get("warnings", [])[:20]),
                 confidence=(float(item["confidence"]) if isinstance(item.get("confidence"), (int, float)) and 0 <= float(item["confidence"]) <= 1 else None),
+                requires_verification=item.get("requires_verification") is True,
             ))
         return cls(restored, max_concurrency=int(snapshot.get("max_concurrency", 3)))
 
