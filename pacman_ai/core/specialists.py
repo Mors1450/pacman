@@ -30,7 +30,10 @@ GLOBAL_DENY = ("mission.*", "plan.*", "autopilot.*", "bg.start", "agent.*", "op.
                "self.*", "evolve.*", "selftrain.*", "plugin.*", "skillpack.install", "vault.*", "memory.add", "memory.forget",
                "memory.correct", "pacman.quit", "estop.*", "mode.set", "alias.set")
 
-PATH_KEYS = ("path", "src", "dst", "folder", "root", "file", "cwd", "filename")
+PATH_KEYS = ("path", "src", "dst", "folder", "root", "file", "cwd", "filename",
+             "file_path", "directory", "dir", "working_dir", "working_directory",
+             "project_path", "repo_path", "target_path", "source_path",
+             "destination_path", "input_path", "output_path", "folder_path")
 URL_KEYS = ("url", "link", "site", "domain")
 
 
