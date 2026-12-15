@@ -27,6 +27,9 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         parked_graph = MissionGraph([parked], max_concurrency=1)
         self.assertEqual(parked.status, "awaiting_approval")
         self.assertEqual(parked_graph.ready(), [])
+        restored_parked = MissionGraph.from_snapshot(parked_graph.snapshot())
+        self.assertEqual(restored_parked.tasks["1"].status, "awaiting_approval")
+        self.assertEqual(restored_parked.ready(), [])
 
     def test_registry_contains_the_seven_defined_roles(self):
         self.assertEqual(len(ROLE_MANIFESTS), 7)
