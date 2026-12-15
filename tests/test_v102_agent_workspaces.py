@@ -60,6 +60,24 @@ class AgentWorkspaceTests(unittest.TestCase):
                     self.assertEqual(scope._path_problem({key: str(allowed)}), "")
                     self.assertIn("outside", scope._path_problem({key: str(denied)}))
 
+    def test_scope_rejects_traversal_and_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(13)
+            paths = manager.agent_paths(root, "software_engineer")
+            scope = Scope(get("software_engineer"), paths=paths, workspace=str(root))
+            own = Path(paths[0])
+            private = root / "agents" / "research_agent"
+            traversal = own / ".." / "research_agent" / "private.txt"
+            self.assertIn("outside", scope._path_problem({"path": str(traversal)}))
+
+            link = own / "external"
+            try:
+                link.symlink_to(private, target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            self.assertIn("outside", scope._path_problem({"path": str(link / "private.txt")}))
+
     def test_unknown_agent_and_invalid_mission_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = Workspaces(temp)
