@@ -153,6 +153,25 @@ class BackgroundRunner:
         with self._lock:
             return [dict(job) for job in sorted(self.jobs.values(), key=lambda item: item["id"])[-30:]]
 
+    def review(self, bid: int, action: str) -> int | None:
+        """The user's decision on a job that was interrupted (Pakman closed or crashed while it ran) or failed/cancelled:
+        'rerun' starts it again as a NEW job (only ever on this explicit click - never automatically, it may have half-finished);
+        'dismiss' files it away. Returns the new job id for a rerun."""
+        if self.db is None:
+            raise ValueError("background jobs aren't stored on this setup")
+        row = self.db.one("SELECT * FROM background_jobs WHERE id=?", (int(bid),))
+        if not row:
+            raise ValueError("that background job is gone")
+        if row["status"] not in ("interrupted", "failed", "cancelled"):
+            raise ValueError(f"that job is {row['status']}; only stopped or failed jobs can be reviewed")
+        if action == "dismiss":
+            self.db.run("UPDATE background_jobs SET status='dismissed' WHERE id=?", (int(bid),))
+            return None
+        if action == "rerun":
+            self.db.run("UPDATE background_jobs SET status='rerun' WHERE id=?", (int(bid),))
+            return self.start(str(row["prompt"]), source=str(row["source"] or "user"))
+        raise ValueError("choose rerun or dismiss")
+
     def _on_event(self, ev: dict) -> None:
         if ev.get("kind") == "estop":
             self.cancel_queued("Emergency Stop")

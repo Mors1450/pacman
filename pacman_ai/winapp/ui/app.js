@@ -968,7 +968,15 @@ async function loadSchedule(){
   let d; try{ d=await api('/api/app/schedule') }catch(e){ return }
   const box=$('sc-list'); clear(box);
   for(const r of d.running){ const x=el('div','secrow'); x.append(el('div',null,'Working now: '+r.prompt)); const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ await runTool('bg.cancel',{id:String(r.id)},$('sc-msg')); loadSchedule() }; x.append(c); box.append(x) }
-  if(!d.jobs.length && !d.running.length) box.append(el('div','dim small','Nothing scheduled.'));
+  for(const r of d.queued||[]){ const x=el('div','secrow'); x.append(el('div',null,'Waiting to start: '+r.prompt)); const c=el('button','mini ghost','Cancel');
+    c.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'bg_cancel',id:r.id}) }catch(e){ toast(e.message) } loadSchedule() }; x.append(c); box.append(x) }
+  for(const r of d.review||[]){ const x=el('div','secrow warnrow'); const t=el('div');
+    t.append(el('div',null,'Stopped part-way: '+r.prompt), el('div','dim small','Pakman closed while this was running, so it may be half done. Check before running it again.'));
+    const again=el('button','mini','Run again'), drop=el('button','mini ghost','Dismiss');
+    again.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'bg_rerun',id:r.id}); toast('Started again.') }catch(e){ toast(e.message) } loadSchedule() };
+    drop.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'bg_dismiss',id:r.id}) }catch(e){ toast(e.message) } loadSchedule() };
+    x.append(t,again,drop); box.append(x) }
+  if(!d.jobs.length && !d.running.length && !(d.queued||[]).length && !(d.review||[]).length) box.append(el('div','dim small','Nothing scheduled.'));
   for(const r of d.jobs){ const x=el('div','secrow'); const t=el('div'); t.append(el('div',null,r.what), el('div','dim small',(r.repeats?'Repeats · ':'Once · ')+'next '+new Date(r.next*1000).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})+(r.kind==='reminder'?' · reminder':'')));
     const rm=el('button','mini ghost','Remove'); rm.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'remove',id:r.id}) }catch(e){ toast(e.message) } loadSchedule() }; x.append(t,rm); box.append(x) }
 }

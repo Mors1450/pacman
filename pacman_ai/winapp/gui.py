@@ -520,7 +520,11 @@ class GuiApi:
             rows.append({"id": j["id"], "kind": j["kind"], "name": str(j.get("name", ""))[:120], "spec": j["spec"],
                          "next": j.get("next_run"), "repeats": not str(j["spec"]).startswith("at:"),
                          "what": (j["payload"].get("prompt") or j["payload"].get("text") or j.get("name", ""))[:200]})
-        return {"jobs": rows, "running": [b for b in self.app.background.list() if b["status"] == "running"]}
+        bg = self.app.background.list()
+        pick = lambda st: [{"id": b["id"], "prompt": str(b["prompt"])[:200], "status": b["status"], "result": str(b.get("result") or "")[:200],
+                            "ended": b.get("ended")} for b in bg if b["status"] in st]          # noqa: E731
+        return {"jobs": rows, "running": [b for b in bg if b["status"] == "running"], "queued": pick(("queued",)),
+                "review": pick(("interrupted",))}
 
     def schedule_action(self, b: dict) -> dict:
         a, act = self.app, str(b.get("action") or "")
@@ -542,6 +546,12 @@ class GuiApi:
             if not what:
                 raise ValueError("say what Pakman should do")
             return {"ok": True, "id": a.background.start(what[:500], source="user")}
+        if act in ("bg_rerun", "bg_dismiss"):                      # the user's own click on an interrupted job
+            new = a.background.review(int(b.get("id")), act[3:])
+            a.audit.log("background_review", id=int(b.get("id")), action=act[3:], new_id=new)
+            return {"ok": True, "id": new}
+        if act == "bg_cancel":
+            return {"ok": bool(a.background.cancel(int(b.get("id"))))}
         raise ValueError("unknown schedule action")
 
     def opmissions_view(self) -> dict:

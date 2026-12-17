@@ -138,6 +138,23 @@ class BackgroundQueueTests(unittest.TestCase):
         self.assertEqual(ran, ["first"])                                               # "second" never ran
         runner.shutdown()
 
+    def test_interrupted_job_runs_again_only_when_the_user_says_so(self):
+        self.db.run("INSERT INTO background_jobs(prompt,source,status,created) VALUES(?,?,?,?)",
+                    ("half done thing", "user", "running", time.time()))
+        runner = BackgroundRunner(self.orch, self.board, self.bus, None, db=self.db)
+        self.assertEqual(runner.resume_queued(), 0)                              # never on its own
+        with self.assertRaises(ValueError):
+            runner.review(1, "launch")
+        new = runner.review(1, "rerun")                                           # the user's click
+        self.assertNotEqual(new, 1)
+        self.wait_for(runner, new, "done")
+        self.assertEqual(next(x for x in runner.list() if x["id"] == 1)["status"], "rerun")
+        with self.assertRaises(ValueError):
+            runner.review(1, "rerun")                                             # can't run the same review twice
+        with self.assertRaises(ValueError):
+            runner.review(new, "dismiss")                                         # a finished job isn't up for review
+        runner.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()
