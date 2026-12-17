@@ -334,7 +334,7 @@ class Memory:
         from pathlib import Path as _P
         from ..util import redact
         rows = self._live(limit=100000)
-        items = [{"id": r["id"], "kind": r["kind"], "text": redact(str(r["text"])), "tags": r.get("tags") or "",
+        items = [{"id": r["id"], "kind": r["kind"], "text": redact(str(r["text"])), "tags": redact(str(r.get("tags") or "")),
                   "importance": r.get("importance"), "saved": time.strftime("%Y-%m-%d %H:%M", time.localtime(r["ts"] or 0)),
                   "expires": (time.strftime("%Y-%m-%d", time.localtime(r["expires"])) if r.get("expires") else None)} for r in rows]
         base = _P(folder) if folder else (_P.home() / "Downloads")
