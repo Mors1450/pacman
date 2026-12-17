@@ -222,6 +222,17 @@ class NotepadRoundTrip(unittest.TestCase):
         # UI Automation reads the real window in front: Notepad's own menu, grounded (not guessed from pixels)
         from pacman_ai.winapp import uia
         nodes = uia.nodes(seconds=20)
+        stolen = []
+        for _ in range(2):            # another window (e.g. a console that a background process opened) may take focus in between:
+            fg = self.d.foreground()  # record which one, bring Notepad back and read again; the File-menu check itself is unchanged
+            if fg == int(hwnd) and any(n["role"] == "menu item" and n["name"] == "File" for n in nodes):
+                break
+            if fg != int(hwnd):
+                stolen.append(f"{fg}:{self.d._proc_name(fg)}")
+            self.d.focus(self.name, wait=5)
+            nodes = uia.nodes(seconds=20)
+        if stolen:
+            print(f"\nNOTE: focus was taken from Notepad by {stolen} during the UIA read")
         self.assertTrue(any(n["role"] == "menu item" and n["name"] == "File" for n in nodes),
                         f"UIA didn't see Notepad's File menu: {[(n['role'], n['name']) for n in nodes][:20]}; why: {uia.last_error!r}; "
                         f"foreground={self.d.foreground()} notepad={int(hwnd)}; raw tree:\n{uia.debug_tree()}")

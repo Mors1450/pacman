@@ -43,6 +43,15 @@ class Pure(unittest.TestCase):
             self.assertIn("isn't a file", F.check(os.path.join(d, "missing.txt")))
 
 
+class ModulePath(unittest.TestCase):
+    def test_pwsh7_module_folders_are_dropped_for_windows_powershell(self):
+        from pacman_ai.winapp import winps
+        v = (r"C:\Users\me\Documents\PowerShell\Modules;C:\Program Files\PowerShell\Modules;c:\program files\powershell\7\Modules;"
+             r"C:\Program Files\WindowsPowerShell\Modules;C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules;C:\Modules\az")
+        self.assertEqual(winps.windows_ps_module_path(v).split(";"),
+                         [r"C:\Program Files\WindowsPowerShell\Modules", r"C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules", r"C:\Modules\az"])
+
+
 @unittest.skipUnless(os.name == "nt", "reads real Authenticode signatures and NTFS streams")
 class RealWindows(unittest.TestCase):
     def test_notepad_is_signed_by_microsoft(self):

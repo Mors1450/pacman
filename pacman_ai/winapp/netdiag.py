@@ -66,7 +66,7 @@ def gather(runner=None) -> dict:
         facts["errors"].append(f"adapters: {e}")
     try:
         out = (runner or subprocess.run)(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=10,
-                                         errors="replace").stdout
+                                         errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         facts["wifi"] = parse_wlan(out)
     except (OSError, subprocess.SubprocessError):
         pass

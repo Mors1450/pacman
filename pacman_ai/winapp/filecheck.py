@@ -116,5 +116,5 @@ def check(path: str, runner=None) -> str:
             from . import winps
             sig = winps.run_json(SIG_PS, {"path": str(p)}, timeout=30, runner=runner) or {}
         except (RuntimeError, OSError, ValueError) as e:
-            sig = {"status": f"couldn't be read ({type(e).__name__})"}
+            sig = {"status": f"couldn't be read ({str(e)[:120] or type(e).__name__})"}
     return explain(p.name, p.stat().st_size, digest, read_zone(str(p)), sig)

@@ -50,6 +50,17 @@ class FakeReg:
 
 
 class StartupLogic(unittest.TestCase):
+    def setUp(self):
+        """The fake registry is the whole picture: point both Startup folders at empty temp folders, so items the test PC
+        really has (e.g. CI's all-users 'Service Fabric' shortcut) don't leak in."""
+        import tempfile
+        from unittest import mock
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        p = mock.patch.dict(os.environ, {"APPDATA": os.path.join(d, "u"), "ProgramData": os.path.join(d, "m")})
+        p.start()
+        self.addCleanup(p.stop)
+
     def reg(self):
         return FakeReg({("HKCU", S.RUN): {"Discord": r"C:\Users\me\AppData\Local\Discord\Update.exe --processStart Discord.exe",
                                           "Spotify": r"C:\Users\me\AppData\Roaming\Spotify\Spotify.exe /minimized"},

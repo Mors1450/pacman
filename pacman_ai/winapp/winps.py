@@ -19,6 +19,16 @@ PRELUDE = ("$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyCont
            f"$A = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:{ENV})) | ConvertFrom-Json; ")
 
 
+def windows_ps_module_path(value: str) -> str:
+    """Drop PowerShell 7 module folders from PSModulePath. When Pakman is started from a pwsh window (or CI), powershell.exe 5.1
+    inherits pwsh's module paths and then fails to load its own built-in modules, e.g. Microsoft.PowerShell.Security
+    (Get-AuthenticodeSignature). Windows PowerShell's own folders contain 'WindowsPowerShell' and are kept."""
+    import re
+    parts = [p for p in str(value or "").split(";") if p]                   # Windows separator
+    keep = [p for p in parts if not re.search(r"[\\/](?:powershell)[\\/]", p, re.I) or re.search(r"windowspowershell", p, re.I)]
+    return ";".join(keep)
+
+
 def need_windows() -> None:
     if os.name != "nt":
         raise RuntimeError("this works in the Windows app only")
@@ -39,6 +49,8 @@ def run_json(script: str, args: dict | None = None, timeout: float = 30, runner=
     run = runner or subprocess.run
     env = dict(os.environ)
     env[ENV] = base64.b64encode(json.dumps(args or {}).encode("utf-8")).decode("ascii")
+    if env.get("PSModulePath"):
+        env["PSModulePath"] = windows_ps_module_path(env["PSModulePath"])
     try:
         r = run(argv_for(script), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                 env=env, creationflags=CREATE_NO_WINDOW)
