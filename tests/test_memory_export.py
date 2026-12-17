@@ -38,3 +38,21 @@ class MemoryExport(PMCase):
         self.assertTrue(r.ok, r.output)
         self.assertIn(str(Path(home) / "Downloads"), r.output)
         self.assertEqual(len(list((Path(home) / "Downloads").glob("Pakman memories *.json"))), 1)
+
+
+class LearningSwitches(PMCase):
+    def test_every_learning_switch_on_the_page_saves_and_is_read_by_the_code(self):
+        import re as _re
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        html = (Path(__file__).resolve().parents[1] / "pacman_ai" / "winapp" / "ui" / "index.html").read_text(encoding="utf-8")
+        keys = sorted(set(_re.findall(r'id="s-(learning\.[a-z_]+)"', html)))
+        self.assertGreaterEqual(len(keys), 6)
+        src = "".join(p.read_text(encoding="utf-8") for p in (Path(__file__).resolve().parents[1] / "pacman_ai").rglob("*.py")
+                      if p.name != "config.py")
+        for k in keys:
+            g.setting({"key": k, "value": False})
+            self.assertIs(app.cfg.get(k), False, k)
+            self.assertIn(k, src, f"{k} is a switch nobody reads (a fake toggle)")
