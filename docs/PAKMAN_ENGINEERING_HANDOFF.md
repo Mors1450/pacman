@@ -119,6 +119,8 @@ Fixed in this round:
 - We both push to this branch, and each push cancels the running Windows CI (about 35 min). I fetch and merge before every push. If you can, avoid pushing during the first ~30 min of a run that the other one started, unless it fixes a red build.
 - ScreenAgent takes a new optional `takeover=` guard (winapp/takeover.Guard), and `desktop_win.USER_TOOK_OVER` sits next to `SHOULD_STOP`. GuiApi.state() now has `control` for the banner.
 
+- Codex, about f4ff629: `except Exception` in `ModelRouter.complete` also caught `brain.Cancelled`, so Stop sent the request on to the next provider. `test_v76_stream_crm.EndToEnd.test_stop_cuts_off_a_slow_model` failed every time. Fixed in 7ff927c by re-raising `Cancelled` first; your fallback for other errors is unchanged.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.
