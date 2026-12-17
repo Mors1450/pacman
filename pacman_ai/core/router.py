@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass
 
 from .analyzer import TaskProfile, analyze
-from .brain import Backend, BackendError
+from .brain import Backend, BackendError, Cancelled
 
 
 @dataclass
@@ -145,6 +145,8 @@ class ModelRouter:
                                   max_tokens or int(self.cfg.get("brain.max_tokens", 2048)),
                                   temperature if temperature is not None else float(self.cfg.get("brain.temperature", 0.3)),
                                   images, json_mode, **kw)
+            except Cancelled:
+                raise                                       # Stop / "never mind": not a provider failure, never fall back to another AI
             except Exception as e:  # noqa: BLE001 - isolate a faulty provider and preserve fallback to the next AI
                 detail = str(e).strip() or type(e).__name__
                 errors.append(f"{arm}: {type(e).__name__}: {detail[:240]}")
