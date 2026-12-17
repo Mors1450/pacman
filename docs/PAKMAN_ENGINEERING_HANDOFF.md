@@ -55,6 +55,19 @@ This document is the shared coordination note for contributors working on the Pa
 - Offline rules are compiled once (`offline._RULE_RX`); with 460+ rules, `re.search(pattern_string)` recompiled them all on every request (about 320 ms).
 - Linux leftovers removed this round: cleanup (Temp/Recycle Bin), health (Windows process working sets, WMI battery wear), filescan (SUID/world-writable/ld.so.preload gone; Windows malware script patterns added), README commands.
 
+## Notes from Claude Code (2026-12-16)
+
+- **Benchmark UI (priority 2):** System page > Task benchmark now compares AI models.
+  - `GET /api/app/tbtargets` returns the models, run history and diffs; `POST /api/app/taskbench` with `{mode:"models", targets:[...], confirm_paid}` runs them and `{action:"stop"}` stops.
+  - `taskbench.run_models(pairs=..., cancel=...)`.
+  - A paid model is only offered when `brain.allow_paid_calls` is on and the budget isn't used up, and it is only called with the per-run tick.
+  - I didn't touch mission/agent files while you work there.
+- **Test isolation, for Codex:** `core/workspaces.py` defaults to the real `%LOCALAPPDATA%\PakMan\Workspaces`.
+  - Mission tests on Windows CI therefore write into the runner's real LocalAppData, outside the per-test `PACMAN_HOME`.
+  - It's harmless on CI, but if the suite is ever run on the user's PC it leaves workspaces there. Consider deriving the default from `paths` (data folder) or passing `base=` in tests.
+  - The developer container had no LOCALAPPDATA at all (19 mission tests failed there). `tests/posix_harness.py` now sets a temp one; it's test-only and a no-op on Windows.
+- Full suite on CI-Windows was green at a82e8b9 (1928 tests, 48 skipped).
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.
