@@ -1087,9 +1087,10 @@ $('pj-add').onclick=async()=>{ const title=$('pj-title').value.trim(); if(!title
 document.querySelector('[data-tab=projects]').addEventListener('click',loadProjects);
 
 // ---- Files: a real folder browser (changes go through the same tools + approvals as the assistant)
-let fbPath='', fbArm='';
+let fbPath='', fbArm='', fbSeq=0;
 function fmtSize(n){ return n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':n>=1e3?Math.round(n/1e3)+' KB':n+' B' }
-async function fbLoad(path){ let d; try{ d=await api('/api/app/files?path='+encodeURIComponent(path||'')) }catch(e){ $('f-out').textContent=e.message; return }
+async function fbLoad(path){ const seq=++fbSeq; let d; try{ d=await api('/api/app/files?path='+encodeURIComponent(path||'')) }catch(e){ if(seq===fbSeq) $('f-out').textContent=e.message; return }
+  if(seq!==fbSeq) return;                                    // a newer folder was asked for while this one loaded: keep the newer one
   fbPath=d.path; $('fb-path').textContent=d.path; $('f-path').value=d.path; $('fb-up').disabled=!d.parent; $('fb-up').onclick=()=>fbLoad(d.parent);
   const pl=$('fb-places'); clear(pl); for(const p of d.places){ const b=el('button','chip',p.split(/[\\/]/).pop()||p); b.onclick=()=>fbLoad(p); pl.append(b) }
   const box=$('fb-list'); clear(box); if(!d.items.length) box.append(el('div','dim small','Empty folder.'));
