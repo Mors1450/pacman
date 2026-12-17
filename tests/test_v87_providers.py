@@ -24,6 +24,29 @@ class ProviderRouting(PMCase):
         comp = app.router.complete([{"role": "user", "content": "hello"}], "system", hint="normal")
         self.assertEqual(comp.backend, "preferred_test")
 
+    def test_unexpected_provider_error_falls_back_to_next_ai(self):
+        app = self.make_app()
+
+        class Broken(Scripted):
+            kind, name = "local", "broken_test"
+            def complete(self, *args, **kwargs):
+                raise RuntimeError("unexpected adapter bug")
+
+        class Healthy(Scripted):
+            kind, name = "local", "healthy_test"
+
+        app.router.backends = {
+            "broken_test": Broken([]),
+            "healthy_test": Healthy(["healthy fallback"]),
+            "offline": app.router.backends["offline"],
+        }
+        app.cfg.set("brain.preferred_provider", "broken_test")
+        result = app.router.complete([{"role": "user", "content": "hello"}], "system", hint="normal")
+        self.assertEqual(result.backend, "healthy_test")
+        self.assertEqual(result.text, "healthy fallback")
+        self.assertTrue(any("RuntimeError" in item for item in app.router.last_errors))
+        self.assertEqual(app.router.stats["broken_test"]["failures"], 1)
+
     def test_provider_factories_are_registered_as_one_catalog(self):
         from pacman_ai.core.providers import default_provider_registry, ProviderRegistry
         from pacman_ai.core.brain import Backend
