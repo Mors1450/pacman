@@ -52,10 +52,38 @@ class AgentCenter(PMCase):
         self.assertEqual((d["research_agent"]["done_24h"], d["research_agent"]["verified_24h"]), (1, 1))
         self.assertEqual(d["research_agent"]["state"], "idle")
         self.assertEqual(d["intelligence_analyst"]["state"], "idle")
-        self.assertIn("not tracked", d["software_engineer"]["cost"])                   # honest, not a made-up number
+        self.assertIn("no AI calls recorded", d["software_engineer"]["cost"])          # nothing recorded -> nothing claimed
+        from pacman_ai.core.usage import attributed
+        with attributed(f"research_agent|{mid}"):
+            app.router.usage.record("openai", "gpt-x", "cloud", 4000, "an answer", {"prompt_tokens": 1000, "completion_tokens": 200})
+        app.router.usage.record("ollama", "llama", "local", 400, "untagged chat")                 # not a mission step: no agent
+        d = {a["id"]: a for a in control_center(app)["agents"]}
+        self.assertEqual((d["research_agent"]["ai_calls"], d["research_agent"]["tokens"]), (1, 1200))
+        self.assertIn("1,200 tokens", d["research_agent"]["cost"])
+        self.assertEqual(d["intelligence_analyst"]["ai_calls"], 0)
         app.db.run("UPDATE op_missions SET status='cancelled' WHERE id=?", (mid,))
         d2 = {a["id"]: a for a in control_center(app)["agents"]}
         self.assertEqual(d2["software_engineer"]["state"], "idle")                     # a cancelled mission's step isn't "working"
+
+    def test_a_real_mission_step_tags_its_ai_calls_with_its_agent(self):
+        from pacman_ai.core.agentview import control_center
+        from pacman_ai.ext.registry import Tool
+        from test_v90_operator_missions import add_test_tools
+        app = self.make_app()
+        add_test_tools(app)                                                       # MOCK tools + the test specialist (role windows_operator)
+        app.opmissions.backoff_base = 0.01
+
+        def thinks():                                                             # a tool that consults the AI (recorded like the router does)
+            app.router.usage.record("ollama", "llama", "local", 800, "thought about it")
+            return "ok"
+        app.registry.register(Tool("t.thinks", "mock: uses the AI", {}, thinks, 1, "test"))
+        mid = app.opmissions.create("think once", [{"tool": "t.thinks", "args": {}}], specialist="tester", interactive=False, start=True)
+        app.opmissions.wait(mid, 10)
+        row = app.db.one("SELECT agent FROM ai_usage ORDER BY id DESC LIMIT 1")
+        self.assertEqual(row["agent"], f"windows_operator|{mid}")
+        card = {a["id"]: a for a in control_center(app)["agents"]}["windows_operator"]
+        self.assertEqual(card["ai_calls"], 1)
+        self.assertIn("free (local model)", card["cost"])
 
     @unittest.skipUnless(HAVE, "playwright is not installed")
     def test_page_renders_the_cards(self):

@@ -595,8 +595,10 @@ class MissionRuntime:
         t0 = time.time()
 
         def go():
+            from .usage import attributed
             try:
-                box["r"] = self.registry.call(spec.tool, dict(spec.args), ctx)
+                with attributed(f"{scope.specialist.role_id}|{mid}"):        # AI calls made by this step count for its agent
+                    box["r"] = self.registry.call(spec.tool, dict(spec.args), ctx)
             except Exception as e:  # noqa: BLE001
                 box["e"] = f"{type(e).__name__}: {e}"
         th = threading.Thread(target=go, name=f"pacman-mission-{mid}-call", daemon=True)
@@ -731,8 +733,10 @@ class MissionRuntime:
             timer.daemon = True
             timer.start()
             try:
-                res = self.orch.run(prompt, approver=approver, source="mission", use_history=False, task=task,
-                                    max_steps=sub.budget.max_steps, scope=sub)
+                from .usage import attributed
+                with attributed(f"{sp.role_id}|{mid}"):                   # the sub-task's AI calls count for its agent
+                    res = self.orch.run(prompt, approver=approver, source="mission", use_history=False, task=task,
+                                        max_steps=sub.budget.max_steps, scope=sub)
                 ok, out = bool(res.ok), str(res.answer)
             except Exception as e:  # noqa: BLE001
                 ok, out = False, f"{type(e).__name__}: {e}"

@@ -2,7 +2,8 @@
 actually recorded (op_missions / op_steps / op_journal) and the standing-agent table. Nothing is animated or invented: an agent
 with no recorded step is shown as idle.
 
-Per-agent cost is not tracked: the AI usage ledger is not tied to mission steps yet, so the card says so instead of a number."""
+Per-agent cost comes from the AI usage ledger rows tagged with the agent (core/usage.attributed around each mission step).
+Calls a tool makes on threads of its own aren't tagged, so the figure can be lower than the true total, never invented."""
 from __future__ import annotations
 
 import json
@@ -42,7 +43,7 @@ def control_center(app, now: float | None = None) -> dict:
     db = app.db
     cards = {r.id: {"id": r.id, "name": r.name, "purpose": r.purpose, "state": "idle", "now": None, "waiting": [], "queued": 0,
                     "done_24h": 0, "failed_24h": 0, "verified_24h": 0, "secs_24h": 0.0, "last": None, "standing": 0,
-                    "cost": "not tracked per agent yet"} for r in ROLE_MANIFESTS}
+                    "cost": "no AI calls recorded in 24 h", "cost_usd": 0.0, "tokens": 0, "ai_calls": 0} for r in ROLE_MANIFESTS}
     missions = {m["id"]: m for m in db.query("SELECT id, objective, specialist, status, created, updated FROM op_missions "
                                               "WHERE status NOT IN (?,?,?,?) OR updated>? ORDER BY id DESC LIMIT 200",
                                               (MS.COMPLETED, MS.PARTIAL, MS.CANCELLED, MS.FAILED, now - DAY))}
@@ -101,8 +102,21 @@ def control_center(app, now: float | None = None) -> dict:
                 card["standing"] += 1
     except Exception:  # noqa: BLE001 - the page must render even if standing agents can't be read
         pass
+    try:                                       # AI calls tagged with the agent that made them (core/usage.attributed)
+        for r in db.query("SELECT agent, COUNT(*) AS n, COALESCE(SUM(cost),0) AS c, COALESCE(SUM(tin+tout),0) AS t, MAX(estimated) AS est "
+                          "FROM ai_usage WHERE ts>? AND agent!='' GROUP BY agent", (now - DAY,)):
+            card = cards.get(str(r["agent"]).split("|", 1)[0])
+            if card is not None:
+                card["ai_calls"] += int(r["n"])
+                card["cost_usd"] += float(r["c"])
+                card["tokens"] += int(r["t"])
+    except Exception:  # noqa: BLE001 - older databases without the column: shown as nothing recorded
+        pass
     for c in cards.values():
         c["secs_24h"] = round(c["secs_24h"], 1)
+        if c["ai_calls"]:
+            c["cost_usd"] = round(c["cost_usd"], 4)
+            c["cost"] = (f"${c['cost_usd']:.4f}" if c["cost_usd"] else "free (local model)") + f" · {c['tokens']:,} tokens · {c['ai_calls']} AI call(s) in 24 h"
     feed = []
     for j in db.query("SELECT mission_id, step_id, ts, event FROM op_journal ORDER BY id DESC LIMIT 25"):
         feed.append({"ts": j["ts"], "mission": j["mission_id"], "event": str(j["event"]).replace("_", " ")})

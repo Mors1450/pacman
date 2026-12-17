@@ -11,11 +11,32 @@ Limits (all enforced by the router before every cloud call; 0 = no limit):
 A call is also refused when the cost of its prompt alone would cross a limit (the reply's cost can't be known in advance)."""
 from __future__ import annotations
 
+import threading
 import time
+from contextlib import contextmanager
 
 from . import catalog
 
 DEFAULT_UNPRICED = (5.0, 25.0)       # USD per 1M tokens: deliberately high so an unknown model can't quietly blow the budget
+
+
+_ATTR = threading.local()
+
+
+@contextmanager
+def attributed(tag: str):
+    """Tag the AI calls made on THIS thread (e.g. 'software_engineer|12' = that agent, mission 12), so the Agent Control
+    Center can show what each agent's work cost. Bookkeeping only: it never changes routing, budgets or privacy."""
+    prev = getattr(_ATTR, "tag", "")
+    _ATTR.tag = str(tag or "")[:80]
+    try:
+        yield
+    finally:
+        _ATTR.tag = prev
+
+
+def current_tag() -> str:
+    return getattr(_ATTR, "tag", "")
 
 
 def est_tokens(text: str) -> int:
@@ -29,10 +50,11 @@ class Usage:
             id INTEGER PRIMARY KEY, ts REAL, day TEXT, provider TEXT, model TEXT, kind TEXT,
             tin INTEGER, tout INTEGER, cost REAL, estimated INTEGER, ok INTEGER);
             CREATE INDEX IF NOT EXISTS ai_usage_day ON ai_usage(day, provider);""")
-        try:                                               # older databases: add the column in place, keep every row
-            self.db.script("ALTER TABLE ai_usage ADD COLUMN priced INTEGER DEFAULT 1;")
-        except Exception:  # noqa: BLE001 - already there
-            pass
+        for col in ("priced INTEGER DEFAULT 1", "agent TEXT DEFAULT ''"):   # older databases: add columns in place, keep every row
+            try:
+                self.db.script(f"ALTER TABLE ai_usage ADD COLUMN {col};")
+            except Exception:  # noqa: BLE001 - already there
+                pass
 
     def _day(self, ts: float | None = None) -> str:
         return time.strftime("%Y-%m-%d", time.localtime(self.clock() if ts is None else ts))
@@ -64,9 +86,10 @@ class Usage:
             cost = (tin * pin + tout * pout) / 1_000_000
         row = {"provider": provider, "model": model, "tin": tin, "tout": tout, "cost": round(cost, 6), "estimated": estimated,
                "priced": priced}
-        self.db.run("INSERT INTO ai_usage(ts, day, provider, model, kind, tin, tout, cost, estimated, ok, priced) "
-                    "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                    (self.clock(), self._day(), provider, model or "", kind, tin, tout, cost, int(estimated), int(ok), int(priced)))
+        self.db.run("INSERT INTO ai_usage(ts, day, provider, model, kind, tin, tout, cost, estimated, ok, priced, agent) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (self.clock(), self._day(), provider, model or "", kind, tin, tout, cost, int(estimated), int(ok), int(priced),
+                     current_tag()))
         return row
 
     # ---------------------------------------------------------------- limits
