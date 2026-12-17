@@ -1,0 +1,74 @@
+"""Visible desktop-control session (blueprint 121-123) in a REAL browser against the REAL local server: while the screen agent
+reports an active session, every page shows who's in control and a Stop button that cancels it. The session events are
+published on the real bus the same way ScreenAgent.run publishes them. Skipped without Playwright."""
+import time
+import unittest
+
+from base import PMCase
+
+try:
+    from playwright.sync_api import sync_playwright
+    HAVE = True
+except Exception:  # noqa: BLE001
+    HAVE = False
+
+
+class ControlState(PMCase):
+    def test_state_follows_the_session_events(self):
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        g = GuiApi(app, types.SimpleNamespace(state=lambda: {}), on_quit=lambda: None)
+        self.assertIsNone(g.control_state())
+        app.bus.publish("screen_session", active=True, goal="tidy my windows", started=time.time())
+        app.bus.publish("screen_step", step=2, action="click", label="Snap left", ok=True, window="Explorer")
+        c = g.control_state()
+        self.assertEqual((c["goal"], c["step"], c["doing"]), ("tidy my windows", 2, "Snap left"))
+        app.bus.publish("screen_session", active=False, goal="tidy my windows", state="completed", elapsed=3.0)
+        self.assertIsNone(g.control_state())
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class ControlBannerPage(PMCase):
+    def test_banner_shows_and_stop_cancels(self):
+        from pacman_ai.interface.hud import HudServer
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud = HudServer(app, port=0)
+        hud.start()
+        self.addCleanup(hud.stop)
+        GuiApi(app, hud, on_quit=lambda: None)
+        with sync_playwright() as pw:
+            try:
+                b = pw.chromium.launch()
+            except Exception as e:  # noqa: BLE001
+                self.skipTest("Chromium is not available: %s" % str(e)[:80])
+            ctx = b.new_context(viewport={"width": 1273, "height": 900})
+            ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+            page = ctx.new_page()
+            errs = []
+            page.on("pageerror", lambda e: errs.append(str(e)))
+            page.goto(f"http://127.0.0.1:{hud.port}/app")
+            page.wait_for_selector("#jv-ask")
+            self.assertTrue(page.locator("#ctl-banner").is_hidden())
+            app.bus.publish("screen_session", active=True, goal="open notepad and write a list", started=time.time())
+            page.wait_for_selector("#ctl-banner:not([hidden])", timeout=8000)
+            if __import__("os").environ.get("PAKMAN_SHOT"):
+                page.screenshot(path=__import__("os").environ["PAKMAN_SHOT"])
+            self.assertIn("Pakman is controlling your PC: open notepad and write a list", page.inner_text("#ctl-banner"))
+            before = app.orchestrator._cancel_gen
+            page.click("#ctl-stop")
+            end = time.time() + 8
+            while app.orchestrator._cancel_gen == before and time.time() < end:
+                time.sleep(0.1)
+            self.assertGreater(app.orchestrator._cancel_gen, before)            # the screen agent checks this every step
+            app.bus.publish("screen_session", active=False, goal="x", state="stopped", elapsed=1.0)
+            page.wait_for_selector("#ctl-banner[hidden]", state="attached", timeout=8000)
+            self.assertEqual(errs, [])
+            b.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

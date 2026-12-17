@@ -416,11 +416,16 @@ document.querySelectorAll('.qbtn').forEach(b=>b.onclick=()=>goChat(b.dataset.say
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
   if(S.morning&&S.morning*1000>Date.now()&&poll.morningShown!==S.morning){ poll.morningShown=S.morning; showTab('pakman') }
-  $('stopgen').hidden=!S.busy; jvRender(); renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
+  $('stopgen').hidden=!S.busy; renderControl(); jvRender(); renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
 }
+// ---- visible desktop-control session (blueprint 121-123): shown on every page while Pakman drives the mouse/keyboard
+function renderControl(){ const c=S.control, b=$('ctl-banner'); if(!b) return; b.hidden=!c; if(!c) return;
+  const st=$('ctl-stop'); if(!st.onclick) st.onclick=async()=>{ try{ await post('/api/app/stop',{}); toast('Stopping desktop control') }catch(e){ toast(e.message) } poll() };
+  $('ctl-text').textContent='Pakman is controlling your PC: '+c.goal+(c.step?(' (step '+c.step+(c.doing?': '+c.doing:'')+')'):'')+
+    (c.hands_off?'. Touch your mouse or keyboard to take over.':'.') }
 async function welcome(){
   try{
     const h = await api('/api/app/health'); const box=$('setup-list'); clear(box);

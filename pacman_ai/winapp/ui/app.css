@@ -327,3 +327,9 @@ input,select,textarea{background:#0f1213}
 .tc-waiting-for-your-ok .tc-state,.tc-waiting .tc-state{color:var(--warn);border-color:var(--warn)}
 .tc-queued .tc-state{color:var(--warn)}
 .tc-now{margin:8px 0;padding:8px;border-radius:8px;background:rgba(62,230,160,.06)}
+
+.ctlbanner{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;padding:8px 12px;border:1px solid var(--bad);border-radius:10px;background:#1b1010;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:min(760px,calc(100vw - 32px))}
+.ctlbanner[hidden]{display:none}
+.ctldot{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none;animation:ctlpulse 1.2s ease-in-out infinite}
+@keyframes ctlpulse{50%{opacity:.35}}
+@media (prefers-reduced-motion: reduce){.ctldot{animation:none}}

@@ -744,11 +744,26 @@ class GuiApi:
         with self.lock:
             tr = list(self.transcript[-80:])
         env = self._environment()
-        return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
+        return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "control": self.control_state(), "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
                 "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "update": self.update_info, "upgrade_dismissed": str(a.cfg.get("brain.upgrade_dismissed", "") or ""), "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": self._system_line(st["system"]), "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
+
+    def control_state(self) -> dict | None:
+        """Is Pakman driving the desktop right now? From the screen agent's own session/step events (blueprint 121)."""
+        try:
+            events = self.app.bus.recent(100, ("screen_session", "screen_step"))
+        except Exception:  # noqa: BLE001
+            return None
+        session = next((e for e in reversed(events) if e.get("kind") == "screen_session"), None)
+        if not session or not session.get("active"):
+            return None
+        step = next((e for e in reversed(events) if e.get("kind") == "screen_step" and e.get("ts", 0) >= session.get("ts", 0)), None)
+        guard = getattr(self.app, "takeover", None)
+        return {"goal": redact(str(session.get("goal", ""))[:160]), "since": session.get("started") or session.get("ts"),
+                "step": (step or {}).get("step", 0), "doing": redact(str((step or {}).get("label", ""))[:100]),
+                "hands_off": bool(self.app.cfg.get("screen_agent.pause_on_user_input", True)) and bool(guard and guard.supported())}
 
     def devices(self) -> dict:
         from . import audio, device_inventory
