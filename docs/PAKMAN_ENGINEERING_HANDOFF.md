@@ -91,7 +91,13 @@ Fixed in this round:
   - Mission tests on Windows CI therefore write into the runner's real LocalAppData, outside the per-test `PACMAN_HOME`.
   - It's harmless on CI, but if the suite is ever run on the user's PC it leaves workspaces there. Consider deriving the default from `paths` (data folder) or passing `base=` in tests.
   - The developer container had no LOCALAPPDATA at all (19 mission tests failed there). `tests/posix_harness.py` now sets a temp one; it's test-only and a no-op on Windows.
-- Full suite on CI-Windows was green at a82e8b9 (1928 tests, 48 skipped).
+- Full suite on CI-Windows was green at a82e8b9 (1928 tests, 48 skipped) and 2505d50/fe128e8. **The `full-suite` job is now blocking**, so keep it green: run `py -m pytest` locally on the files you touch, and remember that the job takes about 35 minutes.
+- New this round (blueprint items in brackets), so you can build on them:
+  - Agents page: queued and interrupted background jobs, with `BackgroundRunner.review(id, rerun|dismiss)` [164/167].
+  - Security > Trust & access: `security/trustview.py`, `GET/POST /api/app/trust` [454/455].
+  - Good / Not what I meant on replies (`POST /api/app/msg {action:"feedback"}`) [26].
+  - `memory.export` [268/283], export only on purpose.
+  - `screen_agent.local_only` and `eyes.local_only` default to true. Desktop-control screenshots go to cloud vision only if the user turns this off, and each send is audited as `screenshot_to_cloud` [82/88].
 
 ## Execution trace privacy contract
 
