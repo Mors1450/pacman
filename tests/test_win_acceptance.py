@@ -225,12 +225,12 @@ class NotepadRoundTrip(unittest.TestCase):
         stolen = []
         for _ in range(2):            # another window (e.g. a console that a background process opened) may take focus in between:
             fg = self.d.foreground()  # record which one, bring Notepad back and read again; the File-menu check itself is unchanged
-            if fg == int(hwnd) and any(n["role"] == "menu item" and n["name"] == "File" for n in nodes):
+            if any(n["role"] == "menu item" and n["name"] == "File" for n in nodes):   # read by window handle: focus not required
                 break
             if fg != int(hwnd):
                 stolen.append(f"{fg}:{self.d._proc_name(fg)}")
             self.d.focus(self.name, wait=5)
-            nodes = uia.nodes(seconds=20)
+            nodes = uia.nodes(seconds=20, hwnd=int(hwnd))
         if stolen:
             print(f"\nNOTE: focus was taken from Notepad by {stolen} during the UIA read")
         self.assertTrue(any(n["role"] == "menu item" and n["name"] == "File" for n in nodes),
