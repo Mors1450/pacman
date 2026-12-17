@@ -1691,6 +1691,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("tools.find", "Search the tool catalog for an ability", {"query": "what you want to do"}, lambda query: app.registry.find(query), 0)
     T("briefing.run", "Give the daily briefing: time, weather, system health, security, reminders, goals", {},
       lambda: __import__("pacman_ai.core.briefing", fromlist=["build"]).build(app)[1], 0)
+    T("briefing.evening", "Evening wrap-up: what got done today, what still needs me, and what's on tomorrow", {},
+      lambda: __import__("pacman_ai.core.evening", fromlist=["build"]).build(app)[1], 0)
     T("status.overview", "Overall Pakman status", {}, lambda: json.dumps(app.status_dict(), indent=1, default=str)[:3500], 0)
 
     # ============================================================ CONNECTORS + EVENTS (ext/connectors/setup.py, automation/eventrules.py)

@@ -234,6 +234,7 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:(?:give me |do |run )?(?:my |the |an )?(?:evening|end of (?:the )?day|nightly|daily) (?:summary|wrap-?up|recap|report)|wrap up (?:my |the )?day|what did (?:we|you|i) (?:get done|do|finish) today|how did today go)\??$", lambda m: _tool("briefing.evening", {})),
         (r"^(?:what does (?:this|that|the) (?:error|message|pop-?up|box|warning) (?:mean|say)|(?:explain|read) (?:this|that|the) (?:error|pop-?up|error message|warning)(?: on (?:my |the )?screen)?|what(?:'s| is) (?:this|that) (?:error|pop-?up|warning)|why (?:am i getting|did i get) (?:this|that) (?:error|message|pop-?up))\??$", lambda m: _tool("error.screen", {})),
         (r"^(?:get|pull|extract|copy|put) (?:the |all )?tables? (?:out )?(?:of|from) ([^,]{1,200}?\.(?:docx|html?))(?: (?:into|to|as) (?:a )?(?:csv|excel|spreadsheet)s?)?$", lambda m: _tool("doc.tables", {"path": m.group(1).strip(' "')})),
         (r"^(?:compare|diff|what(?:'s| is) (?:changed|different) between|what changed between) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv)) (?:and|with|to|vs\.?) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv))\??$", lambda m: _tool("doc.compare", {"old": m.group(1).strip(' "'), "new": m.group(2).strip(' "')})),
