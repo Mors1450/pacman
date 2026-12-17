@@ -145,6 +145,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("system.events", "Why did my PC crash/restart, what keeps crashing: reads Windows' event logs (read-only) and explains them",
       {"days?": "how far back (default 7)"}, lambda days=7: __import__("pacman_ai.winapp.eventlog", fromlist=["review"]).review(_num(days, 7, int)), 0,
       untrusted=True)
+    T("lan.devices", "What's on my home network: devices on this PC's own private subnet (IP, name, MAC, router, new since last time). refresh=true also pings each address of your /24 once",
+      {"refresh?": "true to find quiet devices too (pings your own LAN only)"}, lambda refresh=False: __import__("pacman_ai.winapp.lan", fromlist=["scan"]).scan(app, _truthy(refresh)),
+      lambda a: (2, "ping every address on your own home network once") if _truthy(a.get("refresh")) else (0, "read the network neighbour table"),
+      untrusted=True)
+    T("lan.name", "Give a device on my network a nickname (by IP, MAC or current name)", {"device": "IP, MAC or name", "nickname": "e.g. Living room TV"},
+      lambda device, nickname="": __import__("pacman_ai.winapp.lan", fromlist=["scan"]).LanBook(app.db).nickname(device, nickname), 1)
     T("net.diagnose", "Why is the internet not working / slow? Checks Wi-Fi, router, DNS and internet and says the cause and fix (changes nothing)",
       {}, lambda: __import__("pacman_ai.winapp.netdiag", fromlist=["report"]).report(), 0)
     T("startup.list", "What starts when you sign in to Windows (on/off, where it comes from)", {},
