@@ -1524,7 +1524,7 @@ class GuiApi:
         return {"ok": True}
 
     PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
-                  "app.open", "app.focus", "app.windows", "window.arrange", "system.settings", "system.volume", "code.undo", "startup.set",
+                  "app.open", "app.focus", "app.windows", "window.arrange", "system.settings", "system.volume", "code.undo", "startup.set", "system.checkup", "system.updates", "system.services", "battery.check", "system.events", "net.diagnose",
                   "system.theme", "system.brightness", "system.wifi", "system.bluetooth", "media.control", "media.now", "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "dev.scan_project", "dev.test", "fs.copy", "fs.move", "fs.mkdir", "fs.delete", "app.open_path", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:

@@ -1262,6 +1262,12 @@ async function loadTeam(){ let d; try{ d=await api('/api/app/agentcenter') }catc
 document.querySelector('[data-tab=team]').addEventListener('click',loadTeam);
 setInterval(()=>{ const p=$('tab-team'); if(p && p.classList.contains('on')) loadTeam() },2000);
 
+// ---- Windows checkup (System page): read-only tools, output shown as plain text (textContent)
+for(const b of document.querySelectorAll('#wc-card button[data-tool]')) b.addEventListener('click',async()=>{
+  const all=document.querySelectorAll('#wc-card button[data-tool]'); for(const x of all) x.disabled=true; $('wc-prog').textContent='Checking…';
+  try{ const r=await post('/api/app/tool',{tool:b.dataset.tool,args:{}}); $('wc-out').textContent=r.output||'' }catch(e){ $('wc-out').textContent=e.message }
+  for(const x of all) x.disabled=false; $('wc-prog').textContent='' });
+
 // ---- Startup apps (System page): list from /api/app/startup; switching goes through the startup.set tool (Guardian asks first)
 async function suLoad(){ let d; try{ d=await api('/api/app/startup') }catch(e){ return } const box=$('su-list'); clear(box);
   if(d.error){ box.append(el('div','dim',d.error)); return } if(!d.items.length) box.append(el('div','dim','Nothing starts when you sign in.'));

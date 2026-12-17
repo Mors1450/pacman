@@ -134,6 +134,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda query: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in app.memory.search(query, 8)) or "nothing relevant in memory", 0)
     T("memory.about_me", "Everything I remember about the user, grouped (the 'what do you know about me' view)", {},
       lambda: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in sorted(app.memory._live(None, 60), key=lambda r: -(r.get("ts") or 0))[:40]) or "I don't know anything about you yet", 0)
+    T("system.updates", "Windows Update status: last update, failed updates with what the error means, restart pending, paused/disabled (read-only)", {},
+      lambda: __import__("pacman_ai.winapp.pchealth", fromlist=["x"]).updates_report(), 0, untrusted=True)
+    T("system.services", "Windows services: which failed or important ones are stopped (sound, network, printing...), or look one up by name (read-only)",
+      {"name?": "a service to look up, e.g. audio, spooler"}, lambda name="": __import__("pacman_ai.winapp.pchealth", fromlist=["x"]).services_report(str(name or "")), 0)
+    T("battery.check", "Battery level, wear (how much it holds vs new), charge cycles and the active power plan", {},
+      lambda: __import__("pacman_ai.winapp.pchealth", fromlist=["x"]).battery_report(), 0)
+    T("system.checkup", "Full read-only PC checkup: Windows Update, services, battery/power, crashes and errors from the event log", {},
+      lambda: __import__("pacman_ai.winapp.pchealth", fromlist=["x"]).health_check(), 0, untrusted=True)
     T("system.events", "Why did my PC crash/restart, what keeps crashing: reads Windows' event logs (read-only) and explains them",
       {"days?": "how far back (default 7)"}, lambda days=7: __import__("pacman_ai.winapp.eventlog", fromlist=["review"]).review(_num(days, 7, int)), 0,
       untrusted=True)
