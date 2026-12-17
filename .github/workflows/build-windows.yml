@@ -15,12 +15,11 @@ concurrency:
   group: ${{ github.event.pull_request.number && format('windows-installer-pr-{0}', github.event.pull_request.number) || 'windows-installer-release' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # Every test file on a real Windows machine (the installer gate above runs a fixed subset so builds stay fast).
-  # Not blocking yet: it reports which tests fail on Windows so they can be fixed; it becomes blocking once it is green.
+  # Every test file on a real Windows machine (the installer gate runs a fixed subset so builds stay fast).
+  # BLOCKING since 2026-12-16 (green on a82e8b9 and 2505d50): a failing Windows test fails the workflow (blueprint Phase 0).
   full-suite:
     runs-on: windows-latest
     timeout-minutes: 75
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
