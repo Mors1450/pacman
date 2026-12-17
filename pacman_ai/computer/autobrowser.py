@@ -159,6 +159,8 @@ class Session:
         self._id = 0
         self.elements: list[dict] = []          # last numbered list of controls/links on the page
         self.url = ""
+        self.port = 0
+        self.target = ""                        # DevTools id of the tab Pakman is driving
 
     # ---- lifecycle
     def _start(self) -> None:
@@ -199,9 +201,96 @@ class Session:
         page = next((p for p in pages if p.get("type") == "page"), None)
         if not page:
             page = json.loads(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT"), timeout=5).read())
+        self.port = port
+        self._attach(page)
+
+    def _attach(self, page: dict) -> None:
+        if self.ws:
+            self.ws.close()
         self.ws = _WS(page["webSocketDebuggerUrl"])
+        self.target = str(page.get("id") or "")
+        self.elements = []
         self.cmd("Page.enable")
         self.cmd("Runtime.enable")
+
+    # ---- tabs (blueprint 133): only the tabs of Pakman's own browser window, never your normal browser
+    def _http(self, path: str, method: str = "GET"):
+        if not self.alive() or not self.port:
+            raise BrowserError("Pakman's browser isn't open; say 'open <website>' first")
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", method=method)
+        body = urllib.request.urlopen(req, timeout=5).read()
+        try:
+            return json.loads(body)
+        except ValueError:
+            return body.decode("utf-8", "replace")
+
+    def _pages(self) -> list[dict]:
+        """Tabs in a STABLE order (the browser lists most-recently-used first, which would renumber them after every switch)."""
+        pages = [p for p in self._http("/json/list") if p.get("type") == "page"]
+        order = getattr(self, "_order", [])
+        for p in reversed(pages):                       # oldest first the first time we see them
+            if p.get("id") not in order:
+                order.append(p.get("id"))
+        self._order = [i for i in order if any(p.get("id") == i for p in pages)]
+        return sorted(pages, key=lambda p: self._order.index(p.get("id")))
+
+    def tabs(self) -> str:
+        pages = self._pages()
+        if not pages:
+            return "Pakman's browser has no tabs open."
+        out = []
+        for i, p in enumerate(pages, 1):
+            title = " ".join(str(p.get("title") or "").split())[:80] or "(no title)"
+            out.append(f"[{i}] {title} - {str(p.get('url') or '')[:120]}" + ("   <- Pakman is here" if p.get("id") == self.target else ""))
+        return "Tabs in Pakman's browser:\n" + "\n".join(out)
+
+    def _pick(self, which) -> dict:
+        pages = self._pages()
+        w = str(which or "").strip().lower()
+        if w.isdigit() and 1 <= int(w) <= len(pages):
+            return pages[int(w) - 1]
+        hits = [p for p in pages if w and (w in str(p.get("title", "")).lower() or w in str(p.get("url", "")).lower())]
+        if len(hits) == 1:
+            return hits[0]
+        raise BrowserError(f"{'several tabs match' if hits else 'no tab matches'} '{which}'. Say 'list the tabs' and use its number.")
+
+    def switch_tab(self, which) -> str:
+        p = self._pick(which)
+        self._http(f"/json/activate/{p['id']}")
+        self._attach(p)
+        self.url = str(self.js("location.href", 5) or p.get("url") or "")
+        return f"Switched to tab: {' '.join(str(p.get('title') or '').split())[:80] or self.url} (checked: now reading {self.url[:120]})"
+
+    def new_tab(self, url: str) -> str:
+        if not re.match(r"^[a-z][a-z0-9+.-]*://", url, re.I):
+            url = "https://" + url
+        web.check_url(url, allow_private=self.allow_private)
+        if not self.alive():
+            self.ws = None
+            self._start()
+            return self.go(url)
+        p = self._http("/json/new?about:blank", "PUT")
+        self._attach(p)
+        return self.go(url)
+
+    def close_tab(self, which) -> str:
+        p = self._pick(which)
+        if len(self._pages()) <= 1:
+            return self.close()
+        was_current = p.get("id") == self.target
+        self._http(f"/json/close/{p['id']}")
+        if was_current:
+            end = time.time() + 3
+            rest = []
+            while time.time() < end:
+                rest = [q for q in self._pages() if q.get("id") != p.get("id")]
+                if rest:
+                    break
+                time.sleep(0.1)
+            self._attach(rest[0])
+            self.url = str(self.js("location.href", 5) or "")
+        left = len([q for q in self._pages() if q.get("id") != p.get("id")])
+        return f"Closed the tab '{' '.join(str(p.get('title') or '').split())[:60]}'; {left} left."
 
     def close(self) -> str:
         if self.ws:
@@ -216,7 +305,7 @@ class Session:
                 self.proc.wait(3)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-        self.proc, self.elements, self.url = None, [], ""
+        self.proc, self.elements, self.url, self.port, self.target = None, [], "", 0, ""
         return "closed the Pakman browser"
 
     def alive(self) -> bool:

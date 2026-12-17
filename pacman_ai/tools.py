@@ -1214,6 +1214,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("browser.back", "Go back a page in Pakman's browser", {}, lambda: _wb().back(), 1, untrusted=True)
     T("browser.snap", "Screenshot the page in Pakman's browser (returns the file path)", {}, lambda: "saved " + _wb().screenshot(), 1)
     T("browser.close", "Close Pakman's browser window", {}, lambda: _wb().close(), 1)
+    T("browser.tabs", "List the tabs open in Pakman's browser window", {}, lambda: _wb().tabs(), 1, untrusted=True)
+    T("browser.tab", "Switch Pakman's browser to another tab (number from browser.tabs, or words from its title/address)", {"which": "tab number or title words"},
+      lambda which: _wb().switch_tab(which), 1, untrusted=True)
+    T("browser.new_tab", "Open a website in a NEW tab of Pakman's browser", {"url": "address"}, lambda url: _wb().new_tab(str(url)), 1, untrusted=True)
+    T("browser.close_tab", "Close one tab of Pakman's browser (number or title words)", {"which": "tab number or title words"},
+      lambda which: _wb().close_tab(which), 1, untrusted=True)
     def _scroll(direction="down", screens=0.85):
         s = getattr(app, "webagent", None)
         if s is not None and s.alive() and s.url:                     # Pakman's own browser is open: scroll that page

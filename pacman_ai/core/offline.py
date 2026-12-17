@@ -230,10 +230,14 @@ def _intent(text: str) -> dict | None:
         return _tool("browser.open", {"url": url if url.startswith("http") else "https://" + url}, f"Opening {url}")
     from ..computer.services import ALIAS_PATTERN
     from ..interface.understand import media_intent
-    mi = None if re.match(r"^(?:un)?block\s", low) else media_intent(t)      # "block youtube.com" is not a YouTube request
+    mi = None if re.match(r"^(?:un)?block\s|^(?:close|switch to|go to|change to) (?:the )?tab ", low) else media_intent(t)   # "block youtube.com" / "close tab youtube" are not YouTube requests
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open )?tabs(?: in (?:pakman's|your|the pakman) browser)?|what tabs are open$", lambda m: _tool("browser.tabs", {})),
+        (r"^(?:switch|go|change) to (?:the )?tab (.{1,60})$", lambda m: _tool("browser.tab", {"which": m.group(1)})),
+        (r"^close (?:the )?tab (.{1,60})$", lambda m: _tool("browser.close_tab", {"which": m.group(1)})),
+        (r"^open ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+\S*) in a new tab$", lambda m: _tool("browser.new_tab", {"url": m.group(1)})),
         (r"^(?:why (?:is(?:n't| not)|does(?:n't| not)|won't) (?:my )?bluetooth(?: work(?:ing)?| connect(?:ing)?| turn(?:ing)? on)?|(?:my )?bluetooth (?:is(?:n't| not) working|not working|won't (?:connect|turn on|work)|is broken|stopped working)|(?:fix|troubleshoot|check) (?:my )?bluetooth(?: problems?)?|why won't my (?:headphones|earbuds|airpods|headset|speaker|controller|mouse|keyboard) connect)\??$", lambda m: _tool("bluetooth.diagnose", {})),
         (r"^(?:check (?:the |my )?(?:web ?site|site|domain) ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)|is ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?) (?:up|down|working|online)|(?:check|when does) (?:the )?(?:ssl |https |tls )?cert(?:ificate)? (?:of |for |on )?((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)(?: expire)?|when does ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)(?:'s)? (?:ssl |https )?cert(?:ificate)? expire)\??$", lambda m: _tool("site.check", {"url": next(g for g in m.groups() if g)})),
         (r"^(?:what(?:'s| is| devices are)|who(?:'s| is)) (?:on|connected to) my (?:home |wifi |wi-fi |local )?(?:network|wifi|wi-fi|lan|router)\??$|^(?:list|show) (?:the |all )?devices on my (?:home )?(?:network|wifi|wi-fi|lan)$", lambda m: _tool("lan.devices", {})),

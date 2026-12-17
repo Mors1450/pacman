@@ -77,6 +77,22 @@ class T(PMCase):
         self.assertIn("Two", s.click(1))
         self.assertTrue(os.path.getsize(s.screenshot()) > 1000)
 
+    def test_tabs_list_new_switch_close(self):
+        """Blueprint 133 on a real headless Chromium/Edge: Pakman's own window only; each switch is read back from the page."""
+        s = self._session()
+        s.go(self.base + "/")
+        self.assertIn("Two", s.new_tab(self.base + "/two.html"))
+        tabs = s.tabs()
+        self.assertIn("[1] Test shop", tabs)
+        self.assertRegex(tabs, r"\[2\] [^\n]*two\.html[^\n]*<- Pakman is here")
+        self.assertIn("checked: now reading " + self.base + "/", s.switch_tab("1"))
+        self.assertIn("Hello Pakman", s.read())
+        self.assertIn("two.html", s.switch_tab("two"))
+        self.assertIn("1 left", s.close_tab("2"))                      # closing the current tab moves Pakman to the other one
+        self.assertIn("Hello Pakman", s.read())
+        with self.assertRaises(Exception):
+            s.switch_tab("no such tab")
+
     def test_private_addresses_blocked_by_default(self):
         from pacman_ai.computer.autobrowser import Session
         with self.assertRaises(Exception):
