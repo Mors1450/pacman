@@ -1356,6 +1356,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return "Quiet mode on: I'll answer on screen only and keep listening." if on else "Quiet mode off: I'll speak my answers again."
     T("voice.quiet", "Quiet mode: answer on screen only, no speech (on) / speak again (off)", {"on?": "true to be quiet, false to speak again"}, _quiet, 1)
     from .computer import extras
+    def _scenes():
+        if getattr(app, "scenes", None) is None:
+            from .winapp.scenes import Scenes
+            app.scenes = Scenes(cfg, app.audit)
+        return app.scenes
+    T("scene.start", "Turn on a PC scene that changes several settings at once and remembers how they were: movie, game, work, presentation, night (or your own)",
+      {"name": "movie | game | work | presentation | night"}, lambda name: _scenes().start(str(name)), 1)
+    T("scene.end", "End the current PC scene and put every setting back exactly as it was (checked)", {}, lambda: _scenes().end(), 1)
     T("system.dnd", "Do Not Disturb: silence (on) or restore (off) Windows pop-up notifications", {"on": "true or false"},
       lambda on: extras.dnd(str(on).lower() not in ("false", "0", "no", "off")), 1)
     T("fs.bulk_rename", "Rename many files in a folder at once (find/replace, prefix, suffix, numbering). Shows the plan unless apply=true, which asks first.",

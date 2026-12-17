@@ -234,6 +234,8 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:end|stop|exit|leave|turn off|cancel|quit) (?:the )?(movie|film|cinema|game|gaming|work|presentation|meeting|night|bedtime) (?:mode|scene)$", lambda m: _tool("scene.end", {})),
+        (r"^(?:(?:turn on|start|enter|switch to|go into|activate|put (?:it|the pc|my pc) (?:in|into)) )?(?:the )?(movie|film|cinema|game|gaming|work|presentation|meeting|night|bedtime) (?:mode|scene)(?: on)?$", lambda m: _tool("scene.start", {"name": m.group(1)})),
         (r"^why (?:did|do) you (?:tell|remind|warn|notify|ping) me (?:that|this|about (?:that|this))|why did you (?:say|bring up|mention) (?:that|this)|why (?:am i getting|did i get) (?:that|this) (?:notification|reminder|suggestion)\??$", lambda m: _tool("nudges.why", {})),
         (r"^(?:(?:give me |do |run )?(?:my |the |an )?(?:evening|end of (?:the )?day|nightly|daily) (?:summary|wrap-?up|recap|report)|wrap up (?:my |the )?day|what did (?:we|you|i) (?:get done|do|finish) today|how did today go)\??$", lambda m: _tool("briefing.evening", {})),
         (r"^(?:what does (?:this|that|the) (?:error|message|pop-?up|box|warning) (?:mean|say)|(?:explain|read) (?:this|that|the) (?:error|pop-?up|error message|warning)(?: on (?:my |the )?screen)?|what(?:'s| is) (?:this|that) (?:error|pop-?up|warning)|why (?:am i getting|did i get) (?:this|that) (?:error|message|pop-?up))\??$", lambda m: _tool("error.screen", {})),
