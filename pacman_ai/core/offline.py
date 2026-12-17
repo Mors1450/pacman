@@ -234,6 +234,7 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:compare|diff|what(?:'s| is) (?:changed|different) between|what changed between) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv)) (?:and|with|to|vs\.?) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv))\??$", lambda m: _tool("doc.compare", {"old": m.group(1).strip(' "'), "new": m.group(2).strip(' "')})),
         (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open )?tabs(?: in (?:pakman's|your|the pakman) browser)?|what tabs are open$", lambda m: _tool("browser.tabs", {})),
         (r"^(?:switch|go|change) to (?:the )?tab (.{1,60})$", lambda m: _tool("browser.tab", {"which": m.group(1)})),
         (r"^close (?:the )?tab (.{1,60})$", lambda m: _tool("browser.close_tab", {"which": m.group(1)})),

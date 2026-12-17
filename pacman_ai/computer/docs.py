@@ -50,7 +50,7 @@ def read(path: str, max_chars: int = 12000) -> str:
                     text = "\n".join(subprocess.run(["tesseract", str(f), "stdout"], capture_output=True, text=True, timeout=60).stdout
                                      for f in sorted(Path(td).glob("pg*.png")))
             else:
-                text = text or "(scanned PDF: install tesseract-ocr and poppler-utils to read it)"
+                text = text or "(scanned PDF: to read it, install Tesseract and Poppler: winget install --id UB-Mannheim.TesseractOCR -e, then winget install --id oschwartz10612.Poppler -e)"
     elif ext in (".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".gif", ".webp"):
         from ..intel.vision import ocr
         text = ocr(str(p))
@@ -60,3 +60,66 @@ def read(path: str, max_chars: int = 12000) -> str:
     if not text:
         return "(no readable text found)"
     return text[:max_chars] + (f"\n...[truncated, {len(text)} chars total]" if len(text) > max_chars else "")
+
+
+def _words_diff(a: str, b: str) -> str:
+    """'the [-old-]{+new+} words' for one changed paragraph."""
+    import difflib
+    aw, bw = a.split(), b.split()
+    out = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=aw, b=bw, autojunk=False).get_opcodes():
+        if tag == "equal":
+            seg = aw[i1:i2]
+            out.append(" ".join(seg if len(seg) <= 8 else seg[:3] + ["..."] + seg[-3:]))
+        else:
+            if i2 > i1:
+                out.append("[-" + " ".join(aw[i1:i2]) + "-]")
+            if j2 > j1:
+                out.append("{+" + " ".join(bw[j1:j2]) + "+}")
+    return " ".join(x for x in out if x)
+
+
+def compare_text(old: str, new: str, name_a: str = "old", name_b: str = "new", max_items: int = 15) -> str:
+    """Paragraph-level comparison of two versions, with word-level detail for changed paragraphs (blueprint 360)."""
+    import difflib
+    pa = [" ".join(x.split()) for x in old.splitlines() if x.strip()]
+    pb = [" ".join(x.split()) for x in new.splitlines() if x.strip()]
+    sm = difflib.SequenceMatcher(a=pa, b=pb, autojunk=False)
+    added = removed = changed = 0
+    items = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            continue
+        if tag == "replace":
+            for k in range(max(i2 - i1, j2 - j1)):
+                a = pa[i1 + k] if i1 + k < i2 else ""
+                b = pb[j1 + k] if j1 + k < j2 else ""
+                if a and b and difflib.SequenceMatcher(a=a, b=b).ratio() >= 0.4:
+                    changed += 1
+                    items.append(f"CHANGED (paragraph {j1 + k + 1}): {_words_diff(a, b)[:400]}")
+                else:
+                    if a:
+                        removed += 1
+                        items.append(f"REMOVED: {a[:300]}")
+                    if b:
+                        added += 1
+                        items.append(f"ADDED (paragraph {j1 + k + 1}): {b[:300]}")
+        elif tag == "delete":
+            removed += i2 - i1
+            items += [f"REMOVED: {a[:300]}" for a in pa[i1:i2]]
+        else:
+            added += j2 - j1
+            items += [f"ADDED (paragraph {j1 + 1 + n}): {b[:300]}" for n, b in enumerate(pb[j1:j2])]
+    if not items:
+        return f"{name_a} and {name_b} have the same text ({len(pa)} paragraphs); only formatting, if anything, differs."
+    wa, wb = len(old.split()), len(new.split())
+    head = (f"{name_b} vs {name_a}: {round(100 * sm.ratio())}% the same text; {changed} paragraph(s) changed, {added} added, "
+            f"{removed} removed; {wb - wa:+,} words ({wa:,} -> {wb:,}). [-removed-] {{+added+}}")
+    more = f"\n... and {len(items) - max_items} more change(s)." if len(items) > max_items else ""
+    return head + "\n" + "\n".join(items[:max_items]) + more
+
+
+def compare(path_a: str, path_b: str, max_items: int = 15) -> str:
+    """Two versions of a document (any format read() understands, e.g. two .docx or a .docx and a .pdf)."""
+    a, b = read(path_a, 400_000), read(path_b, 400_000)
+    return compare_text(a, b, os.path.basename(path_a), os.path.basename(path_b), max_items)

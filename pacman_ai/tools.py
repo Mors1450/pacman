@@ -292,6 +292,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda: __import__("pacman_ai.intel.vision", fromlist=["ocr"]).ocr(screenshot.capture()) or "(no text found)", 1, untrusted=True)
     T("doc.read", "Read a document: txt/md/code, html, docx, pptx, pdf, or an image (OCR)", {"path": "file path", "max_chars?": "limit"},
       lambda path, max_chars=12000: docs.read(path, _num(max_chars, 12000, int)), read_risk(), untrusted=True)
+    T("doc.compare", "Compare two versions of a document (txt/code/html/docx/pptx/pdf): what changed, was added or removed, word by word",
+      {"old": "path of the older version", "new": "path of the newer version"}, lambda old, new: docs.compare(old, new),
+      lambda a: max((read_risk("old")(a), read_risk("new")(a)), key=lambda r: r[0]), untrusted=True)
     T("screen.agent", "Inspect the whole desktop screenshot and Windows accessibility controls, then move the mouse, click, drag, scroll, type and press keyboard shortcuts to complete a task. Rechecks after every action, asks before starting, and separately confirms consequential buttons. Needs a vision-capable model.",
       {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 40, maximum 80)"},
       lambda goal, max_steps=40: app._run_screen_agent(goal, _num(max_steps, 40, int)),
