@@ -92,6 +92,7 @@ DEFAULTS: dict = {
         "native_tools": True,              # structured tool calling for local models that support it (JSON protocol is the fallback)
     },
     "security": {
+        "check_downloads": True,                 # check each finished download locally and warn only when it needs a look
         "autonomy": "balanced",              # cautious | balanced | autonomous
         "approval_timeout": 120,
         "fs_roots": [str(_USER_PROFILE)] + _TEMP_ROOT,   # + %TEMP% only when it is redirected outside the profile

@@ -351,6 +351,11 @@ class PacMan:
                                      speak=self._event_speak, prompt=lambda r: self.background.start(r, source="trigger"),
                                      protocol=lambda name: self.protocols.run(name), estopped=lambda: self.guardian.estopped, audit=self.audit,
                                      focus=lambda: self.focus.active(), away=lambda: self.presence.at_desk() is False)
+        try:
+            from .security import downloadguard
+            self._download_guard = downloadguard.attach(self)       # local safety check of each finished download (warns only)
+        except Exception:  # noqa: BLE001
+            self._download_guard = None
         self.scheduler.handlers["event"] = lambda job: self.events.emit("schedule.fired", {"name": job["name"], **(job.get("payload") or {})},
                                                                         key=f"job:{job['id']}:{int(job['next_run'])}", persist=True, source="schedule")
         self.api = ApiServer(self)
