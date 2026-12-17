@@ -19,7 +19,7 @@ SCRIPT = r"""
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PM
 $A = [System.Windows.Automation.AutomationElement]
-$h = [PM.W]::GetForegroundWindow()
+$h = if (%HWND% -gt 0) { [IntPtr]%HWND% } else { [PM.W]::GetForegroundWindow() }
 if ($h -eq [IntPtr]::Zero) { '[]'; exit }
 $root = $A::FromHandle($h)
 $types = 'Button','Hyperlink','Edit','CheckBox','RadioButton','ComboBox','MenuItem','TabItem','ListItem','SplitButton','TreeItem','Slider','Spinner'
@@ -88,10 +88,10 @@ def parse(text: str) -> list[dict]:
     return out
 
 
-def nodes(max_nodes: int = 400, seconds: float = 8.0) -> list[dict]:
+def nodes(max_nodes: int = 400, seconds: float = 8.0, hwnd: int | None = None) -> list[dict]:
     """Controls of the window in front. Output is forced to UTF-8 (the console code page mangled names like 'Größe' or 'café')."""
     global last_error
-    script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n" + SCRIPT.replace("%MAX%", str(int(max_nodes)))
+    script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n" + SCRIPT.replace("%MAX%", str(int(max_nodes))).replace("%HWND%", str(int(hwnd or 0)))
     encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     try:
         r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
@@ -115,7 +115,7 @@ DUMP = r"""
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PMD
 $A = [System.Windows.Automation.AutomationElement]
-$h = [PMD.W]::GetForegroundWindow()
+$h = if (%HWND% -gt 0) { [IntPtr]%HWND% } else { [PMD.W]::GetForegroundWindow() }
 "foreground=" + $h
 if ($h -eq [IntPtr]::Zero) { exit }
 $root = $A::FromHandle($h)
@@ -127,9 +127,9 @@ for ($i = 0; $i -lt [Math]::Min($all.Count, 40); $i++) { $c = $all.Item($i).Curr
 """
 
 
-def debug_tree(seconds: float = 20.0) -> str:
+def debug_tree(seconds: float = 20.0, hwnd: int | None = None) -> str:
     """Raw UI Automation view of the window in front (for diagnostics: what Windows really exposes)."""
-    encoded = base64.b64encode(DUMP.encode("utf-16le")).decode("ascii")
+    script = DUMP.replace("%HWND%", str(int(hwnd or 0)))\n    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     try:
         r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds, creationflags=CREATE_NO_WINDOW)

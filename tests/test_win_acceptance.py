@@ -221,7 +221,7 @@ class NotepadRoundTrip(unittest.TestCase):
 
         # UI Automation reads the real window in front: Notepad's own menu, grounded (not guessed from pixels)
         from pacman_ai.winapp import uia
-        nodes = uia.nodes(seconds=20)
+        nodes = uia.nodes(seconds=20, hwnd=int(hwnd))
         stolen = []
         for _ in range(2):            # another window (e.g. a console that a background process opened) may take focus in between:
             fg = self.d.foreground()  # record which one, bring Notepad back and read again; the File-menu check itself is unchanged
