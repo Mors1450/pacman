@@ -25,6 +25,90 @@ $s = Get-AuthenticodeSignature -LiteralPath $A.path
 """
 
 
+OFFICE_ZIP = {".docx", ".docm", ".dotm", ".xlsx", ".xlsm", ".xltm", ".xlsb", ".pptx", ".pptm", ".potm", ".ppsm"}
+OLE_OFFICE = {".doc", ".dot", ".xls", ".xlt", ".ppt", ".pps"}
+OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
+
+def inspect_office_zip(path: str) -> list[str]:
+    """Risky content inside a modern Office file (it's a zip): macros, ActiveX, embedded files/OLE objects, links that pull
+    content from elsewhere (external templates/data - a common malware trick), and DDE fields. Nothing is opened in Office."""
+    import zipfile
+    out = []
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = [n.lower() for n in z.namelist()][:5000]
+            if any(n.endswith("vbaproject.bin") for n in names):
+                out.append("contains MACROS (VBA code that runs if you click 'Enable content')")
+            if any("/activex/" in n for n in names):
+                out.append("contains ActiveX controls")
+            if any("/embeddings/" in n for n in names):
+                out.append("has embedded files or objects")
+            ext_links, dde = 0, False
+            for info in z.infolist()[:5000]:
+                n = info.filename.lower()
+                if n.endswith(".rels") and info.file_size < 2_000_000:
+                    low = z.read(info).lower()
+                    if b'targetmode="external"' in low and any(k in low for k in (b"attachedtemplate", b"/oleobject", b"externallink", b"/frame")):
+                        ext_links += 1
+                elif (n in ("word/document.xml", "word/footnotes.xml") or n.startswith("xl/worksheets/")) and info.file_size < 20_000_000:
+                    body = z.read(info).lower()
+                    if re.search(rb"instrtext[^>]*>\s*dde(?:auto)?\b", body) or b"ddeservice" in body:
+                        dde = True
+            if ext_links:
+                out.append("loads a template or object from the internet when opened (a common trick to run code)")
+            if dde:
+                out.append("contains a DDE field (can start programs)")
+    except (zipfile.BadZipFile, OSError, KeyError):
+        out.append("isn't a valid Office file even though its name says so")
+    return out
+
+
+def inspect_ole(path: str) -> list[str]:
+    """Older .doc/.xls/.ppt (OLE compound files): look for the VBA storage names, which are stored as UTF-16 text."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(20_000_000)
+    except OSError:
+        return []
+    if not data.startswith(OLE_MAGIC):
+        return ["isn't a real Office document even though its name says so"]
+    names = ("_VBA_PROJECT", "VBA", "Macros")
+    if any(n.encode("utf-16-le") in data for n in names):
+        return ["contains MACROS (VBA code that runs if you click 'Enable content')"]
+    return []
+
+
+def inspect_pdf(path: str) -> list[str]:
+    import re as _re
+    try:
+        with open(path, "rb") as f:
+            data = f.read(30_000_000)
+    except OSError:
+        return []
+    out = []
+    if _re.search(rb"/(?:JavaScript|JS)\b", data):
+        out.append("contains JavaScript")
+    if _re.search(rb"/Launch\b", data):
+        out.append("can try to LAUNCH a program (/Launch)")
+    if _re.search(rb"/(?:OpenAction|AA)\b", data) and out:
+        out.append("runs that automatically when opened")
+    if _re.search(rb"/EmbeddedFile\b", data):
+        out.append("has files embedded inside it")
+    return out
+
+
+def inspect(path: str) -> list[str]:
+    ext = os.path.splitext(path)[1].lower()
+    if ext in OFFICE_ZIP:
+        return inspect_office_zip(path)
+    if ext in OLE_OFFICE:
+        return inspect_ole(path)
+    if ext == ".pdf":
+        return inspect_pdf(path)
+    return []
+
+
 def sha256(path: str, limit: int = 4 << 30) -> str:
     h, n = hashlib.sha256(), 0
     with open(path, "rb") as f:
@@ -66,9 +150,10 @@ def signer_name(subject: str) -> str:
     return (m.group(1).strip('" ') if m else (subject or "")).strip()[:80]
 
 
-def explain(name: str, size: int, digest: str, zone: dict, sig: dict | None) -> str:
+def explain(name: str, size: int, digest: str, zone: dict, sig: dict | None, content: list[str] | None = None) -> str:
     ext = os.path.splitext(name)[1].lower()
     lines = [f"{name} - {size:,} bytes", f"SHA-256: {digest}"]
+    content = content or []
     z = zone.get("zone")
     if z is not None:
         src = ZONES.get(z, f"zone {z}")
@@ -94,7 +179,10 @@ def explain(name: str, size: int, digest: str, zone: dict, sig: dict | None) -> 
             verdict.append("a signature Windows doesn't trust")
     if ext in RISKY_EXT and z is not None and z >= 3 and not (sig and str(sig.get("status")) == "Valid"):
         verdict.append("downloaded from the internet")
-    if verdict and ext in RISKY_EXT:
+    if content:
+        lines.append("Inside the file: it " + "; it ".join(content) + ".")
+        verdict.append("a document with active content (" + content[0].split(" (")[0] + ")")
+    if verdict and (ext in RISKY_EXT or content):
         lines.append("Be careful: this is " + " and ".join(verdict) + ". Only open it if you trust where it came from; you can scan it "
                      "with Microsoft Defender (right-click > Scan with Microsoft Defender) first.")
     elif sig and str(sig.get("status")) == "Valid":
@@ -117,4 +205,4 @@ def check(path: str, runner=None) -> str:
             sig = winps.run_json(SIG_PS, {"path": str(p)}, timeout=30, runner=runner) or {}
         except (RuntimeError, OSError, ValueError) as e:
             sig = {"status": f"couldn't be read ({str(e)[:120] or type(e).__name__})"}
-    return explain(p.name, p.stat().st_size, digest, read_zone(str(p)), sig)
+    return explain(p.name, p.stat().st_size, digest, read_zone(str(p)), sig, inspect(str(p)))
