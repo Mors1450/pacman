@@ -22,6 +22,14 @@ Pakman has an execution-first **Mission Operator** for requests such as "do ever
 
 Mission requests receive a larger but bounded action budget (up to the configured `autopilot.max_steps`, capped at 50). Pakman still uses the normal Guardian, permissions, audit log and Emergency Stop. Broad permission to help does not bypass step-up approval for messages, publishing, purchases, transfers, irreversible deletion, sign-in or other consequential actions. When a task is blocked by credentials or an unavailable capability, Pakman reports the precise blocker instead of pretending it finished.
 
+## New in December 2026
+
+- **Undo a whole code job**: say "undo the last code change", or open Projects > Code changes > Undo. Pakman puts back every file the job changed and removes the files it created. It never overwrites a file you edited afterwards; it lists that file instead.
+- **Open a file in a specific app**: "open budget.xlsx in excel" or "open notes.txt with notepad". Pakman looks for the file in Desktop, Documents, Downloads, Pictures, Music and Videos. If two files match, it asks which one.
+- **Compare AI models**: System > Task benchmark > Compare AI models. The same requests go to each model you tick, and Pakman scores the tool each one picks; nothing is executed. Local models are free. Paid ones only appear when paid calls are allowed, and each run needs a tick. Recent runs show which requests started failing or passing.
+- **It checks before it says "done"**: window moves, volume, mute, brightness, Wi-Fi/Bluetooth, clipboard, typing and force-quit are read back from Windows. If Windows didn't do it, Pakman tells you. Emergency Stop also stops the microphone and any typing in progress.
+- **Faster**: commands it understands without the AI are handled in about a millisecond (before, around 300 ms went into recompiling its own rules each time).
+
 ## Conversation quality and speed
 
 Pakman's default conversation style is calm, plainspoken and confident rather than formal or scripted. It avoids repeated honorifics and canned spoken acknowledgements. The Voice page lets you tune speech speed, volume, interruption sensitivity and the optional spoken wait-message delay.
