@@ -50,7 +50,7 @@ def build(app) -> tuple[str, str]:
             warn.append("your disk is almost full")
         if s["mem_pct"] > 90:
             warn.append("memory is under pressure")
-        if s.get("battery") and s["battery"]["percent"] < 20 and "dis" in str(s["battery"].get("status", "")).lower():
+        if s.get("battery") and s["battery"]["percent"] < 20 and __import__("pacman_ai.computer.sysinfo", fromlist=["on_battery"]).on_battery(s["battery"]):
             warn.append("battery is low")
         said.append("All systems nominal." if not warn else "Heads up: " + " and ".join(warn) + ".")
         if warn:                                      # the numbers themselves live on the System page; here only what needs you

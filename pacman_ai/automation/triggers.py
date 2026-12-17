@@ -73,7 +73,7 @@ class TriggerEngine:
                     st.pop("since", None)
             elif k == "battery_below" and sample and sample.get("battery"):
                 b = sample["battery"]
-                if b["percent"] < float(p.get("pct", 20)) and b["status"].lower() != "charging":
+                if b["percent"] < float(p.get("pct", 20)) and __import__("pacman_ai.computer.sysinfo", fromlist=["on_battery"]).on_battery(b):
                     self._fire(t, f"battery at {b['percent']}%")
             elif k == "file_changed":
                 path = os.path.expanduser(p.get("path", ""))

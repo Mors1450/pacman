@@ -68,6 +68,11 @@ def parse_power(ac: int, flag: int, percent: int) -> dict | None:
     return {"percent": int(percent), "status": status}
 
 
+def on_battery(b: dict | None) -> bool:
+    """True when running from the battery (not charging, not plugged in). parse_power() says 'on battery'."""
+    return bool(b) and str(b.get("status", "")).lower() in ("on battery", "discharging")
+
+
 def temperature() -> float | None:
     """Windows only exposes CPU temperature to administrators (ACPI thermal zones), so Pakman doesn't guess one."""
     return None

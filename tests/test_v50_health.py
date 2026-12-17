@@ -96,6 +96,16 @@ class Live(PMCase):
         self.assertIn("health_disk", keys)
         self.assertIn("health_disk", [k for k, _ in app.proactive.candidates({})])
 
+    def test_low_battery_nudge_uses_windows_wording(self):
+        """sysinfo.battery() says 'on battery' (never 'discharging'); the nudge used to look for 'dis' and so never fired."""
+        from pacman_ai.computer import sysinfo
+        app = self.make_app()
+        keys = lambda b: [k for k, _ in app.proactive.candidates({"battery": b})]
+        self.assertIn("battery", keys(sysinfo.parse_power(0, 2, 9)))          # real parse of 'on battery, 9%'
+        self.assertNotIn("battery", keys(sysinfo.parse_power(1, 8, 9)))       # charging
+        self.assertNotIn("battery", keys(sysinfo.parse_power(1, 0, 9)))       # plugged in
+        self.assertNotIn("battery", keys(sysinfo.parse_power(0, 0, 60)))
+
 
 def at(day_offset, hh, mm=0):
     t = time.localtime(NOW)

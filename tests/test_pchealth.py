@@ -77,9 +77,9 @@ class RealChecks(unittest.TestCase):
         self.assertRegex(H.services_report(), r"^(Windows services look fine|Windows services:)")
         self.assertIn("No Windows service matches", H.services_report("zz-no-such-service-zz"))
         self.assertIn("Event Log", H.services_report("eventlog"))
-        self.assertTrue(H.updates_report().startswith("Windows Update"))
         self.assertIn("Power plan:", H.battery_report())
-        out = H.health_check()
+        out = H.health_check()                                              # includes the real Windows Update read
+        self.assertRegex(out, r"\[Updates\]\nWindows Update")
         for part in ("[Updates]", "[Services]", "[Battery & power]", "[Crashes & errors]"):
             self.assertIn(part, out)
 

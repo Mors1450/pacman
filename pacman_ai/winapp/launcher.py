@@ -294,7 +294,7 @@ def _run_tests(stage: Path) -> int:
     overlay.install(stage)
     sys.path.insert(0, str(stage))
     suite = unittest.defaultTestLoader.discover(str(stage / "tests"), top_level_dir=str(stage / "tests"))
-    return 0 if unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
+    return 0 if unittest.TextTestRunner(verbosity=1, failfast=True).run(suite).wasSuccessful() else 1
 
 
 def _ensure_std() -> None:
