@@ -26,10 +26,28 @@ class FakeRouter:
     def __init__(self, replies, backend="anthropic"):
         self.replies, self.backend, self.calls = list(replies), backend, []
 
-    def complete(self, messages, system, hint="", images=None, max_tokens=0, temperature=0, json_mode=False):
+    def complete(self, messages, system, hint="", images=None, max_tokens=0, temperature=0, json_mode=False, local_only=False):
+        self.local_only = local_only
         self.calls.append((messages[-1]["content"], system, images))
         r = self.replies.pop(0) if self.replies else {"action": "fail", "reason": "script ended"}
         return SimpleNamespace(text=r if isinstance(r, str) else json.dumps(r), backend=self.backend)
+
+
+class ScreenshotsStayHome(PMCase):
+    def test_desktop_control_asks_for_a_local_vision_model_by_default(self):
+        app = self.make_app()
+        ag, router, _done = make_agent(app, [{"action": "done", "summary": "ok"}])
+        ag.run("open notepad", 3)
+        self.assertTrue(router.local_only)                                        # default: whole-screen pictures stay on this PC
+        app.cfg.set("screen_agent.local_only", False)
+        ag2, router2, _d2 = make_agent(app, [{"action": "done", "summary": "ok"}])
+        ag2.run("open notepad", 3)
+        self.assertFalse(router2.local_only)
+
+    def test_no_local_vision_model_gives_an_honest_local_message(self):
+        app = self.make_app()
+        ag, _router, _done = make_agent(app, [], backend="offline")
+        self.assertIn("vision model on this PC", ag.run("open notepad", 3))
 
 
 def make_agent(app, replies, title="Firefox", est=lambda: False, backend="anthropic", size=(400, 200), cancel_generation=lambda: 0):
@@ -307,7 +325,7 @@ class ScreenAgentLoop(PMCase):
     def test_needs_vision_model_stops_on_estop_and_step_limit(self):
         app = self.make_app()
         ag, _, done = make_agent(app, [], backend="offline")
-        self.assertIn("vision-capable", ag.run("x"))
+        self.assertIn("vision model", ag.run("x"))
         ag, _, done = make_agent(app, [{"action": "click", "x": 1, "y": 1}] * 50, est=lambda: True)
         self.assertIn("emergency stop", ag.run("x"))
         self.assertEqual(done, [])

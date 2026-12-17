@@ -182,14 +182,20 @@ class ScreenAgent:
             hints = self.layouts.hints(title, (sw, sh)) if self.layouts else ""
             system = SYSTEM.format(goal=goal, w=iw, h=ih) + "\n\n" + self._situation(title, prev_title, elements, (sw, sh), nochange, hints)
             recent = "\n".join(history[-6:]) or "(none yet)"
+            local = bool(self.cfg.get("screen_agent.local_only", True))      # whole-screen pictures stay home unless you allow cloud
             comp = self.router.complete([{"role": "user", "content": f"Previous actions:\n{recent}\n\nWhat is the next action?"}],
-                                        system, hint="hard", images=[shot], max_tokens=300, temperature=0.1, json_mode=True)
+                                        system, hint="hard", images=[shot], max_tokens=300, temperature=0.1, json_mode=True, local_only=local)
+            if comp.backend != "offline" and getattr((getattr(self.router, "backends", None) or {}).get(comp.backend), "kind", "") == "cloud" and self.audit is not None:
+                self.audit.log("screenshot_to_cloud", provider=comp.backend, step=step)
             if self.cancel_generation() != cancel_token:
                 return f"Stopped by user after {step - 1} desktop action(s)."
             if self.estopped():
                 return f"Stopped by emergency stop after {step - 1} desktop action(s)."
             if comp.backend == "offline":
-                return "The screen agent needs a vision-capable AI model (Claude API key, or Ollama with a vision model like llava). None is connected."
+                if local:
+                    return ("Desktop control needs a vision model on this PC (AI model page > 'Give Pakman eyes'). Screenshots stay on this PC "
+                            "unless you turn off 'keep screenshots on this PC' in Settings and allow a cloud vision model.")
+                return "The screen agent needs a vision-capable AI model (a local one via 'Give Pakman eyes', or an allowed cloud vision model). None is connected."
             a = parse_action(comp.text)
             if a is None:
                 history.append("(invalid reply, retrying)")

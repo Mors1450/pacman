@@ -145,7 +145,7 @@ class FakeRouter:
     def __init__(self, replies):
         self.replies, self.systems = list(replies), []
 
-    def complete(self, messages, system, hint="", images=None, max_tokens=0, temperature=0, json_mode=False):
+    def complete(self, messages, system, hint="", images=None, max_tokens=0, temperature=0, json_mode=False, local_only=False):
         self.systems.append(system)
         r = self.replies.pop(0) if self.replies else {"action": "fail", "reason": "script ended"}
         return SimpleNamespace(text=json.dumps(r), backend="anthropic")

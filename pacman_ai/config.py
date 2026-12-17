@@ -129,7 +129,8 @@ DEFAULTS: dict = {
     "proactive": {"enabled": True, "max_per_day": 6},
     "knowledge": {"watch_paths": []},                # folders Pakman keeps re-reading, e.g. ["~/Documents/notes", "~/school"]
     "school": {"canvas_url": "", "allow_private": False},
-    "screen_agent": {"max_steps": 40, "allow_terminal": False, "use_accessibility": True, "stuck_after": 5},
+    "screen_agent": {"max_steps": 40, "allow_terminal": False, "use_accessibility": True, "stuck_after": 5,
+                     "local_only": True},                 # desktop-control screenshots go to a vision model on THIS PC only (blueprint 82/88)
     "persona": {"address": "", "style": "pakman"},       # how Pakman addresses you ("sir", "boss", your name...)
     "briefing": {"on_start": True, "speak_on_start": True, "morning": "wake", "morning_time": "07:30", "weather_location": "", "news": False, "mail": True},
     "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": True,
