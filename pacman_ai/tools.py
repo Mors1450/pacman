@@ -153,6 +153,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda device, nickname="": __import__("pacman_ai.winapp.lan", fromlist=["scan"]).LanBook(app.db).nickname(device, nickname), 1)
     T("site.check", "Check a website: up/down, speed, HTTPS certificate validity and expiry, http->https redirect, missing security headers, DNS addresses (read-only)",
       {"url": "domain or address, e.g. mybusiness.com"}, lambda url: __import__("pacman_ai.dev.sitecheck", fromlist=["check"]).check(url), 1)
+    T("bluetooth.diagnose", "Why isn't Bluetooth working: adapter on/off/disabled, its service, devices with driver problems (read-only)", {},
+      lambda: __import__("pacman_ai.winapp.btdiag", fromlist=["report"]).report(), 0, untrusted=True)
     T("net.diagnose", "Why is the internet not working / slow? Checks Wi-Fi, router, DNS and internet and says the cause and fix (changes nothing)",
       {}, lambda: __import__("pacman_ai.winapp.netdiag", fromlist=["report"]).report(), 0)
     T("startup.list", "What starts when you sign in to Windows (on/off, where it comes from)", {},
