@@ -1652,7 +1652,22 @@ class GuiApi:
                 self._save_chat()
                 self._last_send = ("", 0.0)
                 return {"ok": True, "text": text}
-        raise ValueError("unknown message action")
+            if act == "feedback":                          # Good / Not what I meant on one of Pakman's replies
+                m = self.transcript[idx]
+                if m["who"] not in ("pacman", "pakman"):
+                    raise ValueError("only Pakman's replies can be rated")
+                if m.get("rating"):
+                    return {"ok": True, "message": "Already noted."}
+                rating = 1 if int(b.get("rating") or 0) > 0 else -1
+                j = idx
+                while j >= 0 and self.transcript[j]["who"] != "you":
+                    j -= 1
+                question = self.transcript[j]["text"] if j >= 0 else ""
+                m["rating"] = rating
+                self._save_chat()
+        reply = self.app.learning.feedback(rating, str(b.get("note") or "")[:300], question, m["text"])
+        self.app.audit.log("chat_feedback", rating=rating, message=mid)
+        return {"ok": True, "message": reply if rating > 0 else "Noted. Tell me what you meant and I'll do it again."}
 
     def window(self, b: dict) -> dict:
         act = b.get("action")

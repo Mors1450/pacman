@@ -267,7 +267,7 @@ async function submitFrom(ta){ const t=ta.value.trim(); if(!t && !pend.length) r
   if(!ok){ if(!ta.value) ta.value=t; pend=keepPend; renderChips(); growAsk(); growJv() } }     // a failed send never eats what you typed
 $('askform').onsubmit = e => { e.preventDefault(); submitFrom($('ask')) };
 $('stopgen').onclick = async()=>{ try{ await post('/api/app/stop',{}) }catch(e){toast(e.message)} poll() };
-async function msgAction(m, action){ try{ return await post('/api/app/msg',{id:m.id, action}) }catch(e){ toast(e.message) } finally{ lastLog=''; poll() } }
+async function msgAction(m, action, extra){ try{ return await post('/api/app/msg',Object.assign({id:m.id, action}, extra||{})) }catch(e){ toast(e.message) } finally{ lastLog=''; poll() } }
 async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Copied') }catch(e){ const a=document.createElement('textarea'); a.value=t; document.body.append(a); a.select(); try{ document.execCommand('copy'); toast('Copied') }catch(x){ toast('Select the text and press Ctrl+C') } a.remove() } }
 function fmtTime(ts){ const d=new Date(ts*1000); return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) }
 
@@ -308,7 +308,10 @@ function msgNode(m){
   if(m.who!=='system'){
     const bar=el('div','msgbar'); bar.append(el('span','ts',fmtTime(m.ts)));
     const add=(label,fn)=>{ const b=el('button','copy',label); b.onclick=fn; bar.append(b) };
-    if(m.who==='pacman'||m.who==='pakman'){ add('Copy',()=>copyText(m.text)); add('Regenerate',async()=>{ const r=await msgAction(m,'rewind'); if(r&&r.ok) await sendText(r.text) }) }
+    if(m.who==='pacman'||m.who==='pakman'){ add('Copy',()=>copyText(m.text)); add('Regenerate',async()=>{ const r=await msgAction(m,'rewind'); if(r&&r.ok) await sendText(r.text) });
+      if(m.rating) bar.append(el('span','dim small',m.rating>0?'rated good':'marked not what you meant'));
+      else { add('Good',async()=>{ const r=await msgAction(m,'feedback',{rating:1}); if(r&&r.message) toast(r.message) });
+             add('Not what I meant',async()=>{ const r=await msgAction(m,'feedback',{rating:-1}); if(r&&r.message) toast(r.message); $('ask').focus() }) } }
     if(m.who==='you'){ add('Edit',async()=>{ const r=await msgAction(m,'rewind'); if(r&&r.ok){ $('ask').value=r.text; growAsk(); $('ask').focus() } }) }
     add('Delete',()=>msgAction(m,'delete'));
     d.append(bar) }
