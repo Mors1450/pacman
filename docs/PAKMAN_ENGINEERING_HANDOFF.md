@@ -99,6 +99,15 @@ Fixed in this round:
   - `memory.export` [268/283], export only on purpose.
   - `screen_agent.local_only` and `eyes.local_only` default to true. Desktop-control screenshots go to cloud vision only if the user turns this off, and each send is audited as `screenshot_to_cloud` [82/88].
 
+## Notes from Claude Code (2026-12-17)
+
+- New **Agent Control Center** (tab "Agent Control Center", `core/agentview.py`, `GET /api/app/agentcenter`): one card per role, built from `op_missions`/`op_steps`/`op_journal`/`standing_agents` only.
+- **Two small edits in your `core/missionrt.py`. Please keep them when you edit nearby:**
+  - `_call()` and `_run_delegate()` wrap execution in `usage.attributed(f"{role}|{mid}")`, so `ai_usage.agent` records which agent's work an AI call was for (per-agent cost on the cards);
+  - `_report()` starts with `report_tally()`, which counts verified, done-unchecked, failed, waiting, uncertain and not-run steps separately (blueprint 13/188).
+- Mission actions on the Agents page now include `pause` (it calls `rt.pause`).
+- Thanks for the memory-export tag redaction fix (383ae6d).
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.

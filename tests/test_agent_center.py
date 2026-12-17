@@ -85,6 +85,16 @@ class AgentCenter(PMCase):
         self.assertEqual(card["ai_calls"], 1)
         self.assertIn("free (local model)", card["cost"])
 
+    def test_mission_report_keeps_verified_and_unchecked_apart(self):
+        from pacman_ai.core.missionrt import report_tally
+        rows = [{"status": "done", "verification": json.dumps({"status": "passed"})}, {"status": "done", "verification": ""},
+                {"status": "failed", "verification": ""}, {"status": "uncertain", "verification": ""},
+                {"status": "awaiting_approval", "verification": ""}, {"status": "skipped", "verification": ""}]
+        t = report_tally(rows)
+        for part in ("1 done and independently verified", "1 done (not independently checked)", "1 failed", "1 waiting for your OK",
+                     "1 may have half-happened", "1 not run"):
+            self.assertIn(part, t)
+
     @unittest.skipUnless(HAVE, "playwright is not installed")
     def test_page_renders_the_cards(self):
         from pacman_ai.interface.hud import HudServer

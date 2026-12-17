@@ -36,6 +36,33 @@ MAX_STEPS = 25
 REFUSED_PREFIX = "REFUSED (outside this agent's scope)"
 
 
+def report_tally(steps: list[dict]) -> str:
+    """One line: verified / done-but-unchecked / failed / waiting for you / may have half-happened / not run."""
+    n = {"verified": 0, "unchecked": 0, "failed": 0, "waiting": 0, "uncertain": 0, "not run": 0, "to do": 0}
+    for s in steps:
+        st = s["status"]
+        try:
+            v = json.loads(s["verification"]) if s["verification"] else {}
+        except ValueError:
+            v = {}
+        if st == SS.DONE:
+            n["verified" if v.get("status") == "passed" else "unchecked"] += 1
+        elif st == SS.FAILED:
+            n["failed"] += 1
+        elif st == SS.AWAITING_APPROVAL:
+            n["waiting"] += 1
+        elif st == SS.UNCERTAIN:
+            n["uncertain"] += 1
+        elif st in (SS.SKIPPED, SS.CANCELLED):
+            n["not run"] += 1
+        else:
+            n["to do"] += 1
+    words = {"verified": "done and independently verified", "unchecked": "done (not independently checked)", "failed": "failed",
+             "waiting": "waiting for your OK", "uncertain": "may have half-happened (check before re-running)", "not run": "not run",
+             "to do": "still to do"}
+    return " · ".join(f"{v} {words[k]}" for k, v in n.items() if v) or "no steps"
+
+
 class MissionRuntime:
     def __init__(self, db, cfg, registry, guardian, orchestrator, board, bus, audit, grants, broker=None, notifier=None,
                  router=None, now=time.time):
@@ -797,7 +824,9 @@ class MissionRuntime:
     def _report(self, mid: int) -> str:
         m = self._m(mid)
         lines = [f"Mission #{mid} [{m['status']}] {short(m['objective'], 100)}"]
-        for s in self._steps(mid):
+        steps = self._steps(mid)
+        lines.append("  " + report_tally(steps))                         # blueprint 13/188: verified vs merely done, kept apart
+        for s in steps:
             spec = ActionSpec.from_dict(json.loads(s["spec"]))
             v = json.loads(s["verification"]) if s["verification"] else {}
             mark = s["status"] + (f", {v.get('status')}" if v else "")
