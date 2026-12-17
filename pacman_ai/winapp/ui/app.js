@@ -1237,3 +1237,27 @@ document.querySelector('[data-tab=agents]').addEventListener('click',loadOps);
 $('ag-refresh').addEventListener('click',loadOps);
 
 $('mem-export').onclick=async()=>{ try{ const r=await post('/api/app/memory',{action:'export'}); $('mem-exported').textContent='Saved '+r.count+' memories to '+r.path }catch(e){ toast(e.message) } };
+
+// ---- Agent Control Center: one card per specialist from /api/app/agentcenter (real mission records only)
+function tcAgo(s){ s=Math.max(0,Math.round(s)); return s<60?s+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h' }
+async function tcAct(action,id){ try{ const r=await post('/api/app/opact',{action,id:String(id)}); if(r&&r.message) toast(r.message) }catch(e){ toast(e.message) } loadTeam() }
+async function loadTeam(){ let d; try{ d=await api('/api/app/agentcenter') }catch(e){ return }
+  $('tc-estop').hidden=!d.estop; const box=$('tc-cards'); clear(box);
+  for(const a of d.agents){ const c=el('div','card tc-card tc-'+a.state.replace(/[^a-z]+/g,'-'));
+    const head=el('div','pjhead'); head.append(el('h3',null,a.name), el('span','tc-state',a.state)); c.append(head, el('div','dim small',a.purpose));
+    if(a.now){ const n=el('div','tc-now'); n.append(el('div',null,'Now: '+a.now.text), el('div','dim small','mission #'+a.now.mission+(a.now.step?' step '+a.now.step:'')+' · '+a.now.status+' for '+tcAgo(a.now.for_secs)));
+      const r=el('div','row'); const p=el('button','mini ghost','Pause mission #'+a.now.mission), s=el('button','mini ghost','Stop mission #'+a.now.mission);
+      p.onclick=()=>tcAct('pause',a.now.mission); s.onclick=()=>tcAct('cancel',a.now.mission); r.append(p,s); n.append(r); c.append(n) }
+    for(const w of a.waiting){ const x=el('div','warn small','Waiting for your OK: '+w.text+' (mission #'+w.mission+' step '+w.step+')'); c.append(x);
+      const r=el('div','row'); const ok=el('button','mini','Approve'), no=el('button','mini ghost','Reject');
+      ok.onclick=async()=>{ try{ const q=await post('/api/app/opact',{action:'approve',id:String(w.mission),step:String(w.step)}); toast(q.message) }catch(e){ toast(e.message) } loadTeam() };
+      no.onclick=async()=>{ try{ const q=await post('/api/app/opact',{action:'reject',id:String(w.mission),step:String(w.step)}); toast(q.message) }catch(e){ toast(e.message) } loadTeam() };
+      r.append(ok,no); c.append(r) }
+    const stats=[]; if(a.queued) stats.push(a.queued+' queued'); stats.push('last 24 h: '+a.done_24h+' done, '+a.verified_24h+' independently verified, '+a.failed_24h+' failed, '+tcAgo(a.secs_24h)+' working');
+    if(a.standing) stats.push(a.standing+' standing agent(s) on'); stats.push('cost: '+a.cost); c.append(el('div','dim small',stats.join(' · ')));
+    if(a.last) c.append(el('div','small','Last: '+a.last.text+' - '+a.last.status+' ('+a.last.verified+')'));
+    box.append(c) }
+  const f=$('tc-feed'); clear(f); if(!d.feed.length) f.append(el('div','dim','No mission activity yet.'));
+  for(const e of d.feed) f.append(el('div','small',fmtTime(e.ts)+' · mission #'+e.mission+' · '+e.event)) }
+document.querySelector('[data-tab=team]').addEventListener('click',loadTeam);
+setInterval(()=>{ const p=$('tab-team'); if(p && p.classList.contains('on')) loadTeam() },2000);

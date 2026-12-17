@@ -320,3 +320,10 @@ input,select,textarea{background:#0f1213}
 @media (max-width:760px){.aiptable thead{display:none}.aiptable tr{display:block;padding:8px 0}.aiptable td{display:block;border:0;padding:3px 0}}
 #tab-skills .secrow select{width:auto;min-width:90px;flex:none}#tab-skills .row.small{gap:8px;align-items:center;margin:4px 0}
 .dot.warn{background:var(--warn,#e0a030)}
+
+.tc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.tc-card .tc-state{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid var(--line,#333);color:var(--dim,#9aa)}
+.tc-working .tc-state{color:var(--ok);border-color:var(--ok)}
+.tc-waiting-for-your-ok .tc-state,.tc-waiting .tc-state{color:var(--warn);border-color:var(--warn)}
+.tc-queued .tc-state{color:var(--warn)}
+.tc-now{margin:8px 0;padding:8px;border-radius:8px;background:rgba(62,230,160,.06)}

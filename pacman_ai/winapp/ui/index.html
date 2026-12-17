@@ -11,6 +11,7 @@
     <button class="tab" data-tab="assistant">Assistant</button>
     <button class="tab" data-tab="screen">Screen Control</button>
     <button class="tab" data-tab="agents">Agents</button>
+    <button class="tab" data-tab="team">Agent Control Center</button>
     <button class="tab" data-tab="tasks">Tasks <span id="taskbadge" class="badge" hidden></span></button>
     <button class="tab" data-tab="projects">Projects</button>
     <button class="tab" data-tab="files">Files</button>
@@ -127,6 +128,11 @@
       </div>
       <p class="small dim screen-privacy">Privacy: screenshots stay on this PC for the local preview. When Pakman needs visual AI reasoning, the screenshot is sent to the vision-capable model you have selected; a cloud model's provider receives that image. Choose a local vision model for local-only screen analysis.</p>
     </section>
+    <section id="tab-team" class="tabpane"><h2>Agent Control Center</h2>
+      <div class="dim small">Pakman's seven specialist agents and what each is doing right now, from the mission records (nothing here is simulated: an agent with no recorded work shows as idle). Start work from the Agents page or just ask Pakman to "run a mission".</div>
+      <div id="tc-estop" class="banner" hidden>Emergency Stop is on: no agent can start work until you press Resume.</div>
+      <div id="tc-cards" class="tc-grid"></div>
+      <h3>Live activity</h3><div id="tc-feed" class="small"></div></section>
     <section id="tab-agents" class="tabpane"><h2>Agents and background work</h2>
       <div class="dim small">What Pakman is doing without you, straight from its own status tools. Start things by asking in the Assistant, for example “research local ai agents overnight”, “run a mission to compare these three projects”, or “while I'm away, clean up my downloads”. Everything it does is in the Activity log and can be stopped here.</div>
       <div class="row"><button id="ag-refresh" class="primary">Refresh</button><button id="ag-stop" class="danger">Stop autopilot</button></div>

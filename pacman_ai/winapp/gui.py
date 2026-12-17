@@ -346,7 +346,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
-                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/trust": self.trust_view, "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
+                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/trust": self.trust_view, "/api/app/agentcenter": lambda: __import__("pacman_ai.core.agentview", fromlist=["control_center"]).control_center(self.app), "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -564,9 +564,11 @@ class GuiApi:
         a, act = self.app, str(b.get("action") or "")
         rt, st = a.opmissions, a.standing
         step = int(b["step"]) if str(b.get("step") or "").isdigit() else None
-        if act in ("approve", "reject", "cancel", "resume", "resolve"):
+        if act in ("approve", "reject", "cancel", "resume", "resolve", "pause"):
             mid = int(b.get("id"))
-            if act == "approve":
+            if act == "pause":
+                msg = rt.pause(mid)
+            elif act == "approve":
                 msg = rt.approve(mid, step, by="user (Agents page)")
             elif act == "reject":
                 msg = rt.reject(mid, step)
