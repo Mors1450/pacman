@@ -112,6 +112,13 @@ def explain(err, context: str = "") -> Friendly:  # noqa: C901 - a flat decision
     if "connection refused" in low or "connection reset" in low or "remote end closed" in low:
         return Friendly("I couldn't reach that service (it refused or dropped the connection).", ["check it's running and the address in settings is right"], kind="connection")
 
+    try:                                                       # common Windows error dialogs/messages (winapp/errordialog.py)
+        from ..winapp.errordialog import explain_windows_error
+        win = explain_windows_error(text)
+    except ImportError:
+        win = None
+    if win:
+        return Friendly(win[0], [win[1]], kind="windows")
     where = f" while {context}" if context else ""
     return Friendly(f"Something went wrong{where}: {text[:200]}",
                     ["try again", "if it keeps happening: pacman-ai bugreport  (writes a safe diagnostics file with secrets removed)"], kind="unknown")
