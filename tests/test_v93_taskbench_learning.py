@@ -150,6 +150,73 @@ class ModelModeTests(PMCase):
         self.assertEqual(tb.targets(app, ["openai"]), [])                  # over the daily budget: skipped
 
 
+class ModelComparisonPageTests(PMCase):
+    """The desktop page's 'Compare AI models': MOCK backends (a scripted local model and a fake paid one) prove the gates and plumbing."""
+
+    def setUpPage(self):
+        import types as _t
+        from pacman_ai.winapp.gui import GuiApi
+        from pacman_ai.core import taskbench as tb
+        app = self.make_app()
+        local = Scripted([])
+        local.complete = lambda *a, **k: json.dumps({"tool": "app.open", "args": {"name": "notepad"}})
+        local.last_model = "fake-8b"
+        calls = []
+        cloud = _t.SimpleNamespace(kind="cloud", available=lambda: True, last_model="paid-model",
+                                   complete=lambda *a, **k: calls.append(1) or json.dumps({"tool": "app.open", "args": {"name": "notepad"}}))
+        app.router.backends = {"ollama": local, "openai": cloud, "offline": app.router.backends["offline"]}
+        return app, GuiApi(app, _t.SimpleNamespace(), on_quit=lambda: None), tb, calls
+
+    def wait(self, g):
+        t0 = time.time()
+        while g.taskbench["running"] and time.time() - t0 < 60:
+            time.sleep(0.05)
+        self.assertFalse(g.taskbench["running"])
+
+    def test_local_model_compared_from_the_page_and_shown_in_history(self):
+        app, g, tb, calls = self.setUpPage()
+        app.cfg.set("brain.allow_paid_calls", False)
+        d = g.taskbench_targets()
+        self.assertEqual([(t["id"], t["paid"]) for t in d["targets"]], [("ollama:fake-8b", False)])     # paid one hidden: not allowed
+        self.assertFalse(g.taskbench_start({"mode": "models", "targets": ["openai:paid-model"]})["ok"])  # can't sneak it in either
+        r = g.taskbench_start({"mode": "models", "targets": ["ollama:fake-8b"], "domains": ["apps"]})
+        self.assertTrue(r["ok"], r)
+        self.wait(g)
+        self.assertEqual(g.taskbench["error"], "")
+        hist = g.taskbench_targets()["history"]
+        self.assertEqual(hist[0]["who"], "ollama:fake-8b")
+        self.assertEqual(hist[0]["total"], r["cases"])
+        self.assertEqual(calls, [])                                                    # the paid model was never called
+
+    def test_paid_model_needs_a_tick_for_this_run(self):
+        app, g, tb, calls = self.setUpPage()
+        app.cfg.set("brain.allow_paid_calls", True)
+        self.assertIn("openai:paid-model", [t["id"] for t in g.taskbench_targets()["targets"] if t["paid"]])
+        r = g.taskbench_start({"mode": "models", "targets": ["openai:paid-model"], "domains": ["apps"]})
+        self.assertFalse(r["ok"])
+        self.assertIn("paid", r["error"])
+        self.assertEqual(calls, [])
+
+    def test_stop_ends_the_run_and_keeps_nothing_unfinished(self):
+        app, g, tb, calls = self.setUpPage()
+        slow = app.router.backends["ollama"]
+        orig = slow.complete
+        asked = __import__("threading").Event()
+
+        def blocking(*a, **k):                    # the first model call waits until Stop is pressed: deterministic
+            asked.set()
+            g._tb_cancel.wait(10)
+            return orig()
+        slow.complete = blocking
+        r = g.taskbench_start({"mode": "models", "targets": ["ollama:fake-8b"]})
+        self.assertTrue(r["ok"])
+        self.assertTrue(asked.wait(10))
+        g.taskbench_start({"action": "stop"})
+        self.wait(g)
+        self.assertIn("Stopped", g.taskbench["error"])
+        self.assertEqual(tb.Store(app.db).runs(5, "model"), [])
+
+
 class TraceCorrectionTests(PMCase):
     def test_corrections_are_recorded_only_with_the_opt_in(self):
         app = self.make_app()

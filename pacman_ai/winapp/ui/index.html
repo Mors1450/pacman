@@ -429,7 +429,12 @@
       <h3>Health check</h3><div class="row"><button id="health-run" class="primary">Check again</button><button id="fix-all" class="primary">Fix everything</button><button id="diag-copy">Copy diagnostics</button><button id="tool-run">Test every ability</button></div>
       <div class="row"><button id="exam-quick" class="primary">Pakman self-test (quick)</button><button id="exam-full">Full exam (AI picks every tool)</button><span id="exam-prog" class="small dim"></span></div><div id="examgrid"></div>
       <div class="card" id="tb-card"><h3>Task benchmark (synthetic)</h3><div class="dim small">Developer-written Windows requests, scored on the routing decision only: right tool, right details, risky ones ask first, vague ones get a question. Nothing is executed, so this is not proof that an action works on your PC.</div>
-        <div class="row"><button id="tb-run" class="primary">Run task benchmark</button><span id="tb-prog" class="small dim"></span></div><div id="tb-summary" class="small"></div><div id="tb-grid"></div><div id="tb-models"></div></div>
+        <div class="row"><button id="tb-run" class="primary">Run task benchmark</button><button id="tb-stop" class="ghost" hidden>Stop</button><span id="tb-prog" class="small dim"></span></div><div id="tb-summary" class="small"></div><div id="tb-grid"></div><div id="tb-models"></div>
+        <h4>Compare AI models</h4><div class="dim small">The same requests go to each model you tick; it only picks a tool (nothing is executed). Local models are free; paid ones are metered and need a tick below.</div>
+        <div id="tb-targets" class="small"></div>
+        <label class="small" id="tb-paid-row" hidden><input type="checkbox" id="tb-paid"> I accept paid API calls for this run</label>
+        <div class="row"><button id="tb-models-run">Compare chosen models</button></div>
+        <h4>Recent runs</h4><div id="tb-history" class="small"></div></div>
       <div id="checks"></div><div id="toolgrid"></div></section>
 
     <section id="tab-settings" class="tabpane">

@@ -346,7 +346,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
-                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
+                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -970,22 +970,76 @@ class GuiApi:
             rep = {"error": f"{type(e).__name__}: {str(e)[:160]}"}
         return {**rep, "state": dict(self.taskbench)}
 
+    def taskbench_targets(self) -> dict:
+        """Models the page can compare (local ones, plus paid ones only when paid calls are allowed), and recent runs with diffs."""
+        from ..core import taskbench as TB
+        st = TB.Store(self.app.db)
+        hist = []
+        for r in st.runs(12):
+            d = st.diff_last(r["mode"], r["provider"], r["model"]) if r["mode"] == "model" else None
+            if r["mode"] == "offline":
+                prev = self.app.db.one("SELECT id FROM taskbench_runs WHERE mode='offline' AND id<? ORDER BY id DESC LIMIT 1", (r["id"],))
+                d = st.diff(prev["id"], r["id"]) if prev else None
+            hist.append({"id": r["id"], "ts": r["ts"], "mode": r["mode"], "who": "offline rules" if r["mode"] == "offline" else f"{r['provider']}:{r['model'] or 'default'}",
+                         "passed": r["passed"], "total": r["total"], "version": r["version"],
+                         "regressions": (d or {}).get("regressions", [])[:12], "improvements": (d or {}).get("improvements", [])[:12]})
+        try:
+            targets = TB.target_list(self.app)
+        except Exception as e:  # noqa: BLE001
+            targets, err = [], f"{type(e).__name__}: {str(e)[:160]}"
+        else:
+            err = ""
+        return {"targets": targets, "error": err, "history": hist, "domains": TB.DOMAINS, "complexities": list(TB.COMPLEXITIES),
+                "paid_allowed": bool(self.app.cfg.get("brain.allow_paid_calls", False))}
+
     def taskbench_start(self, b: dict) -> dict:
-        """Run the offline task benchmark in the background (no AI, nothing executed). Results are stored and diffed."""
+        """Run the task benchmark in the background: offline rules (no AI), or chosen AI models compared on the same requests.
+        Paid models are never called without allow_paid_calls AND a tick on this run. Stop ends it; finished models are kept."""
+        from ..core import taskbench as TB
+        if b.get("action") == "stop":
+            ev = getattr(self, "_tb_cancel", None)
+            if ev is not None:
+                ev.set()
+            return {"ok": True}
         if self.taskbench.get("running"):
             return {"ok": False, "error": "the task benchmark is already running"}
-        self.taskbench = {"running": True, "done": 0, "total": 0, "error": ""}
+        try:
+            cases = TB.select([d for d in (b.get("domains") or []) if d] or None, [c for c in (b.get("complexities") or []) if c] or None)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        mode = "models" if b.get("mode") == "models" else "offline"
+        pairs = None
+        if mode == "models":
+            offered = {t["id"]: t for t in TB.target_list(self.app)}
+            chosen = [str(x) for x in (b.get("targets") or [])][:12]
+            unknown = [c for c in chosen if c not in offered]
+            if not chosen or unknown:
+                return {"ok": False, "error": "choose models from the list" + (f" ({', '.join(unknown)} isn't available)" if unknown else "")}
+            if any(offered[c]["paid"] for c in chosen) and not b.get("confirm_paid"):
+                return {"ok": False, "error": "a paid model is selected: tick 'I accept paid API calls for this run' first (each request is a metered call)"}
+            pairs = [(offered[c]["provider"], "" if offered[c]["model"] == "default" else offered[c]["model"]) for c in chosen]
+        self._tb_cancel = threading.Event()
+        self.taskbench = {"running": True, "done": 0, "total": 0, "error": "", "who": "offline rules" if mode == "offline" else "", "mode": mode}
 
         def work():
-            from ..core import taskbench as TB
             try:
-                TB.run_offline(self.app, progress=lambda i, n, _r: self.taskbench.update(done=i, total=n), label="ui")
+                if mode == "offline":
+                    TB.run_offline(self.app, cases=cases, progress=lambda i, n, _r: self.taskbench.update(done=i, total=n), label="ui")
+                else:
+                    out = TB.run_models(self.app, cases=cases, pairs=pairs, cancel=self._tb_cancel, label="ui",
+                                        progress=lambda who, i, n, _r: self.taskbench.update(who=who, done=i, total=n))
+                    if out.get("skipped"):
+                        self.taskbench["error"] = out.get("reason", "skipped")
+                    else:
+                        self.app.audit.log("taskbench_models", models=[f"{r['provider']}:{r['model']}" for r in out["results"]], cases=len(cases))
+            except TB.Stopped as e:
+                self.taskbench["error"] = f"Stopped ({e}). Models that finished before the stop are saved."
             except Exception as e:  # noqa: BLE001
                 self.taskbench["error"] = f"{type(e).__name__}: {str(e)[:160]}"
             finally:
                 self.taskbench["running"] = False
         threading.Thread(target=work, daemon=True, name="pacman-taskbench").start()
-        return {"ok": True}
+        return {"ok": True, "cases": len(cases)}
 
     exam = {"running": False, "done": 0, "total": 0, "result": None, "error": ""}
 

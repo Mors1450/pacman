@@ -508,6 +508,27 @@ def targets(app, providers: list[str] | None = None) -> list[tuple[str, str]]:
     return out
 
 
+def target_list(app) -> list[dict]:
+    """The models the desktop page can offer: [{id, provider, model, paid}]. Same gates as targets(): paid providers appear only
+    when paid calls are allowed and the budget isn't used up."""
+    out = []
+    base = targets(app, None)
+    for prov, model in base + [t for t in _named_cloud(app) if t not in base]:
+        b = app.router.backends.get(prov)
+        out.append({"id": f"{prov}:{model}", "provider": prov, "model": model or "default", "paid": getattr(b, "kind", "") == "cloud"})
+    return out
+
+
+def _named_cloud(app) -> list[tuple[str, str]]:
+    """Cloud providers that targets() leaves out only because routing doesn't use cloud yet; naming them explicitly is allowed."""
+    names = [n for n, b in app.router.backends.items() if b.kind == "cloud"]
+    return [t for t in targets(app, names) if app.router.backends[t[0]].kind == "cloud"] if names else []
+
+
+class Stopped(Exception):
+    """The person pressed Stop: nothing from the unfinished model is stored."""
+
+
 def make_picker(app, provider: str, model: str, hints: bool = True, stats: dict | None = None):
     from .orchestrator import parse_action
     b = app.router.backends[provider]
@@ -543,8 +564,14 @@ def make_picker(app, provider: str, model: str, hints: bool = True, stats: dict 
 
 
 def run_models(app, providers: list[str] | None = None, cases=None, hints: bool = True, progress=None, store: bool = True,
-               label: str = "") -> dict:
-    pairs = targets(app, providers)
+               label: str = "", pairs: list[tuple[str, str]] | None = None, cancel=None) -> dict:
+    """Compare models. `pairs` = exactly these (provider, model) choices, each still checked against targets()' gates
+    (a paid model that isn't allowed is skipped, never called). `cancel` = a threading.Event the Stop button sets."""
+    allowed = targets(app, providers if not pairs else sorted({p for p, _m in pairs}))
+    if pairs:
+        want = {(p, m) for p, m in pairs}
+        allowed = [t for t in allowed if t in want or (t[0], "default") in want or (t[0], "") in want]
+    pairs = allowed
     if not pairs:
         return {"skipped": True, "reason": "no AI model is available (start Ollama or add a provider and allow it), so model comparison was skipped",
                 "results": []}
@@ -552,8 +579,12 @@ def run_models(app, providers: list[str] | None = None, cases=None, hints: bool 
     for prov, model in pairs:
         stats: dict = {}
         t_start = time.time()
-        rows = run_cases(app, cases, make_picker(app, prov, model, hints, stats),
-                         (lambda i, n, r, _p=prov, _m=model: progress(f"{_p}:{_m}", i, n, r)) if progress else None)
+        def step(i, n, r, _p=prov, _m=model):
+            if cancel is not None and cancel.is_set():
+                raise Stopped(f"stopped during {_p}:{_m} at {i}/{n}")
+            if progress:
+                progress(f"{_p}:{_m}", i, n, r)
+        rows = run_cases(app, cases, make_picker(app, prov, model, hints, stats), step)
         summ = summarize(rows)
         mm = stats.get("model_ms") or []
         summ["model_ms"] = {"calls": len(mm), "median": statistics.median(mm) if mm else None, "p95": _pct(mm, 0.95)}

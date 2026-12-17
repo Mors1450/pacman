@@ -130,3 +130,9 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Emergency Stop also stops the microphone (Resume restarts it only if it was on);
     - Windows malware script patterns.
   - Evidence: CI-Windows installer build + e2e green on 34c87a8, abb1a97, 8369dca, 12117ce; full suite 1877/1878 on CI-Windows; Browser test for code undo.
+- **v4.2.x (compare AI models from the desktop, 2026-12-16)**: the System page's task benchmark can now compare models, not only run the offline rules.
+  - It lists the models you can test. Local ones are free. Paid ones appear only when paid calls are allowed and the budget isn't used up, and each run needs a tick: "I accept paid API calls for this run".
+  - Stop ends a run. Models that finished before the stop are kept; the unfinished one is not stored.
+  - "Recent runs" shows every stored run with the requests that started failing or passing since the previous run of the same model or the offline rules.
+  - Fixed a page bug: model results weren't shown until the offline benchmark had run once.
+  - Evidence: Unit tests with a scripted local model and a fake paid model (a paid model is never called without allow_paid_calls and the per-run tick); Browser test with real Chromium: tick, compare, history. Results are routing decisions only, synthetic and labelled so.

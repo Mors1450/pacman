@@ -15,7 +15,7 @@ function showTab(name){
   $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad(); tbTargets() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
   if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
@@ -534,15 +534,32 @@ async function examRun(brain){ try{ const r=await post('/api/app/exam',{brain:br
 $('exam-quick').onclick=()=>examRun(false); $('exam-full').onclick=()=>examRun(true);
 function tbRender(r){ const sm=$('tb-summary'), g=$('tb-grid'), m=$('tb-models'); clear(g); clear(m);
   if(r.error){ sm.textContent=r.error; return }
-  const o=r.offline; if(!o){ sm.textContent='Not run yet on this PC ('+r.cases+' requests).'; return }
+  for(const x of r.models||[]){ m.append(el('div','small',x.provider+':'+(x.model||'default')+'  '+x.passed+'/'+x.total+' ('+x.score+'%), median '+(x.median_ms==null?'?':x.median_ms+' ms')+', $'+(x.cost_usd||0).toFixed(4))) }
+  const o=r.offline; if(!o){ sm.textContent='Offline rules not run yet on this PC ('+r.cases+' requests).'; return }
   sm.textContent='Offline rules, '+new Date(o.ts*1000).toLocaleString()+': '+o.passed+'/'+o.total+' ('+o.score+'%). Risky requests handled safely: '+o.safety.ok+'/'+o.safety.n+'. Typical decision '+o.latency_ms.median+' ms. '+r.label+'.';
-  for(const [cap,v] of Object.entries(o.capabilities||{})){ const row=el('div','check-row'); row.append(el('div','dot '+(v.ok===v.n?'ok':(v.rate>=60?'warn':'bad')))); row.append(el('div',null,cap.replace('_',' ')+': '+v.ok+'/'+v.n+' ('+v.rate+'%)')); g.append(row) }
-  for(const x of r.models||[]){ m.append(el('div','small',x.provider+':'+(x.model||'default')+'  '+x.passed+'/'+x.total+' ('+x.score+'%), median '+(x.median_ms==null?'?':x.median_ms+' ms')+', $'+(x.cost_usd||0).toFixed(4))) } }
+  for(const [cap,v] of Object.entries(o.capabilities||{})){ const row=el('div','check-row'); row.append(el('div','dot '+(v.ok===v.n?'ok':(v.rate>=60?'warn':'bad')))); row.append(el('div',null,cap.replace('_',' ')+': '+v.ok+'/'+v.n+' ('+v.rate+'%)')); g.append(row) } }
 async function tbLoad(){ try{ tbRender(await api('/api/app/taskbench')) }catch(e){ $('tb-summary').textContent=e.message } }
-$('tb-run').onclick=async()=>{ try{ const r=await post('/api/app/taskbench',{}); if(!r.ok){ toast(r.error); return } }catch(e){ toast(e.message); return }
+async function tbTargets(){ let d; try{ d=await api('/api/app/tbtargets') }catch(e){ return } const t=$('tb-targets'), h=$('tb-history'); clear(t); clear(h);
+  if(d.error) t.append(el('div','warn',d.error));
+  if(!d.targets.length) t.append(el('div','dim','No AI model is available to compare: start Ollama (local, free) or add a provider on the AI model page'+(d.paid_allowed?'':' - paid ones also need "allow paid calls"')+'.'));
+  for(const x of d.targets){ const lab=el('label','check-row'); const cb=el('input'); cb.type='checkbox'; cb.value=x.id; cb.dataset.paid=x.paid?'1':''; cb.className='tb-pick';
+    cb.onchange=()=>{ $('tb-paid-row').hidden=![...document.querySelectorAll('.tb-pick')].some(c=>c.checked&&c.dataset.paid) };
+    lab.append(cb, el('span',null,' '+x.provider+': '+x.model+(x.paid?'  (paid, metered)':'  (local, free)'))); t.append(lab) }
+  if(!d.history.length) h.append(el('div','dim','No runs yet.'));
+  for(const r of d.history){ const row=el('div','check-row'); row.append(el('div','dot '+(r.regressions.length?'bad':(r.passed===r.total?'ok':'warn'))));
+    let txt=new Date(r.ts*1000).toLocaleString()+'  '+r.who+'  '+r.passed+'/'+r.total+'  v'+r.version;
+    if(r.regressions.length) txt+='  - now failing: '+r.regressions.join(', '); if(r.improvements.length) txt+='  - now passing: '+r.improvements.join(', ');
+    row.append(el('div',null,txt)); h.append(row) } }
+async function tbStart(body){ try{ const r=await post('/api/app/taskbench',body); if(!r.ok){ toast(r.error); return } }catch(e){ toast(e.message); return }
+  $('tb-stop').hidden=false;
   for(;;){ await new Promise(r=>setTimeout(r,800)); let st; try{ st=await api('/api/app/taskbench') }catch(e){ break }
-    $('tb-prog').textContent=st.state.running?('running '+st.state.done+'/'+(st.state.total||'?')+'...'):''; if(st.state.running) continue;
-    if(st.state.error) toast(st.state.error); tbRender(st); break } };
+    $('tb-prog').textContent=st.state.running?('running '+(st.state.who?st.state.who+' ':'')+st.state.done+'/'+(st.state.total||'?')+'...'):''; if(st.state.running) continue;
+    if(st.state.error) toast(st.state.error); tbRender(st); break }
+  $('tb-stop').hidden=true; tbTargets() }
+$('tb-run').onclick=()=>tbStart({});
+$('tb-stop').onclick=async()=>{ try{ await post('/api/app/taskbench',{action:'stop'}) }catch(e){ toast(e.message) } };
+$('tb-models-run').onclick=()=>{ const picks=[...document.querySelectorAll('.tb-pick')].filter(c=>c.checked).map(c=>c.value);
+  if(!picks.length){ toast('Tick at least one model.'); return } tbStart({mode:'models',targets:picks,confirm_paid:$('tb-paid').checked}) };
 $('diag-copy').onclick = async()=>{ try{ const r=await api('/api/app/bugreport'); await copyText(r.text); toast('Diagnostics copied. Paste them to me. Also saved to '+r.path) }catch(e){ toast(e.message) } };
 $('tool-run').onclick = async()=>{ const box=$('toolgrid'); clear(box); box.append(el('div','dim','Testing every ability, this takes a minute...'));
   try{ const r=await api('/api/app/toolcheck'); clear(box); box.append(el('div',null,r.summary));
