@@ -129,7 +129,8 @@ for ($i = 0; $i -lt [Math]::Min($all.Count, 40); $i++) { $c = $all.Item($i).Curr
 
 def debug_tree(seconds: float = 20.0, hwnd: int | None = None) -> str:
     """Raw UI Automation view of the window in front (for diagnostics: what Windows really exposes)."""
-    script = DUMP.replace("%HWND%", str(int(hwnd or 0)))\n    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    script = DUMP.replace("%HWND%", str(int(hwnd or 0)))
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
     try:
         r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds, creationflags=CREATE_NO_WINDOW)
