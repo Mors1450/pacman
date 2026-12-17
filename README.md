@@ -24,6 +24,9 @@ Mission requests receive a larger but bounded action budget (up to the configure
 
 ## New in December 2026
 
+- **You can always take over**: while Pakman is driving your mouse and keyboard, a red bar at the top of every page shows what it's doing, with a Stop button. Touch your own mouse or keyboard and it stops and hands control back. Pakman tells its own input apart from yours by Windows' "injected" flag. It never records which keys you press.
+- **A different AI for each agent**: AI model > Agent models. For example, Claude for the Software Engineer, Gemini for the Research Agent and a local Ollama model for everything else. Any supported provider or model works, and your privacy, budget and paid-call settings still apply.
+- **Browser tabs**: "list the tabs", "switch to tab 2", "close tab youtube", "open example.com in a new tab". This works in Pakman's own browser window only.
 - **Windows checkup** (System page, or just ask): "is Windows up to date", "check my services", "check my battery", "why did my PC crash", "why is my internet not working". Each one reads Windows and says in plain words what's wrong and what to do. Nothing is changed.
 - **"Is setup.exe safe?"**: the file's SHA-256, the site it was downloaded from (Windows' download mark) and who signed it. Nothing is uploaded, and Pakman never calls a file "safe": it tells you what the evidence shows.
 - **"What's on my network?"**: devices on your own home network (router, this PC, phones with private addresses), remembered so a new device is pointed out. "Scan my network" pings your own /24 once to find quiet devices; name one with "call 192.168.1.23 Living room TV".

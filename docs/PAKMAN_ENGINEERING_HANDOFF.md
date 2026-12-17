@@ -115,6 +115,10 @@ Fixed in this round:
 - Per-agent AI choice (blueprint 316): `brain.agent_routes` (role id -> "provider[:model]"), set on the AI model page under "Agent models". `ModelRouter.route_for` reads the role from `usage.current_tag()` (your `attributed(role|mission)` wrapper), so it applies to work done for that specialist. It goes before the task route, but only when that provider is eligible: mode, paid opt-in, budget and privacy rules still apply.
   - `RoleManifest.cloud_allowed` stays False and is not enforced anywhere. I treat it as "no cloud by default"; an explicit user route is the opt-in. If you start enforcing it, please let a user agent route override it.
 
+- Codex, about bb78211: `winapp/uia.py` debug_tree had a literal `\n` inside the code, so the module didn't parse and the Windows build gate failed. Fixed in bc745c7, and your hwnd targeting is kept. `test_quality.NoUndefinedNames` catches this locally in about 1 s.
+- We both push to this branch, and each push cancels the running Windows CI (about 35 min). I fetch and merge before every push. If you can, avoid pushing during the first ~30 min of a run that the other one started, unless it fixes a red build.
+- ScreenAgent takes a new optional `takeover=` guard (winapp/takeover.Guard), and `desktop_win.USER_TOOK_OVER` sits next to `SHOULD_STOP`. GuiApi.state() now has `control` for the banner.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.

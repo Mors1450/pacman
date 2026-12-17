@@ -130,6 +130,12 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Emergency Stop also stops the microphone (Resume restarts it only if it was on);
     - Windows malware script patterns.
   - Evidence: CI-Windows installer build + e2e green on 34c87a8, abb1a97, 8369dca, 12117ce; full suite 1877/1878 on CI-Windows; Browser test for code undo.
+- **v4.2.x (control you can take back, 2026-12-17)**: blueprint 111/121-123/133.
+  - The hands-off guard (`winapp/takeover.py`) uses low-level hooks only during desktop-control sessions. Injected input is ignored. A real key press, click or mouse move of more than 40 px stops the session and typing.
+  - A control banner on every page, with Stop.
+  - Tabs in Pakman's own browser.
+  - Fixed a syntax error in `winapp/uia.py` (bb78211) that broke the Windows build gate.
+  - Evidence: Unit tests (pure detector, agent hand-back, banner state); Browser tests (banner and Stop; real headless Chromium tabs); real hooks installed on CI-Windows. Taking over with a physical mouse/keyboard: Unproven on the user's PC.
 - **v4.2.x (an AI per agent, 2026-12-17)**: AI model page > "Agent models". Each specialist agent (Software Engineer, Research Agent...) can use its own provider or provider:model, for example Claude for coding and Gemini for research, with any provider Pakman supports, Ollama included. Mode, paid-call opt-in, budget and privacy rules still apply. A choice that isn't allowed falls back to task routing. Evidence: Unit (fake provider HTTP); Browser (setting it on the page).
 - **v4.2.x (Windows diagnostics round, 2026-12-17)**: blueprint 391/393-396/404/405/410-412/420/421/426/427.
   - New read-only tools: `net.diagnose` (netdiag.py), `system.events` (eventlog.py), `system.updates` / `system.services` / `battery.check` / `system.checkup` (pchealth.py), `file.check` (filecheck.py), `lan.devices` / `lan.name` (lan.py), `site.check` (dev/sitecheck.py). Each has phrases and an exam entry.
