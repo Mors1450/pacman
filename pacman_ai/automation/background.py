@@ -17,6 +17,8 @@ class BackgroundRunner:
     def __init__(self, orchestrator, board, bus, approver, workers: int = 3, db=None):
         self.orch, self.board, self.bus, self.approver = orchestrator, board, bus, approver
         self.db = db
+        if hasattr(bus, "subscribe"):
+            bus.subscribe(self._on_event)        # Emergency Stop also cancels work that hasn't started yet
         self.pool = ThreadPoolExecutor(max_workers=max(1, min(int(workers), 5)), thread_name_prefix="pacman-bg")
         self._ids = itertools.count(1)
         self.jobs: dict[int, dict] = {}
@@ -150,6 +152,32 @@ class BackgroundRunner:
                                  "FROM background_jobs ORDER BY id DESC LIMIT 30")
         with self._lock:
             return [dict(job) for job in sorted(self.jobs.values(), key=lambda item: item["id"])[-30:]]
+
+    def _on_event(self, ev: dict) -> None:
+        if ev.get("kind") == "estop":
+            self.cancel_queued("Emergency Stop")
+
+    def cancel_queued(self, why: str = "Emergency Stop") -> int:
+        """Cancel every job that hasn't started, in memory AND in the database, so neither Resume nor the next start runs
+        work the user stopped. Running jobs are stopped by the orchestrator's own cancellation."""
+        note = f"Cancelled by {why} before it started."
+        done = []
+        with self._lock:
+            for bid, job in list(self.jobs.items()):
+                if job.get("status") != "queued":
+                    continue
+                fut = self._futures.get(bid)
+                if fut is not None:
+                    fut.cancel()
+                self.board.cancel(job["task_id"])
+                job["status"], job["result"] = "cancelled", note
+                self._save(bid, status="cancelled", result=note, ended=time.time())
+                done.append(job["task_id"])
+            if self.db is not None:                               # queued rows not loaded yet (before resume_queued)
+                self.db.run("UPDATE background_jobs SET status='cancelled', result=?, ended=? WHERE status='queued'", (note, time.time()))
+        for task_id in done:
+            self._finish_task(task_id, "cancelled", note)
+        return len(done)
 
     def cancel(self, bid: int) -> bool:
         with self._lock:

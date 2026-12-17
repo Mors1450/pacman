@@ -72,6 +72,30 @@ def _shot_capture() -> str:
     return screenshot.capture()
 
 
+
+# Task trust ("trust this exact desktop task for 30 minutes") never covers these: money, deletion, credentials, accounts.
+TRUST_NEVER = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|book|reserve|subscribe|renew|membership|"
+                         r"trial|contract|sign|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
+# Actions that reach other people or the outside world: covered by task trust only when the trusted goal itself asks for them
+# (blueprint rule 8 / CLAUDE.md: no sending, posting or submitting without clear approval).
+TRUST_EXTERNAL = {"send": r"send|sent", "post": r"post", "publish": r"publish", "submit": r"submit", "upload": r"upload", "share": r"share",
+                  "forward": r"forward", "invite": r"invite", "reply": r"repl(?:y|ies)", "comment": r"comment", "tweet": r"tweet",
+                  "order": r"order", "confirm": r"confirm", "accept": r"accept", "agree": r"agree", "email": r"e-?mail", "message": r"message"}
+
+
+def trusted_click_ok(goal: str, label: str) -> bool:
+    """May a click be skipped from step-up approval because the user trusted this exact goal?"""
+    label = str(label or "").strip()
+    if len(re.findall(r"[^\W\d_]", label)) < 2:          # an icon or unlabeled control: we can't tell what it does
+        return False
+    if TRUST_NEVER.search(label):
+        return False
+    for stem in TRUST_EXTERNAL.values():
+        if re.search(rf"\b(?:{stem})", label, re.I) and not re.search(rf"\b(?:{stem})", str(goal or ""), re.I):
+            return False
+    return True
+
+
 class PacMan:
     def __init__(self, vault_password: str | None = None):
         self.cfg = Config()
@@ -476,8 +500,7 @@ class PacMan:
                 return None
             self.broker.grant_task_trust(goal, 1800)
             stepups = [r for r in self.broker.pending() if r.tool == "screen.ui_action" and r.level == 3]
-            critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|book|reserve|subscribe|renew|membership|trial|contract|sign|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
-            if len(stepups) == 1 and not critical.search(stepups[0].summary):
+            if len(stepups) == 1 and trusted_click_ok(goal, stepups[0].summary.split("click '", 1)[-1].rsplit("'", 1)[0]):
                 self.broker.resolve(stepups[0].id, True)
             return "Got it. I'll stop repeating routine approvals for this exact task for 30 minutes. Destructive, financial and credential actions still require separate approval."
 
@@ -900,11 +923,10 @@ class PacMan:
         """Step-up approval for consequential UI actions, with narrowly scoped task trust."""
         with self._screen_session_lock:
             goal = self._active_screen_goal
-        # A user may trust this exact task for 30 minutes. That covers ordinary
-        # task actions such as submit/send/publish, but never destructive, financial,
-        # credential, or account-security actions.
-        critical = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|book|reserve|subscribe|renew|membership|trial|contract|sign|password|passcode|credential|recovery code|one.?time code|close account|change password)\b", re.I)
-        if goal and self.broker.task_trusted(goal) and not critical.search(str(label)):
+        # A user may trust this exact task for 30 minutes. That covers routine clicks, and a send/post/publish/submit
+        # only when the trusted goal itself asks for that action; never destructive, financial, credential or
+        # account-security actions, and never a control without a readable label (see trusted_click_ok).
+        if goal and self.broker.task_trusted(goal) and trusted_click_ok(goal, str(label)):
             self.audit.log("screen_task_stepup_skipped", goal_hash=self.broker._task_key(goal)[:16],
                            label=short(str(label), 100), reason="explicit task-scoped trust")
             return not self.guardian.estopped

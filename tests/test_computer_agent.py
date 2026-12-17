@@ -152,6 +152,11 @@ class ScreenAgentLoop(PMCase):
         self.assertFalse(app._screen_confirm_action("Delete account permanently"))
         self.assertFalse(app._screen_confirm_action("Book a paid reservation"))
         self.assertEqual(len(calls), 2)
+        # trust covers what the goal asked for, not other outward actions, and never an unlabeled control
+        self.assertFalse(app._screen_confirm_action("Post to everyone"))
+        self.assertFalse(app._screen_confirm_action(""))
+        self.assertTrue(app._screen_confirm_action("Next"))
+        self.assertEqual(len(calls), 4)
 
     def test_explicit_natural_language_grants_and_revokes_desktop_task_trust(self):
         app = self.make_app()

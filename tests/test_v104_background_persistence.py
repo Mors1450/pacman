@@ -97,6 +97,47 @@ class BackgroundQueueTests(unittest.TestCase):
         self.assertEqual(next(x for x in runner.list() if x["id"] == 1)["status"], "interrupted")
         runner.shutdown()
 
+    def test_emergency_stop_cancels_work_that_has_not_started(self):
+        import threading
+        gate, ran = threading.Event(), []
+
+        class Blocking:
+            def run(self, prompt, **kwargs):
+                ran.append(prompt)
+                if prompt == "first":
+                    gate.wait(5)
+                return SimpleNamespace(ok=True, answer="ok")
+
+        class SubBus(Bus):
+            def __init__(self):
+                self.subs = []
+
+            def subscribe(self, fn):
+                self.subs.append(fn)
+
+            def publish(self, kind, **kw):
+                for fn in self.subs:
+                    fn({"kind": kind, **kw})
+
+        bus = SubBus()
+        self.db.run("INSERT INTO background_jobs(prompt,source,status,created) VALUES(?,?,?,?)",
+                    ("left over from last time", "test", "queued", time.time()))      # never loaded into this run yet
+        runner = BackgroundRunner(Blocking(), self.board, bus, None, workers=1, db=self.db)
+        first = runner.start("first", source="test")
+        second = runner.start("second", source="test")                                 # waits behind "first"
+        self.wait_for(runner, first, "running")
+        bus.publish("estop", reason="test")
+        gate.set()
+        self.wait_for(runner, first, "done")
+        time.sleep(0.2)
+        rows = {r["id"]: r for r in runner.list()}
+        self.assertEqual(rows[second]["status"], "cancelled")
+        self.assertIn("Emergency Stop", rows[second]["result"])
+        self.assertEqual(rows[1]["status"], "cancelled")                               # and it won't come back on the next start
+        self.assertEqual(runner.resume_queued(), 0)
+        self.assertEqual(ran, ["first"])                                               # "second" never ran
+        runner.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()

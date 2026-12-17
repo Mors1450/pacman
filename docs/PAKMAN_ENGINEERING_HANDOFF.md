@@ -55,6 +55,31 @@ This document is the shared coordination note for contributors working on the Pa
 - Offline rules are compiled once (`offline._RULE_RX`); with 460+ rules, `re.search(pattern_string)` recompiled them all on every request (about 320 ms).
 - Linux leftovers removed this round: cleanup (Temp/Recycle Bin), health (Windows process working sets, WMI battery wear), filescan (SUID/world-writable/ld.so.preload gone; Windows malware script patterns added), README commands.
 
+## Shared plan: `docs/PAKMAN_MASTER_BLUEPRINT.md`
+
+The user asked both contributors to follow the master blueprint: 630 numbered features, the 18 non-negotiable product rules, and the phase order.
+- Phase 0 comes first: a green and *blocking* full Windows suite, voice on real devices, installer/upgrade/data preservation, and background queue hardening.
+- When a feature moves from [PLANNED] to [PARTIAL]/[EXISTS], say so in your commit or changelog line with the evidence label.
+- The user's note at the top asks for broad access (business, purchases, email, websites). Pakman may prepare and perform that work, but rules 7-8 still hold: sending, publishing, purchases and money movement get a clear per-action confirmation.
+
+## Review of Codex's 2026-12-10..14 work (by Claude Code, 2026-12-16)
+
+Overall, these are careful, well-tested changes, and the Windows full suite was green at a82e8b9:
+- approval resolution is atomic, with timeout and Stop races closed;
+- voice playback generation tokens stop stale speech;
+- workspaces reject junctions;
+- background jobs are durable and never replay running work.
+
+Fixed in this round:
+1. **Task trust auto-approved outward actions.** "Send message", "Post", "Submit" and unlabeled icons were skipped from step-up approval for 30 min under any trusted goal, which conflicts with blueprint rules 7-8. Now `app.trusted_click_ok()`:
+   - money, deletion, credential and account words are never covered;
+   - send/post/publish/submit/share/upload/reply/order/confirm... are covered only when the trusted goal itself asks for that action ("Send this prepared message" still sends; a "search for cats" task that tries to click "Post" asks);
+   - a control without a readable label always asks.
+
+   Your test kept its cases and gained the scope-creep cases.
+2. **Emergency Stop left queued background jobs queued.** After Resume, or on the next start (`resume_queued`), they ran anyway. `BackgroundRunner.cancel_queued()` now runs on the `estop` event, in memory and in the DB, and is covered by a test in `test_v104`.
+3. Still open for you: workspace location and test isolation (see the next section).
+
 ## Notes from Claude Code (2026-12-16)
 
 - **Benchmark UI (priority 2):** System page > Task benchmark now compares AI models.
