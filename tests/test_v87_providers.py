@@ -141,6 +141,21 @@ class OpenAICompatibleProvider(PMCase):
         self.assertEqual(backend.kind, "local")
         self.assertTrue(backend.available())
 
+    def test_locked_vault_makes_cloud_providers_unavailable_without_crashing(self):
+        from pacman_ai.core.brain import OpenAICompatibleBackend, AnthropicBackend
+
+        class LockedVault:
+            def get(self, _name):
+                raise RuntimeError("vault is locked")
+
+        app = self.make_app()
+        app.cfg.set("brain.openai_compatible_url", "https://api.example.com/v1")
+        app.cfg.set("brain.openai_compatible_model", "remote-model")
+        app.cfg.set("brain.anthropic_model", "claude-test-model")
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "", "ANTHROPIC_API_KEY": ""}):
+            self.assertFalse(OpenAICompatibleBackend(app.cfg, LockedVault()).available())
+            self.assertFalse(AnthropicBackend(app.cfg, LockedVault()).available())
+
     def test_provider_rejects_credentials_embedded_in_endpoint_url(self):
         backend = self.backend("http://user:secret@localhost:1234/v1")
         self.assertFalse(backend.available())
