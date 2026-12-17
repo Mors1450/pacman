@@ -121,6 +121,9 @@ async function loadAIProviders(){
   const rt=$('aip-routes'); clear(rt);
   for(const [task,label] of AIP.tasks){ const inp=el('input'); inp.value=AIP.routes[task]||''; inp.placeholder='automatic'; inp.setAttribute('list','aip-route-opts'); inp.maxLength=160;
     inp.onchange=()=>aipAct({action:'route',task,value:inp.value}).then(loadAIProviders); rt.append(el('label',null,label,inp)) }
+  const ar=$('aip-agent-routes'); if(ar){ clear(ar);
+    for(const [agent,label] of AIP.agents||[]){ const inp=el('input'); inp.value=(AIP.agent_routes||{})[agent]||''; inp.placeholder='follow task routing'; inp.setAttribute('list','aip-route-opts'); inp.maxLength=160;
+      inp.dataset.agent=agent; inp.onchange=()=>aipAct({action:'agent_route',agent,value:inp.value}).then(loadAIProviders); ar.append(el('label',null,label,inp)) } }
   const ro=$('aip-route-opts'); clear(ro);
   for(const p of AIP.providers){ const o=el('option'); o.value=p.id; ro.append(o); if(p.model){ const o2=el('option'); o2.value=p.id+':'+p.model; ro.append(o2) } }
   const bi=$('aip-budget'); if(document.activeElement!==bi) bi.value=AIP.budget;

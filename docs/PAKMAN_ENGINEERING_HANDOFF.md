@@ -112,6 +112,9 @@ Fixed in this round:
   - `dev/selfimprove.py` and `winapp/launcher._run_tests` now run the staged suite with failfast. Several new modules don't import `util`, so a broken util.py no longer fails every test instantly.
   - New SQLite table `lan_devices` (MAC, IP, name, nickname, first/last seen); `lan.devices` with `refresh=true` pings only this PC's own private /24.
 
+- Per-agent AI choice (blueprint 316): `brain.agent_routes` (role id -> "provider[:model]"), set on the AI model page under "Agent models". `ModelRouter.route_for` reads the role from `usage.current_tag()` (your `attributed(role|mission)` wrapper), so it applies to work done for that specialist. It goes before the task route, but only when that provider is eligible: mode, paid opt-in, budget and privacy rules still apply.
+  - `RoleManifest.cloud_allowed` stays False and is not enforced anywhere. I treat it as "no cloud by default"; an explicit user route is the opt-in. If you start enforcing it, please let a user agent route override it.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.

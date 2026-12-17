@@ -206,12 +206,25 @@ class ModelRouter:
     def route_for(self, domain: str, eligible: list[str]) -> tuple[str, str]:
         """brain.routes = {"code": "deepseek:deepseek-v4-pro", "general": "ollama", ...}: (provider, model) when that provider
         is eligible for this request (privacy/budget/mode rules still apply), else ("", "")."""
-        routes = self.cfg.get("brain.routes", {}) or {}
-        want = str(routes.get(domain) or routes.get("default") or "").strip()
+        want = self.agent_route()
+        if want and want.partition(":")[0] not in eligible:
+            want = ""                                       # the agent's choice isn't allowed for this request: use the task route
+        if not want:
+            routes = self.cfg.get("brain.routes", {}) or {}
+            want = str(routes.get(domain) or routes.get("default") or "").strip()
         if not want:
             return "", ""
         prov, _, model = want.partition(":")
         return (prov, model) if prov in eligible else ("", "")
+
+    def agent_route(self) -> str:
+        """brain.agent_routes = {"software_engineer": "anthropic:claude-...", "research_agent": "gemini", ...}: the provider[:model]
+        chosen for the specialist agent whose work this call is for (core/usage.attributed tags it 'role|mission')."""
+        from .usage import current_tag
+        role = (current_tag() or "").split("|", 1)[0]
+        if not role:
+            return ""
+        return str((self.cfg.get("brain.agent_routes", {}) or {}).get(role) or "").strip()
 
     def _record_usage(self, arm, b, system, messages, text) -> None:
         if self.usage is None:

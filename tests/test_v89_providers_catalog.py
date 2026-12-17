@@ -81,6 +81,44 @@ class Catalog(PMCase):
         self.assertEqual([m["content"] for m in sent[1]["payload"]["messages"][1:]], ["earlier", "ok", "write a python function"])  # ...with the whole conversation
         self.assertEqual(app.router.backends["deepseek"].override_model, "")   # the route's model doesn't stick
 
+    def test_each_agent_can_have_its_own_provider_and_model(self):
+        """brain.agent_routes: work tagged for the Software Engineer goes to its chosen provider+model, other work follows task
+        routing, and a choice that the privacy/mode rules don't allow is skipped (never forced)."""
+        from pacman_ai.core.usage import attributed
+        app = self.app_with(deepseek_api_key="sk-ds", mistral_api_key="ms-k")
+        app.cfg.set("brain.allow_paid_calls", True)
+        app.cfg.set("brain.mode", "cloud")
+        app.cfg.set("brain.routes", {"code": "deepseek:deepseek-v4-pro"})
+        app.cfg.set("brain.agent_routes", {"software_engineer": "mistral:codestral-latest"})
+        convo = [{"role": "user", "content": "write a python function"}]
+        prof = app.router.profile("write a python function to parse csv")
+        sent = []
+        with mock.patch.object(B, "_post", fake_api(["a", "b"], sent)):
+            with attributed("software_engineer|m1"):
+                c1 = app.router.complete(convo, "sys", hint="hard", profile=prof)
+            c2 = app.router.complete(convo, "sys", hint="hard", profile=prof)
+        self.assertEqual((c1.backend, sent[0]["payload"]["model"]), ("mistral", "codestral-latest"))
+        self.assertEqual((c2.backend, sent[1]["payload"]["model"]), ("deepseek", "deepseek-v4-pro"))
+        app.cfg.set("brain.mode", "local")                                  # cloud not allowed now: the agent route is ignored
+        with attributed("software_engineer|m1"):
+            self.assertEqual(app.router.route_for("code", app.router.arms("hard", domain="code")), ("", ""))
+
+    def test_agent_route_setting_from_the_ai_page(self):
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.app_with(deepseek_api_key="sk-ds")
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        view = g.ai_providers_view()
+        self.assertIn(["software_engineer", "Software Engineer"], view["agents"])
+        self.assertTrue(g.ai_providers_action({"action": "agent_route", "agent": "research_agent", "value": "deepseek"})["ok"])
+        self.assertEqual(app.cfg.get("brain.agent_routes"), {"research_agent": "deepseek"})
+        with self.assertRaises(ValueError):
+            g.ai_providers_action({"action": "agent_route", "agent": "nobody", "value": "deepseek"})
+        with self.assertRaises(ValueError):
+            g.ai_providers_action({"action": "agent_route", "agent": "research_agent", "value": "madeup:x"})
+        g.ai_providers_action({"action": "agent_route", "agent": "research_agent", "value": ""})
+        self.assertEqual(app.cfg.get("brain.agent_routes"), {})
+
     def test_costs_are_recorded_and_the_daily_budget_stops_cloud(self):
         app = self.app_with(deepseek_api_key="sk-ds")
         app.cfg.set("brain.allow_paid_calls", True)

@@ -37,6 +37,7 @@ DEFAULTS: dict = {
         "mode": "auto",                      # auto (local models) | local | hybrid (local first, cloud for harder tasks) | cloud
         "providers": {},                     # per catalog provider (core/catalog.py): {"deepseek": {"model": "...", "enabled": true}}
         "routes": {},                        # task -> "provider[:model]", e.g. {"code": "deepseek:deepseek-v4-pro", "general": "ollama"}
+        "agent_routes": {},                  # specialist agent role -> "provider[:model]", e.g. {"software_engineer": "anthropic"}
         "cloud_budget_usd_day": 1.0,         # cloud spending stops for the day at this estimate (0 = no limit)
         "cloud_budget_usd_month": 0.0,       # cloud spending stops for the calendar month at this estimate (0 = no limit)
         "unpriced_usd_per_mtok": [5.0, 25.0],  # cost assumed for a cloud model with no known price (in, out per 1M tokens), so budgets still hold

@@ -1969,7 +1969,10 @@ class GuiApi:
         u = getattr(a, "usage", None)
         return {"providers": rows, "mode": a.cfg.get("brain.mode", "auto"), "allow_paid": bool(a.cfg.get("brain.allow_paid_calls", False)),
                 "budget": u.budget() if u else 0.0, "spent_today": round(u.spend_today(), 4) if u else 0.0, "usage": u.today() if u else [],
-                "routes": dict(a.cfg.get("brain.routes", {}) or {}), "share_context": bool(a.cfg.get("brain.cloud_share_context", False)),
+                "routes": dict(a.cfg.get("brain.routes", {}) or {}),
+                "agent_routes": dict(a.cfg.get("brain.agent_routes", {}) or {}),
+                "agents": [[r.id, r.name] for r in __import__("pacman_ai.core.agent_team", fromlist=["ROLE_MANIFESTS"]).ROLE_MANIFESTS],
+                "share_context": bool(a.cfg.get("brain.cloud_share_context", False)),
                 "tasks": [list(t) for t in self.ROUTE_TASKS], "prices_as_of": catalog.PRICES_AS_OF, "vault_locked": bool(getattr(a.vault, "locked", True)),
                 "budget_month": u.budget_month() if u else 0.0, "spent_month": round(u.spend_month(), 4) if u else 0.0,
                 "month": u.month() if u else [],
@@ -2021,6 +2024,19 @@ class GuiApi:
             routes = dict(a.cfg.get("brain.routes", {}) or {})
             routes.pop(task, None) if not val else routes.__setitem__(task, val)
             a.cfg.set("brain.routes", routes)
+            return {"ok": True}
+        if act == "agent_route":                            # one specialist agent -> provider[:model] (blank = follow task routing)
+            from ..core.agent_team import ROLE_BY_ID
+            role = str(b.get("agent", ""))
+            if role not in ROLE_BY_ID:
+                raise ValueError("unknown agent")
+            val = str(b.get("value", "")).strip()[:160]
+            if val and val.split(":", 1)[0] not in a.router.backends:
+                raise ValueError("unknown provider")
+            routes = dict(a.cfg.get("brain.agent_routes", {}) or {})
+            routes.pop(role, None) if not val else routes.__setitem__(role, val)
+            a.cfg.set("brain.agent_routes", routes)
+            a.audit.log("agent_route", agent=role, value=val or "automatic")
             return {"ok": True}
         if act == "budget":
             v = float(b.get("usd", 0))

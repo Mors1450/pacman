@@ -248,6 +248,8 @@
           <table class="aiptable"><thead><tr><th>Provider</th><th>Status</th><th>Model</th><th>Key</th><th></th></tr></thead><tbody id="aip-rows"></tbody></table>
           <h4>Task routing</h4><div class="dim small">Send each kind of task to a provider (and optionally a model, as provider:model). Blank = automatic. Privacy, mode and budget rules still apply; if a route isn't allowed or fails, Pakman falls back to the next eligible provider with the same conversation.</div>
           <div class="aiproutes" id="aip-routes"></div><datalist id="aip-route-opts"></datalist>
+          <h4>Agent models</h4><div class="dim small">Give each specialist agent its own provider (or provider:model), e.g. Claude for the Software Engineer and Gemini for the Research Agent. Blank = follow Task routing. Privacy, mode and budget rules still apply.</div>
+          <div class="aiproutes" id="aip-agent-routes"></div>
           <label>Daily cloud budget (USD, 0 = no limit)<input id="aip-budget" type="number" min="0" max="1000" step="0.25"></label>
           <label>Monthly cloud budget (USD, 0 = no limit)<input id="aip-budget-month" type="number" min="0" max="10000" step="1"></label>
           <label class="check"><input id="aip-share" type="checkbox"> Let cloud providers see my memories, documents and PC details (off = they only get your request and the conversation)</label>

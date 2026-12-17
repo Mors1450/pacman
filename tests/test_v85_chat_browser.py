@@ -534,6 +534,9 @@ class AIProvidersPage(ChatInRealBrowser):
                 p.locator("#aip-routes label", has_text="Coding").locator("input").fill("deepseek:deepseek-v4-pro")
                 p.locator("#aip-routes label", has_text="Coding").locator("input").press("Tab")
                 self.until(lambda: app.cfg.get("brain.routes", {}).get("code") == "deepseek:deepseek-v4-pro")
+                p.locator("#aip-agent-routes input[data-agent=research_agent]").fill("deepseek")          # one agent, its own AI
+                p.locator("#aip-agent-routes input[data-agent=research_agent]").press("Tab")
+                self.until(lambda: app.cfg.get("brain.agent_routes", {}).get("research_agent") == "deepseek")
                 p.fill("#aip-budget", "2.5")
                 p.locator("#aip-budget").press("Tab")
                 self.until(lambda: app.cfg.get("brain.cloud_budget_usd_day") == 2.5)
