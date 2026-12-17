@@ -458,7 +458,10 @@ class OpenAICompatibleBackend(Backend):
     def _key(self) -> str | None:
         key = os.environ.get(self.env_key)
         if not key and self.vault is not None:
-            key = self.vault.get(self.cfg.get(self.key_name_key, "openai_compatible_api_key"))
+            try:
+                key = self.vault.get(self.cfg.get(self.key_name_key, "openai_compatible_api_key"))
+            except Exception:  # noqa: BLE001 - a locked vault means this provider is not configured yet
+                key = None
         if key:
             register_secret(key)
         return key
@@ -685,7 +688,10 @@ class AnthropicBackend(Backend):
     def _key(self) -> str | None:
         key = os.environ.get("ANTHROPIC_API_KEY")
         if not key and self.vault is not None:
-            key = self.vault.get(self.cfg.get("brain.anthropic_key_name", "anthropic_api_key"))
+            try:
+                key = self.vault.get(self.cfg.get("brain.anthropic_key_name", "anthropic_api_key"))
+            except Exception:  # noqa: BLE001 - a locked vault means this provider is not configured yet
+                key = None
         if key:
             register_secret(key)
         return key
