@@ -24,6 +24,9 @@ Mission requests receive a larger but bounded action budget (up to the configure
 
 ## New in December 2026
 
+- **Downloads get checked**: when a download finishes, Pakman checks programs, scripts, installers, Office files and PDFs on this PC. It tells you only when one needs a look: an unsigned program from the internet, a broken signature, macros, or a PDF that runs code. Nothing is uploaded. Settings: `security.check_downloads`.
+- **Documents**: "compare offer v1.docx and offer v2.docx" shows what changed, word by word. "Get the tables from prices.docx into Excel" saves each table as a CSV.
+- **Save As / Open dialogs**: Pakman can fill the file name in the dialog in front and press Save/Open, then checks that the file really appeared. If Windows asks "replace it?", Pakman leaves that answer to you.
 - **You can always take over**: while Pakman is driving your mouse and keyboard, a red bar at the top of every page shows what it's doing, with a Stop button. Touch your own mouse or keyboard and it stops and hands control back. Pakman tells its own input apart from yours by Windows' "injected" flag. It never records which keys you press.
 - **A different AI for each agent**: AI model > Agent models. For example, Claude for the Software Engineer, Gemini for the Research Agent and a local Ollama model for everything else. Any supported provider or model works, and your privacy, budget and paid-call settings still apply.
 - **Browser tabs**: "list the tabs", "switch to tab 2", "close tab youtube", "open example.com in a new tab". This works in Pakman's own browser window only.

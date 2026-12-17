@@ -130,6 +130,13 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Emergency Stop also stops the microphone (Resume restarts it only if it was on);
     - Windows malware script patterns.
   - Evidence: CI-Windows installer build + e2e green on 34c87a8, abb1a97, 8369dca, 12117ce; full suite 1877/1878 on CI-Windows; Browser test for code undo.
+- **v4.2.x (documents and downloads, 2026-12-18)**: blueprint 108/359/360/365.
+  - `dialog.file` (winapp/filedialog.py): UIA, the dialog's own File name box and button; the path is read back; a "replace?" question is never answered.
+  - `file.check` looks inside Office files and PDFs for macros, remote templates, DDE, JavaScript and launch actions.
+  - security/downloadguard.py runs that check on each finished download and warns only when needed.
+  - `doc.compare` and `doc.tables`.
+  - Fixed: Stop fell through to the next AI provider (regression from f4ff629).
+  - Evidence: Unit tests for each outcome; real event-engine delivery test; real Notepad Save As round trip on CI-Windows (pending).
 - **v4.2.x (control you can take back, 2026-12-17)**: blueprint 111/121-123/133.
   - The hands-off guard (`winapp/takeover.py`) uses low-level hooks only during desktop-control sessions. Injected input is ignored. A real key press, click or mouse move of more than 40 px stops the session and typing.
   - A control banner on every page, with Stop.
