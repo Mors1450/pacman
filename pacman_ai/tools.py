@@ -295,6 +295,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("doc.compare", "Compare two versions of a document (txt/code/html/docx/pptx/pdf): what changed, was added or removed, word by word",
       {"old": "path of the older version", "new": "path of the newer version"}, lambda old, new: docs.compare(old, new),
       lambda a: max((read_risk("old")(a), read_risk("new")(a)), key=lambda r: r[0]), untrusted=True)
+    T("doc.tables", "Pull the tables out of a Word (.docx) or web page (.html) file into CSV files that open in Excel",
+      {"path": "the document", "folder?": "where to save (default: next to it)"}, lambda path, folder="": docs.extract_tables(path, folder or None),
+      lambda a: max((read_risk("path")(a), write_risk("folder")(a) if a.get("folder") else (1, "")), key=lambda r: r[0]))
     T("screen.agent", "Inspect the whole desktop screenshot and Windows accessibility controls, then move the mouse, click, drag, scroll, type and press keyboard shortcuts to complete a task. Rechecks after every action, asks before starting, and separately confirms consequential buttons. Needs a vision-capable model.",
       {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 40, maximum 80)"},
       lambda goal, max_steps=40: app._run_screen_agent(goal, _num(max_steps, 40, int)),

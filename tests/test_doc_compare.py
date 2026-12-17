@@ -37,3 +37,25 @@ class Compare(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Tables(unittest.TestCase):
+    def test_docx_and_html_tables_to_csv(self):
+        import csv
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        p = os.path.join(d, "prices.docx")
+        row = lambda *c: "<w:tr>" + "".join(f"<w:tc><w:p><w:r><w:t>{x}</w:t></w:r></w:p></w:tc>" for x in c) + "</w:tr>"
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("word/document.xml", "<w:document><w:body><w:p><w:r><w:t>Intro</w:t></w:r></w:p><w:tbl>"
+                       + row("Item", "Price") + row("Logo", "120 &amp; up") + row("Café site", "650") + "</w:tbl></w:body></w:document>")
+        out = docs.extract_tables(p)
+        self.assertIn("3 rows x 2 columns", out)
+        with open(os.path.join(d, "prices table 1.csv"), encoding="utf-8-sig") as f:
+            self.assertEqual(list(csv.reader(f)), [["Item", "Price"], ["Logo", "120 & up"], ["Café site", "650"]])
+        h = os.path.join(d, "page.html")
+        open(h, "w", encoding="utf-8").write("<table><tr><th>A</th><th>B</th></tr><tr><td> 1 </td><td>2</td></tr></table><table></table>")
+        self.assertIn("1 table(s)", docs.extract_tables(h))
+        self.assertEqual(docs.tables_from_html(open(h).read()), [[["A", "B"], ["1", "2"]]])
+        with self.assertRaises(ValueError):
+            docs.extract_tables(os.path.join(d, "prices table 1.csv"))

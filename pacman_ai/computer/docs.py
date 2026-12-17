@@ -123,3 +123,81 @@ def compare(path_a: str, path_b: str, max_items: int = 15) -> str:
     """Two versions of a document (any format read() understands, e.g. two .docx or a .docx and a .pdf)."""
     a, b = read(path_a, 400_000), read(path_b, 400_000)
     return compare_text(a, b, os.path.basename(path_a), os.path.basename(path_b), max_items)
+
+
+def tables_from_docx(path: str) -> list[list[list[str]]]:
+    import html as _h
+    with zipfile.ZipFile(path) as z:
+        xml = z.read("word/document.xml").decode("utf8", "replace")
+    out = []
+    for tbl in re.findall(r"<w:tbl>.*?</w:tbl>", xml, re.S):            # nested tables are rare; each top-level one is a table
+        rows = []
+        for tr in re.findall(r"<w:tr[ >].*?</w:tr>", tbl, re.S):
+            cells = [_h.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</w:p>", " ", tc))).strip()
+                     for tc in re.findall(r"<w:tc>.*?</w:tc>", tr, re.S)]
+            rows.append([" ".join(c.split()) for c in cells])
+        if rows:
+            out.append(rows)
+    return out
+
+
+def tables_from_html(text: str) -> list[list[list[str]]]:
+    from html.parser import HTMLParser
+
+    class P(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.tables, self.stack, self.cell = [], [], None
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "table":
+                self.stack.append([])
+            elif tag == "tr" and self.stack:
+                self.stack[-1].append([])
+            elif tag in ("td", "th") and self.stack and self.stack[-1]:
+                self.cell = []
+
+        def handle_endtag(self, tag):
+            if tag in ("td", "th") and self.cell is not None and self.stack and self.stack[-1]:
+                self.stack[-1][-1].append(" ".join("".join(self.cell).split()))
+                self.cell = None
+            elif tag == "table" and self.stack:
+                t = [r for r in self.stack.pop() if r]
+                if t:
+                    self.tables.append(t)
+
+        def handle_data(self, data):
+            if self.cell is not None:
+                self.cell.append(data)
+
+    p = P()
+    p.feed(text)
+    return p.tables
+
+
+def extract_tables(path: str, folder: str | None = None) -> str:
+    """Tables in a Word or web page document -> one CSV per table (opens in Excel), next to the file unless a folder is given."""
+    import csv
+    p = Path(os.path.expanduser(path))
+    if not p.is_file():
+        raise FileNotFoundError(str(p))
+    ext = p.suffix.lower()
+    if ext == ".docx":
+        tables = tables_from_docx(str(p))
+    elif ext in (".html", ".htm"):
+        tables = tables_from_html(p.read_text(encoding="utf-8", errors="replace"))
+    else:
+        raise ValueError("I can pull tables out of Word (.docx) and web pages (.html) files")
+    if not tables:
+        return f"No tables found in {p.name}."
+    dest = Path(os.path.expanduser(folder)) if folder else p.parent
+    dest.mkdir(parents=True, exist_ok=True)
+    made = []
+    for i, t in enumerate(tables, 1):
+        out = dest / f"{p.stem} table {i}.csv"
+        tmp = out.with_suffix(".csv.tmp")
+        with open(tmp, "w", newline="", encoding="utf-8-sig") as f:       # utf-8-sig: Excel shows accents correctly
+            csv.writer(f).writerows(t)
+        os.replace(tmp, out)
+        made.append(f"{out} ({len(t)} rows x {max(len(r) for r in t)} columns)")
+    return f"Saved {len(made)} table(s) as CSV (open in Excel):\n" + "\n".join(made)
