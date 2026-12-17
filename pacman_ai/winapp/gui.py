@@ -346,7 +346,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
-                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
+                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/trust": self.trust_view, "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -356,7 +356,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/trust": self.trust_action, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -979,6 +979,18 @@ class GuiApi:
         except Exception as e:  # noqa: BLE001
             rep = {"error": f"{type(e).__name__}: {str(e)[:160]}"}
         return {**rep, "state": dict(self.taskbench)}
+
+    def trust_view(self) -> dict:
+        from ..security import trustview
+        return trustview.overview(self.app)
+
+    def trust_action(self, b: dict) -> dict:
+        """'Revoke all trust' on the Security page: the user's own click (the page confirms it first)."""
+        from ..security import trustview
+        if b.get("action") != "revoke_all":
+            raise ValueError("unknown trust action")
+        done = trustview.revoke_all(self.app, "security page")
+        return {"ok": True, "revoked": done, "view": trustview.overview(self.app)}
 
     def taskbench_targets(self) -> dict:
         """Models the page can compare (local ones, plus paid ones only when paid calls are allowed), and recent runs with diffs."""

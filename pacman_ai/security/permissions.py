@@ -45,6 +45,11 @@ class Permissions:
         with self._lock:
             return tool in self._grants
 
+    def granted(self) -> list[str]:
+        """Tools you said 'don't ask again' for in this session."""
+        with self._lock:
+            return sorted(self._grants)
+
     def clear_grants(self) -> None:
         with self._lock:
             self._grants.clear()

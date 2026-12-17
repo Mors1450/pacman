@@ -313,6 +313,10 @@
           <div id="sec-quick"></div>
           <label class="check"><input id="sec-safe" type="checkbox"> Safe mode: read-only, Pakman can't change anything</label>
           <div class="dim small" id="sec-vault"></div></div>
+        <div class="card" id="trust-card"><h3>Trust &amp; access right now</h3>
+          <div class="dim small">Everything that currently lets Pakman skip a question. Revoking takes back all of it at once; your "ask"/"deny" rules stay.</div>
+          <div id="trust-list" class="small"></div>
+          <div class="row"><button id="trust-revoke" class="danger mini">Revoke all trust</button><span id="trust-msg" class="small dim"></span></div></div>
         <div class="card"><h3>Recent actions</h3><div class="dim small">Every tool Pakman ran, asked about or was stopped from running (from the tamper-checked audit log).</div><div id="sec-history" class="sechist"></div></div>
       </div>
       <h3>Advanced</h3>

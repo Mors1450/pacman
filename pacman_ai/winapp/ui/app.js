@@ -941,7 +941,21 @@ document.querySelector('[data-tab=skills]').addEventListener('click',loadSkills)
 
 // ---- Security center
 const QUICK_LABEL={files:'Files (read, write, move)',browser:'Pakman\'s browser and web',commands:'Running commands',apps:'Opening and closing programs'};
-async function loadSecurity(){
+async function loadTrust(){ let d; try{ d=await api('/api/app/trust') }catch(e){ return } const box=$('trust-list'); clear(box);
+  const line=(t)=>box.append(el('div','check-row',t));
+  if(!d.total) line('Nothing: every risky action asks you first ('+(d.autonomy||'default')+' mode).');
+  for(const t of d.session_tools) line("Don't ask again this session: "+t);
+  for(const t of d.always_allow) line('Always allowed (setting): '+t);
+  for(const g of d.step_grants) line('One-time approval waiting to be used: '+g.tool+' ('+g.scope+', '+Math.ceil(g.seconds_left/60)+' min left)');
+  for(const s of d.task_trust) line('Trusted desktop task, '+Math.ceil(s/60)+' min left');
+  for(const r of d.restrictions) box.append(el('div','dim small','Your rule (kept): '+r));
+  for(const e of d.elsewhere) box.append(el('div','dim small','Also: '+e));
+  $('trust-revoke').disabled=!d.total; $('trust-revoke').textContent='Revoke all trust' }
+$('trust-revoke').onclick=async()=>{ const b=$('trust-revoke');
+  if(b.dataset.armed!=='1'){ b.dataset.armed='1'; b.textContent='Click again to revoke everything'; setTimeout(()=>{ b.dataset.armed=''; b.textContent='Revoke all trust' },4000); return }
+  b.dataset.armed=''; try{ const r=await post('/api/app/trust',{action:'revoke_all'}); const n=Object.values(r.revoked).reduce((x,y)=>x+y,0);
+    $('trust-msg').textContent='Revoked '+n+'. Pakman will ask again before risky actions.' }catch(e){ toast(e.message) } loadTrust() };
+async function loadSecurity(){ loadTrust();
   let d; try{ d=await api('/api/app/security') }catch(e){ return }
   const lv=$('sec-level'); lv.className='seclevel '+String(d.level||'').toLowerCase(); lv.textContent=({GREEN:'All clear',YELLOW:'Something to look at',RED:'Needs attention',ESTOP:'Emergency stop is on'})[d.level]||d.level;
   const fill=(id,rows,empty)=>{ const b=$(id); clear(b); if(!rows.length){ b.append(el('div','dim small',empty)); return }

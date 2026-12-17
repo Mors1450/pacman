@@ -121,6 +121,12 @@ class ApprovalBroker(Approver):
                 return False
             return True
 
+    def task_trust_expiries(self) -> list[float]:
+        """When each active desktop-task trust ends (the goals themselves are only kept as hashes)."""
+        now = time.time()
+        with self._lock:
+            return sorted(t for t in self._task_trust.values() if t > now)
+
     def revoke_task_trust(self, goal: str | None = None) -> int:
         """Revoke one exact desktop task, or every task trust grant."""
         with self._lock:
