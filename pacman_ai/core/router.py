@@ -145,10 +145,11 @@ class ModelRouter:
                                   max_tokens or int(self.cfg.get("brain.max_tokens", 2048)),
                                   temperature if temperature is not None else float(self.cfg.get("brain.temperature", 0.3)),
                                   images, json_mode, **kw)
-            except BackendError as e:
-                errors.append(f"{arm}: {e}")
+            except Exception as e:  # noqa: BLE001 - isolate a faulty provider and preserve fallback to the next AI
+                detail = str(e).strip() or type(e).__name__
+                errors.append(f"{arm}: {type(e).__name__}: {detail[:240]}")
                 self.strategy.record_arm(complexity, arm, False, time.time() - t0)
-                self._stat(arm, False, time.time() - t0, str(e))
+                self._stat(arm, False, time.time() - t0, detail)
                 continue
             finally:
                 if had is not None:
