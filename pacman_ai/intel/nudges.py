@@ -20,6 +20,24 @@ GRACE = 600                                              # seconds to react befo
 MUTE_DAYS = 14
 
 
+WHY = {   # nudge kind -> the rule that fired it (blueprint 569: always able to say why Pakman spoke up)
+    "disk": "your system drive was more than 90% full, or it's filling fast enough to run out within a month",
+    "mem": "memory use was above 92%",
+    "battery": "the battery was low and not charging",
+    "uptime": "the PC hadn't restarted in over 14 days (pending updates only finish after a restart)",
+    "backup": "my last backup of myself was more than a week old",
+    "export": "you have a lot of memories and no full backup in 3 weeks",
+    "alerts": "3 or more security alerts were waiting for review",
+    "stuck": "the same error stayed on your screen for 10+ minutes (screen history is on)",
+    "break": "presence sensing saw you at the computer for a long stretch without a break",
+    "meal": "you'd been at the computer a long time and it was around a mealtime",
+    "health_disk": "the disk-space trend predicts it will fill up soon",
+    "health_leak": "a program's memory kept growing for hours and never shrank (looks like a leak)",
+    "health_battery": "the battery holds much less charge than when new",
+    "health_temp": "the average temperature this week is noticeably higher than last week",
+}
+
+
 class Nudges:
     def __init__(self, db, cfg, now=time.time):
         self.db, self.cfg, self.now = db, cfg, now
@@ -100,6 +118,19 @@ class Nudges:
         self._put(st)
         self.db.run("UPDATE nudge_log SET outcome=?, settled=? WHERE id=(SELECT MAX(id) FROM nudge_log WHERE key=? AND outcome IS NULL)", (kind, self.now(), key))
         return msg
+
+    def why(self, last_text: str = "") -> str:
+        """'Why did you tell me that?' - the most recent nudge, the rule behind it, when it can come back and how to stop it."""
+        r = self.db.one("SELECT key, ts FROM nudge_log ORDER BY id DESC LIMIT 1")
+        if not r:
+            return "I haven't brought anything up on my own yet."
+        key, base = r["key"], r["key"].split(":")[0].split("_leak")[0]
+        reason = WHY.get(key) or WHY.get(base) or WHY.get(key.split(":")[0]) or "one of my routine checks noticed it"
+        hrs = self.cooldown(key) / 3600
+        said = f"I said \"{last_text[:160]}\" " if last_text else "I spoke up "
+        when = time.strftime("%H:%M", time.localtime(r["ts"]))
+        return (f"{said}at {when} because {reason}. It won't repeat for at least {hrs:.0f} hour(s). "
+                f"Say 'stop reminding me about that' to mute it, or turn all suggestions off with proactive.enabled = false.")
 
     def unmute(self, key: str = "") -> str:
         if key:

@@ -22,7 +22,7 @@ FAST_TOOLS = frozenset({
     "focus.start", "focus.stop", "focus.status", "activity.now", "activity.status", "activity.enable", "activity.pause", "voice.speaker_status", "pacman.quit",
     "disk.usage", "phrases.learn", "phrases.suggest", "phrases.list", "phrases.forget", "backup.auto_run", "backup.auto_status", "crm.followups", "crm.pipeline", "crm.deals", "crm.customer", "digest.weekly", "speed.report", "mode.set", "mode.status", "hardware.check", "audit.self", "briefing.run", "overnight.queue",
     "style.set", "style.show", "style.reset", "tone.status", "tone.report", "tone.forget", "tone.enable", "dialog.repeat", "dialog.forget",
-    "diag.last", "diag.slow", "diag.recent", "nudges.status", "nudges.unmute", "presence.status", "wakefree.set",
+    "diag.last", "diag.slow", "diag.recent", "nudges.status", "nudges.unmute", "nudges.why", "presence.status", "wakefree.set",
     "autopilot.start", "autopilot.status", "autopilot.checkpoints", "autopilot.cancel", "mission.status", "evolve.run",
     # v4.1: more of the everyday ones skip the model too (the Guardian still decides anything that needs asking, e.g. turning Wi-Fi off)
     "screen.capture", "voice.doctor", "briefing.run", "files.search", "memory.search", "memory.about_me", "mic.autoconfig", "voice.read_last", "person.birthdays", "system.dnd", "voice.quiet", "clipboard.copy_last", "abilities.list", "dev.fix_screen", "system.wifi", "system.bluetooth", "note.search",

@@ -30,3 +30,16 @@ class Evening(PMCase):
         self.assertIn("Today I finished 2 jobs", said)
         self.assertIn("Tomorrow:\n  09:00 Dentist at 10", shown)
         self.assertIn("first is Dentist at 10", said)
+
+
+class WhyNudge(PMCase):
+    def test_explains_the_last_suggestion(self):
+        app = self.make_app()
+        self.assertIn("haven't brought anything up", app.nudges.why())
+        app.nudges.sent("disk")
+        out = app.nudges.why("Your disk is 93% full.")
+        self.assertIn('I said "Your disk is 93% full."', out)
+        self.assertIn("more than 90% full", out)
+        self.assertIn("stop reminding me about that", out)
+        from pacman_ai.core import offline
+        self.assertEqual(offline.intent("why did you tell me that")["tool"], "nudges.why")

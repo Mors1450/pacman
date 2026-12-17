@@ -1582,6 +1582,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("voice.forget_fix", "Forget a learned mishearing correction", {"heard": "the mis-heard text"}, lambda heard: (app.voicefix.forget(heard), "forgotten")[1], 1)
     T("diag.recent", "List the last few requests with route and time", {"n?": "how many (default 8)"}, lambda n=8: app.diag.summary(_num(n, 8, int)), 0)
     T("nudges.status", "Which suggestions Pakman has made, which helped and which you ignore", {}, lambda: app.nudges.status(), 0)
+    T("nudges.why", "Why did Pakman just bring that up on its own? (the rule behind the last suggestion and how to stop it)", {},
+      lambda: app.nudges.why(next((str(e.get("text") or "") for e in reversed(app.bus.recent(20, ("proactive",)))), "")), 0)
     T("nudges.unmute", "Turn muted suggestions back on (all, or one kind such as 'break')", {"kind?": "e.g. break, meal, stuck"}, lambda kind="": app.nudges.unmute(app.nudges.match_key(kind) if kind else ""), 1)
     T("presence.status", "Are you at your desk, and how long have you been at it", {}, lambda: _presence_text(app), 0)
     T("wakefree.set", "Listen without the wake word while you're at your desk (only simple commands are accepted that way). camera=true also uses the webcam to see you", {"on": "true | false", "camera?": "true | false"},
