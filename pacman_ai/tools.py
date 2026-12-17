@@ -134,6 +134,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda query: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in app.memory.search(query, 8)) or "nothing relevant in memory", 0)
     T("memory.about_me", "Everything I remember about the user, grouped (the 'what do you know about me' view)", {},
       lambda: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in sorted(app.memory._live(None, 60), key=lambda r: -(r.get("ts") or 0))[:40]) or "I don't know anything about you yet", 0)
+    T("net.diagnose", "Why is the internet not working / slow? Checks Wi-Fi, router, DNS and internet and says the cause and fix (changes nothing)",
+      {}, lambda: __import__("pacman_ai.winapp.netdiag", fromlist=["report"]).report(), 0)
     T("startup.list", "What starts when you sign in to Windows (on/off, where it comes from)", {},
       lambda: __import__("pacman_ai.winapp.startup_apps", fromlist=["report"]).report(), 0)
     T("startup.set", "Turn a startup app off or on (like Task Manager > Startup apps; nothing is deleted). Asks first, naming the exact app",

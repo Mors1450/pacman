@@ -234,6 +234,7 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:why (?:is|isn't|isnt) (?:my |the )?(?:internet|wi-?fi|connection|network) (?:not working|down|so slow|slow|broken|working)|(?:check|test|diagnose|fix) (?:my |the )?(?:internet|wi-?fi|connection|network)(?: connection)?|is (?:my |the )?(?:internet|wi-?fi|connection) (?:down|working|ok|broken)|(?:my |the )?(?:internet|wi-?fi) (?:is )?(?:not working|down|broken|slow))\??$", lambda m: _tool("net.diagnose", {})),
         (r"^(?:show|list|what are)(?: me)? (?:my )?(?:startup|start-up|start up) (?:apps|programs|items)\??$|^what (?:starts|runs|launches) (?:with windows|when i (?:sign|log) in|at startup)\??$", lambda m: _tool("startup.list", {})),
         (r"^(?:stop|disable|turn off|don't let|dont let) ([\w .+-]{2,40}?) (?:from )?(?:starting|launching|opening|running)?\s*(?:with windows|at startup|on startup|when i (?:sign|log) in)$", lambda m: _tool("startup.set", {"name": m.group(1).strip(), "enabled": "false"})),
         (r"^(?:let|make|have) ([\w .+-]{2,40}?) (?:start|launch|open|run) (?:with windows|at startup|on startup|when i (?:sign|log) in)(?: again)?$", lambda m: _tool("startup.set", {"name": m.group(1).strip(), "enabled": "true"})),
