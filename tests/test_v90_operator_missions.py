@@ -181,6 +181,24 @@ class ParallelMissionCheckpoints(PMCase):
         finally:
             app.guardian.resume()
 
+    def test_status_poll_persists_a_worker_completion_before_restart(self):
+        app = self.make_app()
+        # Simulate a worker finishing just before its completion event is delivered.
+        # A status poll must make the checkpoint durable rather than only changing memory.
+        original_start = app.background.start
+        app.background.start = lambda *a, **k: 777
+        try:
+            mission = app.missions.start("recover one checkpoint", ["read the current state"])
+        finally:
+            app.background.start = original_start
+        app.background.jobs[777] = {"status": "done", "result": "durable result"}
+        current = app.missions.get(mission["id"])
+        saved = app.db.one("SELECT status, parts FROM missions WHERE id=?", (mission["id"],))
+        self.assertEqual(current["status"], "done")
+        self.assertEqual(current["parts"][0]["status"], "done")
+        self.assertEqual(saved["status"], "done")
+        self.assertEqual(json.loads(saved["parts"])[0]["result"], "durable result")
+
     def test_restart_resume_does_not_rerun_completed_parts(self):
         app = self.make_app()
         self.script(app, [{"final": "first result"}, {"final": "second result"}])
@@ -245,7 +263,7 @@ class OperatorRuntime(PMCase):
             {"tool": "t.once", "args": {"tag": "b"}, "verify": {"kind": "tool", "tool": "tools.find", "args": {"query": "read a text file"}, "expect": r"fs\.read"},
              "depends_on": [1]},
             {"tool": "t.once", "args": {"tag": "c"}, "verify": {"kind": "file_exists", "path": target + ".missing"}},
-        ], specialist="tester", interactive=False, start=True)
+        ], specialist="tester", paths=[self.home], interactive=False, start=True)
         self.assertEqual(app.opmissions.wait(mid, 10), "partial")
         m = app.opmissions.get(mid)
         self.assertEqual([s["status"] for s in m["steps"]], ["done", "done", "failed"])
@@ -460,6 +478,12 @@ class SpecialistsAndDelegation(PMCase):
         with self.assertRaises(ValueError):
             SP.get("hacker")
 
+    def test_custom_specialist_prompt_uses_canonical_role_workspace(self):
+        custom = SP.Specialist("tester", "Test agent", "test only", "test", ("t.*",), role="windows_operator")
+        scope = SP.Scope(custom, workspace=os.path.join("C:\\", "PakMan", "Workspaces", "mission-1"))
+        self.assertIn(os.path.join(scope.workspace, "agents", "windows_operator"), scope.prompt_block())
+        self.assertNotIn(os.path.join(scope.workspace, "agents", "tester"), scope.prompt_block())
+
     def test_scope_limits_tools_paths_domains_budget(self):
         root = os.path.join(os.path.expanduser("~"), "pm_scope_root")
         sc = SP.Scope(SP.get("coder"), "obj", budget=SP.Budget(5, 2, 60), paths=(root,), domains=("example.com",))
@@ -517,7 +541,9 @@ class SpecialistsAndDelegation(PMCase):
         app.cfg.set("security.fs_roots", [os.path.join(self.home, "inside")])   # so the target below is outside the allowed folders
         self.script(app, [{"tool": "fs.write", "args": {"path": os.path.join(self.home, "..", "outside.txt"), "content": "x"}},
                           {"final": "drafted; writing needs approval"}])
-        mid = app.opmissions.delegate("save the note", "coder", interactive=False)
+        # Explicitly extend the coder's isolated workspace to this test folder. The Guardian
+        # still denies writes outside security.fs_roots and must park the exact action.
+        mid = app.opmissions.delegate("save the note", "coder", paths=[os.path.dirname(self.home)], interactive=False)
         self.assertEqual(app.opmissions.wait(mid, 15, until={"awaiting_approval", "completed", "failed"}), "awaiting_approval")
         st = app.opmissions.get(mid)["steps"]
         self.assertEqual(st[-1]["status"], "awaiting_approval")

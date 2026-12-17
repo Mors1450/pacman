@@ -100,6 +100,27 @@ class SpeakerHelper(PMCase):
             v.piper_failures = 2
             self.assertEqual(v.engine(), "sapi")
 
+    def test_say_now_falls_back_when_piper_or_player_cannot_start(self):
+        from pacman_ai.interface import voice as V
+        app = self.make_app()
+        v = V.Voice(app.cfg, lambda *_: None)
+        said = []
+        with mock.patch.object(v, "_tts_cmds", return_value=(["missing-piper"], ["missing-player"])), \
+             mock.patch.object(V.subprocess, "Popen", side_effect=FileNotFoundError("audio helper missing")), \
+             mock.patch.object(v, "_say_sapi", side_effect=lambda text, _gen=None: said.append(text)):
+            v._say_now("please do not go silent")
+        self.assertEqual(said, ["please do not go silent"])
+        self.assertEqual(v.piper_failures, 1)
+        self.assertIn("switched to the Windows voice", v.last_error)
+
+    def test_sapi_failure_is_reported_without_recursive_fallback(self):
+        from pacman_ai.interface import voice as V
+        app = self.make_app()
+        v = V.Voice(app.cfg, lambda *_: None)
+        with mock.patch.object(V.subprocess, "Popen", side_effect=FileNotFoundError("SAPI helper missing")):
+            v._say_sapi("hello")
+        self.assertIn("Windows speech fallback failed", v.last_error)
+
     def test_say_now_falls_back_when_piper_made_no_sound(self):
         from pacman_ai.interface import voice as V
         app = self.make_app()
@@ -118,13 +139,59 @@ class SpeakerHelper(PMCase):
             def kill(self):
                 pass
         with mock.patch.object(v, "_tts_cmds", return_value=(["piper"], ["play"])), \
-             mock.patch.object(V.subprocess, "Popen", P), mock.patch.object(v, "_say_sapi", side_effect=said.append), \
+             mock.patch.object(V.subprocess, "Popen", P), mock.patch.object(v, "_say_sapi", side_effect=lambda text, _gen=None: said.append(text)), \
              mock.patch.object(v, "engine", return_value="piper"):
             v._say_now("hello there")
             v._say_now("hello again")
         self.assertEqual(said, ["hello there", "hello again"])        # you hear the Windows voice instead of nothing
         self.assertEqual(v.piper_failures, 2)
         self.assertIn("no sound", v.last_error)
+
+
+class SelfTestRobustness(PMCase):
+    def test_console_status_survives_legacy_windows_encoding(self):
+        from pacman_ai.winapp import selftest
+
+        class LegacyConsole:
+            encoding = "cp1252"
+            def __init__(self):
+                self.text = ""
+            def write(self, value):
+                self.text += value.encode(self.encoding).decode(self.encoding)
+            def flush(self):
+                pass
+
+        stream = LegacyConsole()
+        with mock.patch.object(selftest.sys, "stdout", stream):
+            selftest._console_print("Piper phoneme ɪ failed")
+        self.assertIn(r"\u026a", stream.text)
+
+    def test_piper_selftest_uses_the_same_cleaned_voice_config_as_live_speech(self):
+        from pacman_ai.winapp import selftest
+        from pacman_ai.interface import voice
+        from pacman_ai.winapp import platform as P
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as td:
+            voices = Path(td) / "voices"
+            voices.mkdir()
+            model = voices / "test.onnx"
+            model.touch()
+            out = Path(td) / "speech.wav"
+
+            def synth(cmd, **kwargs):
+                self.assertIn("--config", cmd)
+                self.assertIn("cleaned-voice.json", cmd)
+                out.write_bytes(b"x" * 3000)
+                return mock.Mock(stderr=b"")
+
+            with mock.patch.object(P, "bundled_piper", return_value="piper.exe"), \
+                 mock.patch.object(P, "bundled", return_value=voices), \
+                 mock.patch.object(voice, "piper_config", return_value="cleaned-voice.json"), \
+                 mock.patch.object(selftest.subprocess, "run", side_effect=synth):
+                ok, why = selftest._synth_piper("hello", out)
+            self.assertTrue(ok, why)
 
 
 class MicStaysOn(PMCase):

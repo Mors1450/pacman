@@ -503,3 +503,11 @@ To use visual desktop reasoning, configure a **vision-capable model** in Setting
 Every screen-control task asks before it starts. Consequential buttons and browser form submissions can require a second approval. Password, payment, recovery-code and one-time-code fields are not typed by the screen agent. Shell commands are routed through the normal Guardian command-risk checks rather than typed into an arbitrary terminal. The Emergency Stop button cancels Pakman's current work. Use **Stop current task** on the Screen Control page to stop the task.
 
 The page also has quick controls for app launch, website opening, Windows Settings, window arrangement, media playback and volume. For music requests, Pakman can search Spotify or YouTube Music, start the closest exact match and verify the current track.
+
+## Desktop consent and autonomous observation
+
+- The normal desktop workflow still asks before taking control. In the local HUD approval, you can select **Trust this exact desktop task for 30 minutes**. That grant is tied to the exact task goal, expires, and does not grant blanket access to other tools or tasks.
+- You can also say or type **"you don't need to ask me for this task"**, **"don't ask me again for this task"** or **"remember this task"** while its approval is pending or while it is running. Say **"ask me again"** or **"ask every time"** to revoke task trust. Stop and Emergency Stop revoke all active desktop task trust.
+- Task trust can suppress routine repeated confirmations for that task. Destructive, payment, transfer and credential-related actions still require separate approval. Password, payment, recovery-code and one-time-code fields remain blocked from automated typing.
+- Desktop observation is opt-in and off by default. Say **"turn on desktop observation"** to publish foreground app/window changes to Pakman's local event bus and HUD. It records only the app and a privacy-filtered window title; it does not collect screenshots, keystrokes, clipboard contents or page contents.
+- Optional **local proactive suggestions** can be enabled separately. They use only that app/window metadata with a local model and a five-minute cooldown. Suggestions are offers for help only; they never move the mouse, type, click or start tasks automatically. Turn them off with **"turn off local proactive suggestions"**.

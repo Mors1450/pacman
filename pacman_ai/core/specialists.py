@@ -30,7 +30,10 @@ GLOBAL_DENY = ("mission.*", "plan.*", "autopilot.*", "bg.start", "agent.*", "op.
                "self.*", "evolve.*", "selftrain.*", "plugin.*", "skillpack.install", "vault.*", "memory.add", "memory.forget",
                "memory.correct", "pacman.quit", "estop.*", "mode.set", "alias.set")
 
-PATH_KEYS = ("path", "src", "dst", "folder", "root", "file", "cwd", "filename")
+PATH_KEYS = ("path", "src", "dst", "folder", "root", "file", "cwd", "filename",
+             "file_path", "directory", "dir", "working_dir", "working_directory",
+             "project_path", "repo_path", "target_path", "source_path",
+             "destination_path", "input_path", "output_path", "folder_path")
 URL_KEYS = ("url", "link", "site", "domain")
 
 
@@ -170,12 +173,14 @@ class Scope:
 
     def __init__(self, specialist: Specialist, objective: str = "", constraints: dict | None = None, budget: Budget | None = None,
                  tools: tuple | None = None, paths: tuple | None = None, domains: tuple | None = None,
-                 used_actions: int = 0, used_secs: float = 0.0, cancel: threading.Event | None = None, now=time.time):
+                 workspace: str | None = None, extra_paths: tuple | None = None, used_actions: int = 0, used_secs: float = 0.0, cancel: threading.Event | None = None, now=time.time):
         self.specialist = specialist
         self.objective, self.constraints = objective, dict(constraints or {})
         self.budget = (budget or specialist.budget).clamp()
-        self.tools = tuple(tools) if tools else None           # extra narrowing on top of the specialist's set
+        self.tools = tuple(tools) if tools is not None else None  # None = no extra restriction; () = deny every tool
         self.paths = None if paths is None else tuple(str(p) for p in paths)
+        self.workspace = str(workspace) if workspace else None
+        self.extra_paths = None if extra_paths is None else tuple(str(p) for p in extra_paths)
         self.domains = None if domains is None else tuple(str(d) for d in domains)
         self.actions = int(used_actions)
         self.now = now
@@ -247,6 +252,10 @@ class Scope:
         c = self.constraints
         if c.get("rules"):
             lines.append("CONSTRAINTS YOU MUST RESPECT: " + "; ".join(str(r) for r in c["rules"])[:800])
+        if self.workspace:
+            own_workspace = os.path.join(self.workspace, "agents", s.role_id)
+            shared_workspace = os.path.join(self.workspace, "shared")
+            lines.append("YOUR PERSISTENT WORKSPACE: " + own_workspace + ". Save your files here. Use " + shared_workspace + " for artifacts other agents need.")
         if self.paths is not None:
             lines.append("ALLOWED FOLDERS: " + (", ".join(self.paths) or "none"))
         if self.domains is not None:

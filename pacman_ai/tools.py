@@ -256,8 +256,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path, max_chars=12000: docs.read(path, _num(max_chars, 12000, int)), read_risk(), untrusted=True)
     T("screen.agent", "Inspect the whole desktop screenshot and Windows accessibility controls, then move the mouse, click, drag, scroll, type and press keyboard shortcuts to complete a task. Rechecks after every action, asks before starting, and separately confirms consequential buttons. Needs a vision-capable model.",
       {"goal": "what to accomplish, in plain words", "max_steps?": "limit (default 40, maximum 80)"},
-      lambda goal, max_steps=40: app.screen_agent.run(goal, _num(max_steps, 40, int)),
+      lambda goal, max_steps=40: app._run_screen_agent(goal, _num(max_steps, 40, int)),
       lambda a: (3, "Pakman will control your mouse and keyboard to: " + short(str(a.get("goal", "")), 120)))
+    T("screen.trust.revoke", "Stop remembering desktop permission for a task, or revoke all remembered desktop task permissions when no goal is supplied. Use when the user says ask me again.", {"goal?": "exact desktop task goal; leave blank to revoke all"},
+      lambda goal="": f"Revoked {app.broker.revoke_task_trust(str(goal).strip() or None)} desktop task permission(s).", 1)
     T("school.sync", "Pull assignments and grades from the school's Canvas and list what is due", {},
       lambda: app.school.sync() if app.school.configured() else (_web_find("school", "homework") if "school" in (cfg.get("browser.sites", {}) or {}) else
       ("I don't know your school site yet. Tell me once, like: 'my school site is classroom.google.com', and I'll go on it, find your homework and read it.\n"
@@ -609,6 +611,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _pause_activity(minutes=60):
         return app.activity.pause(_num(minutes, 60, float))
 
+    def _set_autonomy_suggestions(enabled):
+        on = str(enabled).lower() in ("true", "1", "yes", "on")
+        cfg.set("autonomy.suggestions", on)
+        if on and not app.activity.enabled():
+            app.activity.set_enabled(True)
+        return ("Local proactive suggestions are ON. Pakman uses only the foreground app and privacy-filtered window title, through a local model, with a five-minute cooldown. It never acts automatically."
+                if on else "Local proactive suggestions are OFF.")
+
     def _codes(source="screen", path=""):
         if path:
             return app.eyes.scan_codes(os.path.expanduser(path))
@@ -629,6 +639,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("activity.timeline", "Hour-by-hour list of the programs/windows I was in", {"when?": "e.g. today | yesterday"}, lambda when="today": app.activity.timeline(when), 0, untrusted=True)
     T("activity.search", "When/how long was I on something (searches window titles): 'github', 'that forum', 'report.docx'",
       {"query": "what to look for", "when?": "optional time span"}, lambda query, when="": app.activity.search(query, when), 0, untrusted=True)
+    T("autonomy.observe", "Enable or disable visible desktop awareness for autonomous assistance. Opt-in only: observes the foreground app and privacy-filtered window title, publishes context-change events, never captures screenshots/keystrokes/page contents and never takes actions.", {"enabled": "true|false"},
+      lambda enabled: app.activity.set_enabled(str(enabled).lower() in ("true", "1", "yes", "on")), 1)
+    T("autonomy.suggestions", "Turn local-only proactive desktop suggestions on or off. When on, Pakman may offer help based only on the foreground app and privacy-filtered window title; it never takes actions.", {"enabled": "true|false"}, _set_autonomy_suggestions, 1)
+    T("autonomy.status", "Report whether opt-in desktop observation is running and its privacy boundaries", {},
+      lambda: (("Desktop observation is ON" if app.activity.enabled() else "Desktop observation is OFF")
+               + ("; local-only proactive suggestions are ON" if cfg.get("autonomy.suggestions", False) else "; proactive suggestions are OFF")
+               + ". It observes only the foreground app and privacy-filtered window title; no screenshots, keystrokes or page contents. Suggestions never trigger actions."), 0)
     T("activity.enable", "Turn activity tracking (window titles only) on or off", {"on": "true|false"}, _enable_activity, 1)
     T("activity.pause", "Pause activity tracking for N minutes (0 resumes)", {"minutes?": "default 60"}, _pause_activity, 1)
     T("activity.forget", "Delete the last N minutes of activity records", {"minutes": "how many minutes back"},

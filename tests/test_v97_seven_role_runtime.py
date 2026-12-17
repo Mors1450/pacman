@@ -1,9 +1,36 @@
 import unittest
+import threading
 
 from pacman_ai.core.agent_team import AgentTask, MissionGraph, ROLE_MANIFESTS, role_for_choice
+from pacman_ai.core.actions import ActionSpec, StepState as SS
+from pacman_ai.core.missionrt import MissionRuntime
 
 
 class SevenRoleRuntimeTests(unittest.TestCase):
+    def test_mission_runtime_preserves_verification_in_graph_contract(self):
+        runtime = object.__new__(MissionRuntime)
+        spec = ActionSpec.from_dict({
+            "tool": "fs.write",
+            "verify": {"kind": "builtin"},
+        })
+
+        queued = runtime._graph_tasks({"specialist": "software_engineer"}, specs=[spec])[0]
+        self.assertTrue(queued.requires_verification)
+
+        row = {"idx": 1, "status": SS.VERIFYING, "attempts": 1, "result": "written", "error": ""}
+        verifying = runtime._graph_tasks({"specialist": "software_engineer"}, rows=[row], specs=[spec])[0]
+        self.assertEqual(verifying.status, "verifying")
+        self.assertTrue(verifying.requires_verification)
+
+        parked_row = {"idx": 1, "status": SS.AWAITING_APPROVAL, "attempts": 0, "result": "", "error": ""}
+        parked = runtime._graph_tasks({"specialist": "software_engineer"}, rows=[parked_row], specs=[spec])[0]
+        parked_graph = MissionGraph([parked], max_concurrency=1)
+        self.assertEqual(parked.status, "awaiting_approval")
+        self.assertEqual(parked_graph.ready(), [])
+        restored_parked = MissionGraph.from_snapshot(parked_graph.snapshot())
+        self.assertEqual(restored_parked.tasks["1"].status, "awaiting_approval")
+        self.assertEqual(restored_parked.ready(), [])
+
     def test_registry_contains_the_seven_defined_roles(self):
         self.assertEqual(len(ROLE_MANIFESTS), 7)
         self.assertEqual(
@@ -156,6 +183,23 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "dictionaries"):
             graph.handoff("research", inputs=["not-a-mapping"])
 
+
+    def test_verification_consumes_a_concurrency_slot_until_it_finishes(self):
+        graph = MissionGraph([
+            AgentTask("first", "software_engineer", "Complete a code change"),
+            AgentTask("second", "research_agent", "Research a separate question"),
+        ], max_concurrency=1)
+        graph.start("first")
+        graph.finish("first", ok=True, result="change complete")
+        graph.begin_verification("first")
+
+        self.assertEqual(graph.ready(), [])
+        with self.assertRaisesRegex(ValueError, "not ready"):
+            graph.start("second")
+
+        graph.verify("first", passed=True, evidence=["independent check passed"])
+        self.assertEqual([task.id for task in graph.ready()], ["second"])
+
     def test_cannot_start_blocked_or_over_limit_tasks(self):
         graph = MissionGraph([
             AgentTask("one", "research_agent", "One"),
@@ -166,6 +210,108 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         graph.start("two")
         with self.assertRaisesRegex(ValueError, "not ready"):
             graph.start("three")
+
+
+    def test_only_one_concurrent_worker_can_claim_a_task(self):
+        graph = MissionGraph(
+            [AgentTask("shared", "research_agent", "Gather shared evidence", max_attempts=3)],
+            max_concurrency=3,
+        )
+        workers = 16
+        gate = threading.Barrier(workers)
+        outcomes = []
+        outcome_lock = threading.Lock()
+
+        def claim():
+            gate.wait(timeout=5)
+            try:
+                graph.start("shared")
+                result = "started"
+            except ValueError:
+                result = "rejected"
+            with outcome_lock:
+                outcomes.append(result)
+
+        threads = [threading.Thread(target=claim) for _ in range(workers)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+
+        self.assertTrue(all(not thread.is_alive() for thread in threads), "worker claim threads did not finish")
+        self.assertEqual(outcomes.count("started"), 1)
+        self.assertEqual(outcomes.count("rejected"), workers - 1)
+        self.assertEqual(graph.tasks["shared"].status, "running")
+        self.assertEqual(graph.tasks["shared"].attempts, 1)
+
+    def test_verification_keeps_worker_slot_during_concurrent_scheduler_reads(self):
+        graph = MissionGraph([
+            AgentTask("verify", "verification_agent", "Verify evidence"),
+            AgentTask("next", "research_agent", "Research next"),
+        ], max_concurrency=1)
+        graph.start("verify")
+        graph.finish("verify", ok=True, result="worker claims completion")
+        graph.begin_verification("verify")
+
+        ready_results = []
+        threads = [threading.Thread(target=lambda: ready_results.append(graph.ready())) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(len(ready_results), 8)
+        self.assertTrue(all(result == [] for result in ready_results))
+        self.assertEqual(graph.tasks["verify"].status, "verifying")
+        self.assertEqual(graph.tasks["next"].status, "queued")
+
+
+    def test_required_verification_blocks_dependents_until_independent_check(self):
+        graph = MissionGraph([
+            AgentTask("build", "software_engineer", "Make a change", requires_verification=True),
+            AgentTask("review", "verification_agent", "Independently verify the change", ("build",)),
+        ], max_concurrency=1)
+        graph.start("build")
+        graph.finish("build", ok=True, result="Worker reports success")
+
+        self.assertEqual(graph.tasks["build"].status, "verifying")
+        self.assertEqual(graph.ready(), [])
+        self.assertEqual(graph.tasks["review"].status, "queued")
+
+        graph.verify("build", passed=True, evidence=["fresh test run passed"])
+        self.assertEqual([task.id for task in graph.ready()], ["review"])
+
+    def test_failed_required_verification_blocks_dependents(self):
+        graph = MissionGraph([
+            AgentTask("build", "software_engineer", "Make a change", requires_verification=True),
+            AgentTask("deploy", "windows_operator", "Perform dependent action", ("build",)),
+        ], max_concurrency=1)
+        graph.start("build")
+        graph.finish("build", ok=True, result="Worker reports success", requires_verification=True)
+        graph.verify("build", passed=False, evidence=["expected output missing"])
+
+        self.assertEqual(graph.tasks["build"].status, "failed")
+        self.assertEqual(graph.ready(), [])
+        self.assertEqual(graph.tasks["deploy"].status, "blocked")
+
+    def test_verification_requirement_survives_checkpoint_restore(self):
+        graph = MissionGraph([
+            AgentTask("build", "software_engineer", "Make a change", requires_verification=True),
+        ])
+        restored = MissionGraph.from_snapshot(graph.snapshot())
+        self.assertTrue(restored.tasks["build"].requires_verification)
+        restored.start("build")
+        restored.finish("build", ok=True, result="Worker reports success")
+        self.assertEqual(restored.tasks["build"].status, "verifying")
+
+    def test_verification_requirement_rejects_non_boolean_override(self):
+        graph = MissionGraph([
+            AgentTask("build", "software_engineer", "Make a change", requires_verification=True),
+        ])
+        graph.start("build")
+        with self.assertRaisesRegex(TypeError, "boolean"):
+            graph.finish("build", ok=True, requires_verification="false")
 
 
 if __name__ == "__main__":

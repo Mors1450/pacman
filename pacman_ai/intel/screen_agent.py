@@ -117,6 +117,37 @@ class ScreenAgent:
         return "\n".join(lines)
 
     def run(self, goal: str, max_steps: int | None = None) -> str:
+        """Run one visible desktop-control session and publish its complete lifecycle.
+
+        The event pair lets the Windows UI show a persistent operating indicator,
+        elapsed task context and a clean stop state even when the model fails.
+        """
+        started = time.time()
+        if self.bus:
+            self.bus.publish("screen_session", active=True, goal=short(goal, 240), started=started)
+        if self.audit:
+            self.audit.log("screen_session_started", goal=short(goal, 240))
+        try:
+            result = self._run(goal, max_steps)
+            lowered = str(result).lower()
+            state = "completed" if lowered.startswith("done") else (
+                "blocked" if "couldn't finish" in lowered or "separate approval" in lowered
+                or "needs a vision-capable" in lowered else "stopped"
+            )
+            return result
+        except Exception:
+            state = "error"
+            raise
+        finally:
+            elapsed = max(0.0, time.time() - started)
+            if self.bus:
+                self.bus.publish("screen_session", active=False, goal=short(goal, 240),
+                                 state=locals().get("state", "error"), elapsed=round(elapsed, 2))
+            if self.audit:
+                self.audit.log("screen_session_finished", goal=short(goal, 240),
+                               state=locals().get("state", "error"), elapsed=round(elapsed, 2))
+
+    def _run(self, goal: str, max_steps: int | None = None) -> str:
         limit = max(1, min(int(max_steps or self.cfg.get("screen_agent.max_steps", 40)), 80))
         sw, sh = self.screen_size()
         history: list[str] = []
@@ -331,7 +362,7 @@ class ScreenAgent:
             history.append(f"{shown} {short(json.dumps(args, default=str), 80)} -> {'ok: ' + detail if ok else 'FAILED: ' + detail}"
                            + (f" ({a['why']})" if a.get("why") else ""))
             if self.bus:
-                self.bus.publish("screen_step", step=step, action=act)
+                self.bus.publish("screen_step", step=step, action=act, label=short(label or act, 100), ok=bool(ok), window=short(title, 100))
             prev_shot, prev_title = shot, title
             # Layout memory is a hint for the model next time, not a safety label: for an unlabeled coordinate click keep the
             # model's own description ("downloads button") - the approval above still used the strict "Unlabeled control" text.

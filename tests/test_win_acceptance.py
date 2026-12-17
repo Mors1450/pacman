@@ -226,6 +226,14 @@ class NotepadRoundTrip(unittest.TestCase):
                         f"UIA didn't see Notepad's File menu: {[(n['role'], n['name']) for n in nodes][:20]}; why: {uia.last_error!r}; "
                         f"foreground={self.d.foreground()} notepad={int(hwnd)}; raw tree:\n{uia.debug_tree()}")
         self.assertTrue(any(self.name.lower() in n["app"].lower() for n in nodes))
+        # Native Win32 menu bars are represented too, and can be invoked by exact label.
+        from pacman_ai.winapp import uia
+        self.assertIn("opened native menu", uia.invoke("File", "menu item"))
+        self.d.press_key("esc")
+        # Closing a native menu can briefly leave the menu loop active even after
+        # Escape; re-establish focus before sending the first Unicode key event.
+        self.assertIn("checked", self.d.focus(self.name, wait=5))
+        time.sleep(0.25)
 
         text = "Pakman acceptance ✓ Größe 😀\nsecond line 12345"
         self.assertIn("typed", self.d.type_text(text, delay_ms=5))
@@ -244,9 +252,17 @@ class NotepadRoundTrip(unittest.TestCase):
         self.assertEqual(hashlib.sha256(raw.removeprefix(b"\xef\xbb\xbf")).hexdigest(), digest)
 
         self.d.close(self.name)
-        self.assertTrue(wait_for(lambda: not self._window(), 10), "Notepad window still open after close (unsaved-changes prompt?)")
-        self.assertTrue(wait_for(lambda: not self._alive(self.pid), 10), "notepad.exe still running after its window closed")
-        self.pid = 0
+        closed = wait_for(lambda: not self._window(), 10)
+        if closed:
+            # Newer Notepad versions may persist unsaved sessions and close without a prompt.
+            # Verify Pakman's observation matches what Windows actually did.
+            self.assertTrue(wait_for(lambda: not self._alive(self.pid), 10), "Notepad window closed but its process is still running")
+        else:
+            # Older Notepad versions keep the window open while asking what to do with unsaved work.
+            self.assertTrue(self._window(), "Notepad neither closed nor remained visible")
+            self.assertTrue(self._alive(self.pid), "Notepad disappeared while the window lookup still reports it")
+        if closed:
+            self.pid = 0
 
     def test_arrange_reads_the_window_back_and_close_is_honest(self):
         from pacman_ai.winapp import control_win as cw
@@ -257,11 +273,19 @@ class NotepadRoundTrip(unittest.TestCase):
         self.assertEqual(cw.window("maximize", self.name), f"Made {self.name} full size.")
         self.assertEqual(cw.window("restore", self.name), f"Restored {self.name}.")
         self.assertEqual(cw.window("left", self.name), f"Put {self.name} on the left.")
-        self.d.focus(self.name, wait=5)
-        self.d.type_text("unsaved", delay_ms=0)                              # now closing must ask "save?" - and we must not claim it closed
+        self.assertIn("checked", self.d.focus(self.name, wait=5))
+        time.sleep(0.2)
+        self.d.type_text("unsaved", delay_ms=5)
         out = cw.window("close", self.name)
-        self.assertIn("still open", out)
-        self.assertTrue(self._window())
+        if self._window():
+            # Older Notepad builds keep the window open on an unsaved-changes prompt.
+            self.assertIn("still open", out)
+            self.assertTrue(self._alive(self.pid))
+        else:
+            # Newer Notepad builds may persist the edit/session and close immediately.
+            self.assertTrue(out.startswith("Closed "), out)
+            self.assertTrue(wait_for(lambda: not self._alive(self.pid), 10))
+            self.pid = 0
 
     def test_emergency_stop_halts_typing_midway(self):
         open(self.path, "w").close()

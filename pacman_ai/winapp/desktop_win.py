@@ -220,7 +220,12 @@ def focus(title: str, wait: float = 2.0) -> str:
         u.keybd_event(0x12, 0, 2, 0)
         u.SetForegroundWindow(h)
         if foreground() == int(h):
-            return f"focused '{title}' (checked: it is the active window)"
+            # Windows can report the new foreground HWND before its input queue has
+            # finished leaving a menu/dialog transition. Require it to remain active
+            # briefly so the next SendInput call doesn't lose its first keystroke.
+            time.sleep(0.08)
+            if foreground() == int(h):
+                return f"focused '{title}' (checked: it is the active window)"
         if time.time() > deadline:
             raise RuntimeError(f"Windows didn't let me bring '{title}' to the front (another window kept focus). Click it once and ask again.")
         time.sleep(0.1)

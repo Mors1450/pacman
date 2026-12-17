@@ -137,7 +137,7 @@ class MissionRuntime:
         b = dict(budget or {})
         bud = SP.Budget(int(b.get("max_steps", spec_obj.budget.max_steps)), int(b.get("max_actions", spec_obj.budget.max_actions)),
                         float(b.get("max_runtime_s", spec_obj.budget.max_runtime_s))).clamp()
-        scope = {"tools": list(tools) if tools else None, "paths": None if paths is None else [str(p) for p in paths],
+        scope = {"tools": list(tools) if tools is not None else None, "paths": None if paths is None else [str(p) for p in paths],
                  "domains": None if domains is None else [str(d) for d in domains]}
         now = self.now()
         mid = self.db.run("INSERT INTO op_missions(objective,constraints,specialist,status,created,updated,budget,scope,origin,interactive) "
@@ -145,6 +145,10 @@ class MissionRuntime:
                           (objective[:1000], json.dumps(constraints or {}), spec_obj.id, MS.DRAFTED, now, now,
                            json.dumps({"max_steps": bud.max_steps, "max_actions": bud.max_actions, "max_runtime_s": bud.max_runtime_s}),
                            json.dumps(scope), origin[:60], 1 if interactive else 0))
+        from .workspaces import Workspaces
+        workspace_root = Workspaces().ensure_mission(mid)
+        scope["workspace"] = str(workspace_root)
+        self.db.run("UPDATE op_missions SET scope=? WHERE id=?", (json.dumps(scope), mid))
         for i, s in enumerate(specs, 1):
             self.db.run("INSERT INTO op_steps(mission_id,idx,spec) VALUES(?,?,?)", (mid, i, json.dumps(s.to_dict())))
         self._journal(mid, None, "created", objective=short(objective, 200), steps=len(specs), specialist=spec_obj.id, origin=origin)
@@ -186,7 +190,7 @@ class MissionRuntime:
 
     # ------------------------------------------------------------------ restart recovery
     # ------------------------------------------------------------------ the seven-role graph (core/agent_team.py)
-    _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "queued", SS.RUNNING: "running", SS.VERIFYING: "done",
+    _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "awaiting_approval", SS.RUNNING: "running", SS.VERIFYING: "verifying",
                      SS.DONE: "done", SS.FAILED: "failed", SS.SKIPPED: "failed", SS.CANCELLED: "cancelled", SS.UNCERTAIN: "interrupted"}
 
     def _graph_tasks(self, m: dict, rows: list[dict] | None = None, specs: list[ActionSpec] | None = None) -> list:
@@ -200,7 +204,8 @@ class MissionRuntime:
             tasks.append(AgentTask(id=str(r["idx"]), role=role, objective=spec.label()[:500], depends_on=tuple(str(d) for d in spec.depends_on),
                                    status=self._GRAPH_STATUS.get(r["status"], "queued"), attempts=int(r["attempts"] or 0),
                                    max_attempts=spec.max_retries + 1, result=str(r.get("result") or ""), error=str(r.get("error") or ""),
-                                   retry_safe=spec.idempotent is True))
+                                   retry_safe=spec.idempotent is True,
+                                   requires_verification=(spec.kind != "delegate" or spec.verify is not None)))
         return tasks
 
     def graph(self, mid: int):
@@ -314,12 +319,14 @@ class MissionRuntime:
         if m["status"] in MS.TERMINAL:
             return f"Mission #{mid} is already {m['status']}."
         with self._lock:
+            # Serialize grant revocation with approve(): once cancellation wins this lock,
+            # no concurrent approval can create a fresh grant for the cancelled mission.
             self._cancel.setdefault(mid, threading.Event()).set()
             tid = self._tasks.get(mid)
             worker = self._threads.get(mid)
+            self.grants.revoke_scope(f"mission:{mid}:")
         if tid:
             self.board.cancel(tid)
-        self.grants.revoke_scope(f"mission:{mid}:")
         if not (worker and worker.is_alive()):
             self._finish_cancelled(mid, reason)
         return f"Mission #{mid} cancelled."
@@ -346,36 +353,62 @@ class MissionRuntime:
     # ------------------------------------------------------------------ user decisions (never exposed as model tools)
     def approve(self, mid: int, step: int | None = None, ttl: float | None = None, by: str = "user") -> str:
         mid = int(mid)
-        rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and (step is None or s["idx"] == int(step) or s["id"] == int(step))]
-        if not rows:
-            return f"Mission #{mid} has no step waiting for approval" + (f" at {step}." if step else ".")
-        if self.guardian.estopped:
-            return "Emergency stop is active - say 'resume' first."
-        ttl = float(ttl if ttl is not None else self.cfg.get("missions.approval_ttl", 900))
-        for s in rows:
-            spec = ActionSpec.from_dict(json.loads(s["spec"]))
-            g = self.grants.issue(spec.tool, spec.args, f"mission:{mid}:step:{s['id']}", ttl, by)
-            self._set_step(s["id"], status=SS.PENDING, error="", error_kind="")
-            self._journal(mid, s["id"], "approved", grant=g.id, tool=spec.tool, expires_in=round(ttl))
-        m = self._m(mid)
-        if m and m["status"] == MS.AWAITING_APPROVAL:
-            self._set_status(mid, MS.QUEUED)
+        # Approval creation and the cancellation/estop transition share _lock. This
+        # closes the window where revoke_scope() could run just before issue().
+        with self._lock:
+            m = self._m(mid)
+            if not m or m["status"] in MS.TERMINAL or self._cancel.get(mid, threading.Event()).is_set():
+                return f"Mission #{mid} is no longer awaiting approval."
+            if self.guardian.estopped:
+                return "Emergency stop is active - say 'resume' first."
+            rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and
+                    (step is None or s["idx"] == int(step) or s["id"] == int(step))]
+            if not rows:
+                return f"Mission #{mid} has no step waiting for approval" + (f" at {step}." if step else ".")
+            ttl = float(ttl if ttl is not None else self.cfg.get("missions.approval_ttl", 900))
+            for s in rows:
+                # Re-read the step under the same lock: a reject/cancel may have won
+                # after the initial UI snapshot was rendered.
+                current = self._step(s["id"])
+                if not current or current["status"] != SS.AWAITING_APPROVAL:
+                    continue
+                spec = ActionSpec.from_dict(json.loads(current["spec"]))
+                g = self.grants.issue(spec.tool, spec.args, f"mission:{mid}:step:{s['id']}", ttl, by)
+                self._set_step(s["id"], status=SS.PENDING, error="", error_kind="")
+                self._journal(mid, s["id"], "approved", grant=g.id, tool=spec.tool, expires_in=round(ttl))
+            m = self._m(mid)
+            queued = bool(m and m["status"] == MS.AWAITING_APPROVAL and
+                          any(s["status"] == SS.PENDING for s in self._steps(mid)))
+            if queued:
+                self._set_status(mid, MS.QUEUED)
+        if queued:
             self._pump()
-        return f"Approved {len(rows)} step(s) of mission #{mid} (valid {int(ttl // 60)} min, exact arguments only)."
+        approved = len(rows)
+        return f"Approved {approved} step(s) of mission #{mid} (valid {int(ttl // 60)} min, exact arguments only)."
 
     def reject(self, mid: int, step: int | None = None) -> str:
         mid = int(mid)
-        rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and (step is None or s["idx"] == int(step) or s["id"] == int(step))]
-        if not rows:
-            return f"Mission #{mid} has no step waiting for approval."
-        for s in rows:
-            self._set_step(s["id"], status=SS.SKIPPED, error="rejected by you", error_kind="rejected", ended=self.now())
-            self._journal(mid, s["id"], "rejected")
-        m = self._m(mid)
-        if m and m["status"] == MS.AWAITING_APPROVAL:
-            self._set_status(mid, MS.QUEUED)
+        with self._lock:
+            rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and
+                    (step is None or s["idx"] == int(step) or s["id"] == int(step))]
+            if not rows:
+                return f"Mission #{mid} has no step waiting for approval."
+            rejected = 0
+            for s in rows:
+                current = self._step(s["id"])
+                if not current or current["status"] != SS.AWAITING_APPROVAL:
+                    continue
+                self._set_step(s["id"], status=SS.SKIPPED, error="rejected by you", error_kind="rejected", ended=self.now())
+                self._journal(mid, s["id"], "rejected")
+                rejected += 1
+            m = self._m(mid)
+            queued = bool(m and m["status"] == MS.AWAITING_APPROVAL and
+                          not any(s["status"] == SS.AWAITING_APPROVAL for s in self._steps(mid)))
+            if queued:
+                self._set_status(mid, MS.QUEUED)
+        if queued:
             self._pump()
-        return f"Rejected {len(rows)} step(s) of mission #{mid}. Nothing was done for them."
+        return f"Rejected {rejected} step(s) of mission #{mid}. Nothing was done for them."
 
     def resolve(self, mid: int, step: int, action: str) -> str:
         """For an 'uncertain' step (interrupted mid-flight): the user checked and says done / retry / skip."""
@@ -399,8 +432,16 @@ class MissionRuntime:
         sc, b = json.loads(m["scope"] or "{}"), json.loads(m["budget"] or "{}")
         bud = SP.Budget(int(b.get("max_steps", sp.budget.max_steps)), int(b.get("max_actions", sp.budget.max_actions)),
                         float(b.get("max_runtime_s", sp.budget.max_runtime_s)))
-        return SP.Scope(sp, m["objective"], json.loads(m["constraints"] or "{}"), bud, tools=tuple(sc["tools"]) if sc.get("tools") else None,
-                        paths=None if sc.get("paths") is None else tuple(sc["paths"]),
+        extra_paths = None if sc.get("paths") is None else tuple(sc["paths"])
+        workspace = sc.get("workspace")
+        if workspace:
+            from .workspaces import Workspaces
+            effective_paths = Workspaces.agent_paths(workspace, sp.role_id, extra_paths or ())
+        else:
+            effective_paths = extra_paths
+        return SP.Scope(sp, m["objective"], json.loads(m["constraints"] or "{}"), bud,
+                        tools=tuple(sc["tools"]) if sc.get("tools") is not None else None,
+                        paths=effective_paths, workspace=workspace, extra_paths=extra_paths,
                         domains=None if sc.get("domains") is None else tuple(sc["domains"]),
                         used_actions=int(m["actions_used"] or 0), used_secs=float(m["secs_used"] or 0), cancel=cancel, now=self.now)
 
@@ -661,7 +702,12 @@ class MissionRuntime:
     def _run_delegate(self, m: dict, step: dict, spec: ActionSpec, scope: SP.Scope, cancel: threading.Event) -> None:
         mid, sid = m["id"], step["id"]
         sp = SP.get(spec.specialist or m["specialist"])
-        sub = SP.Scope(sp, scope.objective, scope.constraints, scope.budget, tools=scope.tools, paths=scope.paths, domains=scope.domains,
+        sub_paths = scope.paths
+        if scope.workspace:
+            from .workspaces import Workspaces
+            sub_paths = Workspaces.agent_paths(scope.workspace, sp.role_id, scope.extra_paths or ())
+        sub = SP.Scope(sp, scope.objective, scope.constraints, scope.budget, tools=scope.tools, paths=sub_paths,
+                       workspace=scope.workspace, extra_paths=scope.extra_paths, domains=scope.domains,
                        used_actions=scope.actions, used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now)
         from ..security.grants import BoundApprover
         interactive = bool(m["interactive"]) and self.broker is not None

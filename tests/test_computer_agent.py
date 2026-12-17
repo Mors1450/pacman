@@ -11,6 +11,9 @@ from pacman_ai.computer import docs, mouse
 from pacman_ai.intel.screen_agent import ScreenAgent, parse_action, png_size
 from pacman_ai.core.agents import AgentDirector
 from pacman_ai.computer.uitree import Element
+from pacman_ai.security.approvals import ApprovalRequest
+from pacman_ai.interface.hud import HudServer
+from pacman_ai.computer.activity import Activity
 
 
 def fake_png(w=200, h=100):
@@ -84,6 +87,194 @@ class ScreenAgentLoop(PMCase):
         self.assertIsNone(parse_action('{"action": "rm -rf"}'))
         self.assertIsNone(parse_action("nope"))
         self.assertEqual(png_size(fake_png(321, 123)), (321, 123))
+
+    def test_screen_session_publishes_start_progress_and_finish(self):
+        app = self.make_app()
+        agent, _, _ = make_agent(app, [{"action": "click", "x": 25, "y": 20}, {"action": "done", "summary": "finished"}])
+        class Bus:
+            def __init__(self):
+                self.events = []
+            def publish(self, kind, **data):
+                self.events.append((kind, data))
+        class Audit:
+            def __init__(self):
+                self.events = []
+            def log(self, kind, **data):
+                self.events.append((kind, data))
+        bus, audit = Bus(), Audit()
+        agent.bus, agent.audit = bus, audit
+        agent.authorize_action = lambda label: True
+
+        self.assertIn("Done", agent.run("open the requested app"))
+        session = [data for kind, data in bus.events if kind == "screen_session"]
+        self.assertEqual(len(session), 2)
+        self.assertTrue(session[0]["active"])
+        self.assertFalse(session[1]["active"])
+        self.assertEqual(session[1]["state"], "completed")
+        self.assertEqual(session[1]["goal"], "open the requested app")
+        steps = [data for kind, data in bus.events if kind == "screen_step"]
+        self.assertEqual(len(steps), 1)
+        self.assertEqual(steps[0]["action"], "click")
+        self.assertTrue(steps[0]["ok"])
+        self.assertEqual(steps[0]["label"], "Unlabeled control at (50, 40)")
+        self.assertGreaterEqual(session[1]["elapsed"], 0)
+        self.assertEqual([kind for kind, _ in audit.events],
+                         ["screen_session_started", "screen_session_finished"])
+
+    def test_task_trust_is_exact_expiring_and_revocable(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approved", args={"goal": "Open Chrome and search for cats"})
+        req.id = 9917
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        self.assertTrue(app.broker.resolve(req.id, True, remember=True))
+        self.assertTrue(app.broker.task_trusted("  Open Chrome   and search for cats "))
+        self.assertFalse(app.broker.task_trusted("Open Chrome and search for dogs"))
+        self.assertEqual(app.broker.revoke_task_trust("Open Chrome and search for cats"), 1)
+        self.assertFalse(app.broker.task_trusted("Open Chrome and search for cats"))
+
+    def test_task_trust_skips_routine_stepup_but_not_destructive_actions(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approved", args={"goal": "Send this prepared message"})
+        req.id = 9918
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        self.assertTrue(app.broker.resolve(req.id, True, remember=True))
+        app._active_screen_goal = "Send this prepared message"
+        calls = []
+        app.broker.request = lambda request: (calls.append(request) or False)
+        self.assertTrue(app._screen_confirm_action("Send message"))
+        self.assertEqual(calls, [])
+        self.assertFalse(app._screen_confirm_action("Delete account permanently"))
+        self.assertFalse(app._screen_confirm_action("Book a paid reservation"))
+        self.assertEqual(len(calls), 2)
+
+    def test_explicit_natural_language_grants_and_revokes_desktop_task_trust(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approval", args={"goal": "Open Chrome and search"})
+        req.id = 9921
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        answer = app._screen_consent_command("you don't need to ask me for this task")
+        self.assertIn("30 minutes", answer)
+        self.assertTrue(app.broker.task_trusted("Open Chrome and search"))
+        with app.broker._lock:
+            app.broker._pending.pop(req.id, None)  # the waiting request thread normally removes this after resolve()
+        app._active_screen_goal = "Open Chrome and search"
+        answer = app._screen_consent_command("ask me again")
+        self.assertIn("ask again", answer)
+        self.assertFalse(app.broker.task_trusted("Open Chrome and search"))
+
+        req2 = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                               reason="user approval", args={"goal": "Open Notepad"})
+        req2.id = 9923
+        ev2 = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req2.id] = (req2, ev2)
+        answer = app._screen_consent_command("don't ask me again for this task")
+        self.assertIn("30 minutes", answer)
+        self.assertTrue(app.broker.task_trusted("Open Notepad"))
+
+    def test_explicit_consent_during_active_task_resolves_routine_stepup(self):
+        app = self.make_app()
+        app._active_screen_goal = "Send this prepared message"
+        req = ApprovalRequest(tool="screen.ui_action", summary="Pakman wants to click 'Send message'",
+                              level=3, reason="external action", source="screen_agent")
+        req.id = 9922
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        answer = app._screen_consent_command("you don't need to ask me again for this")
+        self.assertIn("routine approvals", answer)
+        self.assertTrue(app.broker.task_trusted("Send this prepared message"))
+        self.assertTrue(req.result)
+
+    def test_task_trust_expires(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approved", args={"goal": "Open Settings"})
+        req.id = 9919
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        self.assertTrue(app.broker.resolve(req.id, True, remember=True))
+        key = app.broker._task_key("Open Settings")
+        with app.broker._lock:
+            app.broker._task_trust[key] = 0
+        self.assertFalse(app.broker.task_trusted("Open Settings"))
+
+    def test_emergency_stop_revokes_desktop_task_trust(self):
+        app = self.make_app()
+        req = ApprovalRequest(tool="screen.agent", summary="operate desktop", level=3,
+                              reason="user approved", args={"goal": "Open Chrome"})
+        req.id = 9920
+        ev = __import__("threading").Event()
+        with app.broker._lock:
+            app.broker._pending[req.id] = (req, ev)
+        self.assertTrue(app.broker.resolve(req.id, True, remember=True))
+        self.assertTrue(app.broker.task_trusted("Open Chrome"))
+        app.guardian.emergency_stop("test")
+        self.assertFalse(app.broker.task_trusted("Open Chrome"))
+
+    def test_hud_reports_live_operator_task_and_step(self):
+        app = self.make_app()
+        app.bus.publish("screen_session", active=True, goal="Open Chrome and search")
+        app.bus.publish("screen_step", step=2, action="click", label="Search box", ok=True, window="Chrome")
+        hud = object.__new__(HudServer)
+        hud.app = app
+        report = hud._operator_status()
+        self.assertIn("ACTIVE", report)
+        self.assertIn("Open Chrome and search", report)
+        self.assertIn("Step 2: click", report)
+        self.assertIn("Search box", report)
+        app.cfg.set("activity.enabled", True)
+        app.bus.publish("desktop_context", app="private", title="(private window)")
+        observed = hud._desktop_context_status()
+        self.assertIn("ON — private app", observed)
+        self.assertIn("no screenshots", observed)
+
+
+    def test_proactive_desktop_suggestions_are_local_only_and_never_execute(self):
+        app = self.make_app()
+        class Router:
+            def __init__(self):
+                self.kwargs = None
+            def complete(self, messages, system, **kwargs):
+                self.kwargs = kwargs
+                self.messages = messages
+                return SimpleNamespace(text="I can help organize the open project files.", backend="ollama")
+        router = Router()
+        app.router = router
+        notices = []
+        app.notifier.send = lambda *args: notices.append(args)
+        app._suggest_from_desktop_context("Code", "project.py - Visual Studio Code")
+        self.assertTrue(router.kwargs["local_only"])
+        self.assertIn("Foreground app: Code", router.messages[0]["content"])
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(app.bus.recent(1, ("autonomy_suggestion",))[0]["app"], "Code")
+
+    def test_opt_in_activity_publishes_only_redacted_context_changes(self):
+        app = self.make_app()
+        app.cfg.set("activity.enabled", True)
+        title = ["Notepad - notes.txt"]
+        changes = []
+        activity = Activity(app.db, app.cfg, window=lambda: title[0], app_name=lambda: "Notepad",
+                            idle=lambda: 0, estopped=lambda: False,
+                            on_change=lambda app_name, window_title: changes.append((app_name, window_title)))
+        self.assertTrue(activity.sample())
+        self.assertTrue(activity.sample())
+        title[0] = "Bank - account login"
+        self.assertTrue(activity.sample())
+        self.assertEqual(len(changes), 2)
+        self.assertEqual(changes[0], ("Notepad", "Notepad - notes.txt"))
+        self.assertEqual(changes[1][1], "(private window)")
+        self.assertNotIn("account", changes[1][1])
 
     def test_clicks_are_scaled_and_task_finishes(self):
         app = self.make_app()

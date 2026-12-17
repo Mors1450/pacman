@@ -286,6 +286,27 @@ class BargeInReal(PMCase):
 
 
 
+class SpeakerProcessRegistrationRace(PMCase):
+    def test_process_spawned_after_interrupt_is_killed_before_registration(self):
+        app = self.make_app()
+        v = Voice(app.cfg, lambda *_: None)
+        stale_generation = v._gen
+        v.shut_up()
+
+        class Process:
+            def __init__(self):
+                self.killed = False
+            def poll(self):
+                return None if not self.killed else -9
+            def kill(self):
+                self.killed = True
+
+        child = Process()
+        self.assertFalse(v._register_procs([child], stale_generation))
+        self.assertTrue(child.killed, "a child spawned across the interrupt race could keep speaking")
+        self.assertEqual(v._procs, [], "stale speech process was published as current")
+
+
 class SpeakerQueueCancellationRace(PMCase):
     def test_new_speech_is_not_drained_when_it_arrives_during_shut_up(self):
         app = self.make_app()
