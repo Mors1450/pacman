@@ -297,6 +297,7 @@ def foreground_is_browser() -> tuple[bool, str]:
 
 
 SHOULD_STOP = lambda: False                                   # noqa: E731 - the app points this at Guardian's Emergency Stop
+USER_TOOK_OVER = lambda: ""                                   # noqa: E731 - the app points this at the hands-off guard (winapp/takeover.py)
 
 
 def utf16_units(text: str) -> list[int]:
@@ -315,6 +316,8 @@ def type_text(text: str, delay_ms: int = 15) -> str:
     for unit in utf16_units(text.replace("\r\n", "\n").replace("\n", "\r")):   # Enter is \r for edit controls
         if SHOULD_STOP():
             raise RuntimeError(f"Emergency Stop: typing stopped after {sent} of {len(text)} characters")
+        if USER_TOOK_OVER():
+            raise RuntimeError(f"stopped typing after {sent} of {len(text)} characters: {USER_TOOK_OVER()}, so you have control")
         for flags in (0x0004, 0x0004 | 0x0002):               # KEYEVENTF_UNICODE down, then up
             i = _IN(type=1)
             i.ki = _KI(0, unit, flags, 0, None)

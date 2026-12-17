@@ -326,10 +326,14 @@ class PacMan:
         from .intel.screen_agent import ScreenAgent
         self._active_screen_goal = ""
         self._screen_session_lock = threading.RLock()
+        from .winapp import takeover as _takeover
+        self.takeover = _takeover.Guard(int(self.cfg.get("screen_agent.takeover_move_px", 40) or 40))
+        desktop_win.USER_TOOK_OVER = self.takeover.taken             # your own keyboard/mouse also halts key injection mid-way
         self.screen_agent = ScreenAgent(self.cfg, self.router, _shot.capture, _mouse.screen_size, _mouse.active_window_title,
                                         self._screen_exec, lambda: self.guardian.estopped, self.audit, self.bus,
                                         tree=self._ui_tree, layouts=self._layouts(), authorize_action=self._screen_confirm_action,
-                                        coordinate_origin=_mouse.screen_origin, cancel_generation=lambda: self.orchestrator._cancel_gen)
+                                        coordinate_origin=_mouse.screen_origin, cancel_generation=lambda: self.orchestrator._cancel_gen,
+                                        takeover=self.takeover)
         self.improver = SelfImprover(self.cfg, self.router, self.backups, self.sandbox, self.audit, self.bus)
         from .intel.evolve import Evolve
         self.evolve = Evolve(self)

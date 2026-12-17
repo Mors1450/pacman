@@ -75,13 +75,28 @@ def parse_action(text: str) -> dict | None:
 
 class ScreenAgent:
     def __init__(self, cfg, router, capture, screen_size, window_title, execute, estopped, audit=None, bus=None, sleep=time.sleep,
-                 tree=None, layouts=None, changed=screendiff.changed, authorize_action=None, coordinate_origin=None, cancel_generation=None):
+                 tree=None, layouts=None, changed=screendiff.changed, authorize_action=None, coordinate_origin=None, cancel_generation=None,
+                 takeover=None):
         self.cfg, self.router, self.capture, self.screen_size = cfg, router, capture, screen_size
         self.window_title, self.execute, self.estopped, self.audit, self.bus, self.sleep = window_title, execute, estopped, audit, bus, sleep
         self.tree, self.layouts, self.changed = tree, layouts, changed          # optional: accessibility tree, layout memory
         self.authorize_action = authorize_action
         self.coordinate_origin = coordinate_origin
         self.cancel_generation = cancel_generation or (lambda: 0)
+        self.takeover = takeover                                               # optional hands-off guard (winapp/takeover.Guard)
+        self._guarding = False
+
+    def _taken(self) -> str:
+        try:
+            return self.takeover.taken() if self.takeover is not None and self._guarding else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _handed_back(self, reason: str, done: int) -> str:
+        if self.audit:
+            self.audit.log("screen_takeover", reason=reason, actions=done)
+        return (f"Paused: {reason}, so I stopped after {done} desktop action(s) and left the controls to you. "
+                "Ask me again when you want me to carry on.")
 
     def _scale(self, a: dict, k: float) -> dict:
         a = dict(a)
@@ -123,6 +138,13 @@ class ScreenAgent:
         elapsed task context and a clean stop state even when the model fails.
         """
         started = time.time()
+        guard = self.takeover if self.takeover is not None and self.cfg.get("screen_agent.pause_on_user_input", True) else None
+        if guard is not None:
+            try:
+                guard.arm()
+                self._guarding = True
+            except Exception:  # noqa: BLE001 - the guard is a safety extra; the session itself still works
+                pass
         if self.bus:
             self.bus.publish("screen_session", active=True, goal=short(goal, 240), started=started)
         if self.audit:
@@ -139,6 +161,12 @@ class ScreenAgent:
             state = "error"
             raise
         finally:
+            self._guarding = False
+            if guard is not None:
+                try:
+                    guard.disarm()
+                except Exception:  # noqa: BLE001
+                    pass
             elapsed = max(0.0, time.time() - started)
             if self.bus:
                 self.bus.publish("screen_session", active=False, goal=short(goal, 240),
@@ -158,6 +186,8 @@ class ScreenAgent:
                 return f"Stopped by user after {step - 1} desktop action(s)."
             if self.estopped():
                 return f"Stopped by emergency stop after {step - 1} steps."
+            if self._taken():
+                return self._handed_back(self._taken(), step - 1)
             shot = self.capture()
             title = self.window_title() or ""
             if last_acted and prev_shot:                                         # ---- did the last action DO anything?
@@ -191,6 +221,8 @@ class ScreenAgent:
                 return f"Stopped by user after {step - 1} desktop action(s)."
             if self.estopped():
                 return f"Stopped by emergency stop after {step - 1} desktop action(s)."
+            if self._taken():                                                    # you grabbed the mouse while the model was thinking
+                return self._handed_back(self._taken(), step - 1)
             if comp.backend == "offline":
                 if local:
                     return ("Desktop control needs a vision model on this PC (AI model page > 'Give Pakman eyes'). Screenshots stay on this PC "
