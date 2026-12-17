@@ -15,7 +15,7 @@ function showTab(name){
   $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad(); tbTargets() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad(); tbTargets(); suLoad() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
   if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
@@ -1261,3 +1261,13 @@ async function loadTeam(){ let d; try{ d=await api('/api/app/agentcenter') }catc
   for(const e of d.feed) f.append(el('div','small',fmtTime(e.ts)+' · mission #'+e.mission+' · '+e.event)) }
 document.querySelector('[data-tab=team]').addEventListener('click',loadTeam);
 setInterval(()=>{ const p=$('tab-team'); if(p && p.classList.contains('on')) loadTeam() },2000);
+
+// ---- Startup apps (System page): list from /api/app/startup; switching goes through the startup.set tool (Guardian asks first)
+async function suLoad(){ let d; try{ d=await api('/api/app/startup') }catch(e){ return } const box=$('su-list'); clear(box);
+  if(d.error){ box.append(el('div','dim',d.error)); return } if(!d.items.length) box.append(el('div','dim','Nothing starts when you sign in.'));
+  for(const it of d.items){ const row=el('div','check-row'); row.append(el('div','dot '+(it.enabled?'ok':'')));
+    const t=el('div',null); t.append(el('div',null,it.name+(it.enabled?'':' (off)')), el('div','dim small',it.where+' · '+it.command)); row.append(t);
+    if(it.changeable){ const b=el('button','mini ghost',it.enabled?'Turn off':'Turn on');
+      b.onclick=async()=>{ b.disabled=true; try{ const r=await post('/api/app/tool',{tool:'startup.set',args:{name:it.id,enabled:String(!it.enabled)}}); toast(r.output) }catch(e){ toast(e.message) } suLoad() };
+      row.append(b) } else row.append(el('span','dim small','needs administrator'));
+    box.append(row) } }

@@ -346,7 +346,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
-                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/trust": self.trust_view, "/api/app/agentcenter": lambda: __import__("pacman_ai.core.agentview", fromlist=["control_center"]).control_center(self.app), "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
+                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/trust": self.trust_view, "/api/app/startup": self.startup_view, "/api/app/agentcenter": lambda: __import__("pacman_ai.core.agentview", fromlist=["control_center"]).control_center(self.app), "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -982,6 +982,13 @@ class GuiApi:
             rep = {"error": f"{type(e).__name__}: {str(e)[:160]}"}
         return {**rep, "state": dict(self.taskbench)}
 
+    def startup_view(self) -> dict:
+        try:
+            from . import startup_apps
+            return {"items": startup_apps.items(), "error": ""}
+        except Exception as e:  # noqa: BLE001 - e.g. not on Windows
+            return {"items": [], "error": f"{type(e).__name__}: {str(e)[:160]}"}
+
     def trust_view(self) -> dict:
         from ..security import trustview
         return trustview.overview(self.app)
@@ -1517,7 +1524,7 @@ class GuiApi:
         return {"ok": True}
 
     PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
-                  "app.open", "app.focus", "app.windows", "window.arrange", "system.settings", "system.volume", "code.undo",
+                  "app.open", "app.focus", "app.windows", "window.arrange", "system.settings", "system.volume", "code.undo", "startup.set",
                   "system.theme", "system.brightness", "system.wifi", "system.bluetooth", "media.control", "media.now", "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "dev.scan_project", "dev.test", "fs.copy", "fs.move", "fs.mkdir", "fs.delete", "app.open_path", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 
     def tool(self, b: dict) -> dict:

@@ -134,6 +134,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda query: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in app.memory.search(query, 8)) or "nothing relevant in memory", 0)
     T("memory.about_me", "Everything I remember about the user, grouped (the 'what do you know about me' view)", {},
       lambda: "\n".join(f"#{m['id']} ({m['kind']}) {m['text']}" for m in sorted(app.memory._live(None, 60), key=lambda r: -(r.get("ts") or 0))[:40]) or "I don't know anything about you yet", 0)
+    T("startup.list", "What starts when you sign in to Windows (on/off, where it comes from)", {},
+      lambda: __import__("pacman_ai.winapp.startup_apps", fromlist=["report"]).report(), 0)
+    T("startup.set", "Turn a startup app off or on (like Task Manager > Startup apps; nothing is deleted). Asks first, naming the exact app",
+      {"name": "startup item name", "enabled": "true to turn on, false to turn off"},
+      lambda name, enabled: __import__("pacman_ai.winapp.startup_apps", fromlist=["set_enabled"]).set_enabled(name, _truthy(enabled)),
+      lambda a: (3, __import__("pacman_ai.winapp.startup_apps", fromlist=["preview"]).preview(a)))
     T("memory.export", "Save everything Pakman remembers about you to a JSON file in Downloads (secrets redacted)", {},
       lambda: (lambda r: f"Saved {r[1]} memories to {r[0]}")(app.memory.export()), 1)
     T("memory.forget", "Delete a memory by id", {"id": "memory id"}, lambda id: "forgotten" if app.memory.forget(int(id)) else "no such memory", 2)

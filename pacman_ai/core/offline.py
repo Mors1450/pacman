@@ -234,6 +234,9 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:show|list|what are)(?: me)? (?:my )?(?:startup|start-up|start up) (?:apps|programs|items)\??$|^what (?:starts|runs|launches) (?:with windows|when i (?:sign|log) in|at startup)\??$", lambda m: _tool("startup.list", {})),
+        (r"^(?:stop|disable|turn off|don't let|dont let) ([\w .+-]{2,40}?) (?:from )?(?:starting|launching|opening|running)?\s*(?:with windows|at startup|on startup|when i (?:sign|log) in)$", lambda m: _tool("startup.set", {"name": m.group(1).strip(), "enabled": "false"})),
+        (r"^(?:let|make|have) ([\w .+-]{2,40}?) (?:start|launch|open|run) (?:with windows|at startup|on startup|when i (?:sign|log) in)(?: again)?$", lambda m: _tool("startup.set", {"name": m.group(1).strip(), "enabled": "true"})),
         (r"^(?:export|save|download|back ?up) (?:all )?(?:of )?(?:my|your) memor(?:y|ies)(?: to a file)?$", lambda m: _tool("memory.export", {})),
         (r"^(?:open|edit|view|play) (?:the |my )?(?:file )?[\"']?(.+?\.[a-z0-9]{1,6})[\"']? (?:in|with|using) (?:the |my )?([a-z][\w .+-]{1,40}?)(?: app)?$",
          lambda m: _tool("app.open", {"name": m.group(2).strip(), "args": m.group(1).strip()}, f"Opening {m.group(1).strip()} in {m.group(2).strip()}")),
