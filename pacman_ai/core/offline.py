@@ -234,6 +234,7 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:is (?:this|the) file (?:safe|signed|legit)|(?:check|scan|verify) (?:this|the) file|(?:is|check (?:if|whether)) ([^?]{3,200}?\.[a-z0-9]{2,5}\x22?) (?:is )?(?:safe|signed|legit)|(?:who signed|hash of|sha-?256 (?:of|for)|check the signature (?:of|on)) ([^?]{3,200}?\.[a-z0-9]{2,5}))\??$", lambda m: _tool("file.check", {"path": (m.group(1) or m.group(2) or "").strip(' "\'')}) if (m.group(1) or m.group(2)) else None),
         (r"^(?:(?:check|run|do) (?:a |my )?(?:full )?(?:pc|computer|laptop|system) (?:checkup|check-up|health check)|(?:full )?(?:pc|computer) checkup|is (?:my |the )?(?:pc|computer|laptop) (?:healthy|ok|okay|alright)|check (?:my |the )?(?:pc|computer|laptop) for problems)\??$", lambda m: _tool("system.checkup", {})),
         (r"^(?:check (?:for )?(?:windows )?updates?(?: status)?|(?:is|are) (?:windows|my (?:pc|computer|laptop)) up to date|windows update(?: status)?|why (?:did|does|is) (?:windows |the )?update(?:s)? (?:fail(?:ed|ing)?|not work(?:ing)?|stuck)|(?:any|did any) (?:windows )?updates? fail(?:ed)?|when (?:was|did) (?:windows|my pc) last update(?:d)?)\??$", lambda m: _tool("system.updates", {})),
         (r"^(?:check (?:my |the |windows )?services|(?:any|which) (?:windows )?services? (?:failed|stopped|broken|not running))\??$", lambda m: _tool("system.services", {})),

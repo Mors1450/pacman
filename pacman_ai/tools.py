@@ -193,6 +193,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("fs.search", "Find files by name and/or contained text", {"root?": "folder (default .)", "name?": "filename part or glob", "text?": "text inside files"},
       lambda root=".", name="", text="": fs.search(root, name, text), read_risk("root"))
     T("fs.info", "File size/permissions/modified time", {"path": "path"}, lambda path: fs.info(path), read_risk())
+    T("file.check", "Is this file safe? SHA-256, where it was downloaded from (Mark of the Web) and who signed it (Authenticode). Local only, nothing uploaded",
+      {"path": "the file"}, lambda path: __import__("pacman_ai.winapp.filecheck", fromlist=["check"]).check(path), read_risk(), untrusted=True)
 
     T("app.open", "Launch an application by name (understands your nicknames, e.g. 'my editor')", {"name": "e.g. firefox, terminal, spotify", "args?": "arguments"},
       lambda name, args="": _open_and_note(name, args), 1)
