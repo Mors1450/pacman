@@ -234,6 +234,7 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:check (?:the |my )?(?:web ?site|site|domain) ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)|is ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?) (?:up|down|working|online)|(?:check|when does) (?:the )?(?:ssl |https |tls )?cert(?:ificate)? (?:of |for |on )?((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)(?: expire)?|when does ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)(?:'s)? (?:ssl |https )?cert(?:ificate)? expire)\??$", lambda m: _tool("site.check", {"url": next(g for g in m.groups() if g)})),
         (r"^(?:what(?:'s| is| devices are)|who(?:'s| is)) (?:on|connected to) my (?:home |wifi |wi-fi |local )?(?:network|wifi|wi-fi|lan|router)\??$|^(?:list|show) (?:the |all )?devices on my (?:home )?(?:network|wifi|wi-fi|lan)$", lambda m: _tool("lan.devices", {})),
         (r"^(?:scan|rescan|refresh) my (?:home |local )?(?:network|wifi|wi-fi|lan)(?: for devices)?$|^find (?:all )?(?:the )?devices on my (?:home )?(?:network|wifi|wi-fi|lan)$", lambda m: _tool("lan.devices", {"refresh": "true"})),
         (r"^(?:call|name|rename) ((?:\d{1,3}\.){3}\d{1,3}|(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}) (?:as |to )?(.{2,40})$", lambda m: _tool("lan.name", {"device": m.group(1), "nickname": m.group(2)})),
