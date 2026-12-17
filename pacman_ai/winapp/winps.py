@@ -49,8 +49,8 @@ def run_json(script: str, args: dict | None = None, timeout: float = 30, runner=
     run = runner or subprocess.run
     env = dict(os.environ)
     env[ENV] = base64.b64encode(json.dumps(args or {}).encode("utf-8")).decode("ascii")
-    if env.get("PSModulePath"):
-        env["PSModulePath"] = windows_ps_module_path(env["PSModulePath"])
+    for k in [k for k in env if k.upper() == "PSMODULEPATH"]:          # os.environ keys are upper-case on Windows
+        env[k] = windows_ps_module_path(env[k])
     try:
         r = run(argv_for(script), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                 env=env, creationflags=CREATE_NO_WINDOW)

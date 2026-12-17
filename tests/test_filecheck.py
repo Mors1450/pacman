@@ -88,6 +88,16 @@ class ActiveContent(unittest.TestCase):
 
 
 class ModulePath(unittest.TestCase):
+    def test_run_json_filters_the_inherited_variable_whatever_its_case(self):
+        import types
+        from unittest import mock
+        from pacman_ai.winapp import winps
+        seen = {}
+        fake = lambda argv, **kw: seen.update(kw["env"]) or types.SimpleNamespace(stdout="{}", stderr="", returncode=0)   # MOCK PowerShell
+        with mock.patch.dict(os.environ, {"PSMODULEPATH": r"C:\Program Files\PowerShell\7\Modules;C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules"}):
+            winps.run_json("x", {}, runner=fake)
+        self.assertEqual(seen["PSMODULEPATH"], r"C:\WINDOWS\system32\WindowsPowerShell\v1.0\Modules")
+
     def test_pwsh7_module_folders_are_dropped_for_windows_powershell(self):
         from pacman_ai.winapp import winps
         v = (r"C:\Users\me\Documents\PowerShell\Modules;C:\Program Files\PowerShell\Modules;c:\program files\powershell\7\Modules;"

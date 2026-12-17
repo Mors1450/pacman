@@ -19,6 +19,7 @@ SIGNABLE = {".exe", ".msi", ".msix", ".appx", ".dll", ".ps1", ".sys", ".cab", ".
 ZONES = {0: "this computer", 1: "the local network (intranet)", 2: "a trusted site", 3: "the internet", 4: "a restricted (untrusted) site"}
 
 SIG_PS = r"""
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction SilentlyContinue
 $s = Get-AuthenticodeSignature -LiteralPath $A.path
 @{ status = [string]$s.Status; signer = $(if ($s.SignerCertificate) { [string]$s.SignerCertificate.Subject } else { '' });
    timestamped = [bool]$s.TimeStamperCertificate; os_binary = [bool]$s.IsOSBinary } | ConvertTo-Json -Compress

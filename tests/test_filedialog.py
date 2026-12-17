@@ -57,15 +57,23 @@ class RealSaveAs(unittest.TestCase):
         pid = ctypes.c_ulong()
         ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         self.addCleanup(subprocess.run, ["taskkill", "/PID", str(pid.value), "/F"], capture_output=True)
-        self.assertIn("checked", d.focus(name, wait=5))
-        time.sleep(0.5)
-        d.press_key("ctrl+shift+s")                                             # Save As
-        out, end = "", time.time() + 15
-        while time.time() < end:
-            time.sleep(0.5)
-            out = F.fill(target, "save")
-            if "isn't a Save/Open dialog" not in out:
+        def dialog_in_front():
+            buf = ctypes.create_unicode_buffer(64)
+            ctypes.windll.user32.GetClassNameW(ctypes.windll.user32.GetForegroundWindow(), buf, 64)
+            return buf.value == "#32770"
+        opened = False
+        for _attempt in range(3):                                                # a just-opened Notepad can miss the first shortcut
+            self.assertIn("checked", d.focus(name, wait=5))
+            time.sleep(1.0)
+            d.press_key("ctrl+shift+s")                                          # Save As
+            end = time.time() + 6
+            while time.time() < end and not dialog_in_front():
+                time.sleep(0.2)
+            if dialog_in_front():
+                opened = True
                 break
+        self.assertTrue(opened, "Notepad's Save As dialog didn't open")
+        out = F.fill(target, "save")
         self.assertIn("checked on disk", out)
         with open(target, encoding="utf-8-sig") as f:
             self.assertEqual(f.read(), "dialog test")
