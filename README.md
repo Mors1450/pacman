@@ -24,6 +24,10 @@ Mission requests receive a larger but bounded action budget (up to the configure
 
 ## New in December 2026
 
+- **Windows checkup** (System page, or just ask): "is Windows up to date", "check my services", "check my battery", "why did my PC crash", "why is my internet not working". Each one reads Windows and says in plain words what's wrong and what to do. Nothing is changed.
+- **"Is setup.exe safe?"**: the file's SHA-256, the site it was downloaded from (Windows' download mark) and who signed it. Nothing is uploaded, and Pakman never calls a file "safe": it tells you what the evidence shows.
+- **"What's on my network?"**: devices on your own home network (router, this PC, phones with private addresses), remembered so a new device is pointed out. "Scan my network" pings your own /24 once to find quiet devices; name one with "call 192.168.1.23 Living room TV".
+- **"Check the website mybusiness.com"**: up or down, speed, HTTPS certificate expiry, http->https redirect and missing security headers.
 - **Undo a whole code job**: say "undo the last code change", or open Projects > Code changes > Undo. Pakman puts back every file the job changed and removes the files it created. It never overwrites a file you edited afterwards; it lists that file instead.
 - **Open a file in a specific app**: "open budget.xlsx in excel" or "open notes.txt with notepad". Pakman looks for the file in Desktop, Documents, Downloads, Pictures, Music and Videos. If two files match, it asks which one.
 - **Compare AI models**: System > Task benchmark > Compare AI models. The same requests go to each model you tick, and Pakman scores the tool each one picks; nothing is executed. Local models are free. Paid ones only appear when paid calls are allowed, and each run needs a tick. Recent runs show which requests started failing or passing.

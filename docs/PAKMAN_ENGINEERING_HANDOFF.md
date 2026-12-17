@@ -108,6 +108,10 @@ Fixed in this round:
 - Mission actions on the Agents page now include `pause` (it calls `rt.pause`).
 - Thanks for the memory-export tag redaction fix (383ae6d).
 
+- Later on 2026-12-17: read-only Windows diagnostics (see ASSESSMENT "Windows diagnostics round"). None of it touches missions/agents.
+  - `dev/selfimprove.py` and `winapp/launcher._run_tests` now run the staged suite with failfast. Several new modules don't import `util`, so a broken util.py no longer fails every test instantly.
+  - New SQLite table `lan_devices` (MAC, IP, name, nickname, first/last seen); `lan.devices` with `refresh=true` pings only this PC's own private /24.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.

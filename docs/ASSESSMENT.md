@@ -130,6 +130,12 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Emergency Stop also stops the microphone (Resume restarts it only if it was on);
     - Windows malware script patterns.
   - Evidence: CI-Windows installer build + e2e green on 34c87a8, abb1a97, 8369dca, 12117ce; full suite 1877/1878 on CI-Windows; Browser test for code undo.
+- **v4.2.x (Windows diagnostics round, 2026-12-17)**: blueprint 391/393-396/404/405/410-412/420/421/426/427.
+  - New read-only tools: `net.diagnose` (netdiag.py), `system.events` (eventlog.py), `system.updates` / `system.services` / `battery.check` / `system.checkup` (pchealth.py), `file.check` (filecheck.py), `lan.devices` / `lan.name` (lan.py), `site.check` (dev/sitecheck.py). Each has phrases and an exam entry.
+  - System page: "Windows checkup" card (Full checkup / Updates / Services / Battery / Crashes / Internet).
+  - Fixed: the low-battery nudge and briefing looked for "dis(charging)" but Windows reports "on battery", so they never fired. The battery_below trigger no longer fires while plugged in.
+  - Fixed (CI-Windows): the self-improvement staged test run now stops at the first failure (unittest failfast). Before, a broken util.py kept running the new real Windows checks past the 2-minute per-test limit.
+  - Evidence: Unit tests for every verdict; real-Windows tests (event log, services, Windows Update, power plan, notepad's Authenticode signature, Mark of the Web, neighbour table, github.com TLS) run on CI-Windows; Browser test for the checkup card. Pending: CI result for this round.
 - **v4.2.x (compare AI models from the desktop, 2026-12-16)**: the System page's task benchmark can now compare models, not only run the offline rules.
   - It lists the models you can test. Local ones are free. Paid ones appear only when paid calls are allowed and the budget isn't used up, and each run needs a tick: "I accept paid API calls for this run".
   - Stop ends a run. Models that finished before the stop are kept; the unfinished one is not stored.
