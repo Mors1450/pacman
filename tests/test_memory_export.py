@@ -22,6 +22,11 @@ class MemoryExport(PMCase):
         texts = [m["text"] for m in data["memories"]]
         self.assertTrue(any("dark mode" in t for t in texts))
         self.assertFalse(any("sk-abcdefghijklmnopqrstuvwx" in t for t in texts))          # never exported in clear
+        # Tags are user-controlled too; they must receive the same secret redaction.
+        app.memory.add("harmless note", kind="fact", tags="token=sk-zyxwvutsrqponmlkjihg")
+        path, _ = app.memory.export(out)
+        exported = json.loads(Path(path).read_text(encoding="utf-8"))
+        self.assertNotIn("sk-zyxwvutsrqponmlkjihg", json.dumps(exported))
         self.assertFalse(any(p.endswith(".tmp") for p in os.listdir(out)))                # written atomically
 
     def test_tool_and_phrase_save_to_downloads(self):
