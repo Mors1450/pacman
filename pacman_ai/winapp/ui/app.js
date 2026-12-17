@@ -1235,3 +1235,5 @@ $('sa-add').onclick=async()=>{ try{ const r=await post('/api/app/opact',{action:
   $('sa-msg').textContent=r.message; for(const k of ['sa-name','sa-purpose','sa-trigger','sa-task']) $(k).value='' }catch(e){ $('sa-msg').textContent=e.message } loadOps() };
 document.querySelector('[data-tab=agents]').addEventListener('click',loadOps);
 $('ag-refresh').addEventListener('click',loadOps);
+
+$('mem-export').onclick=async()=>{ try{ const r=await post('/api/app/memory',{action:'export'}); $('mem-exported').textContent='Saved '+r.count+' memories to '+r.path }catch(e){ toast(e.message) } };

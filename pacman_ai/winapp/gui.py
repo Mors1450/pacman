@@ -1301,6 +1301,10 @@ class GuiApi:
 
     def memory_action(self, body: dict) -> dict:
         act = str(body.get("action", ""))
+        if act == "export":
+            path, n = self.app.memory.export()
+            self.app.audit.log("memory_export", count=n, path=path)
+            return {"ok": True, "path": path, "count": n}
         if act == "forget":
             return {"ok": bool(self.app.memory.forget(int(body["id"])))}
         if act == "edit":

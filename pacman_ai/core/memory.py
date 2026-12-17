@@ -326,6 +326,26 @@ class Memory:
             args.append(kind)
         return self.db.query(sql + " ORDER BY ts DESC LIMIT ?", args + [n])
 
+    def export(self, folder=None) -> tuple[str, int]:
+        """Write every live memory to a readable JSON file you keep (blueprint 268/283). Text is passed through the secret
+        redactor on the way out. Returns (path, count). There is deliberately no import: an imported file would become
+        prompt context, so it would be a way to plant instructions."""
+        import json as _json
+        from pathlib import Path as _P
+        from ..util import redact
+        rows = self._live(limit=100000)
+        items = [{"id": r["id"], "kind": r["kind"], "text": redact(str(r["text"])), "tags": r.get("tags") or "",
+                  "importance": r.get("importance"), "saved": time.strftime("%Y-%m-%d %H:%M", time.localtime(r["ts"] or 0)),
+                  "expires": (time.strftime("%Y-%m-%d", time.localtime(r["expires"])) if r.get("expires") else None)} for r in rows]
+        base = _P(folder) if folder else (_P.home() / "Downloads")
+        base.mkdir(parents=True, exist_ok=True)
+        out = base / f"Pakman memories {time.strftime('%Y-%m-%d %H%M')}.json"
+        tmp = out.with_suffix(".tmp")
+        tmp.write_text(_json.dumps({"exported": time.strftime("%Y-%m-%d %H:%M"), "count": len(items), "memories": items},
+                                   indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(out)
+        return str(out), len(items)
+
     def forget(self, memory_id: int) -> bool:
         """Forget a memory AND the older versions it replaced (forgetting must not leave the old wording behind)."""
         ids = [r["id"] for r in self.history(memory_id)] or [memory_id]
