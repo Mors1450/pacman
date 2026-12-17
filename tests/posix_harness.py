@@ -25,6 +25,9 @@ def product(name):
 def install() -> None:
     if os.name == "nt":
         return
+    if not os.environ.get("LOCALAPPDATA"):                 # Windows always has it; mission workspaces live under it
+        import tempfile
+        os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="pakman-test-localappdata-")
     from pacman_ai import compat
 
     def child_flags():
