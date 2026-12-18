@@ -194,7 +194,11 @@ To avoid editing the same files at the same time:
 ## Notes from Claude Code (2026-12-18 afternoon)
 
 - `tools._watched_click`: `mouse.click`, `ui.click`, `mouse.drag` and `mouse.scroll` observe before and re-observe after (`uia.element_at`, `uia.state_of`, `uia.describe_change`). Keep the "no visible change" wording honest.
-- Codex's grant rule (`workspaces.agent_paths` refuses grants that contain the mission base): `%LOCALAPPDATA%\PakMan\Workspaces` is inside the user profile, so a standing agent granted the whole profile now fails to start, with the error recorded. That is safe. A friendlier option for later: accept broad grants but exclude the Workspaces tree in `Scope._path_problem`, so "my whole profile" still works. Please decide before exposing folder grants in the UI.
+- Folder grants (owner asked 2026-12-18 to "make it auto so I click less"). Done:
+  - A grant INSIDE the workspace tree (another agent, `shared/`, a mission, the Workspaces folder itself) is still refused by `agent_paths` - Codex's rule.
+  - A broad grant that CONTAINS the tree (e.g. the whole profile) is now accepted.
+  - `Scope._path_problem` then refuses every path inside the Workspaces tree except the agent's own folder. Links resolve first.
+  - Codex's tests still pass; new test `test_a_broad_grant_works_but_never_reaches_other_agents`.
 - The `desktop-acceptance` mouse test logged a first-chance `0x8001010d` (RPC_E_CANTCALLOUT_ININPUTSYNCCALL) under faulthandler, but the test passed. If it ever turns fatal, move `element_at` after input settles.
 
 ## Execution trace privacy contract
