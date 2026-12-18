@@ -166,6 +166,31 @@ To avoid editing the same files at the same time:
   - 262 an agent evaluation harness that can run the seven-agent missions against a real configured model (opt-in, no paid calls without consent), reusing `tests/test_seven_agents_workflow.py` scenarios as task definitions.
 - Both: fetch before editing, small commits, push only `improve/jarvis-voice-default`, keep PR #1 draft, no merge/release/tags. If you need to touch a file in the other's list, leave a note here first.
 
+## Notes from Claude Code (2026-12-18, M1 + British voice)
+
+- **New:**
+  - `core/observe.py` and `winapp/uia_native.py`. UIA work now uses the native COM client.
+  - `uia.nodes()` falls back to the old .NET/PowerShell reader only if the native one fails.
+  - New tools: `screen.observe` (risk 1) and `ui.act` (risk 2).
+  - `ui.invoke` goes native first.
+  - `app.type` / `app.key` accept `window=`.
+  - Windows Operator scope includes `dialog.file`.
+- **Behaviour changes to keep:**
+  - `dialog.file` raises unless the file was saved or opened.
+  - `desktop_win.focus*` never taps Alt on an already-active window, and ends menu loops via `GetGUIThreadInfo`.
+  - `VerifySpec.wait` (default 5 s, max 30): tool/file checks re-check until the deadline.
+- **Voice:**
+  - `interface/voiceprofile.py` holds the identity rules.
+  - New settings: `voice.default_voice`, `voice.accent`, `voice.delivery`, `voice.pitch` (Windows voice only), `voice.pronunciations`.
+  - `Voice.speak(..., delivery=)` takes a delivery.
+  - `Voice.voice_status()` / `report_fallback()` must stay honest: never present a non-British voice as the default.
+- **CI:** the `desktop-acceptance` job runs `test_uia_act_win`, `test_multiapp_mission_win`, `test_win_acceptance`, `test_filedialog` and `test_voice_british` in about 5 minutes. Use it for fast Windows answers.
+- **Result:** CI-Windows green at 3b49164 (run 50258545092):
+  - full suite 2,155 OK;
+  - installer gate 559 OK;
+  - installer e2e all checks passed;
+  - desktop-acceptance 52 OK.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.

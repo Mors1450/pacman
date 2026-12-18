@@ -185,9 +185,9 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 
 | Status | Features |
 |---|---|
-| [EXISTS] | 69 |
-| [PARTIAL] | 455 |
-| [PLANNED] | 68 |
+| [EXISTS] | 76 |
+| [PARTIAL] | 449 |
+| [PLANNED] | 67 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -200,37 +200,37 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | P3 | 122 |
 | P4 | 27 |
 
-| # | Domain | Range | EXISTS | PARTIAL | PLANNED | EXPERIMENTAL | SAFETY GATE | Pending |
-|---|---|---|---|---|---|---|---|---|
-| 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 26 | 1 | 0 | 0 | 0 |
-| 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 0 | 35 | 2 | 0 | 1 | 0 |
-| 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 2 | 16 | 3 | 0 | 1 | 0 |
-| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 7 | 24 | 5 | 0 | 2 | 0 |
-| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 26 | 3 | 0 | 2 | 0 |
-| 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 6 | 22 | 0 | 0 | 0 | 3 |
-| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 23 | 18 | 0 | 2 | 2 |
-| 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 0 | 0 | 0 | 0 | 0 | 27 |
-| 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 | 0 |
-| 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 | 0 |
-| 11 | [Model providers, routing and performance](#11-model-providers-routing-and-performance) | 303-324 | 2 | 20 | 0 | 0 | 0 | 0 |
-| 12 | [Productivity, calendar, email and communication](#12-productivity-calendar-email-and-communication) | 325-346 | 0 | 18 | 2 | 0 | 2 | 0 |
-| 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 13 | 3 | 0 | 0 | 0 |
-| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 11 | 3 | 0 | 1 | 0 |
-| 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 | 0 |
-| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 12 | 12 | 0 | 3 | 0 |
-| 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 19 | 1 | 0 | 1 | 0 |
-| 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 11 | 2 | 0 | 2 | 0 |
-| 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 8 | 2 | 0 | 1 | 0 |
-| 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 12 | 2 | 0 | 2 | 0 |
-| 21 | [Dashboard, UI and user experience](#21-dashboard-ui-and-user-experience) | 508-536 | 5 | 18 | 0 | 0 | 0 | 6 |
-| 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 | 0 |
-| 23 | [Automation, routines and proactive assistance](#23-automation-routines-and-proactive-assistance) | 554-570 | 1 | 15 | 0 | 0 | 1 | 0 |
-| 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 16 | 2 | 0 | 0 | 0 |
-| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 11 | 5 | 0 | 1 | 0 |
-| 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 9 | 1 | 0 | 1 | 0 |
-| 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 | 0 |
+| # | Domain | Range | EXISTS | PARTIAL | PLANNED | EXPERIMENTAL | SAFETY GATE |
+|---|---|---|---|---|---|---|---|
+| 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 26 | 1 | 0 | 0 |
+| 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 2 | 33 | 2 | 0 | 1 |
+| 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 4 | 14 | 3 | 0 | 1 |
+| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 10 | 22 | 4 | 0 | 2 |
+| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 26 | 3 | 0 | 2 |
+| 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
+| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 25 | 18 | 0 | 2 |
+| 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 15 | 1 | 0 | 1 |
+| 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 |
+| 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 |
+| 11 | [Model providers, routing and performance](#11-model-providers-routing-and-performance) | 303-324 | 2 | 20 | 0 | 0 | 0 |
+| 12 | [Productivity, calendar, email and communication](#12-productivity-calendar-email-and-communication) | 325-346 | 0 | 18 | 2 | 0 | 2 |
+| 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 13 | 3 | 0 | 0 |
+| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 11 | 3 | 0 | 1 |
+| 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 |
+| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 12 | 12 | 0 | 3 |
+| 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 19 | 1 | 0 | 1 |
+| 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 11 | 2 | 0 | 2 |
+| 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 8 | 2 | 0 | 1 |
+| 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 12 | 2 | 0 | 2 |
+| 21 | [Dashboard, UI and user experience](#21-dashboard-ui-and-user-experience) | 508-536 | 6 | 23 | 0 | 0 | 0 |
+| 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 |
+| 23 | [Automation, routines and proactive assistance](#23-automation-routines-and-proactive-assistance) | 554-570 | 1 | 15 | 0 | 0 | 1 |
+| 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 16 | 2 | 0 | 0 |
+| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 11 | 5 | 0 | 1 |
+| 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 9 | 1 | 0 | 1 |
+| 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 |
 
-Features currently audited as **[EXISTS]**: 14, 17, 30, 78, 82, 91, 94, 97, 98, 100, 101, 106, 162, 163, 165, 166, 167, 190, 263, 265, 268, 274, 306, 307, 349, 356, 357, 381, 382, 384, 393, 394, 395, 417, 420, 426, 438, 441, 442, 443, 445, 452, 490, 508, 511, 520, 529, 530, 537, 550, 554, 571, 574, 582, 587.
+Features currently audited as **[EXISTS]**: 14, 17, 30, 33, 52, 71, 72, 78, 82, 91, 94, 96, 97, 98, 100, 101, 106, 114, 119, 162, 163, 165, 166, 167, 169, 170, 171, 190, 243, 244, 246, 247, 250, 251, 252, 255, 259, 260, 263, 265, 268, 274, 306, 307, 349, 356, 357, 381, 382, 384, 393, 394, 395, 417, 420, 426, 438, 441, 442, 443, 445, 452, 490, 508, 511, 516, 520, 529, 530, 537, 550, 554, 571, 574, 582, 587.
 
 ## 8. Capability coverage map
 
@@ -346,7 +346,36 @@ Features 1-30 (30). Status: EXISTS 3, PARTIAL 26, PLANNED 1.
 
 ### 2. Voice, hearing, speaking and audio
 
-Features 31-68 (38). Status: PARTIAL 35, PLANNED 2, SAFETY GATE 1.
+Features 31-68 (38). Status: EXISTS 2, PARTIAL 33, PLANNED 2, SAFETY GATE 1.
+
+#### 2.0 Voice identity requirements (owner, 2026-12-18)
+
+These requirements apply to every voice feature below (31-68). They describe the target; each feature's status says how much is real.
+
+- **British English by default.** Pakman's default voice is British English. It is the installed default, not a setting the owner must find (bundled Piper `en_GB-alan-medium`, a calm British male; `voice.default_voice`, `voice.accent` = `en_GB`).
+- **Jarvis-inspired delivery, Pakman identity.** The delivery is calm, composed, measured and conversational. Jarvis is the inspiration, not the product: no film recordings and no impersonation. A genuine British voice model is used, never a fake accent made by pitch or speed tricks.
+- **High-quality British TTS.** Prefer natural British models (Piper `en_GB-*`). The offered voices and their dataset licences:
+  - Alan: dataset "All rights reserved", not licensed for commercial use. That is fine for the owner's personal use and must be revisited before any distribution.
+  - Northern English male: CC-BY-SA 4.0.
+  - Cori: British female, high quality.
+  - Downloads happen only when the owner presses the button.
+- **Delivery profiles.** Normal, professional, casual, analytical, urgent and reassuring:
+  - they change pace, pauses, loudness and expressiveness, never the voice;
+  - 'auto' fits each answer, and the owner can fix one profile;
+  - critical alerts use 'urgent'.
+- **Pronunciation and vocabulary.**
+  - British dates, 'per cent', units, versions and acronyms are read naturally.
+  - The owner's own dictionary (`voice.pronunciations`, 'word = how to say it') wins over the built-in rules.
+- **Preview and selection.** The Voice page previews the British default even while another voice is selected, and lets the owner pick any installed voice, the accent and the delivery.
+- **Fallback and diagnostics.** If the British voice is missing, or another engine or accent speaks, Pakman says so once (notification + Voice page) and the owner chooses. The accent never changes silently. The Voice page shows engine, voice, accent, installed state, compute, health, last error and live state. A crashed Piper falls back to the Windows voice and is retried after 5 minutes.
+- **Natural turn-taking.**
+  - Interruption stops speech at once and drops queued sentences.
+  - A fast follow-up is never swallowed.
+  - A repeated streamed sentence is said once.
+  - Echo cancellation and barge-in work on real speakers (see 40, 45-49).
+- **Real hardware.**
+  - Naturalness, interruption latency, echo cancellation and device recovery count only when tested on the owner's Windows PC with a real microphone and speakers (67, the manual checklist).
+  - Generated audio and CI runners prove the engines work, not that the voice sounds natural.
 
 #### 2.1 Hands-free loop, wake word, listening states and push-to-talk
 
@@ -367,12 +396,16 @@ Features 31-68 (38). Status: PARTIAL 35, PLANNED 2, SAFETY GATE 1.
 #### 2.2 Offline speech recognition and synthesis
 
 - **32.** [PARTIAL] P0 — Offline speech recognition using bundled Whisper/Vosk-compatible components.
-- **33.** [PARTIAL] P0 — Offline text-to-speech using Piper and Windows SAPI fallback.
+- **33.** [EXISTS] P0 — Offline text-to-speech using Piper and Windows SAPI fallback.
 
 > **Sources:** `pacman_ai/interface/stt.py`, `pacman_ai/interface/voice.py`, `pacman_ai/winapp/voicepack.py`, `windows/build.ps1` (--pm-helper whisper)  
 > **Tests:** `test_v87_whisper_ears.py`, `test_v71_voice.py`, `test_v87_audio_check.py` (RealWindowsAudioCheck), `test_v88_profiles_and_voice_model.py` (BundledSpeechModel)  
-> **Evidence:** Unit; CI-Windows (the packaged app must load Whisper and decode; SAPI renders speech to a WAV). Real recognition of the user's voice: Unproven on the user's PC.  
-> **Limitations:** Accuracy on real speech, accents and noise is unmeasured. Whisper on GPU is used only after a real test decode.
+> **Evidence:** Unit; CI-Windows (installed-app self-test at 3b49164, run 50258545092: Piper `en_GB-alan-medium` synthesised and confirmed British English, an 'urgent' delivery rendered, Vosk recognised the synthesised speech, SAPI rendered audio; the packaged app loads Whisper and decodes). Real recognition of the user's voice and how natural the voice sounds: Unproven on the user's PC.  
+> **Limitations:**
+> - 33: the installed app's self-test synthesises with the default voice and checks that it is British English (`en_GB-alan-medium`, read from the voice's own settings file). It renders an 'urgent' delivery with the exact Piper flags the app adds. Vosk recognises the synthesised speech. SAPI is the fallback.
+> - The CI runner's Windows voices are American only (David, Zira). On such a PC the Windows fallback is reported as American, not passed off as British.
+> - 32: accuracy on real speech, accents and noise is unmeasured.
+> - Whisper on GPU is used only after a real test decode.
 
 #### 2.3 Transcription quality, noise, echo and vocabulary
 
@@ -400,7 +433,10 @@ Features 31-68 (38). Status: PARTIAL 35, PLANNED 2, SAFETY GATE 1.
 > **Sources:** `pacman_ai/interface/voice.py`, `pacman_ai/winapp/audio.py`, `pacman_ai/core/streaming.py`, `pacman_ai/winapp/gui.py`  
 > **Tests:** `test_v82_voice_pipeline.py` (BargeInReal, SpeakerQueueCancellationRace, SpeakerQueueRace, SpeakerProcessRegistrationRace), `test_v84_talking_like_people.py` (Interrupting), `test_v87_audio_check.py` (interruption measured)  
 > **Evidence:** Unit (race tests with fake processes); Unproven on the user's PC.  
-> **Limitations:** Generation tokens stop stale speech and queued sentences are dropped. Time-to-silence on real speakers, clipped first words and phantom listening states can only be confirmed on the user's hardware.
+> **Limitations:**
+> - Generation tokens stop stale speech and queued sentences are dropped.
+> - A follow-up asked right after an interruption is spoken, and a repeated streamed sentence is said once (`test_voice_british.py`).
+> - Time-to-silence on real speakers, clipped first words and phantom listening states can only be confirmed on the user's hardware.
 
 #### 2.5 Device selection, recovery, self-test and voice regression
 
@@ -417,7 +453,7 @@ Features 31-68 (38). Status: PARTIAL 35, PLANNED 2, SAFETY GATE 1.
 
 #### 2.6 Voice personalisation, quiet modes, dictation and spoken notifications
 
-- **52.** [PARTIAL] P2 — Configurable voice, accent, pitch, speed, volume, and speaking style.
+- **52.** [EXISTS] P2 — Configurable voice, accent, pitch, speed, volume, and speaking style.
 - **53.** [PARTIAL] P2 — Multiple voice profiles, including a natural default voice.
 - **54.** [PARTIAL] P2 — Contextual speech length: short for simple confirmations, longer for explanations.
 - **55.** [PARTIAL] P2 — Optional spoken wait message for long tasks, with delay control.
@@ -426,10 +462,14 @@ Features 31-68 (38). Status: PARTIAL 35, PLANNED 2, SAFETY GATE 1.
 - **58.** [PARTIAL] P2 — Temporary hot-listening mode that expires automatically.
 - **68.** [PARTIAL] P2 — Optional spoken notifications with priority and rate limits.
 
-> **Sources:** `pacman_ai/interface/voice.py`, `pacman_ai/winapp/voicepack.py`, `pacman_ai/interface/handsfree.py`, `pacman_ai/intel/nudges.py`, `pacman_ai/automation/eventrules.py`, `pacman_ai/tools.py` (dictate.mode, voice.quiet, wakefree.set)  
-> **Tests:** `test_v88_profiles_and_voice_model.py`, `test_v89_from_users_pc.py`, `test_v84_talking_like_people.py` (QuietModeTests), `test_v78_voice_life.py` (WakeFree, NudgeTests), `test_v92_connectors_events.py` (Rules)  
-> **Evidence:** Unit; Unproven on the user's PC.  
-> **Limitations:** Speed and volume are configurable; pitch control is not implemented. Spoken wait-message delay exists in Voice settings. Spoken notifications have quiet hours and per-rule speak/post/silent filters; no global priority model.
+> **Sources:** `pacman_ai/interface/voiceprofile.py` (British default, delivery profiles, speakable text, pronunciation dictionary), `pacman_ai/interface/voice.py` (voice_status, fallback report, SSML pitch), `pacman_ai/winapp/voicepack.py`, `pacman_ai/winapp/gui.py` (Voice page API, preview, test conversation), `pacman_ai/interface/handsfree.py`, `pacman_ai/intel/nudges.py`, `pacman_ai/automation/eventrules.py`, `pacman_ai/tools.py` (dictate.mode, voice.quiet, wakefree.set)  
+> **Tests:** `test_voice_british.py` (Profiles, EngineChoices, VoicePage, RealWindowsSpeech), `test_v88_profiles_and_voice_model.py`, `test_v89_from_users_pc.py`, `test_v84_talking_like_people.py` (QuietModeTests), `test_v78_voice_life.py` (WakeFree, NudgeTests), `test_v92_connectors_events.py` (Rules)  
+> **Evidence:** Unit; CI-Windows (Windows voices listed and an SSML pitch render to WAV - `desktop-acceptance` job; British default and delivery flags in the installed-app self-test - 3b49164, run 50258545092); Browser (Voice page card, development container only). Unproven on the user's PC: how natural it sounds.  
+> **Limitations:**
+> - 52: the owner can set the voice, accent, speed, volume, pause and delivery style, and pitch for the Windows voice only. Pitch goes through SSML; a real render ran on CI-Windows. Piper voices have no honest pitch control, so the Voice page says so instead of faking it.
+> - 53: the British default and six delivery profiles exist. Whether the voice sounds natural has not been judged by a listening test on the owner's PC.
+> - Spoken wait-message delay exists in Voice settings.
+> - Spoken notifications have quiet hours and per-rule speak/post/silent filters. Critical alerts use the 'urgent' delivery. There is no global priority model.
 
 #### 2.7 Microphone privacy and transcript control
 
@@ -444,7 +484,7 @@ Features 31-68 (38). Status: PARTIAL 35, PLANNED 2, SAFETY GATE 1.
 
 ### 3. Vision, screen awareness and multimodal input
 
-Features 69-90 (22). Status: EXISTS 2, PARTIAL 16, PLANNED 3, SAFETY GATE 1.
+Features 69-90 (22). Status: EXISTS 4, PARTIAL 14, PLANNED 3, SAFETY GATE 1.
 
 #### 3.1 Screenshots, vision models and OCR
 
@@ -465,15 +505,15 @@ Features 69-90 (22). Status: EXISTS 2, PARTIAL 16, PLANNED 3, SAFETY GATE 1.
 
 #### 3.2 Window awareness, UI Automation and monitors
 
-- **71.** [PARTIAL] P1 — Understand the active window, application, title, controls, and current UI state.
-- **72.** [PARTIAL] P1 — Windows UI Automation (UIA) tree inspection for semantic controls.
+- **71.** [EXISTS] P1 — Understand the active window, application, title, controls, and current UI state.
+- **72.** [EXISTS] P1 — Windows UI Automation (UIA) tree inspection for semantic controls.
 - **79.** [PARTIAL] P1 — Understand multiple monitors and display coordinates.
 - **80.** [PARTIAL] P2 — Track window movement, resizing, focus, minimization, and fullscreen state.
 
-> **Sources:** `pacman_ai/winapp/awareness.py`, `pacman_ai/winapp/uia.py`, `pacman_ai/computer/uitree.py`, `pacman_ai/winapp/displays.py`, `pacman_ai/computer/mouse.py`  
-> **Tests:** `test_v89_awareness.py` (RealHook), `test_win_acceptance.py` (NotepadRoundTrip: UIA read of the File menu), `test_v103_win32_awareness_handles.py`, `test_v92_devices.py` (RealWindowsDisplays)  
-> **Evidence:** Unit; CI-Windows (real WinEvent hook; UIA tree of a real Notepad window).  
-> **Limitations:** UIA is proven on Notepad only; no stale-element detection. Awareness tracks the foreground window only (no move/resize/fullscreen tracking).
+> **Sources:** `pacman_ai/core/observe.py` (Observe API), `pacman_ai/winapp/uia_native.py` (native UI Automation COM client), `pacman_ai/winapp/uia.py`, `pacman_ai/winapp/awareness.py`, `pacman_ai/computer/uitree.py`, `pacman_ai/winapp/displays.py`, `pacman_ai/computer/mouse.py`  
+> **Tests:** `test_uia_act_win.py` (RealTestWindow: a real test window - identity, automation ids, runtime ids, states, password values never read), `test_observe.py` (Snapshots), `test_v89_awareness.py` (RealHook), `test_win_acceptance.py` (NotepadRoundTrip: UIA read of the File menu), `test_v103_win32_awareness_handles.py`, `test_v92_devices.py` (RealWindowsDisplays)  
+> **Evidence:** Unit; CI-Windows (real WinEvent hook; native UIA of a real WinForms window, Notepad and File Explorer - `desktop-acceptance` job, 3b49164, run 50258545092).  
+> **Limitations:** Since 2026-12-18 the Observe API gives one timestamped, source-labelled snapshot (win32 identity + UIA controls; OCR labelled as a guess) and the native UIA client types WinForms controls correctly (the .NET client showed them as untyped panes). Proven on CI-Windows against a WinForms test window, Notepad and File Explorer's file list; WinUI/UWP, Chromium and Office apps are not CI-tested. Multi-monitor (79) and move/resize tracking (80) are unchanged.
 
 #### 3.3 Windows error dialogs
 
@@ -518,7 +558,7 @@ Features 69-90 (22). Status: EXISTS 2, PARTIAL 16, PLANNED 3, SAFETY GATE 1.
 
 ### 4. Full Windows desktop control
 
-Features 91-128 (38). Status: EXISTS 7, PARTIAL 24, PLANNED 5, SAFETY GATE 2.
+Features 91-128 (38). Status: EXISTS 10, PARTIAL 22, PLANNED 4, SAFETY GATE 2.
 
 #### 4.1 Verified app launch, focus, typing, shortcuts, window state and native menus
 
@@ -540,15 +580,15 @@ Features 91-128 (38). Status: EXISTS 7, PARTIAL 24, PLANNED 5, SAFETY GATE 2.
 - **92.** [PARTIAL] P1 — Open folders, files, and common system locations.
 - **93.** [PARTIAL] P1 — Search installed apps and Start Menu shortcuts.
 - **95.** [PARTIAL] P1 — Move the mouse to a target.
-- **96.** [PARTIAL] P1 — Click UI elements using semantic controls where available.
+- **96.** [EXISTS] P1 — Click UI elements using semantic controls where available.
 - **99.** [PARTIAL] P1 — Scroll, drag, select, and interact with supported controls.
 - **109.** [PARTIAL] P1 — Use clipboard read/write with explicit privacy policy and approval.
 - **110.** [PARTIAL] P2 — Paste formatted content, code, and multi-line text safely.
 
 > **Sources:** `pacman_ai/winapp/desktop_win.py`, `pacman_ai/computer/mouse.py`, `pacman_ai/winapp/uia.py`, `pacman_ai/computer/clipboard.py`, `pacman_ai/computer/desk.py`  
-> **Tests:** `test_win_acceptance.py` (OpenFileInApp, RealClipboard), `test_computer_agent.py` (MouseTools), `test_v51_computer.py` (UiTools), `test_v80_windows.py` (DesktopWin)  
-> **Evidence:** Unit (fake user32); CI-Windows (clipboard round trip with accents/emoji, restored afterwards).  
-> **Limitations:** Mouse move/click/drag/scroll are tested against a fake user32; UIA-first clicking falls back to coordinates. Clipboard reads have no dedicated privacy approval policy; multi-line/format-aware paste is not verified.
+> **Tests:** `test_uia_act_win.py` (RealTestWindow, ThroughTheTools: ui.act / ui.invoke on a real window), `test_win_acceptance.py` (OpenFileInApp, RealClipboard), `test_computer_agent.py` (MouseTools), `test_v51_computer.py` (UiTools), `test_v80_windows.py` (DesktopWin)  
+> **Evidence:** Unit (fake user32); CI-Windows (verified UIA actions on a real window - `desktop-acceptance` job, 3b49164, run 50258545092; clipboard round trip with accents/emoji, restored afterwards).  
+> **Limitations:** 96: `ui.act` / `ui.invoke` press, toggle, select, fill and focus controls through UIA patterns inside the target window's own process, refuse ambiguous, hidden, disabled and password targets and only report success when the expected state is read back (CI-Windows). Mouse move/click/drag/scroll are still tested against a fake user32; `ui.click` remains a coordinate click on the element's centre. Clipboard reads have no dedicated privacy approval policy; multi-line/format-aware paste is not verified.
 
 #### 4.3 Layouts, monitors, taskbar and modern menus
 
@@ -570,21 +610,21 @@ Features 91-128 (38). Status: EXISTS 7, PARTIAL 24, PLANNED 5, SAFETY GATE 2.
 > **Sources:** `pacman_ai/winapp/filedialog.py`  
 > **Tests:** `test_filedialog.py` (Explain, RealSaveAs)  
 > **Evidence:** Unit; CI-Windows (real Save As round trip, path read back with WM_GETTEXT).  
-> **Limitations:** Open-dialog flow is not CI-tested; 'replace?' prompts are always left to the user.
+> **Limitations:** Since 2026-12-18 `dialog.file` waits (up to 6 s) for the dialog to come forward and FAILS instead of returning a non-success message as a result; the two-app mission (`test_multiapp_mission_win.py`) saves through Notepad's real Save As dialog. Open-dialog flow is not CI-tested; 'replace?' prompts are always left to the user.
 
 #### 4.5 Focus safety, re-observation, retries and multi-app workflows
 
 - **111.** [PARTIAL] P0 — Detect when focus unexpectedly changes and stop typing.
 - **112.** [PARTIAL] P1 — Re-observe after every important desktop action.
 - **113.** [PARTIAL] P1 — Retry UI actions only when they are safe and idempotent.
-- **114.** [PLANNED] P1 — Recover from a failed click using fresh UI state rather than stale coordinates.
-- **119.** [PARTIAL] P1 — Launch and control multiple apps in a single mission.
+- **114.** [EXISTS] P1 — Recover from a failed click using fresh UI state rather than stale coordinates.
+- **119.** [EXISTS] P1 — Launch and control multiple apps in a single mission.
 - **120.** [PARTIAL] P1 — Complete multi-app workflows from request to verified result.
 
-> **Sources:** `pacman_ai/winapp/desktop_win.py` (type_text focus check), `pacman_ai/intel/screen_agent.py`, `pacman_ai/core/verifyact.py`, `pacman_ai/core/actions.py` (RetryPolicy), `pacman_ai/computer/desk.py` (app.open_many)  
-> **Tests:** `test_takeover.py` (TypingStops), `test_win_acceptance.py`, `test_computer_agent.py` (ScreenAgentLoop, AdvancedScreenAgent), `test_v75_anything.py` (VerifyAct)  
-> **Evidence:** Unit; CI-Windows (typing stops on Emergency Stop).  
-> **Limitations:** Typing stops when focus moves. Re-observation after every action exists in the screen agent loop only; recovery from a failed click with fresh UIA state (114) is not implemented. End-to-end multi-app missions are not acceptance-tested.
+> **Sources:** `pacman_ai/winapp/desktop_win.py` (type_text focus check, focus_hwnd, menu-loop exit), `pacman_ai/winapp/uia.py` (act: fresh resolution, stale/moved detection, postcondition), `pacman_ai/core/missionrt.py` (settling verification), `pacman_ai/tools.py` (window-bound app.type/app.key), `pacman_ai/intel/screen_agent.py`, `pacman_ai/core/verifyact.py`, `pacman_ai/core/actions.py` (RetryPolicy), `pacman_ai/computer/desk.py` (app.open_many)  
+> **Tests:** `test_multiapp_mission_win.py` (NotepadSaveAsExplorer), `test_uia_act_win.py` (test_stale_element_is_detected_and_the_fresh_control_is_used), `test_observe.py` (VerificationSettles, window-bound typing), `test_takeover.py` (TypingStops), `test_win_acceptance.py`, `test_computer_agent.py` (ScreenAgentLoop, AdvancedScreenAgent), `test_v75_anything.py` (VerifyAct)  
+> **Evidence:** Unit; CI-Windows (two-app mission and stale-element recovery - `desktop-acceptance` job, 3b49164, run 50258545092; typing stops on Emergency Stop).  
+> **Limitations:** 114: a UIA action re-resolves its target fresh and reports a re-created or moved control instead of using stale coordinates (CI-Windows); coordinate tools (`mouse.click`, `ui.click`) do not recover. 119: a mission opened Notepad, typed (bound to that window), saved through the real Save As dialog and opened File Explorer, whose own UIA list showed the file (CI-Windows), with exact-argument approvals. 120 stays PARTIAL: that mission was a typed plan, not planned from a spoken/written request by a real model. 112: `ui.act` and the screen agent re-observe; typing and key presses don't. Found and fixed by that mission: typing went to whichever window was in front after an approval pause; an Alt tap on an already-active window swallowed Ctrl+S; window checks ran before the window existed.
 
 #### 4.6 Settings, volume/media/brightness/radios, lock and power
 
@@ -715,7 +755,7 @@ Features 129-159 (31). Status: PARTIAL 26, PLANNED 3, SAFETY GATE 2.
 
 ### 6. Autonomous missions and task execution
 
-Features 160-190 (31). Status: pending 3, EXISTS 6, PARTIAL 22.
+Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 
 #### 6.1 Mission Operator, budgets, checkpoints and retry policy
 
@@ -798,7 +838,7 @@ Features 160-190 (31). Status: pending 3, EXISTS 6, PARTIAL 22.
 
 ### 7. Autonomous software development / PakMan coding agent
 
-Features 191-235 (45). Status: pending 2, PARTIAL 23, PLANNED 18, SAFETY GATE 2.
+Features 191-235 (45). Status: PARTIAL 25, PLANNED 18, SAFETY GATE 2.
 
 #### 7.1 Code agent: write, test and fix in a sandbox
 
@@ -903,7 +943,7 @@ Features 191-235 (45). Status: pending 2, PARTIAL 23, PLANNED 18, SAFETY GATE 2.
 
 ### 8. Seven specialist agents and collaboration
 
-Features 236-262 (27). Status: pending 27.
+Features 236-262 (27). Status: EXISTS 10, PARTIAL 15, PLANNED 1, SAFETY GATE 1.
 
 #### 8.1 Seven specialist agents and collaboration
 
@@ -992,7 +1032,7 @@ Features 263-284 (22). Status: EXISTS 4, PARTIAL 18.
 
 ### 10. Learning, skills and self-improvement
 
-Features 285-302 (18). Status: EXPERIMENTAL 1, PARTIAL 15, SAFETY GATE 2.
+Features 285-302 (18). Status: PARTIAL 15, EXPERIMENTAL 1, SAFETY GATE 2.
 
 #### 10.1 Recipes, feedback, reflection, study and training data
 
@@ -1571,7 +1611,7 @@ Features 492-507 (16). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 2.
 
 ### 21. Dashboard, UI and user experience
 
-Features 508-536 (29). Status: pending 6, EXISTS 5, PARTIAL 18.
+Features 508-536 (29). Status: EXISTS 6, PARTIAL 23.
 
 #### 21.1 Windows app, voice settings, approvals and status orb
 
@@ -1924,6 +1964,16 @@ Each milestone lists its scope, dependencies, acceptance criteria, required test
 
 #### M1 — Reliable operator core (P1)
 
+- **Progress (2026-12-18, CI-Windows):**
+  - Done:
+    - Observe API (`core/observe.py`);
+    - native UIA client (`winapp/uia_native.py`);
+    - verified UIA actions with ownership, visibility, enabled, password, stale-element and postcondition checks (`ui.act`, `ui.invoke`);
+    - window-bound typing and keys;
+    - settling mission verification;
+    - a two-app mission (Notepad → Save As → File Explorer).
+  - Moved to EXISTS: 71, 72, 96, 114 and 119.
+  - Still open: 73-77 (OCR/vision parts), 112 (re-observe after typing/keys), 120 (planned from a real request by a real model), 124 (per-app permissions; suggested for Codex in the handoff) and voice latency on the user's PC.
 - **Scope:**
   - An Observe API: foreground window, process identity, UIA tree, OCR and screenshot, all timestamped and labelled by source.
   - UIA-first clicking with visibility, enabled, ownership and stale-element checks.

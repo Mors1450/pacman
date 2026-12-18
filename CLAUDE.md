@@ -209,7 +209,8 @@ Automate safe tests in a disposable Windows user session and verify actual state
 - Morning: `winapp/morning.py` (briefing.on_start / morning=wake|time), at most once a day, spoken + phone.
 - Typed replies are spoken through `app.mouth()` even when the mic side is off.
 - Unproven on the user's PC: mic/speaker/barge-in, GPU use, Spotify autoplay, AI calls (needs Bland key), Telegram, pictures service, Edge automation outside CI.
-- NOT done: plugin sandbox (legacy plugins run in-process), automatic rollback after a failed acceptance check, stale-element detection for UI Automation, inbound phone calls (impossible without a phone service). Feature-level status: `docs/PAKMAN_MASTER_BLUEPRINT.md`.
+- Done 2026-12-18: Observe API (`core/observe.py`), native UIA client (`winapp/uia_native.py`), verified UIA actions with stale-element detection (`ui.act`), British default voice with delivery profiles (`interface/voiceprofile.py`).
+- NOT done: plugin sandbox (legacy plugins run in-process), automatic rollback after a failed acceptance check, inbound phone calls (impossible without a phone service). Feature-level status: `docs/PAKMAN_MASTER_BLUEPRINT.md`.
 
 ## Conventions
 - New tool: add `T(...)` in `tools.py`, a test, an exam phrase in `core/exam.py`, and (if instant and safe) `FAST_TOOLS`. Offline rules go right after `rules = [` in `core/offline.py`; run the whole suite because earlier rules win and steal phrases.

@@ -141,6 +141,33 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Unit: `test_artifacts.py` and `test_agent_handoffs.py` (scripted per-role model = MOCK).
     - CI-Windows: full suite at 904871d, including the real junction attack. The one test bug (line endings) is fixed in 0fe436b.
     - Browser: real Chromium in the development container only; Playwright is not installed on the CI runner.
+- **v4.2.x (M1 operator core + British voice, 2026-12-18)**: blueprint 33, 52, 71, 72, 96, 114, 119 -> EXISTS. Progress on 49, 53, 73-77, 108, 111, 112 and 120 (all still PARTIAL).
+  - Observe API (`core/observe.py`): timestamped, source-labelled snapshots (win32 identity + UIA controls; OCR labelled as a guess); private windows give identity only.
+  - Native UI Automation COM client (`winapp/uia_native.py`). The .NET client showed every WinForms control as an untyped pane with no patterns.
+  - `ui.act` / `ui.invoke`, verified UIA actions:
+    - checks: ownership, unique, visible, enabled, never a password field;
+    - stale/moved detection, using the fresh control;
+    - the postcondition is read back, and a step that isn't verified is not reported as a success.
+  - Window-bound `app.type` / `app.key`.
+  - `dialog.file` waits for the dialog and fails honestly.
+  - `focus` ends a menu loop instead of tapping Alt on an active window.
+  - Mission verification settles (`verify.wait`).
+  - Fast CI job `desktop-acceptance`.
+  - British default voice (`interface/voiceprofile.py`):
+    - default `en_GB-alan-medium`, ranked by accent;
+    - six delivery profiles;
+    - British speakable text and a pronunciation dictionary;
+    - a one-time fallback report: the accent never changes silently;
+    - Piper is retried after a crash;
+    - a repeated streamed sentence is said once;
+    - Windows pitch via SSML;
+    - Voice page card with status, a British preview and a test conversation.
+  - Evidence (CI-Windows at 3b49164, run 50258545092):
+    - full suite: 2,155 tests OK (63 skipped);
+    - installer gate: 559 OK;
+    - installer e2e: all checks passed. The installed self-test synthesised with `en_GB-alan-medium`, confirmed British English, rendered an 'urgent' delivery, and Vosk recognised the speech;
+    - `desktop-acceptance`: 52 OK (real WinForms test window, two-app mission, Notepad, Save As, real Windows voices and an SSML render).
+  - Unproven on the user's PC: how natural the voice sounds, interruption latency on real speakers, echo cancellation, the microphone.
 - **v4.2.x (agent integration and security audit + consent-first defaults, 2026-12-18)**: blueprint 162, 169-171, 242-262, 301, 324, 446-455, 516, 591.
   - Owner decision: first launch no longer switches on 'autonomous'; no model download and no self-applied code fixes without consent (`brain.auto_download` / `evolve.auto_apply` default false, reset once on upgrade); releases are published by a separate job that needs both the installer job and the full suite.
   - Found and fixed in the audit: a third agent could name an artifact's author as its reviewer (self-approval); a reviewer could record a verdict without reading the artifact, from another task, or (with the right role) in another mission; the Verification Agent could verify its own step and mark unread artifacts passed; two agents could supersede the same version (forked versions); parallel siblings could overspend the mission's action budget; `artifact.fetch` used a fixed temp name; delegated sub-tasks were given a second, wrong persona picked from the task wording; the review question went to the reviewer unmarked.
