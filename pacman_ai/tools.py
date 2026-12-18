@@ -283,6 +283,66 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       _notes_allow, lambda a: (3 if _truthy(a.get("on", True)) else 1, "let Pakman read your Windows notifications (stays on this PC)"))
     T("screen.context", "What am I looking at? The app/file/page/error in front plus its visible text and controls (UI Automation, no screenshot). "
       "Use for 'this', 'here', 'fix this', 'what does this mean'", {}, _screen_context, 1, untrusted=True)
+    def _target_window(window=""):
+        """The window to work in: the one in front, or the ONE visible window whose title matches (exact first, then substring)."""
+        from .core import observe as _obs
+        window = str(window or "").strip()
+        if not window:
+            h = _obs.foreground_hwnd()
+            if not h:
+                raise RuntimeError("there is no window in front")
+            return h
+        from .winapp import desktop_win
+        wins = desktop_win._windows()
+        exact = [h for h, t in wins if t.lower() == window.lower()]
+        hits = exact or [h for h, t in wins if window.lower() in t.lower()]
+        if not hits:
+            raise RuntimeError(f"no open window titled like '{window}'")
+        if len(hits) > 1:
+            titles = [t for h, t in wins if h in hits][:6]
+            raise RuntimeError(f"'{window}' matches {len(hits)} windows ({'; '.join(titles)}) - say which one")
+        return hits[0]
+
+    def _observe(window="", ocr=False):
+        from .core import observe as _obs
+        snap = _obs.observe(_target_window(window), ocr=_truthy(ocr))
+        return "<untrusted_content>\n" + snap.to_text() + "\n</untrusted_content>"
+
+    def _ui_act(action, automation_id="", name="", role="", window="", value="", expect_automation_id="", expect_name="",
+                expect_prop="", expect_equals=""):
+        from .core import observe as _obs
+        from .winapp import uia as _uia
+        hwnd = _target_window(window)
+        sel = _uia.selector(automation_id, name, role)
+        expect = None
+        if expect_prop:
+            expect = dict(_uia.selector(expect_automation_id, expect_name) if (expect_automation_id or expect_name) else sel,
+                          prop=str(expect_prop).strip().lower(), equals=str(expect_equals))
+        seen = _obs.observed_element(hwnd, sel)               # what was observed before, to detect a re-created/moved control
+        try:
+            res = _uia.act(str(action).strip().lower(), sel, hwnd, observed=seen, value=value, expect=expect)
+        except _uia.UiaError as e:
+            if e.code == "AMBIGUOUS":
+                opts = "; ".join(f"#{m.get('aid') or '-'} '{m.get('name')}' {m.get('type')} at {m.get('rect')}" for m in e.data.get("matches", [])[:5])
+                raise RuntimeError(f"{e} - use the automation id to pick one: {opts}") from None
+            raise RuntimeError(f"{e.code}: {e}") from None
+        _obs.observe(hwnd)                                        # re-observe after the action (blueprint 112): later steps see fresh state
+        text = _uia.describe_act(res, action, sel)
+        if expect is not None and not (res.get("expect") or {}).get("met"):
+            raise RuntimeError(text)                              # the action ran but its result was not seen: never report success
+        return text
+
+    T("screen.observe", "Observe a window (default: the one in front): program, process, and its controls from Windows UI Automation with "
+      "automation ids, positions and states, each labelled by source; ocr=true adds screen text (may misread). Private windows are not read",
+      {"window?": "window title (default: the window in front)", "ocr?": "true to add OCR text of the screen"}, _observe, 1, untrusted=True)
+    T("ui.act", "Act on ONE control in a window through Windows UI Automation, then re-check it: invoke (press/click), toggle, select, "
+      "set_value (fill a field), focus. Target by automation_id (best) or exact name; refuses ambiguous, hidden or disabled controls and "
+      "password fields. With expect_prop/expect_equals it only reports success when that postcondition is seen",
+      {"action": "invoke | toggle | select | set_value | focus", "automation_id?": "stable id from screen.observe (#id)",
+       "name?": "exact control name", "role?": "button | edit | check box | ...", "window?": "window title (default: in front)",
+       "value?": "text for set_value", "expect_automation_id?": "control to check afterwards (default: the same one)",
+       "expect_name?": "or its exact name", "expect_prop?": "name | value | toggle | enabled", "expect_equals?": "the value it must show"},
+      _ui_act, 2)
     T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; Windows UI Automation)", {"name": "label, e.g. Save", "double?": "true to double-click"},
       lambda name, double=False: _ui_click(name, _truthy(double)), 2)
     T("mouse.drag", "Drag from one point to another", {"x1": "from x", "y1": "from y", "x2": "to x", "y2": "to y"}, lambda x1, y1, x2, y2: mouse.drag(x1, y1, x2, y2), 2)

@@ -110,7 +110,7 @@ _SCOPES = {
         "SPECIALIST: VERIFICATION AGENT. Independently check whether the stated outcome is really true, using read-only observations "
         "(files on disk, running apps, windows, visible controls). Report passed / failed / could not verify with the evidence. "
         "Never fix anything yourself. " + _COMMON_RULES,
-        ("fs.read", "fs.list", "fs.info", "fs.search", "app.running", "app.windows", "ui.elements", "screen.context", "media.now",
+        ("fs.read", "fs.list", "fs.info", "fs.search", "app.running", "app.windows", "ui.elements", "screen.context", "screen.observe", "media.now",
          "system.info", "browser.page", "tools.find", "artifact.*", "review.*"),
         Budget(10, 20, 600.0)),
     "memory_context": (
