@@ -100,10 +100,11 @@ class PakmanVoiceDefault(PMCase):
                 app.cfg.set("voice.piper_voice", "en_US-ryan-high")
                 self.assertEqual(Path(voice.piper_model()).name, "en_US-ryan-high.onnx")    # an explicit choice still wins
 
-    def test_voice_setup_installs_ryan_high_as_the_default(self):
+    def test_voice_setup_installs_the_british_default(self):
+        """Owner decision 2026-12-18: British English is Pakman's default voice everywhere, also in `pacman-ai voice-setup`."""
         from pacman_ai.interface import voice_setup
-        self.assertEqual(voice_setup.PIPER_FILES, ("en_US-ryan-high.onnx", "en_US-ryan-high.onnx.json"))
-        self.assertEqual(voice_setup.VOICES["ryan"][1], "en_US-ryan-high")
+        self.assertEqual(voice_setup.PIPER_FILES, ("en_GB-alan-medium.onnx", "en_GB-alan-medium.onnx.json"))
+        self.assertEqual(voice_setup.VOICES["ryan"][1], "en_US-ryan-high")              # still offered, no longer the default
 
 class VoiceConfigUpgrade(PMCase):
     def test_old_saved_voice_defaults_migrate_to_low_latency_and_no_filler(self):
