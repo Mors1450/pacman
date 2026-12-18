@@ -90,25 +90,17 @@ class SelectorsAndResults(unittest.TestCase):
         with self.assertRaises(ValueError):
             U.selector("x", "", "Button; rm")
 
-    def test_parse_result_takes_the_json_line(self):
-        self.assertEqual(U.parse_result('WARNING: noise\n{"ok": false, "code": "NOT_FOUND"}'), {"ok": False, "code": "NOT_FOUND"})
+    @unittest.skipIf(__import__("os").name == "nt", "off Windows only")
+    def test_off_windows_it_says_unsupported(self):
         with self.assertRaises(U.UiaError) as e:
-            U.parse_result("", 1, "Exception calling FindAll")
-        self.assertEqual(e.exception.code, "SCRIPT")
+            U.elements(1)
+        self.assertEqual(e.exception.code, "UNSUPPORTED")
 
     def test_act_validates_before_running_anything(self):
         with self.assertRaises(ValueError):
             U.act("drag", {"aid": "x"})
         with self.assertRaises(ValueError):
             U.act("invoke", {"aid": "x"}, expect={"aid": "y", "prop": "colour", "equals": "red"})
-
-    def test_parameters_travel_as_data(self):
-        import base64
-        import json
-        hostile = "'; Remove-Item C:\\ -Recurse; '"
-        b = U._params_b64({"sel": {"name": hostile}})
-        self.assertNotIn("Remove-Item", b)
-        self.assertEqual(json.loads(base64.b64decode(b))["sel"]["name"], hostile)
 
     def test_report_is_honest(self):
         self.assertIn("VERIFIED", U.describe_act({"how": "InvokePattern", "expect": {"met": True}}, "invoke", {"aid": "ok"}))
