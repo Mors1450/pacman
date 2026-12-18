@@ -367,6 +367,43 @@ def act(action: str, sel: dict, hwnd: int | None = None, *, observed: dict | Non
     return _native("act", action, dict(sel), int(hwnd or 0), seen, str(value or "")[:4000], expect, max(0.0, min(float(wait), 15.0)), float(seconds))
 
 
+def element_at(x: int, y: int, seconds: float = 10.0) -> dict:
+    """{window: {hwnd,title,pid,...}, element: {...}|None} for a screen point (native UI Automation)."""
+    return _native("element_at", int(x), int(y), float(seconds))
+
+
+def state_of(res: dict) -> dict:
+    """A comparable picture of a window's controls from elements(): key -> (type, name, value, toggle, enabled). Pure."""
+    out = {}
+    for e in res.get("elements") or []:
+        key = (e.get("aid") or "") + "|" + (e.get("rid") or "")
+        out[key] = (e.get("type"), e.get("name"), e.get("value"), e.get("toggle"), e.get("enabled"))
+    return out
+
+
+def describe_change(before: dict, after: dict | None, title_before: str = "", title_after: str = "", limit: int = 3) -> list[str]:
+    """What visibly changed in a window between two state_of() pictures (re-observation after an action). Pure."""
+    if after is None:
+        return ["the window closed"]
+    out = []
+    if title_before != title_after and title_after:
+        out.append(f"the window title is now '{title_after[:80]}'")
+    for k, b in before.items():
+        a = after.get(k)
+        if a is None or a == b:
+            continue
+        what = f"{b[0]} '{(b[1] or '')[:40]}'"
+        for i, label in ((1, "text"), (2, "value"), (3, "state"), (4, "enabled")):
+            if a[i] != b[i]:
+                out.append(f"{what}: {label} {str(b[i])[:40]!r} -> {str(a[i])[:40]!r}")
+                break
+    added = len([k for k in after if k not in before])
+    gone = len([k for k in before if k not in after])
+    if added or gone:
+        out.append(f"{added} control(s) appeared, {gone} disappeared")
+    return out[:limit] + ([f"... {len(out) - limit} more change(s)"] if len(out) > limit else [])
+
+
 def describe_act(res: dict, action: str, sel: dict) -> str:
     """One honest line for the user/model. Pure."""
     what = sel.get("aid") or sel.get("name")

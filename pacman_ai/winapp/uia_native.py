@@ -278,6 +278,26 @@ def elements(hwnd: int | None, max_nodes: int, seconds: float) -> dict:
     return _in_mta(work, seconds)
 
 
+def element_at(x: int, y: int, seconds: float) -> dict:
+    """What is at a screen point: the top-level window (handle, title, process) and the UIA element there."""
+    def work(com: _Com):
+        u = com.user
+        u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [wintypes.POINT], wintypes.HWND
+        u.GetAncestor.argtypes, u.GetAncestor.restype = [wintypes.HWND, ctypes.c_uint], wintypes.HWND
+        child = u.WindowFromPoint(wintypes.POINT(int(x), int(y)))
+        top = u.GetAncestor(child, 2) if child else None                        # GA_ROOT
+        el = c_void_p()
+        _m(7, wintypes.POINT, POINTER(c_void_p))(com.uia, wintypes.POINT(int(x), int(y)), byref(el))     # ElementFromPoint
+        com.hold(el)
+        info = com.info(el) if el.value else None
+        win = {}
+        if top:
+            root = com.from_handle(int(top))
+            win = com.window(root, int(top))
+        return {"window": win, "element": info}
+    return _in_mta(work, seconds)
+
+
 def act(action: str, sel: dict, hwnd: int | None, observed: dict | None, value: str, expect: dict | None, wait: float, seconds: float) -> dict:
     def work(com: _Com):
         h, root, rpid = _root(com, hwnd)

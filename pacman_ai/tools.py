@@ -253,13 +253,61 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("mouse.position", "Where is the mouse cursor", {}, lambda: mouse.position(), 0)
     T("mouse.move", "Move the mouse to screen coordinates", {"x": "x pixel", "y": "y pixel"}, lambda x, y: mouse.move(x, y), 1)
     T("mouse.click", "Click (or double/right click) at screen coordinates", {"x": "x pixel", "y": "y pixel", "button?": "1 left,2 middle,3 right", "double?": "true for double-click"},
-      lambda x, y, button=1, double=False: mouse.click(x, y, _num(button, 1, int), _truthy(double)), 2)
+      lambda x, y, button=1, double=False: _watched_click(x, y, _num(button, 1, int), _truthy(double)), 2)
     def _ui_elements():
         from .computer import uitree
         if not uitree.available():
             raise RuntimeError("Windows UI Automation isn't available here")
         els = uitree.snapshot(mouse.screen_size())
         return uitree.render(els) or "no clickable elements found in the active window"
+
+    def _watched_click(x, y, button=1, double=False, expect_name=""):
+        """A coordinate click with Observe -> act -> re-observe (blueprint 77/112):
+        before: which window and which control are at that point (and, for a click by name, that it is STILL that control -
+        otherwise nothing is clicked); after: what visibly changed in that window. 'No visible change' is reported as such,
+        never as success. Private windows are clicked but not read."""
+        import time as _t
+        from .winapp import awareness
+        from .winapp import uia as _uia
+        try:
+            probe = _uia.element_at(_num(x, 0, int), _num(y, 0, int))
+        except Exception as e:  # noqa: BLE001
+            probe, why = None, f"{getattr(e, 'code', type(e).__name__)}"
+        win = (probe or {}).get("window") or {}
+        el = (probe or {}).get("element") or {}
+        if expect_name and el:
+            have, want = (el.get("name") or "").strip().lower(), expect_name.strip().lower()
+            if have and want not in have and have not in want:
+                raise RuntimeError(f"something else is at that spot now ({el.get('type')} '{el.get('name')}'), so I didn't click - "
+                                   "the window changed since it was read; look again")
+        hwnd = int(win.get("hwnd") or 0)
+        private = bool(hwnd) and awareness.describe(win.get("title", ""), "")["private"]
+        before = None
+        if hwnd and not private:
+            try:
+                before = _uia.state_of(_uia.elements(hwnd))
+            except Exception:  # noqa: BLE001
+                before = None
+        out = str(mouse.click(x, y, button, double) or f"clicked at ({x}, {y})")
+        if probe is None:
+            return out + f"; (couldn't re-check the screen: {why})"
+        target = f" on {el.get('type')} '{(el.get('name') or '')[:40]}'" if el else ""
+        if before is None:
+            return out + target + (" in a private window (not read)" if private else "")
+        changes, end = [], _t.time() + 1.5
+        while _t.time() < end:
+            _t.sleep(0.15)
+            try:
+                if not __import__("ctypes").windll.user32.IsWindow(hwnd):
+                    changes = ["the window closed"]
+                    break
+                res = _uia.elements(hwnd)
+            except Exception:  # noqa: BLE001
+                break
+            changes = _uia.describe_change(before, _uia.state_of(res), win.get("title", ""), (res.get("window") or {}).get("title", ""))
+            if changes:
+                break
+        return out + target + ("; afterwards: " + "; ".join(changes) if changes else "; no visible change in that window (it may still have worked)")
 
     def _ui_click(name, double=False):
         from .computer import uitree
@@ -272,8 +320,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         if len(hits) > 1 and hits[0].name.lower() != name.lower().strip() and abs(len(hits[0].name) - len(hits[1].name)) < 3:
             raise RuntimeError("that matches several things: " + "; ".join(e.line() for e in hits[:4]))
         x, y = hits[0].center
-        mouse.click(x, y, 1, bool(double))
-        return f"clicked {hits[0].role} '{hits[0].name}' at ({x},{y})"
+        out = _watched_click(x, y, 1, bool(double), expect_name=hits[0].name)
+        return f"clicked {hits[0].role} '{hits[0].name}' at ({x},{y})" + out[out.index(";"):] if ";" in out else \
+            f"clicked {hits[0].role} '{hits[0].name}' at ({x},{y})"
 
     T("ui.invoke", "Activate a visible Windows button, link, checkbox, menu item or other control by its exact accessibility name using the native UI Automation pattern", {"name": "exact visible control name", "role?": "button|link|menu item|check box|radio button"}, 
       lambda name, role="": _ui_invoke(name, role), 2)
