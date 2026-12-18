@@ -13,6 +13,7 @@ that was observed (runtime id / rectangle): see winapp/uia.act. A snapshot older
 trusted - call observe() again (re-observe after every important action, blueprint 112)."""
 from __future__ import annotations
 
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -165,6 +166,33 @@ def check_ui(window: str, sel: dict, prop: str, expected: str, match: str = "equ
     return ("passed" if ok else "failed"), f"[uia] {sel} {prop} = '{shown}' in '{snap.window.get('title', '')}' at {time.strftime('%H:%M:%S', time.localtime(snap.ts))}"
 
 
+def crop_to_window(path: str, rect, origin=None) -> str:
+    """Cut a full-desktop screenshot down to the observed window (privacy: unrelated windows aren't read). Keeps the full image
+    only when the window's rectangle is unknown. `origin` = the virtual screen's top-left (multi-monitor); read from Windows."""
+    if not rect or len(rect) != 4 or rect[2] <= 0 or rect[3] <= 0:
+        return path
+    from PIL import Image
+    if origin is None:
+        try:
+            import ctypes
+            gm = ctypes.windll.user32.GetSystemMetrics
+            origin = (gm(76), gm(77))                                      # SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN
+        except (AttributeError, OSError):
+            origin = (0, 0)
+    x, y, w, h = (int(v) for v in rect)
+    with Image.open(path) as im:
+        box = (max(0, x - origin[0]), max(0, y - origin[1]), min(im.width, x - origin[0] + w), min(im.height, y - origin[1] + h))
+        if box[2] <= box[0] or box[3] <= box[1]:
+            return path
+        out = path[:-4] + "-window.png" if path.lower().endswith(".png") else path + "-window.png"
+        im.crop(box).save(out)
+    try:
+        os.remove(path)                                                    # the full-desktop image is not kept
+    except OSError:
+        pass
+    return out
+
+
 def foreground_hwnd() -> int:
     import ctypes
     from ctypes import wintypes
@@ -218,6 +246,7 @@ def observe(hwnd: int | None = None, *, uia: bool = True, ocr: bool = False, max
                 from ..computer import screenshot
                 from ..intel import vision
                 path = screenshot.capture()
+                path = crop_to_window(path, snap.window.get("rect"))       # only this window: not the rest of the screen
                 snap.screenshot = path
                 snap.sources.append("screenshot")
                 snap.ocr_text = (vision.ocr(path) or "").strip()
