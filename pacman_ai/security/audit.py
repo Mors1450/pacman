@@ -71,14 +71,16 @@ class AuditLog:
             if pos > 0:
                 lines = lines[1:]                                 # the first piece may be a partial line
         out: list[dict] = []
-        for line in lines:
+        for line in reversed(lines):                              # parse only the last n entries, newest first
+            if len(out) >= n:
+                break
             if not line.strip():
                 continue
             try:
                 out.append(json.loads(line.decode("utf-8")))
             except (ValueError, UnicodeDecodeError):
                 continue
-        return out[-n:]
+        return out[::-1]
 
     def verify(self) -> tuple[bool, int, str]:
         """Returns (ok, entries_checked, message)."""
