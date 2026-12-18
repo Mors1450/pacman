@@ -35,6 +35,7 @@ WHY = {   # nudge kind -> the rule that fired it (blueprint 569: always able to 
     "health_leak": "a program's memory kept growing for hours and never shrank (looks like a leak)",
     "health_battery": "the battery holds much less charge than when new",
     "health_temp": "the average temperature this week is noticeably higher than last week",
+    "renewal": "a charge that repeats every month/year in your transactions is due again within a few days",
 }
 
 

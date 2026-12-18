@@ -45,6 +45,13 @@ class Proactive:
                 out.append(("alerts", f"{n} security alerts are waiting for your review."))
         except Exception:
             pass
+        try:                                       # subscriptions about to renew (from your own imported/added transactions)
+            from ..intel.money import money as _fmt
+            for r in app.money.renewals_soon(int(app.cfg.get("money.renewal_warn_days", 3))):
+                out.append((f"renewal:{r['name']}", f"{r['name'].title()} ({_fmt(r['amount'])}, {r['period']}) should renew around "
+                                                    f"{r['next'].strftime('%b %d')}. Cancel before then if you don't use it."))
+        except Exception:
+            pass
         try:
             out += app.repos.attention()
         except Exception:

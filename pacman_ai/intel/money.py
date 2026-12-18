@@ -179,7 +179,9 @@ CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
                 lines.append(f"  {cat:14} {money(0):>12}  / {money(b)}  (0%)")
         return "\n".join(lines)
 
-    def subscriptions(self) -> str:
+    def recurring(self) -> list[dict]:
+        """Charges that repeat about monthly or yearly with a steady amount: name, amount (cents), period, last and NEXT date."""
+        from datetime import timedelta
         rows = self.db.query("SELECT day,cents,descr FROM ledger WHERE cents<0 ORDER BY day")
         groups: dict[str, list] = {}
         for r in rows:
@@ -195,11 +197,23 @@ CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
             amts = [-x["cents"] for x in g]
             if gaps and all(25 <= gp <= 35 or 360 <= gp <= 370 for gp in gaps) and max(amts) <= min(amts) * 1.1:
                 yearly = all(gp >= 360 for gp in gaps)
-                found.append((key, amts[-1], "yearly" if yearly else "monthly"))
+                step = sorted(gaps)[len(gaps) // 2]
+                found.append({"name": key, "amount": amts[-1], "period": "yearly" if yearly else "monthly",
+                              "last": days[-1], "next": days[-1] + timedelta(days=step)})
+        return found
+
+    def renewals_soon(self, days: int = 3, today: date | None = None) -> list[dict]:
+        today = today or date.today()
+        return [r for r in self.recurring() if 0 <= (r["next"] - today).days <= days]
+
+    def subscriptions(self) -> str:
+        found = self.recurring()
         if not found:
             return "No recurring charges detected yet (needs at least two similar charges about a month apart)."
-        tot = sum(a if k == "monthly" else a / 12 for _, a, k in found)
-        return "Recurring charges:\n" + "\n".join(f"  {n:26} {money(a):>10} {k}" for n, a, k in found) + f"\nAbout {money(int(tot))}/month, {money(int(tot * 12))}/year. Cancel what you don't use."
+        tot = sum(r["amount"] if r["period"] == "monthly" else r["amount"] / 12 for r in found)
+        return ("Recurring charges (next charge is estimated from the past ones):\n"
+                + "\n".join(f"  {r['name']:26} {money(r['amount']):>10} {r['period']:8} next ~{r['next'].strftime('%b %d')}" for r in found)
+                + f"\nAbout {money(int(tot))}/month, {money(int(tot * 12))}/year. Cancel what you don't use.")
 
     # ------------------------------------------------------------------ invoices
     def invoice_create(self, client: str, amount, descr: str, folder: str, due_days: int = 14, you: str = "") -> str:
