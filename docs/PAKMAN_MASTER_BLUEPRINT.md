@@ -1910,8 +1910,8 @@ Each milestone lists its scope, dependencies, acceptance criteria, required test
   - Done (2026-12-18): a separate `publish` job needs both `build` and `full-suite`; `brain.auto_download`, `evolve.auto_apply` and first-run 'autonomous' are off by default (owner decision), with a one-time reset for older installs.
   - Done (2026-12-18): integration and security audit of artifacts and the mission runtime (no self-approval, verdicts need a real read, one shared action budget, persona fix, seven-agent workflow test).
   - Still to decide: window awareness and mood-from-voice on by default.
-  - Fix stale docs: ACCEPTANCE (streaming, exam counts, pending CI), the CLAUDE.md "NOT done" list, the handoff gate count, and the `security/monitor.py` docstring.
-  - Make the workspace default path test-isolated.
+  - Done (2026-12-18): stale docs fixed (ACCEPTANCE streaming/exam/pending-CI rows, CLAUDE.md, handoff gate count, `security/monitor.py` docstring).
+  - Done (2026-12-18): mission workspaces follow `PACMAN_HOME` when it is set, so tests and portable runs never write into the real `%LOCALAPPDATA%\PakMan\Workspaces`.
   - Run the manual hardware checklist (section 12.3) on the user's PC.
 - **Depends on:** nothing.
 - **Acceptance:**
@@ -1964,7 +1964,7 @@ Each milestone lists its scope, dependencies, acceptance criteria, required test
 - **Acceptance:** the definition of done in [AGENT_TEAM_DESIGN.md](AGENT_TEAM_DESIGN.md). End-to-end Windows tests must prove delegation, handoff, dependency ordering, concurrency limits, permission enforcement, cancellation, restart recovery, retry bounds, independent verification and truthful reporting. For coding: an approved task on a throw-away repository goes from branch to tests to a reviewed diff to a commit on the authorised branch only.
 - **Tests:** CI-Windows mission tests, an agent benchmark (262, 585), and the held-out taskbench split.
 - **Done when:** the domain 8 lines are filled with evidence and no UI shows agent activity that the runtime did not record.
-- **Blockers:** real-model quality, the cost of concurrent model sessions, and test-isolated workspaces.
+- **Blockers:** real-model quality and the cost of concurrent model sessions.
 
 #### M3 — Productivity, business and connectors (P3)
 

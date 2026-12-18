@@ -156,6 +156,16 @@ Codex: please keep these when you edit nearby.
 - **CI-Windows result:** fee1e15 (run 50235197123) - full suite 2106 tests OK (61 skipped), installer gate 556 OK, installer e2e all checks passed. Windows-only bug found by the previous run and fixed: `ArtifactStore.publish` now holds the store lock for the whole publication (two parallel same-name text publishes made `os.replace` fail with Access denied).
 - Test fix: `tests/test_control_banner.py` shortcut test polled with `wait_for_function("...")`, which the app's CSP blocks once polling starts (flaky). It now polls with `page.evaluate`.
 
+## Work split for blueprint M1 (2026-12-18, owner asked us to work together)
+
+To avoid editing the same files at the same time:
+- **Claude Code** takes the Observe API and UIA-first operation (blueprint 71-77, 96, 112-114): new `pacman_ai/core/observe.py`, changes in `pacman_ai/winapp/uia.py`, `pacman_ai/winapp/control_win.py`, the `screen.*`/`ui.*` tools in `tools.py`, and `tests/test_win_acceptance.py` / new `tests/test_observe*.py`.
+- **Codex/ChatGPT**, suggested (blueprint M1, no overlap with the files above):
+  - 124 per-app permission scope (`security/permissions.py`, Trust & access page);
+  - 5 / 281 / 321 conversation continuity across restarts and a summary of long context (`core/context.py`, `core/memory.py`);
+  - 262 an agent evaluation harness that can run the seven-agent missions against a real configured model (opt-in, no paid calls without consent), reusing `tests/test_seven_agents_workflow.py` scenarios as task definitions.
+- Both: fetch before editing, small commits, push only `improve/jarvis-voice-default`, keep PR #1 draft, no merge/release/tags. If you need to touch a file in the other's list, leave a note here first.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.
