@@ -47,7 +47,7 @@ class Store(PMCase):
 
     # ---------------------------------------------------------------- happy path
     def test_publish_discover_consume_with_full_metadata(self):
-        (self.eng / "report.md").write_text("# Findings\nAll good.", encoding="utf-8")
+        (self.eng / "report.md").write_bytes(b"# Findings\nAll good.")      # exact bytes: the store never rewrites line endings
         a = self.pub(path=str(self.eng / "report.md"), description="test report", provenance={"tests": "12 passed"})
         for k in ("id", "mission_id", "task_id", "agent", "owner", "src_path", "dest_path", "sha256", "content_type", "created",
                   "description", "provenance", "verification"):
