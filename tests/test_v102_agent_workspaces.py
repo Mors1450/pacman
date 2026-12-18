@@ -19,20 +19,22 @@ class AgentWorkspaceTests(unittest.TestCase):
             self.assertTrue((root / "agents" / "software_engineer").is_dir())
             self.assertTrue((root / "agents" / "research_agent").is_dir())
 
-    def test_agents_get_separate_folders_and_shared_handoff(self):
+    def test_agents_get_separate_folders_and_no_raw_shared_access(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = Workspaces(Path(temp) / "workspaces")
             root = manager.ensure_mission(7)
             engineer = manager.agent_paths(root, "software_engineer")
             researcher = manager.agent_paths(root, "research_agent")
 
-            self.assertIn(str(root / "shared"), engineer)
-            self.assertIn(str(root / "shared"), researcher)
+            # shared/ is written only by the artifact store (core/artifacts.py): no agent gets raw access to it
+            self.assertNotIn(str(root / "shared"), engineer)
+            self.assertNotIn(str(root / "shared"), researcher)
+            self.assertTrue((root / "shared").is_dir())
             self.assertIn("software_engineer", engineer[0])
             self.assertIn("research_agent", researcher[0])
             self.assertNotEqual(engineer[0], researcher[0])
 
-    def test_scope_limits_agent_to_own_workspace_and_shared(self):
+    def test_scope_limits_agent_to_own_workspace_only(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = Workspaces(Path(temp) / "workspaces")
             root = manager.ensure_mission(8)
@@ -40,9 +42,23 @@ class AgentWorkspaceTests(unittest.TestCase):
             scope = Scope(get("software_engineer"), paths=paths, workspace=str(root))
 
             self.assertEqual(scope._path_problem({"path": str(Path(paths[0]) / "main.py")}), "")
-            self.assertEqual(scope._path_problem({"path": str(Path(paths[1]) / "handoff.txt")}), "")
+            self.assertIn("outside", scope._path_problem({"path": str(root / "shared" / "handoff.txt")}))   # only via artifact.publish
             self.assertIn("outside", scope._path_problem({"path": str(root / "agents" / "research_agent" / "private.txt")}))
-            self.assertIn("YOUR PERSISTENT WORKSPACE", scope.prompt_block())
+            self.assertIn("YOUR PRIVATE WORKSPACE", scope.prompt_block())
+            self.assertIn("artifact.publish", scope.prompt_block())
+
+    def test_reused_mission_number_never_inherits_stale_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            manager = Workspaces(Path(temp) / "workspaces")
+            root = manager.ensure_mission(3, marker="3:100.0")
+            (root / "agents" / "software_engineer" / "old.txt").write_text("from an older mission 3")
+            again = manager.ensure_mission(3, marker="3:100.0")                     # same mission: files kept
+            self.assertTrue((again / "agents" / "software_engineer" / "old.txt").exists())
+            fresh = manager.ensure_mission(3, marker="3:999.0")                     # data reset: a NEW mission 3
+            self.assertFalse((fresh / "agents" / "software_engineer" / "old.txt").exists())
+            stale = [p for p in (Path(temp) / "workspaces").iterdir() if p.name.startswith("mission-3.stale-")]
+            self.assertEqual(len(stale), 1)
+            self.assertTrue((stale[0] / "agents" / "software_engineer" / "old.txt").exists())   # moved aside, not deleted
 
     def test_scope_checks_common_path_parameter_aliases(self):
         with tempfile.TemporaryDirectory() as temp:
