@@ -47,6 +47,63 @@ class ProviderRouting(PMCase):
         self.assertTrue(any("RuntimeError" in item for item in app.router.last_errors))
         self.assertEqual(app.router.stats["broken_test"]["failures"], 1)
 
+    def test_specialist_agent_route_overrides_domain_route(self):
+        from pacman_ai.core.usage import attributed
+
+        app = self.make_app()
+
+        class Local(Scripted):
+            kind = "local"
+
+        general = Local(["general route"])
+        specialist = Local(["specialist route"])
+        app.router.backends = {
+            "general_test": general,
+            "engineer_test": specialist,
+            "offline": app.router.backends["offline"],
+        }
+        app.cfg.set("brain.routes", {"general": "general_test"})
+        app.cfg.set("brain.agent_routes", {"software_engineer": "engineer_test"})
+
+        with attributed("software_engineer|42"):
+            result = app.router.complete([{"role": "user", "content": "write a test"}], "system", hint="normal")
+
+        self.assertEqual(result.backend, "engineer_test")
+        self.assertEqual(result.text, "specialist route")
+        self.assertIn("your route for general tasks", result.reason)
+
+    def test_ineligible_cloud_agent_route_falls_back_to_allowed_domain_route(self):
+        from pacman_ai.core.usage import attributed
+
+        app = self.make_app()
+
+        class Local(Scripted):
+            kind = "local"
+
+        class Cloud(Scripted):
+            kind = "cloud"
+
+        local = Local(["safe local fallback"])
+        cloud = Cloud(["should not be called"])
+        app.router.backends = {
+            "local_test": local,
+            "cloud_test": cloud,
+            "offline": app.router.backends["offline"],
+        }
+        app.cfg.set("brain.routes", {"general": "local_test"})
+        app.cfg.set("brain.agent_routes", {"research_agent": "cloud_test"})
+        # Cloud inference remains opt-in: a per-agent preference cannot bypass this gate.
+        app.cfg.set("brain.mode", "auto")
+        app.cfg.set("brain.allow_paid_calls", False)
+
+        with attributed("research_agent|43"):
+            result = app.router.complete([{"role": "user", "content": "summarize this"}], "system", hint="normal")
+
+        self.assertEqual(result.backend, "local_test")
+        self.assertEqual(result.text, "safe local fallback")
+        self.assertEqual(cloud.seen, [])
+
+
     def test_provider_factories_are_registered_as_one_catalog(self):
         from pacman_ai.core.providers import default_provider_registry, ProviderRegistry
         from pacman_ai.core.brain import Backend
