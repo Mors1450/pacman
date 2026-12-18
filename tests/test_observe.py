@@ -276,3 +276,55 @@ class OcrCrop(unittest.TestCase):
         with Image.open(out) as im:
             self.assertEqual(im.size, (100, 60))
         self.assertEqual(O.crop_to_window(out, None), out)                     # unknown rectangle: unchanged
+
+
+class WatchedClicks(PMCase):
+    """Coordinate clicks: observe before, re-observe after (MOCK UIA here; the real window is in test_uia_act_win.py)."""
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+
+    def call(self, name, args):
+        from pacman_ai.ext.registry import CallContext
+        return self.app.registry.call(name, args, CallContext(AlwaysYes(), "user"))
+
+    def test_describe_change(self):
+        b = {"a|1": ("Text", "0", None, None, True), "b|2": ("CheckBox", "Option", None, "Off", True)}
+        a = {"a|1": ("Text", "1", None, None, True), "b|2": ("CheckBox", "Option", None, "On", True), "c|3": ("Button", "New", None, None, True)}
+        ch = U.describe_change(b, a, "Form", "Form")
+        self.assertIn("Text '0': text '0' -> '1'", ch)
+        self.assertIn("CheckBox 'Option': state 'Off' -> 'On'", ch)
+        self.assertIn("1 control(s) appeared, 0 disappeared", ch)
+        self.assertEqual(U.describe_change(b, None), ["the window closed"])
+        self.assertEqual(U.describe_change(b, dict(b), "Form", "Form"), [])
+
+    def test_click_reports_what_changed_or_that_nothing_did(self):
+        from pacman_ai.computer import mouse
+        states = iter([{"elements": [{"aid": "l", "rid": "1", "type": "Text", "name": "0"}]},
+                       {"window": {"title": "Form"}, "elements": [{"aid": "l", "rid": "1", "type": "Text", "name": "1"}]}])
+        clicks = []
+        with mock.patch.object(U, "element_at", lambda x, y: {"window": {"hwnd": 7, "title": "Form"}, "element": {"type": "Button", "name": "Count"}}), \
+                mock.patch.object(U, "elements", lambda h, *a: next(states)), mock.patch.object(mouse, "click", lambda *a: clicks.append(a) or "clicked left at (5, 5)"), \
+                mock.patch("ctypes.windll", mock.Mock(user32=mock.Mock(IsWindow=lambda h: True)), create=True):
+            r = self.call("mouse.click", {"x": 5, "y": 5})
+        self.assertTrue(r.ok, r.output)
+        self.assertIn("on Button 'Count'", r.output)
+        self.assertIn("afterwards: Text '0': text '0' -> '1'", r.output)
+        same = {"elements": [{"aid": "l", "rid": "1", "type": "Text", "name": "0"}]}
+        with mock.patch.object(U, "element_at", lambda x, y: {"window": {"hwnd": 7, "title": "Form"}, "element": {"type": "Button", "name": "Count"}}), \
+                mock.patch.object(U, "elements", lambda h, *a: same), mock.patch.object(mouse, "click", lambda *a: "clicked left at (5, 5)"), \
+                mock.patch("ctypes.windll", mock.Mock(user32=mock.Mock(IsWindow=lambda h: True)), create=True):
+            r = self.call("mouse.click", {"x": 5, "y": 5})
+        self.assertIn("no visible change in that window (it may still have worked)", r.output)
+
+    def test_click_by_name_refuses_when_something_else_is_there_now(self):
+        from pacman_ai.computer import mouse, uitree
+        els = uitree.build([{"role": "push button", "name": "Save", "x": 100, "y": 50, "w": 60, "h": 20, "app": "x", "states": {"showing", "enabled"}}], (1920, 1080))
+        clicks = []
+        with mock.patch.object(uitree, "available", lambda: True), mock.patch.object(uitree, "snapshot", lambda *a, **k: els), \
+                mock.patch.object(mouse, "screen_size", lambda: (1920, 1080)), mock.patch.object(mouse, "click", lambda *a: clicks.append(a)), \
+                mock.patch.object(U, "element_at", lambda x, y: {"window": {"hwnd": 7, "title": "x"}, "element": {"type": "Button", "name": "Delete all"}}):
+            r = self.call("ui.click", {"name": "Save"})
+        self.assertFalse(r.ok)
+        self.assertIn("something else is at that spot now", r.output)
+        self.assertEqual(clicks, [])

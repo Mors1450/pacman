@@ -238,6 +238,17 @@ class ThroughTheTools(PMCase, RealTestWindow):
         self.assertIn("InvokePattern", r.output)
         self.assertTrue(wait_for(lambda: self.label(hwnd) == "1", 5), self.label(hwnd))
 
+    def test_a_plain_mouse_click_is_re_observed(self):
+        hwnd, title, _p = self.start("M")
+        self.d.focus_hwnd(hwnd, title, wait=5)
+        btn = next(e for e in self.U.elements(hwnd)["elements"] if e.get("aid") == "pmCount")
+        x, y, w, h = btn["rect"]
+        r = self.call("mouse.click", {"x": x + w // 2, "y": y + h // 2})
+        self.assertTrue(r.ok, r.output)
+        self.assertIn("on Button 'Count'", r.output)
+        self.assertIn("'0' -> '1'", r.output)                          # the label's change was seen after the click
+        self.assertEqual(self.label(hwnd), "1")
+
     # the inherited RealTestWindow tests run once in the plain class; don't repeat them here
     test_observe_is_grounded_timestamped_and_hides_passwords = None
     test_invoke_is_verified_and_stays_inside_its_own_window = None
