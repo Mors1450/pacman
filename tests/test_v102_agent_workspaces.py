@@ -151,8 +151,15 @@ class AgentWorkspaceTests(unittest.TestCase):
     def test_default_root_uses_local_appdata(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(os.environ, {"LOCALAPPDATA": temp}):
+                os.environ.pop("PACMAN_HOME", None)                 # (restored by patch.dict)
                 manager = Workspaces()
                 self.assertEqual(manager.base, (Path(temp) / "PakMan" / "Workspaces").resolve())
+
+    def test_separate_data_folder_keeps_its_own_workspaces(self):
+        """Tests and portable runs (PACMAN_HOME) never write into the real %LOCALAPPDATA%\\PakMan\\Workspaces."""
+        with tempfile.TemporaryDirectory() as local, tempfile.TemporaryDirectory() as home:
+            with patch.dict(os.environ, {"LOCALAPPDATA": local, "PACMAN_HOME": home}):
+                self.assertEqual(Workspaces().base, (Path(home) / "Workspaces").resolve())
 
 
 if __name__ == "__main__":
