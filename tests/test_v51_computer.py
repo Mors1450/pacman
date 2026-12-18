@@ -261,6 +261,10 @@ class UiTools(PMCase):
         orig = (uitree.available, uitree.snapshot, mouse.click, mouse.screen_size)
         uitree.available, uitree.snapshot = (lambda: True), (lambda *a, **k: els)
         mouse.click, mouse.screen_size = (lambda x, y, b=1, d=False: clicks.append((x, y, b, d))), (lambda: (1920, 1080))
+        from pacman_ai.winapp import uia
+        orig_at = uia.element_at                      # the click is checked against what is REALLY at that point: here the fake Save
+        uia.element_at = lambda x, y: {"window": {}, "element": {"type": "Button", "name": "Save"}}
+        self.addCleanup(setattr, uia, "element_at", orig_at)
         try:
             from base import AlwaysYes
             from pacman_ai.ext.registry import CallContext

@@ -785,7 +785,8 @@ class Engine(PMCase):
     def test_calendar_and_schedule_events_from_existing_jobs(self):
         got = []
         self.ev.subscribe("*", got.append)
-        self.app.calendar.due_alerts = lambda: [{"summary": "Standup", "start": time.time() + 600, "uid": "u1", "location": ""}]
+        start = time.time() + 600                                              # ONE occurrence (recomputing it per call could
+        self.app.calendar.due_alerts = lambda: [{"summary": "Standup", "start": start, "uid": "u1", "location": ""}]   # cross a second)
         self.app._on_calendar_job({})
         self.app._on_calendar_job({})                                          # same occurrence: once
         jid = self.app.scheduler.add("tea time", "event", f"at:{time.time() - 1}", {"note": "x"})
