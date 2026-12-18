@@ -222,15 +222,17 @@ class Evolve(PMCase):
         self.assertEqual(len(app.evolve.queue()), 1)
         self.assertEqual(self.applied, [])
 
-    def test_default_auto_apply_requires_clean_small_tested_patch(self):
+    def test_default_is_review_first_nothing_applied_by_itself(self):
+        """Owner decision 2026-12-18: self-improvement code changes wait for approval unless auto-apply is switched on."""
         app = self.make_app()
         self._traceback_mistake(app)
-        self.assertTrue(app.cfg.get("evolve.auto_apply"))
+        self.assertFalse(app.cfg.get("evolve.auto_apply"))
         app.improver.propose = lambda goal, target: self._fake_prop(app, target)
         app.improver.evaluate = lambda prop: (True, "unit tests PASSED")
         app.improver.apply = lambda pid: self.applied.append(pid) or "applied"
-        app.evolve.run_once()
-        self.assertEqual(len(self.applied), 1)
+        r = app.evolve.run_once()
+        self.assertEqual(self.applied, [])
+        self.assertIn("waiting for your OK", r["code"])
 
     def test_auto_apply_only_when_enabled_and_clean(self):
         app = self.make_app()
@@ -445,5 +447,10 @@ class SelfTestHarness(PMCase):
         self.assertIn("run_tests.py", build)
         for needle in ("e2e.ps1", "windows-test-results", "Pakman-Setup"):
             self.assertIn(needle, wf)
+        import re as _re                                    # a release needs BOTH the installer job and the full suite (owner decision 2026-12-18)
+        pub = wf[wf.index("\n  publish:"):]
+        self.assertRegex(pub, r"needs:\s*\[build,\s*full-suite\]")
+        self.assertIn("action-gh-release", pub)
+        self.assertNotIn("action-gh-release", wf[:wf.index("\n  publish:")])           # nothing publishes before that
         for needle in ("clean install", "Start Menu shortcut", "desktop shortcut", "upgrade over an older version keeps data", "uninstall removes", "--selftest", "first launch"):
             self.assertIn(needle, e2e)

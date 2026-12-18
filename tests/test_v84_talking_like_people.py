@@ -65,6 +65,7 @@ class AutoBrain(unittest.TestCase):
         import os
         os.environ.pop("PACMAN_NO_AUTODOWNLOAD", None)
         app, g, calls = self.make()
+        app.cfg.set("brain.auto_download", True)               # only after the user switched it on (default off: owner decision 2026-12-18)
         g._env = (__import__("time").time(), {"ollama_running": True, "has_recommended": False, "recommended": "llama3.1:8b", "models": []})
         self.assertIn("llama3.1:8b", g.auto_brain())
         self.assertEqual(calls, [{"action": "pull", "model": "llama3.1:8b"}])
@@ -74,6 +75,7 @@ class AutoBrain(unittest.TestCase):
     def test_respects_choice_switch_and_ci(self):
         import os
         app, g, calls = self.make()
+        app.cfg.set("brain.auto_download", True)
         g._env = (__import__("time").time(), {"ollama_running": True, "has_recommended": True, "recommended": "llama3.1:8b", "models": []})
         self.assertEqual(g.auto_brain(), "nothing to do")
         g._env = (__import__("time").time(), {"ollama_running": True, "has_recommended": False, "recommended": "llama3.1:8b", "models": []})
@@ -83,7 +85,60 @@ class AutoBrain(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+class SafeFirstRun(unittest.TestCase):
+    """Owner decision 2026-12-18: first launch never switches on 'autonomous'; older installs that got it automatically are reset."""
+    def _app(self):
+        from base import PMCase
+        class T(PMCase):
+            def runTest(self): pass
+        t = T(); t.setUp(); self.addCleanup(t.tearDown)
+        return t.make_app()
+
+    def test_windows_defaults_keep_balanced_autonomy(self):
+        from pacman_ai.winapp.platform import apply_windows_defaults
+        app = self._app()
+        done = apply_windows_defaults(app.cfg, drives=["C:\\", "D:\\"])
+        self.assertTrue(done)
+        self.assertEqual(app.cfg.get("security.autonomy"), "balanced")
+        self.assertTrue(any(r.startswith("D:") for r in app.cfg.get("security.fs_roots")))
+        self.assertTrue(app.cfg.get("security.protected_paths"))
+        self.assertEqual(apply_windows_defaults(app.cfg, drives=["Z:\\"]), [])          # once only
+
+    def test_older_automatic_freedom_is_reset_once(self):
+        from pacman_ai.winapp.platform import reset_unrequested_freedom
+        app = self._app()
+        app.cfg.set("app.freedom_v4", True)                                             # what older versions did by themselves
+        app.cfg.set("security.autonomy", "autonomous")
+        app.cfg.set("brain.auto_download", True)
+        app.cfg.set("evolve.auto_apply", True)
+        done = reset_unrequested_freedom(app.cfg)
+        self.assertEqual(len(done), 3)
+        self.assertEqual((app.cfg.get("security.autonomy"), app.cfg.get("brain.auto_download"), app.cfg.get("evolve.auto_apply")),
+                         ("balanced", False, False))
+        app.cfg.set("security.autonomy", "autonomous")                                  # the user chooses it again later: kept
+        self.assertEqual(reset_unrequested_freedom(app.cfg), [])
+        self.assertEqual(app.cfg.get("security.autonomy"), "autonomous")
+
+    def test_first_run_does_not_switch_on_autonomous(self):
+        from pacman_ai.winapp import platform as P
+        app = self._app()
+        P.first_run(app.cfg, home=__import__("pathlib").Path(__import__("tempfile").mkdtemp()))
+        self.assertNotEqual(app.cfg.get("security.autonomy"), "autonomous")
+
+    def test_model_download_needs_consent(self):
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        app = self._app()
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        g._env = (__import__("time").time(), {"ollama_running": True, "has_recommended": False, "recommended": "qwen3:8b", "models": []})
+        pulls = []
+        g.ollama_action = lambda b: pulls.append(b) or {"ok": True}
+        self.assertEqual(g.auto_brain(), "skipped")
+        self.assertEqual(pulls, [])
+
+
 class Freedom(unittest.TestCase):
+    """'Autonomous' still exists as an explicit opt-in (Settings > Security > Autonomy / apply_freedom)."""
     def test_more_room_but_risky_things_still_ask(self):
         from base import PMCase
         class T(PMCase):
