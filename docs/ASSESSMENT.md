@@ -144,7 +144,7 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
 - **v4.2.x (M1: every desktop input re-observed, 2026-12-18)**: blueprint 77 and 112 -> EXISTS.
   - Clicks, drags and scrolls read the window before and after, and report what visibly changed. "No visible change" is never reported as success.
   - A click by name is refused if another control is now at that spot.
-  - Evidence: CI-Windows `desktop-acceptance` job at 2cad291: a real mouse click on the test window saw its label change. The full CI run on that commit failed on 2 mission tests after Codex's stricter workspace grants; Codex fixed the tests in 5c18088, and the run that re-checks it is noted in the handoff.
+  - Evidence: CI-Windows `desktop-acceptance` job at 2cad291: a real mouse click on the test window saw its label change. Codex's stricter workspace grants broke 2 mission tests; Codex fixed them in 5c18088. Three more CI-only failures were then fixed in 69971a4: a unit test whose click point had real content behind it, a calendar test that could cross a second, and an audit tail that parsed too much. CI-Windows at 69971a4 (run 50377863059): full suite, installer build and e2e, and `desktop-acceptance` all green.
 - **v4.2.x (M1: UI verification + window-only OCR, 2026-12-18)**: blueprint 73 -> EXISTS; progress on 77 and 112.
   - Missions can verify a UI postcondition: `verify` kind `ui`, read from a fresh UIA observation. Private or unreadable windows count as 'unverified', never 'passed'.
   - `app.type` / `app.key` report which window is in front afterwards.
