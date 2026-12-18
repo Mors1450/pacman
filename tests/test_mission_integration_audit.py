@@ -193,3 +193,21 @@ class ControlCenterReflectsRecords(_Base):
         pub = {x["name"]: x for x in d["software_engineer"]["published"]}
         self.assertEqual(pub["x.txt"]["verification"], "failed")
         self.assertEqual(pub["y.txt"]["status"], "tampered")
+
+
+class OnlyTheNeededAgents(_Base):
+    """Blueprint 259: a trivial request never starts the whole team."""
+    def test_plain_request_starts_no_mission_and_a_one_step_mission_wakes_one_agent(self):
+        m = self.model({"research_agent": [{"final": "done"}]})
+        before = self.app.db.one("SELECT COUNT(*) AS n FROM op_missions")["n"]
+        self.app.orchestrator.run("what time is it", source="user")                # ordinary request: no mission, no specialists
+        self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM op_missions")["n"], before)
+        self.assertEqual({r for r, _ in m.calls} & {"research_agent", "software_engineer", "windows_operator", "intelligence_analyst",
+                                                   "memory_context", "verification_agent"}, set())
+        plan = self.app.opmissions.propose("look up the weather", specialist="research_agent")   # no usable plan -> ONE delegated step
+        self.assertEqual(len(plan), 1)
+        rt = self.app.opmissions
+        mid = rt.create("weather", plan, specialist="research_agent", interactive=False, start=True)
+        self.assertEqual(rt.wait(mid, 20), "completed")
+        self.assertEqual({r for r, _ in m.calls if r != "other"}, {"research_agent"})
+        self.assertEqual(len(rt.get(mid)["steps"]), 1)

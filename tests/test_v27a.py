@@ -121,6 +121,18 @@ class DocWriter(PMCase):
         with self.assertRaises(ValueError):
             docwriter.create("/tmp/x.exe", "a")
 
+    def test_markdown_text_and_csv_are_written_exactly(self):
+        """Blueprint 349: the plain formats, read back through the real doc.read tool."""
+        d = tempfile.mkdtemp(dir=tempfile.gettempdir()); self.addCleanup(__import__("shutil").rmtree, d, True)
+        app = self.make_app()
+        ctx = CallContext(approver=AlwaysYes())
+        for name, content, want in (("n.md", "- one\n- two", "# Notes\n\n- one\n- two"), ("n.txt", "plain é text", "plain é text"),
+                                    ("t.csv", "a,b\n1,2\n", "a,b\n1,2\n")):
+            p = os.path.join(d, name)
+            docwriter.create(p, content, "Notes")
+            self.assertEqual(Path(p).read_text(encoding="utf-8"), want, name)
+            self.assertTrue(app.registry.call("doc.read", {"path": p}, ctx).ok, name)
+
 
 class Offline(unittest.TestCase):
     def test_intents(self):
