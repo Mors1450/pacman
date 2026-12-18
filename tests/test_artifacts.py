@@ -12,6 +12,9 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import pacman_ai.core.artifacts as artifact_module
 
 from base import PMCase
 
@@ -162,6 +165,14 @@ class Store(PMCase):
         self.assertEqual(safe_name("..\\..\\evil.txt"), "evil.txt")
         self.assertEqual(safe_name("con.txt"), "_con.txt")
         self.assertEqual(safe_name("a<b>:c?.txt"), "a_b_c_.txt")
+
+    def test_artifact_boundary_fails_closed_when_metadata_cannot_be_read(self):
+        with patch("pacman_ai.core.artifacts.os.lstat", side_effect=PermissionError("access denied")):
+            self.assertTrue(artifact_module._is_reparse(Path("uninspectable-artifact-boundary")))
+
+    def test_missing_artifact_path_is_not_misclassified_as_a_reparse_point(self):
+        with patch("pacman_ai.core.artifacts.os.lstat", side_effect=FileNotFoundError("not found")):
+            self.assertFalse(artifact_module._is_reparse(Path("missing-artifact-path")))
 
     # ---------------------------------------------------------------- integrity
     def test_artifact_reader_rejects_reparse_point_in_artifact_tree(self):
