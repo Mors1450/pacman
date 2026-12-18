@@ -11,6 +11,7 @@ stale files: the old folder is moved aside.
 from __future__ import annotations
 
 import os
+import stat
 from pathlib import Path
 
 from .agent_team import ROLE_BY_ID
@@ -21,8 +22,20 @@ class Workspaces:
 
     @staticmethod
     def _is_link_like(path: Path) -> bool:
-        """Reject symlinks and Windows junctions at isolation boundaries."""
-        if path.is_symlink():
+        """Reject symlinks and every Windows reparse point at isolation boundaries."""
+        try:
+            info = os.lstat(path)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            # If an isolation boundary cannot be inspected, fail closed.
+            return True
+        if stat.S_ISLNK(info.st_mode):
+            return True
+        # Junctions, mount points and other Windows reparse points are not always
+        # reported as ordinary symlinks. Reject the whole reparse-point class.
+        attrs = getattr(info, "st_file_attributes", 0)
+        if attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400):
             return True
         is_junction = getattr(path, "is_junction", None)
         if callable(is_junction):
