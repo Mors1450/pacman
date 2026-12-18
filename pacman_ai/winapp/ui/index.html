@@ -467,7 +467,9 @@
 
     <section id="tab-settings" class="tabpane">
       <h2>Settings</h2>
-      <div class="grid">
+      <div class="row"><input id="set-q" type="search" placeholder="Find a setting (e.g. microphone, budget, startup, password)" aria-label="Find a setting"><span id="set-count" class="small dim"></span></div>
+      <div id="set-elsewhere" class="small dim" hidden></div>
+      <div class="grid" id="set-grid">
         <div class="card"><h3>Vault (passwords &amp; API keys)</h3><div id="vault-state" class="small dim"></div>
           <label>Master password (8+ characters)<input id="vault-pw" type="password" autocomplete="off"></label>
           <label class="check"><input id="vault-remember" type="checkbox"> Remember on this PC (Windows protects it for your account only)</label>

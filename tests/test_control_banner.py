@@ -156,5 +156,47 @@ class ActivityFilters(PMCase):
             b.close()
 
 
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class SettingsSearch(PMCase):
+    def test_find_a_setting(self):
+        from pacman_ai.interface.hud import HudServer
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        app.voice = None
+        hud = HudServer(app, port=0)
+        hud.start()
+        self.addCleanup(hud.stop)
+        GuiApi(app, hud, on_quit=lambda: None)
+        with sync_playwright() as pw:
+            try:
+                b = pw.chromium.launch()
+            except Exception as e:  # noqa: BLE001
+                self.skipTest("Chromium is not available: %s" % str(e)[:80])
+            ctx = b.new_context(viewport={"width": 1273, "height": 900})
+            ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+            page = ctx.new_page()
+            errs = []
+            page.on("pageerror", lambda e: errs.append(str(e)))
+            page.goto(f"http://127.0.0.1:{hud.port}/app")
+            page.wait_for_selector("#jv-ask")
+            page.evaluate("document.querySelector('[data-tab=settings]').click()")
+            page.wait_for_selector("#set-q")
+            total = page.locator("#set-grid > .card").count()
+            page.fill("#set-q", "vault")
+            visible = page.locator("#set-grid > .card:not([hidden])")
+            self.assertGreaterEqual(visible.count(), 1)
+            self.assertLess(visible.count(), total)
+            self.assertIn("vault", visible.first.inner_text().lower())
+            page.fill("#set-q", "microphone")
+            self.assertTrue(page.locator("#set-elsewhere").is_visible())
+            page.locator("#set-elsewhere button", has_text="Voice & audio").click()
+            page.wait_for_selector("#tab-voice.on", timeout=5000)
+            page.evaluate("document.querySelector('[data-tab=settings]').click()")
+            page.fill("#set-q", "")
+            self.assertEqual(page.locator("#set-grid > .card:not([hidden])").count(), total)
+            self.assertEqual(errs, [])
+            b.close()
+
+
 if __name__ == "__main__":
     unittest.main()

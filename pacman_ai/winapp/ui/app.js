@@ -421,6 +421,17 @@ async function poll(){
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
 }
+// ---- Settings search (blueprint 529): hide cards that don't mention the words; point to other pages that have them
+const SET_ELSEWHERE=[['voice','Voice & audio: microphone, speakers, wake word, voice, speed'],['ai','AI model: providers, API keys, models, budget, agent models, routing'],
+  ['security','Security: permissions, trust, safe mode, alerts'],['evolve','Self-improvement: learning, traces, auto-apply'],['health','System: startup apps, checkup, benchmark']];
+function settingsSearch(){ const q=$('set-q').value.trim().toLowerCase(); let shown=0, all=0;
+  for(const c of document.querySelectorAll('#set-grid > .card')){ all++; const hit=!q || c.textContent.toLowerCase().includes(q) ||
+      [...c.querySelectorAll('input,select')].some(i=>(i.id||'').toLowerCase().includes(q)); c.hidden=!hit; if(hit) shown++ }
+  $('set-count').textContent=q?(shown+' of '+all+' sections'):'';
+  const box=$('set-elsewhere'); clear(box); const other=q?SET_ELSEWHERE.filter(([,t])=>t.toLowerCase().includes(q)):[]; box.hidden=!other.length;
+  if(other.length){ box.append(el('span',null,'Also on: ')); for(const [tab,t] of other){ const b=el('button','ghost mini',t.split(':')[0]); b.onclick=()=>{ const x=document.querySelector('.tab[data-tab='+tab+']'); if(x) x.click() }; box.append(b) } } }
+$('set-q').addEventListener('input',settingsSearch);
+
 // ---- keyboard shortcuts (blueprint 530): work from any page; plain keys are never taken from text boxes
 function kbHelp(show){ const h=$('kb-help'); if(!h) return; h.hidden=(show===undefined)?!h.hidden:!show; if(!h.hidden) $('kb-help-close').focus() }
 document.addEventListener('keydown',e=>{
