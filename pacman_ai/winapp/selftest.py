@@ -69,7 +69,7 @@ def _wav_pcm16k(path: Path) -> bytes:
     return Resampler(rate, 16000).feed(data) if rate != 16000 else data
 
 
-def _synth_piper(text: str, out: Path) -> tuple[bool, str]:
+def _synth_piper(text: str, out: Path, extra: list | None = None) -> tuple[bool, str]:
     from . import platform as P
     from ..interface.voice import piper_config
     exe = P.bundled_piper()
@@ -80,7 +80,7 @@ def _synth_piper(text: str, out: Path) -> tuple[bool, str]:
     model = str(rank([str(v) for v in voices])[0])                 # the voice Pakman speaks with by default (British first)
     _synth_piper.model = model
     conf = piper_config(model)
-    cmd = [exe, "--model", model] + (["--config", conf] if conf else []) + ["--output_file", str(out)]
+    cmd = [exe, "--model", model] + (["--config", conf] if conf else []) + list(extra or []) + ["--output_file", str(out)]
     r = subprocess.run(cmd, input=text.encode(), capture_output=True, timeout=120)
     ok = out.exists() and out.stat().st_size > 2000
     return ok, "" if ok else (r.stderr.decode(errors="ignore")[-200:] or "no audio produced")
@@ -285,6 +285,18 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
             return PASS, f"the default voice is {vid} (British English, from its own settings file)"
         return FAIL, f"the default voice is {vid} ({loc or 'unknown accent'}), not the British {DEFAULT_VOICE}"
     _run(results, "spoken responses: the default voice is British English", british)
+
+    def delivery():                         # the exact flags an 'urgent' delivery adds are accepted by the bundled Piper and make audio
+        from ..interface.voiceprofile import PROFILES, voice_inference
+        model = getattr(_synth_piper, "model", "")
+        if not model:
+            return SKIP, "no Piper voice ran"
+        dv, out = PROFILES["urgent"], tmp / "urgent.wav"
+        ok, why = _synth_piper("Warning. The backup failed.", out, ["--length_scale", f"{1 / dv.speed:.2f}", "--sentence_silence",
+                                                                    f"{0.14 * dv.pause:g}", "--noise_scale",
+                                                                    f"{voice_inference(model).get('noise_scale', 0.667) * dv.expressive:.3f}"])
+        return (PASS, f"urgent delivery rendered {out.stat().st_size} bytes") if ok else (FAIL, why)
+    _run(results, "spoken responses: delivery profiles render with the bundled Piper", delivery)
 
     def sapi():
         if sys.platform != "win32":
