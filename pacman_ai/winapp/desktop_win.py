@@ -210,7 +210,13 @@ def foreground() -> int:
 
 def focus(title: str, wait: float = 2.0) -> str:
     """Bring the window to the front and CHECK it is the active window (Windows may refuse; then say so)."""
-    h = _find(title)
+    return focus_hwnd(_find(title), title, wait)
+
+
+def focus_hwnd(h: int, title: str = "", wait: float = 2.0) -> str:
+    """focus() for an exact window handle (no title matching)."""
+    _need_windows()
+    title = title or str(h)
     u = ctypes.windll.user32
     if u.IsIconic(h):
         u.ShowWindow(h, 9)                                    # SW_RESTORE only when minimised (keeps a maximised window maximised)

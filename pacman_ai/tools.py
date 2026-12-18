@@ -212,13 +212,27 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("app.windows", "List open windows", {}, lambda: apps.list_windows(), 0)
     T("app.focus", "Bring a window to the front", {"title": "window title text"}, lambda title: apps.focus(title), 1)
     T("app.close", "Ask a window to close", {"title": "window title text"}, lambda title: apps.close(title), 2)
-    T("app.type", "Type text into the focused window", {"text": "text to type"}, lambda text: apps.type_text(text), 2)
+    def _into(window):
+        """Keyboard input bound to a window: bring exactly that window to the front and check it, or refuse (nothing is typed)."""
+        if not str(window or "").strip():
+            return ""
+        from .winapp import desktop_win
+        h = _target_window(window)
+        title = next((t for hh, t in desktop_win._windows() if hh == h), str(window))
+        desktop_win.focus_hwnd(h, title, wait=5)
+        return f" (into '{title}', checked in front)"
+
+    T("app.type", "Type text into a window: give `window` (title) to bind the typing to it - Pakman brings it to the front and checks "
+      "first, and stops if another window comes forward; without it, into whatever window is active", {"text": "text to type", "window?": "window title"},
+      lambda text, window="": (lambda w: apps.type_text(text) + w)(_into(window)), 2)
     T("dialog.file", "Fill the Save As / Open dialog that's in front with a file path and press Save/Open; checks the result (never answers 'replace?')",
       {"path": "full file path", "mode?": "save (default) or open"},
       lambda path, mode="save": __import__("pacman_ai.winapp.filedialog", fromlist=["fill"]).fill(path, mode),
       lambda a: read_risk()(a) if str(a.get("mode", "save")).lower().startswith("o") else
       (lambda w: (max(2, w[0]), w[1] or "save a file through the dialog"))(write_risk("path")(a)))
-    T("app.key", "Press a key combo in the focused window", {"combo": "e.g. ctrl+s, Return, alt+Tab"}, lambda combo: apps.press_key(combo), 2)
+    T("app.key", "Press a key combo in a window (give `window` to bind it to that window; otherwise the active one)",
+      {"combo": "e.g. ctrl+s, Return, alt+Tab", "window?": "window title"},
+      lambda combo, window="": (lambda w: apps.press_key(combo) + w)(_into(window)), 2)
     T("app.click", "Click at screen coordinates", {"x": "x", "y": "y", "button?": "1 left,2 middle,3 right"},
       lambda x, y, button=1: apps.click(_num(x, 0, int), _num(y, 0, int), _num(button, 1, int)), 2)
 
