@@ -42,7 +42,7 @@ class RealDialog(unittest.TestCase):
         title = f"Pakman test {os.getpid()}"
         ps = ("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show("
               "'The code execution cannot proceed because MSVCP140.dll was not found.', '" + title + "')")
-        proc = subprocess.Popen(["powershell", "-NoProfile", "-Command", ps])
+        proc = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command", ps])
         self.addCleanup(proc.kill)
         from pacman_ai.winapp import desktop_win as d
         out, end = "", time.time() + 25

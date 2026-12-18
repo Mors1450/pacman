@@ -15,6 +15,24 @@ $AE = [System.Windows.Automation.AutomationElement]
 $w = $AE::FromHandle([PED.W]::GetForegroundWindow())
 $ct = { param($t) New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::$t) }
 $texts = @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, (& $ct 'Text')) | Select-Object -First 30 | ForEach-Object { [string]$_.Current.Name })
+# Classic dialogs (MessageBox, #32770): the message is a Win32 'Static' child; read it directly too, UIA doesn't always expose it
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class PakmanDlgText {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  public static string[] Statics(IntPtr parent) {
+    var list = new List<string>();
+    EnumChildWindows(parent, (h, l) => { var c = new StringBuilder(64); GetClassName(h, c, 64);
+      if (c.ToString() == "Static" && list.Count < 30) { var t = new StringBuilder(2048); GetWindowText(h, t, 2048); if (t.Length > 0) list.Add(t.ToString()); }
+      return true; }, IntPtr.Zero);
+    return list.ToArray(); }
+}
+'@
+$texts += @([PakmanDlgText]::Statics([PakmanDlgText]::GetForegroundWindow()))
 $buttons = @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, (& $ct 'Button')) | Select-Object -First 12 | ForEach-Object { [string]$_.Current.Name })
 @{ title = [string]$w.Current.Name; cls = [string]$w.Current.ClassName; process = [int]$w.Current.ProcessId; texts = $texts; buttons = $buttons } | ConvertTo-Json -Compress -Depth 3
 """
@@ -87,7 +105,7 @@ def explain_windows_error(text: str) -> tuple[str, str] | None:
 
 def describe(d: dict) -> str:
     title = " ".join(str(d.get("title") or "").split())[:100]
-    texts = [" ".join(str(t).split()) for t in (d.get("texts") or []) if str(t).strip()]
+    texts = list(dict.fromkeys(" ".join(str(t).split()) for t in (d.get("texts") or []) if str(t).strip()))   # UIA + Win32 may both see it
     message = " ".join(t for t in texts if t and t != title)[:600]
     buttons = [b for b in (d.get("buttons") or []) if b and b.lower() not in ("close", "minimize", "maximize")][:6]
     if not (message or title):

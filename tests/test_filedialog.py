@@ -36,47 +36,39 @@ class Explain(unittest.TestCase):
                 F.check_path(os.path.join(d, "a.txt"), "open")
 
 
-@unittest.skipUnless(os.name == "nt", "fills a real Notepad Save As dialog")
+@unittest.skipUnless(os.name == "nt", "fills a real Windows Save As dialog")
 class RealSaveAs(unittest.TestCase):
-    def test_notepad_save_as(self):
-        import ctypes
+    """A real common Save dialog (the same IFileSaveDialog apps use), opened by a helper PowerShell process that then writes
+    to whatever path the dialog returns - so 'checked on disk' proves the path went through the real dialog."""
+    def test_real_save_dialog(self):
         import shutil
         from pacman_ai.winapp import desktop_win as d
         tmp = tempfile.mkdtemp(prefix="pakman dialog ")
         self.addCleanup(shutil.rmtree, tmp, True)
-        name = f"pakman-dialog-src-{os.getpid()}.txt"
-        src, target = os.path.join(tmp, name), os.path.join(tmp, f"pakman dialog saved {os.getpid()}.txt")
-        with open(src, "w", encoding="utf-8") as f:
-            f.write("dialog test")
-        d.open_app("notepad", src)
-        hwnd, end = 0, time.time() + 20
-        while time.time() < end and not hwnd:
-            hwnd = next((h for h, t in d._windows() if name.lower() in t.lower()), 0)
-            time.sleep(0.2)
-        self.assertTrue(hwnd, "Notepad didn't open")
-        pid = ctypes.c_ulong()
-        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        self.addCleanup(subprocess.run, ["taskkill", "/PID", str(pid.value), "/F"], capture_output=True)
-        def dialog_in_front():
-            buf = ctypes.create_unicode_buffer(64)
-            ctypes.windll.user32.GetClassNameW(ctypes.windll.user32.GetForegroundWindow(), buf, 64)
-            return buf.value == "#32770"
-        opened = False
-        for _attempt in range(3):                                                # a just-opened Notepad can miss the first shortcut
-            self.assertIn("checked", d.focus(name, wait=5))
-            time.sleep(1.0)
-            d.press_key("ctrl+shift+s")                                          # Save As
-            end = time.time() + 6
-            while time.time() < end and not dialog_in_front():
-                time.sleep(0.2)
-            if dialog_in_front():
-                opened = True
+        title = f"Pakman save test {os.getpid()}"
+        target = os.path.join(tmp, f"pakman dialog saved {os.getpid()}.txt")
+        ps = ("Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.SaveFileDialog; "
+              f"$d.Title = '{title}'; $d.Filter = 'Text|*.txt|All|*.*'; "
+              "if ($d.ShowDialog() -eq 'OK') { Set-Content -LiteralPath $d.FileName -Value 'dialog test' -Encoding UTF8; 'SAVED ' + $d.FileName }")
+        proc = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-Command", ps], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        out, end = "", time.time() + 30
+        while time.time() < end:
+            time.sleep(0.5)
+            if not any(title in t for _h, t in d._windows()):
+                continue
+            try:
+                d.focus(title, wait=3)                      # a dialog opened by a background process may not be in front yet
+            except Exception:  # noqa: BLE001
+                pass
+            out = F.fill(target, "save")
+            if "isn't a Save/Open dialog" not in out:
                 break
-        self.assertTrue(opened, "Notepad's Save As dialog didn't open")
-        out = F.fill(target, "save")
         self.assertIn("checked on disk", out)
+        stdout, _ = proc.communicate(timeout=15)
+        self.assertIn("SAVED " + target, stdout)
         with open(target, encoding="utf-8-sig") as f:
-            self.assertEqual(f.read(), "dialog test")
+            self.assertEqual(f.read().strip(), "dialog test")
 
 
 if __name__ == "__main__":
