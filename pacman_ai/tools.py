@@ -1703,6 +1703,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda: __import__("pacman_ai.core.briefing", fromlist=["build"]).build(app)[1], 0)
     T("briefing.evening", "Evening wrap-up: what got done today, what still needs me, and what's on tomorrow", {},
       lambda: __import__("pacman_ai.core.evening", fromlist=["build"]).build(app)[1], 0)
+    T("system.workers", "Are Pakman's own background workers running (security monitor, automation, event delivery)? Includes watchdog restarts", {},
+      lambda: "\n".join(f"{w['worker']}: {w['state']}" + (f" ({w['restarts_last_hour']} restart(s) in the last hour)" if w["restarts_last_hour"] else "")
+                         for w in app.watchdog.status()) if getattr(app, "watchdog", None) else "The watchdog starts with Pakman's background services.", 0)
     T("status.overview", "Overall Pakman status", {}, lambda: json.dumps(app.status_dict(), indent=1, default=str)[:3500], 0)
 
     # ============================================================ CONNECTORS + EVENTS (ext/connectors/setup.py, automation/eventrules.py)

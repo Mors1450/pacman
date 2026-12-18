@@ -160,7 +160,8 @@ class SecurityCenter:
         if self._thread and self._thread.is_alive():
             return
         self.sampler.sample()                                 # prime the CPU/net deltas
-        self._owner_lock = try_lock("security")
+        if self._owner_lock is None:                          # a watchdog restart keeps the lock this process already holds
+            self._owner_lock = try_lock("security")
         self.owner = self._owner_lock is not None
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, name="security-center", daemon=True)

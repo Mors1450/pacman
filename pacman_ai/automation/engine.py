@@ -33,7 +33,8 @@ class AutomationEngine:
         """Returns False if another Pakman process (e.g. the daemon) already runs the automation."""
         if self._thread and self._thread.is_alive():
             return True
-        self._lock = try_lock("automation")
+        if getattr(self, "_lock", None) is None:          # a watchdog restart keeps the lock this process already holds
+            self._lock = try_lock("automation")
         if self._lock is None:
             return False
         self._stop.clear()

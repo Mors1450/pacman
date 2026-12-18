@@ -579,8 +579,13 @@ class PacMan:
         self.activity.start()                # no-op unless you turned activity tracking on
         if security:
             self.evolve.start()              # the standing job: keep finding and fixing what's weak, and keep learning
+        from .core import watchdog
+        self.watchdog = watchdog.attach(self)
+        self.watchdog.start()                # restarts a background worker that crashed (and says so)
 
     def stop_services(self) -> None:
+        if getattr(self, "watchdog", None):
+            self.watchdog.stop()
         self.events.stop()
         self.evolve.stop()
         self.presence.stop()
