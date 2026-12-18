@@ -49,8 +49,13 @@ def _is_reparse(p: Path) -> bool:
     """Symlink, Windows junction or any other reparse point."""
     try:
         st = os.lstat(p)
-    except OSError:
+    except FileNotFoundError:
+        # A genuinely absent path is handled by the caller's existence/type check.
         return False
+    except OSError:
+        # Permission errors and other inspection failures must never make an
+        # isolation boundary look safe. Match core.workspaces._is_link_like().
+        return True
     if stat.S_ISLNK(st.st_mode):
         return True
     attrs = getattr(st, "st_file_attributes", 0)
