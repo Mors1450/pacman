@@ -17,13 +17,16 @@ NCSI_URL = "http://www.msftconnecttest.com/connecttest.txt"
 NCSI_TEXT = "Microsoft Connect Test"
 
 ADAPTERS_PS = r"""
-$cfg = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.NetAdapter.Status -eq 'Up' })
-$out = foreach ($c in $cfg) {
-  @{ name = [string]$c.InterfaceAlias; desc = [string]$c.InterfaceDescription;
-     ipv4 = @($c.IPv4Address | ForEach-Object { [string]$_.IPAddress });
-     gateway = @($c.IPv4DefaultGateway | ForEach-Object { [string]$_.NextHop });
-     dns = @($c.DNSServer | Where-Object { $_.AddressFamily -eq 2 } | ForEach-Object { $_.ServerAddresses } | ForEach-Object { [string]$_ });
-     speed = [string]$c.NetAdapter.LinkSpeed; media = [string]$c.NetAdapter.PhysicalMediaType }
+# Get-NetIPConfiguration is avoided on purpose: on some PCs (several virtual adapters) it throws
+# "Cannot convert System.Object[] to CimInstance" while filling NetAdapter. The same facts come from the underlying cmdlets.
+$ups = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })
+$out = foreach ($a in $ups) {
+  $i = [int]$a.ifIndex
+  @{ name = [string]$a.Name; desc = [string]$a.InterfaceDescription;
+     ipv4 = @(Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.IPAddress });
+     gateway = @(Get-NetRoute -InterfaceIndex $i -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.NextHop });
+     dns = @(Get-DnsClientServerAddress -InterfaceIndex $i -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { $_.ServerAddresses } | ForEach-Object { [string]$_ });
+     speed = [string]$a.LinkSpeed; media = [string]$a.PhysicalMediaType }
 }
 @{ up = @($out); down = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Up' } |
      ForEach-Object { [string]$_.Name }) } | ConvertTo-Json -Compress -Depth 4

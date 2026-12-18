@@ -16,10 +16,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor, wait
 
 NEIGHBORS_PS = r"""
-$cfg = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.NetAdapter.Status -eq 'Up' -and $_.IPv4DefaultGateway })
-$nets = foreach ($c in $cfg) { foreach ($a in @($c.IPv4Address)) {
-  @{ alias = [string]$c.InterfaceAlias; index = [int]$c.InterfaceIndex; ip = [string]$a.IPAddress; prefix = [int]$a.PrefixLength;
-     gateway = [string](@($c.IPv4DefaultGateway)[0].NextHop); mac = [string]$c.NetAdapter.MacAddress } } }
+# Not Get-NetIPConfiguration: it throws on some PCs with several virtual adapters (see winapp/netdiag.py)
+$nets = foreach ($ad in @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })) {
+  $i = [int]$ad.ifIndex
+  $gw = @(Get-NetRoute -InterfaceIndex $i -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)
+  if (-not $gw.Count) { continue }
+  foreach ($a in @(Get-NetIPAddress -InterfaceIndex $i -AddressFamily IPv4 -ErrorAction SilentlyContinue)) {
+    @{ alias = [string]$ad.Name; index = $i; ip = [string]$a.IPAddress; prefix = [int]$a.PrefixLength;
+       gateway = [string]$gw[0].NextHop; mac = [string]$ad.MacAddress } } }
 if ($A.sweep) {
   foreach ($n in @($nets)) { if ($n.prefix -ge 24) {
     $base = $n.ip.Substring(0, $n.ip.LastIndexOf('.') + 1)
