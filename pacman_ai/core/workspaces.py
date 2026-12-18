@@ -136,7 +136,8 @@ class Workspaces:
             # Explicit user grants may add folders outside this mission. They must
             # never override the private-agent boundary inside this mission: doing
             # so would let a specialist inherit another role's folder or shared/.
-            if extra_path.is_relative_to(base) and not extra_path.is_relative_to(agent):
+            overlaps_mission = extra_path.is_relative_to(base) or base.is_relative_to(extra_path)
+            if overlaps_mission and not extra_path.is_relative_to(agent):
                 raise ValueError("an explicit folder grant cannot expose another agent's private workspace or shared mission data")
             values.append(str(extra_path))
         # Preserve order while removing duplicates.
