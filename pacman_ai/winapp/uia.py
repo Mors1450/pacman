@@ -238,118 +238,8 @@ throw "The '$name' control doesn't expose an invokable UI Automation pattern."
 
 
 # ------------------------------------------------------------------ grounded observation and verified actions (blueprint 71-77, 96, 112-114)
-# Both scripts take their parameters as base64 JSON (never interpolated into code) and answer with one JSON object.
-_PRELUDE = r"""
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);' -Name W -Namespace PMOBS
-$P = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%PARAMS%')) | ConvertFrom-Json
-$A = [System.Windows.Automation.AutomationElement]
-function Out($o) { $o | ConvertTo-Json -Compress -Depth 6; exit 0 }
-$h = if ([int64]$P.hwnd -gt 0) { [IntPtr][int64]$P.hwnd } else { [PMOBS.W]::GetForegroundWindow() }
-if ($h -eq [IntPtr]::Zero -or -not [PMOBS.W]::IsWindow($h)) { Out @{ ok = $false; code = 'NO_WINDOW'; error = 'that window is gone (or there is no window in front)' } }
-$root = $A::FromHandle($h)
-$rootPid = $root.Current.ProcessId
-function Info($e) {
-  $c = $e.Current; $r = $c.BoundingRectangle
-  $d = [ordered]@{ aid = [string]$c.AutomationId; rid = (($e.GetRuntimeId()) -join '.'); name = [string]$c.Name
-                   type = $c.ControlType.ProgrammaticName.Replace('ControlType.', ''); enabled = [bool]$c.IsEnabled
-                   offscreen = [bool]$c.IsOffscreen; focused = [bool]$c.HasKeyboardFocus; pid = [int]$c.ProcessId; password = [bool]$c.IsPassword }
-  if ($r.IsEmpty -or [double]::IsInfinity($r.X)) { $d.rect = $null } else { $d.rect = @([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height) }
-  $o = $null
-  if ($e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$o)) { $d.toggle = $o.Current.ToggleState.ToString() }
-  $o = $null
-  if (-not $c.IsPassword -and $e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)) { $d.value = [string]$o.Current.Value }
-  return $d
-}
-function Win() {
-  $c = $root.Current; $r = $c.BoundingRectangle
-  return [ordered]@{ hwnd = [int64]$h; title = [string]$c.Name; class = [string]$c.ClassName; pid = [int]$rootPid
-                     rect = @([int]$r.X, [int]$r.Y, [int]$r.Width, [int]$r.Height); foreground = ([PMOBS.W]::GetForegroundWindow() -eq $h)
-                     framework = [string]$c.FrameworkId }
-}
-function Find($sel) {
-  if ($sel.aid) { $cond = New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, [string]$sel.aid) }
-  else { $cond = New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, [string]$sel.name) }
-  $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
-  $hits = @()
-  foreach ($e in $all) {
-    $c = $e.Current
-    if ($c.ProcessId -ne $rootPid) { continue }                          # ownership: only controls of THIS window's process
-    if ($sel.type -and $c.ControlType.ProgrammaticName -ne ('ControlType.' + [string]$sel.type)) { continue }
-    if ($sel.aid -and $sel.name -and $c.Name -cne [string]$sel.name) { continue }
-    $hits += ,$e
-  }
-  return ,$hits
-}
-"""
-
-_ELEMENTS = _PRELUDE + r"""
-$keep = 'Button','Hyperlink','Edit','CheckBox','RadioButton','ComboBox','MenuItem','TabItem','ListItem','SplitButton','TreeItem','Slider','Spinner','Text','Document','Hyperlink','MenuBar','Menu','Tab','List','Tree','ToolBar','StatusBar'
-$all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Automation]::ControlViewCondition)
-$els = New-Object System.Collections.ArrayList
-foreach ($e in $all) {
-  if ($els.Count -ge [int]$P.max) { break }
-  $t = $e.Current.ControlType.ProgrammaticName.Replace('ControlType.', '')
-  if ($keep -notcontains $t) { continue }
-  [void]$els.Add((Info $e))
-}
-Out @{ ok = $true; window = (Win); elements = $els; total = $all.Count }
-"""
-
-_ACT = _PRELUDE + r"""
-$hits = Find $P.sel
-if ($hits.Count -eq 0) { Out @{ ok = $false; code = 'NOT_FOUND'; error = 'no matching control in that window'; window = (Win) } }
-if ($hits.Count -gt 1) { $l = @(); foreach ($x in $hits) { $l += ,(Info $x) }; Out @{ ok = $false; code = 'AMBIGUOUS'; error = 'more than one control matches'; matches = $l } }
-$e = $hits[0]; $before = Info $e
-$stale = $false; $moved = $false
-if ($P.observed) {
-  if ($P.observed.rid -and $P.observed.rid -ne $before.rid) { $stale = $true }
-  if ($P.observed.rect -and $before.rect) { for ($i = 0; $i -lt 4; $i++) { if ([Math]::Abs([int]$P.observed.rect[$i] - [int]$before.rect[$i]) -gt 2) { $moved = $true } } }
-}
-if ($before.offscreen -or -not $before.rect) { Out @{ ok = $false; code = 'NOT_VISIBLE'; error = 'the control is not visible'; before = $before; stale = $stale } }
-if (-not $before.enabled) { Out @{ ok = $false; code = 'DISABLED'; error = 'the control is disabled'; before = $before; stale = $stale } }
-$how = ''
-$o = $null
-switch ([string]$P.action) {
-  'invoke' {
-    if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$o)) { $o.Invoke(); $how = 'InvokePattern' }
-    elseif ($e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$o)) { $o.Toggle(); $how = 'TogglePattern' }
-    elseif ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$o)) { $o.Select(); $how = 'SelectionItemPattern' }
-    elseif ($e.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$o)) {
-      if ($o.Current.ExpandCollapseState -eq 'Collapsed') { $o.Expand() } else { $o.Collapse() }; $how = 'ExpandCollapsePattern' }
-  }
-  'toggle' { if ($e.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$o)) { $o.Toggle(); $how = 'TogglePattern' } }
-  'set_value' {
-    if ($before.password) { Out @{ ok = $false; code = 'PASSWORD_FIELD'; error = 'Pakman never types into password fields'; before = $before } }
-    if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)) {
-      if ($o.Current.IsReadOnly) { Out @{ ok = $false; code = 'READ_ONLY'; error = 'the field is read-only'; before = $before } }
-      $o.SetValue([string]$P.value); $how = 'ValuePattern' }
-  }
-  'focus' { $e.SetFocus(); $how = 'SetFocus' }
-  'select' { if ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$o)) { $o.Select(); $how = 'SelectionItemPattern' } }
-}
-if (-not $how) { Out @{ ok = $false; code = 'NO_PATTERN'; error = ('the control has no UI Automation pattern for ' + [string]$P.action); before = $before } }
-# re-observe: the acted-on control again (fresh lookup) and, if asked, an expected postcondition, waiting up to wait_ms
-$deadline = (Get-Date).AddMilliseconds([int]$P.wait_ms)
-$met = $null; $seen = $null
-do {
-  $alive = [PMOBS.W]::IsWindow($h)
-  if (-not $alive) { break }
-  if ($P.expect) {
-    $x = Find $P.expect
-    if ($x.Count -eq 1) { $seen = Info $x[0]; $v = $seen[[string]$P.expect.prop]; $met = ([string]$v -ceq [string]$P.expect.equals) } else { $met = $false; $seen = @{ matches = $x.Count } }
-    if ($met) { break }
-  } else { break }
-  Start-Sleep -Milliseconds 50
-} while ((Get-Date) -lt $deadline)
-$after = $null
-if ($alive) { $a = Find $P.sel; if ($a.Count -eq 1) { $after = Info $a[0] } }
-Out @{ ok = $true; how = $how; stale = $stale; moved = $moved; before = $before; after = $after; window_alive = [bool]$alive
-       expect = $(if ($P.expect) { @{ met = [bool]$met; seen = $seen } } else { $null }) }
-"""
-
+# These use the NATIVE UI Automation COM client (winapp/uia_native.py). The .NET client used by nodes()/invoke() above showed
+# WinForms controls as untyped panes without patterns on CI-Windows.
 ACTIONS = ("invoke", "toggle", "set_value", "focus", "select")
 
 
@@ -359,36 +249,15 @@ class UiaError(RuntimeError):
         self.code, self.data = code, data or {}
 
 
-def _params_b64(params: dict) -> str:
-    return base64.b64encode(json.dumps(params, ensure_ascii=False).encode("utf-8")).decode("ascii")
-
-
-def _run_json(script: str, params: dict, seconds: float) -> dict:
+def _native(fn_name: str, *args):
     import os
     if os.name != "nt":
         raise UiaError("UNSUPPORTED", "Windows UI Automation is only available on Windows")
-    body = script.replace("%PARAMS%", _params_b64(params))
-    encoded = base64.b64encode(body.encode("utf-16le")).decode("ascii")
+    from . import uia_native
     try:
-        r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds, creationflags=CREATE_NO_WINDOW)
-    except subprocess.TimeoutExpired:
-        raise UiaError("TIMEOUT", f"UI Automation didn't answer within {seconds:g} s") from None
-    except (OSError, subprocess.SubprocessError) as e:
-        raise UiaError("POWERSHELL", f"couldn't start PowerShell: {e}") from None
-    return parse_result(r.stdout, r.returncode, _clixml(r.stderr))
-
-
-def parse_result(stdout: str, code: int = 0, err: str = "") -> dict:
-    """The last JSON object a script printed. Pure (tested everywhere)."""
-    for line in reversed((stdout or "").strip().splitlines()):
-        line = line.strip()
-        if line.startswith("{"):
-            try:
-                return json.loads(line)
-            except ValueError:
-                break
-    raise UiaError("SCRIPT", f"UI Automation script failed (exit {code}): {(err or stdout or '').strip()[:300]}")
+        return getattr(uia_native, fn_name)(*args)
+    except uia_native.Problem as e:
+        raise UiaError(e.code, str(e), e.data) from None
 
 
 def selector(automation_id: str = "", name: str = "", type: str = "") -> dict:
@@ -408,10 +277,7 @@ def selector(automation_id: str = "", name: str = "", type: str = "") -> dict:
 def elements(hwnd: int | None = None, max_nodes: int = 250, seconds: float = 20.0) -> dict:
     """{window: {hwnd,title,class,pid,rect,foreground,framework}, elements: [{aid,rid,name,type,rect,enabled,offscreen,focused,
     toggle?,value?}], total}. Grounded in UI Automation (not pixels). Values of password fields are never read."""
-    res = _run_json(_ELEMENTS, {"hwnd": int(hwnd or 0), "max": max(1, min(int(max_nodes), 1000))}, seconds)
-    if not res.get("ok"):
-        raise UiaError(res.get("code", "ERROR"), res.get("error", "UI Automation failed"), res)
-    res["elements"] = [e for e in (res.get("elements") or []) if isinstance(e, dict)]
+    res = _native("elements", int(hwnd or 0), max(1, min(int(max_nodes), 1000)), float(seconds))
     return res
 
 
@@ -426,17 +292,12 @@ def act(action: str, sel: dict, hwnd: int | None = None, *, observed: dict | Non
     Raises UiaError(code) for NOT_FOUND / AMBIGUOUS / NOT_VISIBLE / DISABLED / NO_PATTERN / PASSWORD_FIELD / READ_ONLY / NO_WINDOW."""
     if action not in ACTIONS:
         raise ValueError(f"action must be one of {', '.join(ACTIONS)}")
-    params = {"hwnd": int(hwnd or 0), "action": action, "sel": sel, "value": str(value or "")[:4000], "wait_ms": int(max(0.0, min(wait, 15.0)) * 1000)}
-    if observed:
-        params["observed"] = {"rid": observed.get("rid") or "", "rect": observed.get("rect")}
     if expect:
         if expect.get("prop") not in ("name", "value", "toggle", "enabled"):
             raise ValueError("expect.prop must be name, value, toggle or enabled")
-        params["expect"] = dict(expect)
-    res = _run_json(_ACT, params, seconds)
-    if not res.get("ok"):
-        raise UiaError(res.get("code", "ERROR"), res.get("error", "UI Automation failed"), res)
-    return res
+        expect = dict(expect)
+    seen = {"rid": observed.get("rid") or "", "rect": observed.get("rect")} if observed else None
+    return _native("act", action, dict(sel), int(hwnd or 0), seen, str(value or "")[:4000], expect, max(0.0, min(float(wait), 15.0)), float(seconds))
 
 
 def describe_act(res: dict, action: str, sel: dict) -> str:
