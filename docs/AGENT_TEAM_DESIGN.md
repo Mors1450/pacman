@@ -98,14 +98,21 @@ This section is the authoritative status of the agent system. The feature-level 
 - `review.request` creates a review in `op_reviews`. The Director turns it into a dependency-ordered step for the reviewer.
   - The reviewer must answer with `review.respond`; an unanswered review fails its step.
   - `changes_requested` without a correction sends one bounded fix step (`missions.review_fix_rounds`) back to the author.
-  - No agent can review its own work, and each artifact can be reviewed at most 3 times.
+  - No agent can review its own work: neither the requester nor the artifact's author can be the reviewer (a third agent naming the author is refused). Each artifact can be reviewed at most 3 times.
+  - A verdict is accepted only from the review step the Director routed, in the same mission, and only after the reviewer read the artifact (hash-checked) in that step. The verdict's evidence names the sha256 that was read.
+  - Only the author or the agent currently reviewing it can publish a new version; only the latest version can be superseded, checked under the publish lock, so versions form one chain (no forks). The old row records `superseded_by`.
+  - `artifact.fetch` copies exactly the bytes it verified, through a unique temp file, and refuses links/junctions on the inbox path.
+  - The requester's review question reaches the reviewer inside `<untrusted_content>`.
 - The acting agent, mission and task always come from the registry call context (the Scope). They never come from model arguments.
 
 ### Coordination (`core/missionrt.py`)
 
 - A step runs only when every step it depends on is `done`. A step whose dependency failed is skipped, not guessed.
 - Ready steps of **read-only** specialists run in parallel. The limit is `missions.max_parallel_steps` (default 3, hard cap 5).
-- Steps that can change the PC (Software Engineer, Windows Operator, typed tool steps) always run alone.
+- Steps that can change the PC (Software Engineer, Windows Operator, typed tool steps) always run alone. The Memory & Context Agent is not read-only (it proposes memory), so it also runs alone.
+- Every action a delegated sub-task takes is reserved on the mission's scope at the moment it happens (`Scope.parent`), so parallel siblings and the Verification Agent share one action budget and can't exceed it together.
+- A delegated sub-task keeps the specialist the Director assigned. (Until 2026-12-18 the orchestrator also re-picked an "ACTIVE SPECIALIST" from the task wording, so e.g. a Windows Operator step could be told it was the Software Engineer.)
+- Independent verification (`verify.kind == "agent"`): the Verification Agent never verifies its own step; its "passed" counts only for artifacts it actually read in its verify task, otherwise the step and artifact stay `unverified`.
 - Missions run concurrently up to `missions.max_running`.
 - Each sub-task gets the dependencies' results and their published artifacts (id, name, publisher, size, hash prefix) as structured inputs.
 - Each parallel sub-task has its own board task. Cancel and Emergency Stop cancel all of them.
@@ -123,8 +130,9 @@ The control center shows, per agent:
 - state;
 - current step, its dependencies and how long it has been running;
 - configured AI and the provider/model that last answered;
-- published artifacts (version, hash, verification) and consumed count;
-- reviews assigned to it;
+- published artifacts (version, hash, verification, status incl. superseded/tampered) and consumed count;
+- reviews assigned to it, and its recorded verdicts (24 h);
+- for the Verification Agent: "working" while it independently checks another agent's step;
 - last problem;
 - last verification evidence;
 - cost, tokens and duration over 24 h.
@@ -137,6 +145,8 @@ A board lists each active mission's steps with owner, state and what each step i
   - `tests/test_artifacts.py`: store contract and attack paths.
   - `tests/test_agent_handoffs.py`: the real runtime with a scripted per-role model (MOCK). Covers coordinated missions, parallelism proven with a barrier, mutating steps serialized, reviews, fixes, verification verdicts, E-stop during a parallel handoff, restart after publish, and the control center including a real-browser page.
   - `tests/test_v102_agent_workspaces.py`: workspace isolation and stale-folder protection.
+  - `tests/test_seven_agents_workflow.py`: all seven roles in ONE real runtime mission (Director dispatch and review routing, parallel research + analyst, memory agent consuming both, engineer writing a real file in its private folder and publishing it, routed review, operator step independently verified). Scripted per-role model (MOCK); real tools, Guardian, scopes, SQLite and files.
+  - `tests/test_mission_integration_audit.py`: shared action budget across parallel agents, pause during a parallel batch, restart while verifying (work not re-run), restart mid-review, cancel during a review (late verdict refused), delegated persona, Control Center fidelity, a trivial request starting no mission.
 - CI-Windows: the full suite at 904871d ran all of these, including the real Windows junction attack test, and they passed.
   - The single failure was a test that wrote text with Windows line endings. It is fixed in 0fe436b.
   - Browser tests are skipped on the CI runner because it has no Playwright. They ran against a real Chromium in the development container.
@@ -146,7 +156,6 @@ A board lists each active mission's steps with owner, state and what each step i
 - Agents are sequential model sessions inside one process.
   - Parallelism applies only to read-only roles.
   - There is no separate process or sandbox per agent, so isolation is enforced by Scope paths and the store, not by the OS.
-  - Parallel siblings each check the action budget against their own counter, so a parallel batch can go slightly over `max_actions`.
 - The quality of delegation depends on the model:
   - planning (`propose()`) is a single model call with a fallback;
   - there is no automatic re-planning after a failed step.

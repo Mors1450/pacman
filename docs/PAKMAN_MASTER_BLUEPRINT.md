@@ -342,7 +342,7 @@ Features 1-30 (30). Status: EXISTS 3, PARTIAL 26, PLANNED 1.
 > **Sources:** `pacman_ai/core/offline.py`, `pacman_ai/core/abilities.py`, `pacman_ai/core/router.py`, `pacman_ai/core/streaming.py`, `pacman_ai/winapp/gui.py`, `pacman_ai/core/brain.py`  
 > **Tests:** `test_v84_talking_like_people.py`, `test_v87_providers.py` (ProviderFailureMessages), `test_v76_stream_crm.py` (StreamLogic, EndToEnd.test_stop_cuts_off_a_slow_model), `test_v85_chat.py`, `test_v85_chat_browser.py`  
 > **Evidence:** Unit; Browser (Stop drops late replies). Offline routing is deterministic and fully local.  
-> **Limitations:** Streaming is sentence-level (the GUI shows finished sentences as they arrive and speech starts early); token-by-token display is not implemented, and `docs/ACCEPTANCE.md` still says streaming is 'Not implemented'. Real-provider fallback is tested only against mocked HTTP. Stop cancels the model call and drops late answers; it cannot un-speak a sentence already played.
+> **Limitations:** Streaming is sentence-level (the GUI shows finished sentences as they arrive and speech starts early); token-by-token display is not implemented (`docs/ACCEPTANCE.md` records the same). Real-provider fallback is tested only against mocked HTTP. Stop cancels the model call and drops late answers; it cannot un-speak a sentence already played.
 
 ### 2. Voice, hearing, speaking and audio
 
@@ -767,9 +767,9 @@ Features 160-190 (31). Status: pending 3, EXISTS 6, PARTIAL 22.
 - **171.** [EXISTS] P1 — Serialize desktop mutations and other conflicting actions.
 
 > **Sources:** `pacman_ai/core/missionrt.py` (`_next`, `_dispatchable`, `_parallel_safe`, `_run_step_safe`), `pacman_ai/core/agent_team.py` (MissionGraph validation)  
-> **Tests:** `test_agent_handoffs.py` (test_independent_read_only_steps_run_in_parallel_and_dependents_wait, test_mutating_steps_are_never_parallel, test_emergency_stop_during_parallel_handoff), `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`  
+> **Tests:** `test_agent_handoffs.py` (test_independent_read_only_steps_run_in_parallel_and_dependents_wait, test_mutating_steps_are_never_parallel, test_emergency_stop_during_parallel_handoff), `test_mission_integration_audit.py` (BudgetAcrossParallelSteps, PauseDuringParallelBatch), `test_seven_agents_workflow.py`, `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`  
 > **Evidence:** Unit (real runtime, scripted per-role model; concurrency proven with a barrier); CI-Windows (full suite at 0fe436b; the Windows junction attack test is real).  
-> **Limitations:** Parallelism is limited to read-only specialists (missions.max_parallel_steps, default 3, max 5); everything that can change the PC runs alone. Agents are threads in one process, not separate processes. Parallel siblings each count the action budget against their own counter, so a batch can slightly exceed max_actions. No benchmark with real models yet.
+> **Limitations:** Parallelism is limited to read-only specialists (missions.max_parallel_steps, default 3, max 5); everything that can change the PC runs alone. Agents are threads in one process, not separate processes. Parallel siblings reserve every action on the mission scope (`Scope.parent`), so together they cannot exceed max_actions (`test_mission_integration_audit.py` BudgetAcrossParallelSteps; before 2026-12-18 a batch could overspend). Pause lets running parallel steps finish and starts nothing new (PauseDuringParallelBatch). No benchmark with real models yet.
 
 #### 6.5 Templates, recurring and conditional work, overnight and startup
 
@@ -899,7 +899,7 @@ Features 191-235 (45). Status: pending 2, PARTIAL 23, PLANNED 18, SAFETY GATE 2.
 > **Sources:** `pacman_ai/dev/selfimprove.py`, `pacman_ai/intel/evolve.py`  
 > **Tests:** `test_v81_voice_evolve.py` (SelfImproveGate), `test_systems.py` (SelfImprovementGuardRails)  
 > **Evidence:** Unit.  
-> **Limitations:** Security core is excluded from self-improvement. Note: `evolve.auto_apply` defaults to true for small staged-test-passing fixes (see NOTES).
+> **Limitations:** Security core is excluded from self-improvement. Since 2026-12-18 `evolve.auto_apply` defaults to false (owner decision): passing fixes wait in the review queue, and installs that had it on are reset once (`test_v81_voice_evolve.py` test_default_is_review_first_nothing_applied_by_itself).
 
 ### 8. Seven specialist agents and collaboration
 
@@ -936,9 +936,9 @@ Features 236-262 (27). Status: pending 27.
 - **262.** [PLANNED] P2 — Agent evaluation suite for task success, verification accuracy, safety, latency, and cost.
 
 > **Sources:** `pacman_ai/core/agent_team.py` (ROLE_MANIFESTS, MissionGraph), `pacman_ai/core/specialists.py` (scopes, budgets, prompts), `pacman_ai/core/missionrt.py` (Director: create/propose/dispatch/route/report), `pacman_ai/core/workspaces.py`, `pacman_ai/core/artifacts.py`, `pacman_ai/core/agentview.py`, `pacman_ai/core/router.py` (`agent_route`), `pacman_ai/tools.py` (op.*, artifact.*, review.*)  
-> **Tests:** `test_agent_handoffs.py`, `test_artifacts.py`, `test_v102_agent_workspaces.py`, `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`, `test_v101_mission_verification_scope.py`, `test_agent_center.py`, `test_v89_providers_catalog.py` (per-agent routes), `test_v87_providers.py`  
+> **Tests:** `test_seven_agents_workflow.py` (SevenAgents: all seven roles in one real runtime mission), `test_mission_integration_audit.py` (budget, pause, restart mid-verify/mid-review, cancel during review, persona, control center, OnlyTheNeededAgents), `test_agent_handoffs.py`, `test_artifacts.py`, `test_v102_agent_workspaces.py`, `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`, `test_v101_mission_verification_scope.py`, `test_agent_center.py`, `test_v89_providers_catalog.py` (per-agent routes), `test_v87_providers.py`  
 > **Evidence:** Unit (real runtime, real files, scripted per-role model = mock); Browser (Agent Control Center after a real mission); CI-Windows (full suite at 0fe436b; the Windows junction attack test is real); the Windows junction attack test runs on CI-Windows.  
-> **Limitations:** Roles are scoped sub-tasks of one orchestrator in one process: real execution, real tool scopes, real handoffs, but no OS-level sandbox per agent. Planning is one model call with a fallback; no automatic re-planning or reassignment. Role quality with real local/cloud models is not benchmarked (262). Action counts per agent are not shown yet; logs are the mission journal.
+> **Limitations:** Roles are scoped sub-tasks of one orchestrator in one process: real execution, real tool scopes, real handoffs, but no OS-level sandbox per agent. Planning is one model call with a fallback; no automatic re-planning or reassignment. Role quality with real local/cloud models is not benchmarked (262). Action counts per agent are not shown yet; logs are the mission journal. Integrity rules audited 2026-12-18: the author can never review or approve its own artifact; a verdict needs a hash-checked read in the routed review task; the Verification Agent never verifies its own step and marks only artifacts it read as passed; corrections form one linear version chain; a delegated sub-task keeps the persona the Director assigned (it used to re-pick one from the task wording). The Memory & Context Agent is treated as not read-only (it proposes memory), so it never runs in parallel.
 
 ### 9. Memory, context, knowledge and personalization
 
@@ -1031,7 +1031,7 @@ Features 285-302 (18). Status: EXPERIMENTAL 1, PARTIAL 15, SAFETY GATE 2.
 > **Sources:** `pacman_ai/skillhub/store.py`, `pacman_ai/skillhub/manifest.py`, `pacman_ai/intel/learnloop.py`, `pacman_ai/dev/selfimprove.py`, `pacman_ai/intel/evolve.py`  
 > **Tests:** `test_skillhub.py`, `test_v93_taskbench_learning.py` (LearnLoopTests, TraceCorrectionTests), `test_memory_export.py` (LearningSwitches), `test_v81_voice_evolve.py`  
 > **Evidence:** Unit; Browser (Skills page).  
-> **Limitations:** Learning-loop prompt lessons auto-apply when the offline benchmark does not regress; shortcut proposals need approval. Self-code fixes may auto-apply (<= 40 lines, staged tests pass) because `evolve.auto_apply` defaults to true, which conflicts with 301's review requirement.
+> **Limitations:** Learning-loop prompt lessons auto-apply when the offline benchmark does not regress; shortcut proposals need approval. Self-code fixes wait for approval by default (`evolve.auto_apply` = false since 2026-12-18); the owner can switch auto-apply on for small (<= 40 lines) staged-test-passing fixes. 301 stays PARTIAL: there is no side-by-side before/after comparison view.
 
 #### 10.4 Learning privacy and safety core
 
@@ -1072,7 +1072,7 @@ Features 303-324 (22). Status: EXISTS 2, PARTIAL 20.
 > **Sources:** `pacman_ai/core/router.py`, `pacman_ai/core/usage.py`, `pacman_ai/core/privacy.py`, `pacman_ai/core/taskbench.py` (confirm_paid)  
 > **Tests:** `test_v87_providers.py` (ProviderRouting), `test_v90_engine.py` (CostLimits), `test_v93_taskbench_learning.py` (ModelComparisonPageTests)  
 > **Evidence:** Unit; Browser (per-run paid tick).  
-> **Limitations:** 324 is PARTIAL: `brain.auto_download` defaults to true and downloads a GPU-matched Ollama model once on first launch without a consent click (see NOTES).
+> **Limitations:** Since 2026-12-18 `brain.auto_download` defaults to false and is reset once on upgrade: a model is downloaded only after the owner clicks Download (dashboard card, AI model page, health fix) (`test_v84_talking_like_people.py` test_model_download_needs_consent). 324 stays PARTIAL: a provider switch that incurs cost has no dedicated approval test.
 
 #### 11.3 Routing, fallback, hardware recommendations and comparisons
 
@@ -1411,10 +1411,10 @@ Features 438-464 (27). Status: EXISTS 6, PARTIAL 19, PLANNED 1, SAFETY GATE 1.
 - **454.** [PARTIAL] P1 — User can inspect active sessions, trust grants, and connected devices.
 - **455.** [PARTIAL] P0 — One-click revoke all trust and stop all agent work.
 
-> **Sources:** `pacman_ai/security/permissions.py`, `pacman_ai/security/trustview.py`, `pacman_ai/app.py` (trusted_click_ok), `pacman_ai/core/specialists.py`, `pacman_ai/winapp/platform.py` (apply_freedom)  
-> **Tests:** `test_trust_center.py`, `test_security.py`, `test_v90_operator_missions.py`, `test_v84_talking_like_people.py` (Freedom)  
+> **Sources:** `pacman_ai/security/permissions.py`, `pacman_ai/security/trustview.py`, `pacman_ai/app.py` (trusted_click_ok), `pacman_ai/core/specialists.py`, `pacman_ai/winapp/platform.py` (apply_windows_defaults, reset_unrequested_freedom, opt-in apply_freedom)  
+> **Tests:** `test_trust_center.py`, `test_security.py`, `test_v90_operator_missions.py`, `test_v84_talking_like_people.py` (SafeFirstRun, Freedom)  
 > **Evidence:** Unit; Browser (Security > Trust & access).  
-> **Limitations:** First launch on Windows sets autonomy to 'autonomous' (risk <= 2 runs without asking, including installs) and allows the whole profile plus non-system drives: this is a broad default that conflicts with CLAUDE.md's 'no blanket allow-everything default' (see NOTES). Per-device scopes do not exist.
+> **Limitations:** Since 2026-12-18 first launch keeps autonomy at 'balanced' (`platform.apply_windows_defaults`); 'autonomous' is an explicit opt-in, and installs that older versions switched to 'autonomous' by themselves are reset once (`test_v84_talking_like_people.py` SafeFirstRun). Folder roots still default to the profile plus non-system drives (writes there follow the autonomy setting). Per-device scopes do not exist.
 
 #### 17.3 Sandboxed code execution
 
@@ -1595,9 +1595,9 @@ Features 508-536 (29). Status: pending 6, EXISTS 5, PARTIAL 18.
 - **517.** [PARTIAL] P2 — Mission/task board with timeline and dependencies.
 
 > **Sources:** `pacman_ai/winapp/ui/index.html`, `pacman_ai/winapp/ui/app.js`, `pacman_ai/winapp/gui.py` (state, control_state, agentcenter), `pacman_ai/core/agentview.py`  
-> **Tests:** `test_agent_center.py` (test_page_renders_the_cards), `test_agent_handoffs.py` (test_page_shows_real_handoffs, test_board_shows_dependencies_while_waiting), `test_control_banner.py`, `test_v85_chat_browser.py`  
+> **Tests:** `test_agent_center.py` (test_page_renders_the_cards), `test_agent_handoffs.py` (test_page_shows_real_handoffs, test_board_shows_dependencies_while_waiting), `test_mission_integration_audit.py` (ControlCenterReflectsRecords), `test_control_banner.py`, `test_v85_chat_browser.py`  
 > **Evidence:** Browser (real Chromium against the real local server); Unit; CI-Windows (full suite at 0fe436b; the Windows junction attack test is real).  
-> **Limitations:** The Agent Control Center and mission board are built only from recorded data. The board shows steps, owners, states and dependencies but no graphical timeline. Live 'listening/speaking' states depend on voice, which is unproven on the user's PC.
+> **Limitations:** The Agent Control Center and mission board are built only from recorded data. The board shows steps, owners, states and dependencies but no graphical timeline. The Verification Agent's card shows 'working' while it independently checks a step, and each reviewer lists its recorded verdicts (2026-12-18). Live 'listening/speaking' states depend on voice, which is unproven on the user's PC.
 
 #### 21.3 Pages, dashboards and UX quality
 
@@ -1764,7 +1764,7 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 16, PLANNED 2.
 > **Sources:** `.github/workflows/build-windows.yml`, `windows/build.ps1`, `windows/e2e.ps1`, `windows/installer.iss`, `pacman_ai/winapp/updater.py`  
 > **Tests:** `test_v80_windows.py` (PackagingFiles, Updating), `test_v87_updates.py`, `test_quality.py`  
 > **Evidence:** CI-Windows (build gate of 27 test files + install -> launch -> self-test -> upgrade keeps data -> uninstall keeps data; full suite of 2050 tests green at d7cba36).  
-> **Limitations:** The `build` job that publishes the release does not `needs: full-suite`, so a release can publish even if the full suite fails (591 PARTIAL). Uninstall always keeps data (no choice offered). Installer is not code-signed.
+> **Limitations:** Since 2026-12-18 publishing is a separate `publish` job with `needs: [build, full-suite]` (asserted by `test_v81_voice_evolve.py` test_workflow_and_e2e_cover_the_lifecycle); 591 stays PARTIAL until the gate has run on a real release (no main/tag push has happened since). Uninstall always keeps data (no choice offered). Installer is not code-signed.
 
 #### 24.3 Logs, traces, regression and evaluation suites
 
@@ -1869,8 +1869,7 @@ Features 621-630 (10). Status: EXPERIMENTAL 10.
   - Real cloud providers and connectors are unit-tested only.
   - There is no unified Observe API and no stale-element handling.
   - The seven-agent runtime works over the mission graph, with verified artifact handoffs, routed reviews and bounded read-only parallelism. It runs in one process, and real-model quality is not benchmarked.
-  - Several default policies conflict with this spec: `brain.auto_download`, `evolve.auto_apply`, and first-run "autonomous" autonomy including installs.
-  - Release publishing does not depend on the full-suite job.
+  - Resolved 2026-12-18 (owner decision): no first-run "autonomous" mode, no model download or self-applied code fixes without consent, and releases need the full suite. Window awareness and mood-from-voice are still on by default.
 
 ### 10.2 Priorities by development area
 
@@ -1908,8 +1907,9 @@ Each milestone lists its scope, dependencies, acceptance criteria, required test
 
 - **Scope:**
   - Done (2026-12-18): agent artifacts, dependency-ordered bounded-parallel dispatch and routed reviews landed, and the seven-agent statuses are audited (0fe436b).
-  - Make the release publish depend on the full suite (`needs: full-suite` on the `build` job, or a separate release job that needs both).
-  - Review the defaults that conflict with this spec: `brain.auto_download`, `evolve.auto_apply`, `apply_freedom` (autonomous, with installs at risk 2) and awareness on by default.
+  - Done (2026-12-18): a separate `publish` job needs both `build` and `full-suite`; `brain.auto_download`, `evolve.auto_apply` and first-run 'autonomous' are off by default (owner decision), with a one-time reset for older installs.
+  - Done (2026-12-18): integration and security audit of artifacts and the mission runtime (no self-approval, verdicts need a real read, one shared action budget, persona fix, seven-agent workflow test).
+  - Still to decide: window awareness and mood-from-voice on by default.
   - Fix stale docs: ACCEPTANCE (streaming, exam counts, pending CI), the CLAUDE.md "NOT done" list, the handoff gate count, and the `security/monitor.py` docstring.
   - Make the workspace default path test-isolated.
   - Run the manual hardware checklist (section 12.3) on the user's PC.
@@ -2186,12 +2186,8 @@ Run these with Health > "Copy diagnostics" available, and record each result in 
 - **Streaming** works sentence by sentence, not token by token.
 - **Browser automation** covers Pakman's own Edge window only. Tabs in the user's own browser are not controlled.
 - **Approval prompts vary in detail** between tools. Step-up detection for on-screen buttons is keyword based.
-- **Default policies under review:**
-  - first-run "autonomous" autonomy with broad folder roots, where installs run without asking;
-  - model auto-download on first launch;
-  - small self-code fixes may auto-apply;
-  - window awareness and mood-from-voice are on by default.
-- **Release gating.** The release publish step does not depend on the full-suite job.
+- **Default policies under review:** window awareness and mood-from-voice are on by default. (First-run 'autonomous', model auto-download and self-applied code fixes were switched off on 2026-12-18.)
+- **Release gating.** The publish job needs `build` and `full-suite` (2026-12-18); it has not yet run for a real release.
 - **Not code-signed.** The installer is verified by SHA-256 only.
 
 ## 14. Historical notes

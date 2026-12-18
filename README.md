@@ -511,11 +511,12 @@ Self-improvement can never edit the security core; changes are tested, need your
 
 
 ## v4.1 - freedom, screen control, talking like people
-- **Freedom (Windows, first launch):** autonomy is "autonomous" - everything up to risk 2 runs without asking. Money, sending messages, deleting and anything
-  protected or outside the allowed folders still ask you every time. Allowed folders now include your whole profile and every local non-system drive; Windows,
-  Program Files, ProgramData and saved credentials are protected. Change any of it in Settings; it is only applied once.
-- **Brain:** on first launch, if Ollama is running and the right model for your GPU is missing (8 GB card -> llama3.1:8b), Pakman downloads it by itself, once
-  (`brain.auto_download`, off with `PACMAN_NO_AUTODOWNLOAD=1`).
+- **Folders (Windows, first launch):** allowed folders include your whole profile and every local non-system drive; Windows, Program Files,
+  ProgramData and saved credentials are protected. Autonomy stays "balanced" (changed 2026-12-18: older versions switched to "autonomous" by
+  themselves, and such installs are put back once). Choose "autonomous" yourself in Settings > Security if you want risk-2 actions without asking;
+  money, sending messages, deleting and anything protected still ask every time.
+- **Brain:** if Ollama is running and the right model for your GPU is missing (8 GB card -> llama3.1:8b), the dashboard offers it; it is downloaded
+  only when you click Download (`brain.auto_download` is off by default since 2026-12-18).
 - **Voice:** understands "um", stutters and "no wait, I mean..." (`voice.disfluency`) and waits when a sentence trails off (`voice.wait_for_finish`).
 - **Screen control on Windows:** mouse move/click/drag/scroll and the real clickable-element list (UI Automation) now work, so "click Save" and the screen agent work by name.
 

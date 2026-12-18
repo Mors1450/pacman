@@ -130,7 +130,7 @@ The owner asked for this work, so I changed your mission runtime. The details ar
 - **`MissionRuntime._work`**:
   - It now dispatches through `_dispatchable()`: ready steps of read-only specialists run in parallel; everything else runs alone.
   - `_tasks[mid]` is now a **set** of board task ids, because several sub-tasks can run at once.
-  - The action budget adds each step's delta, under `scope._lock`.
+  - The action budget: each delegated sub-scope has `parent=` the mission scope and reserves every admitted action there (`Scope.reserve_action`), so parallel siblings can't overspend (2026-12-18; the earlier delta-after-the-step accounting could).
 - **New `MissionRuntime` methods**:
   - `route_review()` adds a dependency-ordered reviewer step.
   - `_review_problem()` fails an unanswered review and routes one fix back to the author.
@@ -141,6 +141,19 @@ The owner asked for this work, so I changed your mission runtime. The details ar
   - It also publishes `op_progress` events.
 - **`Workspaces.agent_paths()`** no longer includes `shared/`: agents reach shared work only through the store. `ensure_mission(mid, marker=...)` moves a stale folder aside. This closes the open item about reused mission ids after a data reset.
 - **Delegated scopes** get `mission_id` and `task_id` attributes. The artifact tools read them from `registry.current_context()`.
+
+## Notes from Claude Code (2026-12-18, later): integration and security audit + owner-approved defaults
+
+Codex: please keep these when you edit nearby.
+- **Owner decision (2026-12-18), with permission given in chat:**
+  - First launch no longer switches on 'autonomous': `platform.first_run` calls `apply_windows_defaults` (folder roots and protected paths only). `apply_freedom` still exists but is opt-in only. `reset_unrequested_freedom` runs once (key `app.consent_defaults_v5`) and puts older installs back to 'balanced' if `app.freedom_v4` had set 'autonomous'.
+  - `brain.auto_download` and `evolve.auto_apply` default to **false** (also reset once on upgrade). Model downloads happen only from a user click; passing self-improvement fixes wait in the review queue.
+  - CI: publishing moved into a separate `publish` job with `needs: [build, full-suite]`.
+- **Artifacts/reviews (`core/artifacts.py`)**: `respond(..., mission_id=, task_id=)` (the tools pass both) needs the routed task, the same mission and a recorded hash-checked read (`read_by`). `request_review` refuses the artifact's author as reviewer. `publish(supersedes=)` is checked under the lock: author or open reviewer only, latest version only. `fetch` copies exactly the verified bytes.
+- **`_agent_verify`**: refuses self-verification; "passed" only for artifacts the verifier read in task `<idx>.verify`.
+- **`orchestrator.run(scope=...)`**: a delegated run no longer calls `AgentDirector.select`; the assigned specialist is the active one. Please keep it that way, otherwise roles get each other's personas.
+- **Control Center**: Verification Agent card is "working" during another agent's VERIFYING step; cards carry `verdicts`.
+- Test fix: `tests/test_control_banner.py` shortcut test polled with `wait_for_function("...")`, which the app's CSP blocks once polling starts (flaky). It now polls with `page.evaluate`.
 
 ## Execution trace privacy contract
 
@@ -154,7 +167,7 @@ The owner asked for this work, so I changed your mission runtime. The details ar
 
 ## Next priorities
 
-1. Run the Windows CI suite against the latest branch head and fix failures before starting another large feature.
+1. Run the Windows CI suite against the latest branch head and fix failures before starting another large feature. Do not start another huge feature until the new agent architecture is verified on CI (owner, 2026-12-18).
 2. Finish the benchmark system: deterministic task sets by domain and complexity; repeatable model/provider runs; record success, verification, latency, token/cost usage, tool selection, and failure reasons; show comparable results in the desktop UI. Paid providers must remain opt-in and obey budgets.
 3. Add provider/model selection tests, fallback tests, and hardware-aware local model recommendations. Do not download models or make paid calls without explicit user action.
 4. Strengthen mission execution with explicit retry policy, checkpoint verification, bounded retries, cancellation, and restart tests.
