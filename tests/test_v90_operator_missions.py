@@ -617,7 +617,9 @@ class StandingAgentsTest(PMCase):
         self.assertEqual(app.standing.feed("thing", {"n": 3}), [])
         self.assertEqual(len(app.standing.history(aid)), 2)                            # paused: not even recorded
         app.standing.set_state(aid, "on")
-        app.db.run("UPDATE standing_agents SET quiet='00:00-23:59', cooldown=60 WHERE id=?", (aid,))
+        lt = time.localtime()                         # quiet from an hour ago to an hour ahead (wraps midnight): '00:00-23:59'
+        quiet = f"{(lt.tm_hour - 1) % 24:02d}:{lt.tm_min:02d}-{(lt.tm_hour + 1) % 24:02d}:{lt.tm_min:02d}"   # missed the last minute
+        app.db.run("UPDATE standing_agents SET quiet=?, cooldown=60 WHERE id=?", (quiet, aid))
         app.db.run("UPDATE standing_runs SET ts=ts-10000")
         self.assertEqual(app.standing.feed("thing", {"n": 4}), [])
         self.assertIn("quiet", app.standing.history(aid)[0]["detail"])
