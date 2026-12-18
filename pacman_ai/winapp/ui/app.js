@@ -499,10 +499,20 @@ function renderMemory(){
 $('mem-find').oninput=renderMemory;
 $('mem-add').onclick=async()=>{ const i=$('mem-new'); if(!i.value.trim()) return; try{ await post('/api/app/memory',{action:'add',text:i.value,kind:$('mem-kind').value}); i.value='' }catch(x){toast(x.message)} loadMemory() };
 $('mem-new').addEventListener('keydown',e=>{ if(e.key==='Enter') $('mem-add').click() });
+// Activity log with filters (blueprint 520): search text and kind, both applied to the last 600 entries in the page
+let ACT=[];
 async function loadActivity(){
-  const a = await api('/api/app/activity'); const box=$('audit'); clear(box);
-  for(const r of a.audit){ const t=r.ts?new Date(r.ts*1000).toLocaleTimeString():''; box.append(el('div',null,t+'  '+String(r.kind).replace(/_/g,' ')+'  '+r.text)) }
-}
+  const a = await api('/api/app/activity'); ACT=a.audit||[];
+  const sel=$('act-kind'), cur=sel.value; clear(sel); sel.append(el('option',null,'All kinds')); sel.options[0].value='';
+  for(const k of [...new Set(ACT.map(r=>String(r.kind)))].sort()){ const o=el('option',null,k.replace(/_/g,' ')); o.value=k; sel.append(o) }
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:''; renderActivity() }
+function renderActivity(){
+  const q=$('act-q').value.trim().toLowerCase(), kind=$('act-kind').value, box=$('audit'); clear(box); let n=0;
+  for(const r of ACT){ if(kind && String(r.kind)!==kind) continue; const line=String(r.kind).replace(/_/g,' ')+'  '+r.text;
+    if(q && !line.toLowerCase().includes(q)) continue; n++; if(n>300) continue;
+    const t=r.ts?new Date(r.ts*1000).toLocaleString():''; box.append(el('div',null,t+'  '+line)) }
+  $('act-count').textContent=n+' of '+ACT.length+' entries'+(n>300?' (showing the newest 300)':'') }
+$('act-q').addEventListener('input',renderActivity); $('act-kind').addEventListener('change',renderActivity);
 
 // ---- vault
 async function loadVault(){

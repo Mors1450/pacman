@@ -114,5 +114,47 @@ class KeyboardShortcuts(PMCase):
             b.close()
 
 
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class ActivityFilters(PMCase):
+    def test_search_and_kind_filter(self):
+        from pacman_ai.interface.hud import HudServer
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        app.voice = None
+        app.audit.log("scene_start", scene="movie")
+        app.audit.log("lan_scan", devices=4, swept=False)
+        app.audit.log("download_checked", file="invoice.docm", warning=True)
+        hud = HudServer(app, port=0)
+        hud.start()
+        self.addCleanup(hud.stop)
+        GuiApi(app, hud, on_quit=lambda: None)
+        with sync_playwright() as pw:
+            try:
+                b = pw.chromium.launch()
+            except Exception as e:  # noqa: BLE001
+                self.skipTest("Chromium is not available: %s" % str(e)[:80])
+            ctx = b.new_context(viewport={"width": 1273, "height": 900})
+            ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+            page = ctx.new_page()
+            errs = []
+            page.on("pageerror", lambda e: errs.append(str(e)))
+            page.goto(f"http://127.0.0.1:{hud.port}/app")
+            page.wait_for_selector("#jv-ask")
+            page.evaluate("document.querySelector('[data-tab=activity]').click()")
+            end = time.time() + 8
+            while page.locator("#audit div").count() < 3 and time.time() < end:
+                time.sleep(0.1)
+            page.fill("#act-q", "invoice")
+            self.assertEqual(page.locator("#audit div").count(), 1)
+            self.assertIn("download checked", page.inner_text("#audit"))
+            page.fill("#act-q", "")
+            page.select_option("#act-kind", "lan_scan")
+            self.assertEqual(page.locator("#audit div").count(), 1)
+            self.assertIn("devices: 4", page.inner_text("#audit"))
+            self.assertIn("1 of", page.inner_text("#act-count"))
+            self.assertEqual(errs, [])
+            b.close()
+
+
 if __name__ == "__main__":
     unittest.main()

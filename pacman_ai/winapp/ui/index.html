@@ -434,7 +434,9 @@
       <h3>What it has been doing</h3><div id="ev-log" class="mono small"></div>
     </section>
 
-    <section id="tab-activity" class="tabpane"><h2>Activity log</h2><div class="dim small">Everything Pakman does is written to a tamper-evident log.</div><div id="audit" class="mono small"></div></section>
+    <section id="tab-activity" class="tabpane"><h2>Activity log</h2><div class="dim small">Everything Pakman does is written to a tamper-evident log (newest first; secrets are removed).</div>
+      <div class="row"><input id="act-q" type="search" placeholder="Search the log (e.g. delete, browser, approval)" aria-label="Search the activity log"><select id="act-kind" aria-label="Kind of entry"><option value="">All kinds</option></select><span id="act-count" class="small dim"></span></div>
+      <div id="audit" class="mono small"></div></section>
 
     <section id="tab-health" class="tabpane"><h2>System</h2>
       <div class="dim small">Live numbers from this PC, refreshed every few seconds while this page is open. Nothing here is estimated: if a value isn't available (for example no NVIDIA card), it says so.</div>

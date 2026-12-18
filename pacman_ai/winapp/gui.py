@@ -959,7 +959,7 @@ class GuiApi:
     def activity(self) -> dict:
         a = self.app
         rows = []
-        for e in a.audit.tail(120):
+        for e in a.audit.tail(600):
             d = e.get("data") if isinstance(e.get("data"), dict) else {k: v for k, v in e.items() if k not in ("ts", "kind", "hash", "prev", "seq")}
             parts = []
             for k, v in d.items():                       # "tool: browser.search · ok: true" instead of raw JSON
