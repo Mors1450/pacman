@@ -102,6 +102,19 @@ class SelectorsAndResults(unittest.TestCase):
         with self.assertRaises(ValueError):
             U.act("invoke", {"aid": "x"}, expect={"aid": "y", "prop": "colour", "equals": "red"})
 
+    def test_native_answer_becomes_ui_nodes(self):
+        res = {"window": {"title": "Calc"}, "elements": ELS + [{"aid": "t", "name": "Total", "type": "Text", "rect": [1, 1, 5, 5],
+                                                                "enabled": True, "offscreen": False}]}
+        nodes = U.from_native(res)
+        self.assertEqual([(n["role"], n["name"]) for n in nodes], [("push button", "Save"), ("push button", "Bold"), ("password text", "Password")])
+        self.assertEqual(nodes[0]["states"], {"showing", "enabled"})
+        self.assertEqual(nodes[1]["states"], {"showing"})                  # disabled
+        self.assertEqual(nodes[0]["app"], "Calc")
+
+    def test_old_role_names_still_work(self):
+        self.assertEqual(U.selector("", "OK", "push button")["type"], "Button")
+        self.assertEqual(U.selector("", "General", "page tab")["type"], "TabItem")
+
     def test_report_is_honest(self):
         self.assertIn("VERIFIED", U.describe_act({"how": "InvokePattern", "expect": {"met": True}}, "invoke", {"aid": "ok"}))
         line = U.describe_act({"how": "InvokePattern", "stale": True, "expect": {"met": False, "seen": {"name": "0"}}}, "invoke", {"aid": "ok"})
@@ -150,6 +163,22 @@ class Tools(PMCase):
         self.assertTrue(r.ok, r.output)
         self.assertEqual(seen["observed"]["rid"], "42.1")
         self.assertIn("re-created", r.output)
+
+    def test_ui_invoke_falls_back_only_when_native_cannot_find_it(self):
+        legacy = []
+        with mock.patch.object(O, "foreground_hwnd", lambda: 9), \
+                mock.patch.object(U, "act", mock.Mock(side_effect=U.UiaError("NOT_FOUND", "no matching control"))), \
+                mock.patch.object(U, "invoke", lambda n, r="": legacy.append(n) or "opened native menu"):
+            r = self.call("ui.invoke", {"name": "File", "role": "menu item"})
+        self.assertTrue(r.ok, r.output)
+        self.assertEqual(legacy, ["File"])
+        with mock.patch.object(O, "foreground_hwnd", lambda: 9), \
+                mock.patch.object(U, "act", mock.Mock(side_effect=U.UiaError("DISABLED", "the control is disabled"))), \
+                mock.patch.object(U, "invoke", lambda n, r="": legacy.append(n) or "x"):
+            r = self.call("ui.invoke", {"name": "Save"})
+        self.assertFalse(r.ok)                                             # a refusal is never retried another way
+        self.assertIn("DISABLED", r.output)
+        self.assertEqual(legacy, ["File"])
 
     def test_scopes(self):
         from pacman_ai.core import specialists as SP

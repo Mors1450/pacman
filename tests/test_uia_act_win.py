@@ -109,6 +109,18 @@ class RealTestWindow(unittest.TestCase):
         self.assertNotIn("secret-value", snap.to_text())                  # never read, never shown
         self.assertIn("#pmCount 'Count'", snap.to_text())
 
+    def test_the_general_control_list_types_winforms_controls(self):
+        """uia.nodes() (ui.elements, screen.context, the screen agent, ui.click) now reads WinForms controls as real buttons."""
+        hwnd, _t, _p = self.start("A")
+        nodes = self.U.nodes(hwnd=hwnd)
+        got = {(n["role"], n["name"]) for n in nodes}
+        self.assertIn(("push button", "Count"), got, nodes)
+        self.assertIn(("check box", "Option"), got)
+        self.assertTrue(any(n["role"] == "password text" for n in nodes), nodes)
+        self.assertFalse(any("secret-value" in n["name"] for n in nodes))
+        off = next(n for n in nodes if n["name"] == "Off")
+        self.assertNotIn("enabled", off["states"])
+
     def test_invoke_is_verified_and_stays_inside_its_own_window(self):
         a, _ta, _pa = self.start("A")
         b, _tb, _pb = self.start("B")
@@ -203,6 +215,16 @@ class ThroughTheTools(PMCase, RealTestWindow):
         self.assertFalse(r.ok)                                            # it pressed, but the claimed result never appeared
         self.assertIn("NOT VERIFIED", r.output)
 
+    def test_ui_invoke_by_name_uses_native_uia(self):
+        hwnd, title, _p = self.start("I")
+        self.d.focus(title, wait=5)
+        if self.d.foreground() != hwnd:
+            self.skipTest("the test window could not be brought to the front on this runner")
+        r = self.call("ui.invoke", {"name": "Count", "role": "push button"})
+        self.assertTrue(r.ok, r.output)
+        self.assertIn("InvokePattern", r.output)
+        self.assertTrue(wait_for(lambda: self.label(hwnd) == "1", 5), self.label(hwnd))
+
     # the inherited RealTestWindow tests run once in the plain class; don't repeat them here
     test_observe_is_grounded_timestamped_and_hides_passwords = None
     test_invoke_is_verified_and_stays_inside_its_own_window = None
@@ -210,3 +232,4 @@ class ThroughTheTools(PMCase, RealTestWindow):
     test_set_value_and_toggle_read_back = None
     test_stale_element_is_detected_and_the_fresh_control_is_used = None
     test_a_vanished_control_and_a_closed_window_fail_honestly = None
+    test_the_general_control_list_types_winforms_controls = None
