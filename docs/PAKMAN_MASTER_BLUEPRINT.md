@@ -768,7 +768,7 @@ Features 160-190 (31). Status: pending 3, EXISTS 6, PARTIAL 22.
 
 > **Sources:** `pacman_ai/core/missionrt.py` (`_next`, `_dispatchable`, `_parallel_safe`, `_run_step_safe`), `pacman_ai/core/agent_team.py` (MissionGraph validation)  
 > **Tests:** `test_agent_handoffs.py` (test_independent_read_only_steps_run_in_parallel_and_dependents_wait, test_mutating_steps_are_never_parallel, test_emergency_stop_during_parallel_handoff), `test_mission_integration_audit.py` (BudgetAcrossParallelSteps, PauseDuringParallelBatch), `test_seven_agents_workflow.py`, `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`  
-> **Evidence:** Unit (real runtime, scripted per-role model; concurrency proven with a barrier); CI-Windows (full suite at 0fe436b; the Windows junction attack test is real).  
+> **Evidence:** Unit (real runtime, scripted per-role model; concurrency proven with a barrier); CI-Windows (full suite at fee1e15, 2106 tests OK; the Windows junction attack tests are real).  
 > **Limitations:** Parallelism is limited to read-only specialists (missions.max_parallel_steps, default 3, max 5); everything that can change the PC runs alone. Agents are threads in one process, not separate processes. Parallel siblings reserve every action on the mission scope (`Scope.parent`), so together they cannot exceed max_actions (`test_mission_integration_audit.py` BudgetAcrossParallelSteps; before 2026-12-18 a batch could overspend). Pause lets running parallel steps finish and starts nothing new (PauseDuringParallelBatch). No benchmark with real models yet.
 
 #### 6.5 Templates, recurring and conditional work, overnight and startup
@@ -866,7 +866,7 @@ Features 191-235 (45). Status: pending 2, PARTIAL 23, PLANNED 18, SAFETY GATE 2.
 
 > **Sources:** `pacman_ai/core/artifacts.py` (op_reviews), `pacman_ai/core/missionrt.py` (`route_review`, `_review_problem`, `_agent_verify`), `pacman_ai/tools.py` (review.request / review.respond)  
 > **Tests:** `test_agent_handoffs.py` (routed review, changes requested -> fix, unanswered review, verification agent pass/fail/no verdict), `test_artifacts.py` (test_review_contract)  
-> **Evidence:** Unit (real runtime, scripted model); CI-Windows (full suite at 0fe436b; the Windows junction attack test is real).  
+> **Evidence:** Unit (real runtime, scripted model); CI-Windows (full suite at fee1e15, 2106 tests OK; the Windows junction attack tests are real).  
 > **Limitations:** Reviews work on published artifacts (a diff must be published as a file to be reviewed). The Verification Agent is read-only: it can inspect artifacts and the PC but cannot run test suites itself, so 'run acceptance checks' means read-only checks. One automatic fix round per artifact (missions.review_fix_rounds).
 
 #### 7.5 Checkpoints, rollback, preserving user work and secret detection
@@ -937,7 +937,7 @@ Features 236-262 (27). Status: pending 27.
 
 > **Sources:** `pacman_ai/core/agent_team.py` (ROLE_MANIFESTS, MissionGraph), `pacman_ai/core/specialists.py` (scopes, budgets, prompts), `pacman_ai/core/missionrt.py` (Director: create/propose/dispatch/route/report), `pacman_ai/core/workspaces.py`, `pacman_ai/core/artifacts.py`, `pacman_ai/core/agentview.py`, `pacman_ai/core/router.py` (`agent_route`), `pacman_ai/tools.py` (op.*, artifact.*, review.*)  
 > **Tests:** `test_seven_agents_workflow.py` (SevenAgents: all seven roles in one real runtime mission), `test_mission_integration_audit.py` (budget, pause, restart mid-verify/mid-review, cancel during review, persona, control center, OnlyTheNeededAgents), `test_agent_handoffs.py`, `test_artifacts.py`, `test_v102_agent_workspaces.py`, `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`, `test_v101_mission_verification_scope.py`, `test_agent_center.py`, `test_v89_providers_catalog.py` (per-agent routes), `test_v87_providers.py`  
-> **Evidence:** Unit (real runtime, real files, scripted per-role model = mock); Browser (Agent Control Center after a real mission); CI-Windows (full suite at 0fe436b; the Windows junction attack test is real); the Windows junction attack test runs on CI-Windows.  
+> **Evidence:** Unit (real runtime, real files, scripted per-role model = mock); Browser (Agent Control Center after a real mission); CI-Windows (full suite at fee1e15, 2106 tests OK; the Windows junction attack tests are real); the Windows junction attack test runs on CI-Windows.  
 > **Limitations:** Roles are scoped sub-tasks of one orchestrator in one process: real execution, real tool scopes, real handoffs, but no OS-level sandbox per agent. Planning is one model call with a fallback; no automatic re-planning or reassignment. Role quality with real local/cloud models is not benchmarked (262). Action counts per agent are not shown yet; logs are the mission journal. Integrity rules audited 2026-12-18: the author can never review or approve its own artifact; a verdict needs a hash-checked read in the routed review task; the Verification Agent never verifies its own step and marks only artifacts it read as passed; corrections form one linear version chain; a delegated sub-task keeps the persona the Director assigned (it used to re-pick one from the task wording). The Memory & Context Agent is treated as not read-only (it proposes memory), so it never runs in parallel.
 
 ### 9. Memory, context, knowledge and personalization
@@ -1596,7 +1596,7 @@ Features 508-536 (29). Status: pending 6, EXISTS 5, PARTIAL 18.
 
 > **Sources:** `pacman_ai/winapp/ui/index.html`, `pacman_ai/winapp/ui/app.js`, `pacman_ai/winapp/gui.py` (state, control_state, agentcenter), `pacman_ai/core/agentview.py`  
 > **Tests:** `test_agent_center.py` (test_page_renders_the_cards), `test_agent_handoffs.py` (test_page_shows_real_handoffs, test_board_shows_dependencies_while_waiting), `test_mission_integration_audit.py` (ControlCenterReflectsRecords), `test_control_banner.py`, `test_v85_chat_browser.py`  
-> **Evidence:** Browser (real Chromium against the real local server); Unit; CI-Windows (full suite at 0fe436b; the Windows junction attack test is real).  
+> **Evidence:** Browser (real Chromium against the real local server); Unit; CI-Windows (full suite at fee1e15, 2106 tests OK; the Windows junction attack tests are real).  
 > **Limitations:** The Agent Control Center and mission board are built only from recorded data. The board shows steps, owners, states and dependencies but no graphical timeline. The Verification Agent's card shows 'working' while it independently checks a step, and each reviewer lists its recorded verdicts (2026-12-18). Live 'listening/speaking' states depend on voice, which is unproven on the user's PC.
 
 #### 21.3 Pages, dashboards and UX quality

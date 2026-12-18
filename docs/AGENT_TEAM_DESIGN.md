@@ -147,7 +147,7 @@ A board lists each active mission's steps with owner, state and what each step i
   - `tests/test_v102_agent_workspaces.py`: workspace isolation and stale-folder protection.
   - `tests/test_seven_agents_workflow.py`: all seven roles in ONE real runtime mission (Director dispatch and review routing, parallel research + analyst, memory agent consuming both, engineer writing a real file in its private folder and publishing it, routed review, operator step independently verified). Scripted per-role model (MOCK); real tools, Guardian, scopes, SQLite and files.
   - `tests/test_mission_integration_audit.py`: shared action budget across parallel agents, pause during a parallel batch, restart while verifying (work not re-run), restart mid-review, cancel during a review (late verdict refused), delegated persona, Control Center fidelity, a trivial request starting no mission.
-- CI-Windows: the full suite at 904871d ran all of these, including the real Windows junction attack test, and they passed.
+- CI-Windows: the full suite at fee1e15 (run 50235197123, 2106 tests OK) ran all of these, including the real Windows junction tests (publishing and the fetch inbox). Earlier: 904871d.
   - The single failure was a test that wrote text with Windows line endings. It is fixed in 0fe436b.
   - Browser tests are skipped on the CI runner because it has no Playwright. They ran against a real Chromium in the development container.
 

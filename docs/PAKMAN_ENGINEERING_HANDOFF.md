@@ -153,6 +153,7 @@ Codex: please keep these when you edit nearby.
 - **`_agent_verify`**: refuses self-verification; "passed" only for artifacts the verifier read in task `<idx>.verify`.
 - **`orchestrator.run(scope=...)`**: a delegated run no longer calls `AgentDirector.select`; the assigned specialist is the active one. Please keep it that way, otherwise roles get each other's personas.
 - **Control Center**: Verification Agent card is "working" during another agent's VERIFYING step; cards carry `verdicts`.
+- **CI-Windows result:** fee1e15 (run 50235197123) - full suite 2106 tests OK (61 skipped), installer gate 556 OK, installer e2e all checks passed. Windows-only bug found by the previous run and fixed: `ArtifactStore.publish` now holds the store lock for the whole publication (two parallel same-name text publishes made `os.replace` fail with Access denied).
 - Test fix: `tests/test_control_banner.py` shortcut test polled with `wait_for_function("...")`, which the app's CSP blocks once polling starts (flaky). It now polls with `page.evaluate`.
 
 ## Execution trace privacy contract
