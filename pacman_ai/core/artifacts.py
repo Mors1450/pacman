@@ -242,9 +242,31 @@ class ArtifactStore:
         return [dict(r) for r in self.db.query(q, (int(mission_id),))]
 
     def _file(self, a: dict, workspace: str) -> Path:
-        root = Path(workspace).resolve()
-        p = (root / a["dest_path"])
-        if not p.resolve().is_relative_to(root / "shared" / "artifacts") or _is_reparse(p) or _is_reparse(p.parent):
+        # Do not trust the persisted destination path as a path expression. Reconstruct
+        # the only valid layout from the artifact identity and sanitized display name,
+        # then reject reparse points at every boundary (including shared/artifacts).
+        raw_root = Path(workspace)
+        if _is_reparse(raw_root):
+            raise ArtifactError("the mission workspace is a link or junction")
+        root = raw_root.resolve()
+        aid = str(a.get("id") or "")
+        name = safe_name(a.get("name") or "")
+        if not re.fullmatch(r"[0-9a-f]{16}", aid) or not name:
+            raise ArtifactError("the artifact identity is invalid")
+        expected_rel = Path("shared") / "artifacts" / aid / name
+        try:
+            stored_rel = Path(str(a.get("dest_path") or ""))
+        except (TypeError, ValueError):
+            raise ArtifactError("the artifact destination is invalid") from None
+        if stored_rel != expected_rel or stored_rel.is_absolute() or ".." in stored_rel.parts:
+            raise ArtifactError("the artifact destination is not its assigned location")
+        p = root / expected_rel
+        current = root
+        for part in expected_rel.parts:
+            current = current / part
+            if _is_reparse(current):
+                raise ArtifactError("the artifact path contains a link or junction")
+        if not p.is_file() or not p.resolve().is_relative_to(root / "shared" / "artifacts" / aid):
             raise ArtifactError("the artifact file is not where it should be")
         return p
 
