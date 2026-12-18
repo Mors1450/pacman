@@ -328,3 +328,16 @@ class WatchedClicks(PMCase):
         self.assertFalse(r.ok)
         self.assertIn("something else is at that spot now", r.output)
         self.assertEqual(clicks, [])
+
+    def test_drag_is_observed_too(self):
+        from pacman_ai.computer import mouse
+        states = iter([{"elements": [{"aid": "s", "rid": "1", "type": "Slider", "name": "Volume", "value": "10"}]},
+                       {"window": {"title": "Mixer"}, "elements": [{"aid": "s", "rid": "1", "type": "Slider", "name": "Volume", "value": "60"}]}])
+        drags = []
+        with mock.patch.object(U, "element_at", lambda x, y: {"window": {"hwnd": 9, "title": "Mixer"}, "element": {"type": "Slider", "name": "Volume"}}), \
+                mock.patch.object(U, "elements", lambda h, *a: next(states)), mock.patch.object(mouse, "drag", lambda *a: drags.append(a) or "dragged"), \
+                mock.patch("ctypes.windll", mock.Mock(user32=mock.Mock(IsWindow=lambda h: True)), create=True):
+            r = self.call("mouse.drag", {"x1": 10, "y1": 10, "x2": 60, "y2": 10})
+        self.assertTrue(r.ok, r.output)
+        self.assertEqual(len(drags), 1)
+        self.assertIn("Slider 'Volume': value '10' -> '60'", r.output)

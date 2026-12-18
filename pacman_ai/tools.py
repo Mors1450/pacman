@@ -261,7 +261,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         els = uitree.snapshot(mouse.screen_size())
         return uitree.render(els) or "no clickable elements found in the active window"
 
-    def _watched_click(x, y, button=1, double=False, expect_name=""):
+    def _watched_click(x, y, button=1, double=False, expect_name="", do=None):
         """A coordinate click with Observe -> act -> re-observe (blueprint 77/112):
         before: which window and which control are at that point (and, for a click by name, that it is STILL that control -
         otherwise nothing is clicked); after: what visibly changed in that window. 'No visible change' is reported as such,
@@ -288,7 +288,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 before = _uia.state_of(_uia.elements(hwnd))
             except Exception:  # noqa: BLE001
                 before = None
-        out = str(mouse.click(x, y, button, double) or f"clicked at ({x}, {y})")
+        out = str((do() if do else mouse.click(x, y, button, double)) or f"clicked at ({x}, {y})")
         if probe is None:
             return out + f"; (couldn't re-check the screen: {why})"
         target = f" on {el.get('type')} '{(el.get('name') or '')[:40]}'" if el else ""
@@ -423,9 +423,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       _ui_act, 2)
     T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; Windows UI Automation)", {"name": "label, e.g. Save", "double?": "true to double-click"},
       lambda name, double=False: _ui_click(name, _truthy(double)), 2)
-    T("mouse.drag", "Drag from one point to another", {"x1": "from x", "y1": "from y", "x2": "to x", "y2": "to y"}, lambda x1, y1, x2, y2: mouse.drag(x1, y1, x2, y2), 2)
+    T("mouse.drag", "Drag from one point to another", {"x1": "from x", "y1": "from y", "x2": "to x", "y2": "to y"},
+      lambda x1, y1, x2, y2: _watched_click(x1, y1, do=lambda: mouse.drag(x1, y1, x2, y2)), 2)
     T("mouse.scroll", "Scroll the window under the mouse", {"direction": "up|down", "amount?": "notches (default 3)"},
-      lambda direction="down", amount=3: mouse.scroll(direction, _num(amount, 3, int)), 1)
+      lambda direction="down", amount=3: _watched_click(*mouse._win_pos(), do=lambda: mouse.scroll(direction, _num(amount, 3, int))), 1)
     T("screen.read", "Read all text on the screen with OCR (no AI model needed)", {},
       lambda: __import__("pacman_ai.intel.vision", fromlist=["ocr"]).ocr(screenshot.capture()) or "(no text found)", 1, untrusted=True)
     T("doc.read", "Read a document: txt/md/code, html, docx, pptx, pdf, or an image (OCR)", {"path": "file path", "max_chars?": "limit"},
