@@ -140,3 +140,56 @@ class DelegatedPersona(_Base):
         self.assertIn("ACTIVE SPECIALIST: Windows Operator (windows_operator)", seen[0])
         self.assertNotIn("SPECIALIST: SOFTWARE ENGINEER", seen[0])
         self.assertNotIn("Software Engineer (software_engineer)", seen[0])
+
+
+class ControlCenterReflectsRecords(_Base):
+    def test_verifier_card_is_working_while_it_verifies_and_history_is_recorded(self):
+        from pacman_ai.core.agentview import control_center
+        inside, release = threading.Event(), threading.Event()
+
+        def read_then_hold(msgs, sys):
+            inside.set()
+            release.wait(8)
+            return {"tool": "artifact.read", "args": {"artifact": first_artifact(last(msgs))}}
+        self.model({"research_agent": [{"tool": "artifact.publish", "args": {"text": "Paris", "name": "a.txt", "description": "a"}},
+                                       {"final": "published"}],
+                    "verification_agent": [read_then_hold, {"final": '{"verdict":"passed","evidence":"a.txt says Paris"}'}]})
+        rt = self.app.opmissions
+        mid = rt.create("cc", [{"kind": "delegate", "task": "capital", "specialist": "research_agent", "verify": {"kind": "agent"}}],
+                        specialist="research_agent", interactive=False, start=True)
+        self.assertTrue(inside.wait(10))
+        d = {c["id"]: c for c in control_center(self.app)["agents"]}
+        self.assertEqual(d["research_agent"]["state"], "verifying")             # the step is being checked...
+        self.assertEqual(d["verification_agent"]["state"], "working")           # ...by the Verification Agent, shown as such
+        self.assertIn("independently checking step 1", d["verification_agent"]["now"]["text"])
+        release.set()
+        self.assertEqual(rt.wait(mid, 20), "completed")
+        d = {c["id"]: c for c in control_center(self.app)["agents"]}
+        self.assertEqual(d["verification_agent"]["state"], "idle")
+        self.assertEqual(d["research_agent"]["published"][0]["verification"], "passed")
+        self.assertEqual(d["research_agent"]["last"]["verified"], "passed")
+        self.assertEqual(d["verification_agent"]["consumed_24h"], 1)
+
+    def test_verdict_history_and_tampered_status_come_from_the_store(self):
+        from pacman_ai.core.agentview import control_center
+        rt = self.app.opmissions
+        mid = rt.create("cc2", [{"kind": "delegate", "task": "x", "specialist": "software_engineer"}], specialist="software_engineer",
+                        interactive=False)
+        ws = json.loads(self.app.db.one("SELECT scope FROM op_missions WHERE id=?", (mid,))["scope"])["workspace"]
+        st = rt.artifacts
+        a = st.publish(mid, "1", "software_engineer", ws, text="v1", name="x.txt", description="x")
+        r = st.request_review(mid, a["id"], "software_engineer", "research_agent", "ok?")
+        st.assign_review(r["id"], "2")
+        st.consume(a["id"], mid, "2", "research_agent", ws)
+        st.respond(r["id"], "research_agent", "changes_requested", "wrong", mission_id=mid, task_id="2")
+        b = st.publish(mid, "3", "software_engineer", ws, text="v2", name="y.txt", description="y")
+        p = __import__("pathlib").Path(ws) / b["dest_path"]
+        __import__("os").chmod(p, 0o600)
+        p.write_text("changed behind our back")
+        with self.assertRaises(Exception):
+            st.consume(b["id"], mid, "4", "research_agent", ws)
+        d = {c["id"]: c for c in control_center(self.app)["agents"]}
+        self.assertEqual(d["research_agent"]["verdicts"][0]["verdict"], "changes_requested")
+        pub = {x["name"]: x for x in d["software_engineer"]["published"]}
+        self.assertEqual(pub["x.txt"]["verification"], "failed")
+        self.assertEqual(pub["y.txt"]["status"], "tampered")

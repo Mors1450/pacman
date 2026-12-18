@@ -381,6 +381,7 @@ class ControlCenterAfterRealHandoffs(_Base):
             self.assertIn("passed", text)
             self.assertIn("AI: ollama:qwen2.5-coder", text)
             self.assertIn("hash-checked", text)
+            self.assertIn("Review #1 for software engineer: approved", text)          # recorded verdict history
             self.assertIn("No mission is running", p.inner_text("#tc-board"))
             self.assertIn("artifact published", p.inner_text("#tc-feed"))
             self.assertEqual(errs, [])
