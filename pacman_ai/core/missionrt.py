@@ -804,9 +804,9 @@ class MissionRuntime:
             sub_paths = Workspaces.agent_paths(scope.workspace, sp.role_id, scope.extra_paths or ())
         sub = SP.Scope(sp, scope.objective, scope.constraints, scope.budget, tools=scope.tools, paths=sub_paths,
                        workspace=scope.workspace, extra_paths=scope.extra_paths, domains=scope.domains,
-                       used_actions=scope.actions, used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now)
+                       used_actions=scope.actions, used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now,
+                       parent=scope)                             # actions are reserved on the mission scope as they happen
         sub.mission_id, sub.task_id = mid, str(step["idx"])      # who is acting, for artifact/review tools (ext/registry context)
-        start_actions = sub.actions
         from ..security.grants import BoundApprover
         interactive = bool(m["interactive"]) and self.broker is not None
         approver = BoundApprover(self.grants, f"mission:{mid}:step:{sid}", fallback=self.broker if interactive else None, cancelled=cancel.is_set)
@@ -848,9 +848,6 @@ class MissionRuntime:
                 timer.cancel()
                 with self._lock:
                     self._tasks.get(mid, set()).discard(task.id)
-            with scope._lock:                                      # parallel siblings each add their own actions to the mission total
-                scope.actions += sub.actions - start_actions
-            start_actions = sub.actions
             for req in approver.needed:                          # the specialist hit actions that need the user: park them as typed steps
                 self._add_parked(mid, req)
             if cancel.is_set():
@@ -961,13 +958,16 @@ class MissionRuntime:
         if cancel.is_set():
             return VerificationResult("unverified", "cancelled before verification")
         vs = SP.get("verification_agent")
+        if SP.get(spec.specialist or "").role_id == vs.role_id:       # an agent never verifies its own work
+            self._journal(mid, step["id"], "agent_verified", verdict="unverified", evidence="self-verification refused")
+            return VerificationResult("unverified", "the Verification Agent did this step itself, so it can't independently verify it")
         paths = scope.paths
         if scope.workspace:
             from .workspaces import Workspaces
             paths = Workspaces.agent_paths(scope.workspace, vs.role_id, scope.extra_paths or ())
         vscope = SP.Scope(vs, scope.objective, scope.constraints, scope.budget, paths=paths, workspace=scope.workspace,
                           extra_paths=scope.extra_paths, domains=scope.domains, used_actions=scope.actions,
-                          used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now)
+                          used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now, parent=scope)
         vscope.mission_id, vscope.task_id = mid, f"{step['idx']}.verify"
         prompt = (f"INDEPENDENTLY VERIFY step {step['idx']} of this mission. The step's task was: {short(spec.task, 400)}\n"
                   f"Expected outcome: {short(spec.expect, 300) or 'the task done correctly'}\n"
@@ -1003,8 +1003,15 @@ class MissionRuntime:
             evidence = "the verification agent gave no verdict"
         elif verdict == "cannot_verify":
             evidence = "the verification agent could not verify: " + evidence
-        for a in published:
-            self.artifacts.set_verification(a["id"], state, f"verification agent: {evidence}")
+        unread = []
+        for a in published:                       # 'passed' only for artifacts the verifier actually read (hash-checked) in THIS task
+            a_state = state
+            if state == "passed" and not self.artifacts.read_by(a["id"], vs.role_id, vscope.task_id):
+                a_state, unread = "unverified", unread + [a["id"]]
+            self.artifacts.set_verification(a["id"], a_state, f"verification agent (sha256 {a['sha256'][:16]}): "
+                                            + (evidence if a_state == state else "said passed but never read this artifact"))
+        if unread:
+            state, evidence = "unverified", f"the verification agent said passed without reading artifact(s) {', '.join(unread)}"
         self._journal(mid, step["id"], "agent_verified", verdict=state, evidence=evidence)
         return VerificationResult(state, f"verification agent: {evidence}")
 

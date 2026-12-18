@@ -145,6 +145,15 @@ class ArtifactStore:
             raise ArtifactError(f"file is larger than {MAX_BYTES // (1024 * 1024)} MB")
         return real, st
 
+    def _open_review(self, aid: str, reviewer: str, mid: int) -> bool:
+        return bool(self.db.one("SELECT 1 FROM op_reviews WHERE artifact_id=? AND reviewer=? AND mission_id=? AND status IN ('requested','routed')",
+                                (aid, reviewer, int(mid))))
+
+    def read_by(self, aid: str, agent: str, task_id: str) -> bool:
+        """Did `agent` read this exact artifact (hash-checked, intact) during task `task_id`? Verdicts need this evidence."""
+        return bool(self.db.one("SELECT 1 FROM op_artifact_uses WHERE artifact_id=? AND agent=? AND task_id=? AND ok=1",
+                                (aid, agent, str(task_id))))
+
     # ------------------------------------------------------------------ publish
     def publish(self, mission_id: int, task_id: str, agent: str, workspace: str, *, path: str = "", text: str | None = None,
                 name: str = "", description: str = "", provenance: dict | None = None, supersedes: str = "",
@@ -168,11 +177,15 @@ class ArtifactStore:
         src, before = self._check_source(path, private)          # `before` = the exact file that was validated
         name = safe_name(name or src.name)
         old = None
-        if supersedes:
-            old = self.get(supersedes)
-            if not old or old["mission_id"] != mid:
-                raise ArtifactError(f"artifact {supersedes} isn't in this mission")
         with self._lock:
+            if supersedes:                                       # checked under the lock: one linear version chain, no forks
+                old = self.get(supersedes)
+                if not old or old["mission_id"] != mid:
+                    raise ArtifactError(f"artifact {supersedes} isn't in this mission")
+                if old["status"] != "published":
+                    raise ArtifactError(f"artifact {supersedes} is {old['status']}; correct its latest version instead")
+                if old["agent"] != agent and not self._open_review(old["id"], agent, mid):
+                    raise ArtifactError("only the author, or the agent reviewing it, can publish a new version of an artifact")
             fd = os.open(src, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0))
             try:
                 opened = os.fstat(fd)
@@ -228,6 +241,12 @@ class ArtifactStore:
                          str(description or "")[:500], json.dumps(prov, default=str)[:2000], supersedes or "", version))
             if old:
                 self.db.run("UPDATE op_artifacts SET status='superseded' WHERE id=? AND status='published'", (old["id"],))
+                try:
+                    oprov = json.loads(old.get("provenance") or "{}")
+                except ValueError:
+                    oprov = {}
+                oprov["superseded_by"] = aid
+                self.db.run("UPDATE op_artifacts SET provenance=? WHERE id=?", (json.dumps(oprov, default=str)[:2000], old["id"]))
         self._log(mid, "artifact_published", artifact=aid, agent=agent, task=str(task_id), name=name, sha256=digest[:16], size=size,
                   supersedes=supersedes or "")
         return self.get(aid)
@@ -315,16 +334,28 @@ class ArtifactStore:
         """Copy a verified artifact into the consuming agent's private folder (for tools that need a path)."""
         a = self.consume(aid, mission_id, task_id, agent, workspace, max_chars=1)
         _root, private, _shared = self._roots(workspace, agent)
-        dest = private / "inbox" / aid / a["name"]
-        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest = private / "inbox" / aid / safe_name(a["name"])
+        cur = private
+        for part in ("inbox", aid):                              # the agent's own folder: still no links/junctions on the way
+            cur = cur / part
+            if _is_reparse(cur):
+                raise ArtifactError("the inbox folder is a link or junction")
+            cur.mkdir(exist_ok=True)
+        if _is_reparse(dest):
+            raise ArtifactError("the inbox file is a link or junction")
         src = self._file(a, workspace)
-        tmp = dest.with_name(dest.name + ".tmp")
-        with open(src, "rb") as fin, open(tmp, "wb") as fout:
-            data = fin.read(MAX_BYTES + 1)
-            if hashlib.sha256(data).hexdigest() != a["sha256"]:
+        tmp = dest.with_name(f".{dest.name}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            with open(src, "rb") as fin:
+                data = fin.read(MAX_BYTES + 1)
+            if hashlib.sha256(data).hexdigest() != a["sha256"]:   # the bytes written are exactly the bytes that were verified
                 raise ArtifactError("artifact changed while it was being copied")
-            fout.write(data)
-        os.replace(tmp, dest)
+            with open(tmp, "xb") as fout:
+                fout.write(data)
+            os.replace(tmp, dest)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
         return str(dest)
 
     def uses(self, mission_id: int) -> list[dict]:
@@ -343,8 +374,10 @@ class ArtifactStore:
             raise ArtifactError(f"artifact {aid} isn't in this mission")
         if reviewer not in ROLE_BY_ID or reviewer == "mission_director":
             raise ArtifactError(f"'{reviewer}' can't review artifacts")
-        if reviewer == requested_by:
+        if reviewer == requested_by or reviewer == a["agent"]:
             raise ArtifactError("an agent can't review its own work")
+        if a["status"] != "published":
+            raise ArtifactError(f"artifact {aid} is {a['status']}; review its latest version")
         n = self.db.one("SELECT COUNT(*) AS n FROM op_reviews WHERE artifact_id=?", (aid,))["n"]
         if n >= MAX_REVIEWS_PER_ARTIFACT:
             raise ArtifactError(f"artifact {aid} already had {n} reviews (limit {MAX_REVIEWS_PER_ARTIFACT})")
@@ -367,24 +400,35 @@ class ArtifactStore:
     def assign_review(self, rid: int, task_id: str) -> None:
         self.db.run("UPDATE op_reviews SET task_id=?, status='routed', updated=? WHERE id=? AND status='requested'", (str(task_id), self.now(), int(rid)))
 
-    def respond(self, rid: int, reviewer: str, verdict: str, note: str, correction: str = "") -> dict:
+    def respond(self, rid: int, reviewer: str, verdict: str, note: str, correction: str = "", *, mission_id: int | None = None,
+                task_id: str | None = None) -> dict:
+        """Record the assigned reviewer's verdict. From an agent (tools pass mission_id/task_id) it must come from the exact review
+        task the Mission Director routed, in the same mission, and the reviewer must have READ the artifact in that task - a
+        verdict without reading it is refused. The author can never be the reviewer (request_review)."""
         r = self.review(rid)
         if not r:
             raise ArtifactError(f"no review #{rid}")
+        if mission_id is not None and r["mission_id"] != int(mission_id):
+            raise ArtifactError(f"review #{rid} isn't in this mission")
         if r["reviewer"] != reviewer:
             raise ArtifactError(f"review #{rid} is assigned to {r['reviewer']}")
         if r["status"] not in ("requested", "routed"):
             raise ArtifactError(f"review #{rid} is already {r['status']}")
+        if task_id is not None and (r["status"] != "routed" or r["task_id"] != str(task_id)):
+            raise ArtifactError(f"review #{rid} must be answered in the review task the Mission Director scheduled (step {r['task_id'] or '?'})")
         if verdict not in VERDICTS:
             raise ArtifactError("verdict must be approved or changes_requested")
+        if task_id is not None and not self.read_by(r["artifact_id"], reviewer, str(task_id)):
+            raise ArtifactError("read the artifact with artifact.read first - a verdict needs the content you actually checked")
         if correction:
             c = self.get(correction)
             if not c or c["supersedes"] != r["artifact_id"]:
                 raise ArtifactError("a correction must be published as a new version of the reviewed artifact (supersedes=...)")
         self.db.run("UPDATE op_reviews SET status=?, verdict_note=?, correction=?, updated=? WHERE id=?",
                     (verdict, str(note or "")[:1500], correction or "", self.now(), int(rid)))
+        a = self.get(r["artifact_id"]) or {}
         self.set_verification(r["artifact_id"], "passed" if verdict == "approved" else "failed",
-                              f"review #{rid} by {reviewer}: {verdict}: {str(note or '')[:300]}")
+                              f"review #{rid} by {reviewer} (read sha256 {str(a.get('sha256', ''))[:16]}): {verdict}: {str(note or '')[:300]}")
         self._log(r["mission_id"], "review_answered", review=int(rid), verdict=verdict, reviewer=reviewer, correction=correction or "")
         return self.review(rid)
 

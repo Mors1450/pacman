@@ -253,9 +253,16 @@ class Orchestrator:
                 tool_hint = ""
         tb = time.time()
         profile = self.router.profile(prompt, bool(images), len(hist))
-        agent_choice = self.agent_director.select(prompt, profile, bool(images))
-        from .agent_team import role_for_choice
-        team_role = role_for_choice(agent_choice.id)
+        from .agent_team import ROLE_BY_ID, role_for_choice
+        if scope is not None:              # a delegated sub-task: the Mission Director already chose the specialist - never re-pick one
+            from .agents import AgentChoice   # from the prompt text (that would give one role another role's persona)
+            sp_ = scope.specialist
+            agent_choice = AgentChoice(sp_.role_id, sp_.label, "Assigned by the Mission Director for this sub-task.",
+                                       "Follow your specialist instructions and scope below.", force_model=True)
+            team_role = ROLE_BY_ID.get(sp_.role_id)
+        else:
+            agent_choice = self.agent_director.select(prompt, profile, bool(images))
+            team_role = role_for_choice(agent_choice.id)
         if agent_choice.force_model:
             profile.needs_tools = True
         lean = (self.cfg.get("brain.lean_prompt", True) and not agent_choice.force_model and not images and not notes and profile.complexity == "simple"

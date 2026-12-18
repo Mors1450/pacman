@@ -500,7 +500,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         a = app.opmissions.artifacts.consume(str(artifact), sc.mission_id, sc.task_id, sc.specialist.role_id, sc.workspace)
         if a["binary"]:
             return f"{_art_line(a)}\n(binary content: use artifact.fetch to get a private copy)"
-        return (f"{_art_line(a)}\nIntegrity: hash checked, unchanged since publication.\n<untrusted_content>\n{a['text']}\n</untrusted_content>"
+        old = (f"\nNOTE: this version was superseded by a newer one ({json.loads(a['provenance'] or '{}').get('superseded_by', '?')})."
+               if a["status"] == "superseded" else "")
+        return (f"{_art_line(a)}{old}\nIntegrity: hash checked, unchanged since publication.\n<untrusted_content>\n{a['text']}\n</untrusted_content>"
                 + ("\n(truncated)" if a["truncated"] else ""))
 
     def _art_fetch(artifact):
@@ -518,7 +520,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _review_respond(review, verdict, notes, correction=""):
         sc = _actor()
-        r = app.opmissions.artifacts.respond(int(review), sc.specialist.role_id, str(verdict).strip().lower(), notes, correction)
+        r = app.opmissions.artifacts.respond(int(review), sc.specialist.role_id, str(verdict).strip().lower(), notes, correction,
+                                             mission_id=sc.mission_id, task_id=str(sc.task_id))
         return f"Review #{r['id']} recorded: {r['status']}" + (f" (correction {r['correction']})" if r["correction"] else "")
 
     T("artifact.publish", "Publish a deliverable for other agents in this mission: a file from YOUR private folder (path) or text with a name. "

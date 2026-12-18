@@ -175,8 +175,10 @@ class Scope:
 
     def __init__(self, specialist: Specialist, objective: str = "", constraints: dict | None = None, budget: Budget | None = None,
                  tools: tuple | None = None, paths: tuple | None = None, domains: tuple | None = None,
-                 workspace: str | None = None, extra_paths: tuple | None = None, used_actions: int = 0, used_secs: float = 0.0, cancel: threading.Event | None = None, now=time.time):
+                 workspace: str | None = None, extra_paths: tuple | None = None, used_actions: int = 0, used_secs: float = 0.0, cancel: threading.Event | None = None, now=time.time,
+                 parent: "Scope | None" = None):
         self.specialist = specialist
+        self.parent = parent        # a delegated sub-task's scope: every admitted action is also reserved on the mission's scope
         self.objective, self.constraints = objective, dict(constraints or {})
         self.budget = (budget or specialist.budget).clamp()
         self.tools = tuple(tools) if tools is not None else None  # None = no extra restriction; () = deny every tool
@@ -237,11 +239,22 @@ class Scope:
                 why = f"the mission's action budget ({self.budget.max_actions} actions) is used up"
             else:
                 why = self._path_problem(args or {}) or self._domain_problem(args or {})
+            if not why and self.parent is not None and not self.parent.reserve_action():
+                why = f"the mission's action budget ({self.parent.budget.max_actions} actions) is used up"
             if not why:
                 self.actions += 1
             else:
                 self.refused.append(f"{tool}: {why}")
         return why
+
+    def reserve_action(self) -> bool:
+        """Atomically count one action against this (mission) scope; False when its budget is used up. Parallel sub-tasks share
+        the mission's budget through this, so together they can never spend more than the mission allows."""
+        with self._lock:
+            if self.actions >= self.budget.max_actions:
+                return False
+            self.actions += 1
+        return not (self.parent is not None and not self.parent.reserve_action())
 
     def remaining_secs(self) -> float:
         return max(0.0, self.deadline - self.now())
