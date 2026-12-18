@@ -78,7 +78,12 @@ class RealTestWindow(unittest.TestCase):
         hwnd = wait_for(lambda: next((h for h, t in self.d._windows() if t == title), 0), 40)
         self.assertTrue(hwnd, f"test window '{title}' never appeared; windows: {[t for _h, t in self.d._windows()][:15]}")
         # the controls are created before Application.Run; wait until UIA sees them
-        self.assertTrue(wait_for(lambda: any(e.get("aid") == "pmCount" for e in self.U.elements(hwnd)["elements"]), 20))
+        seen = {}
+
+        def ready():
+            seen["r"] = self.U.elements(hwnd)
+            return any(e.get("aid") == "pmCount" for e in seen["r"]["elements"])
+        self.assertTrue(wait_for(ready, 20), f"UIA never showed pmCount; last answer: {str(seen.get('r'))[:1500]}\nraw tree:\n{self.U.debug_tree(hwnd=hwnd)}")
         return int(hwnd), title, p
 
     def label(self, hwnd):
