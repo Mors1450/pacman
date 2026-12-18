@@ -154,6 +154,8 @@ class VerifySpec:
     expect: str = ""
     path: str = ""
     text: str = ""
+    wait: float = 5.0                    # tool / file checks: keep re-checking (read-only) for up to this many seconds, because
+                                         # a desktop result (a window, a saved file) often appears a moment after the action
 
     KINDS = ("tool", "file_exists", "file_absent", "file_contains", "builtin", "agent")
 
@@ -175,7 +177,11 @@ class VerifySpec:
                 re.compile(expect)                               # fail at creation, not mid-mission
             except re.error as e:
                 raise ValueError(f"verify.expect is not a valid pattern: {e}") from None
-        return cls(kind, str(d.get("tool") or ""), dict(args), expect, str(d.get("path") or ""), str(d.get("text") or ""))
+        try:
+            wait = max(0.0, min(float(d.get("wait", 5.0)), 30.0))
+        except (TypeError, ValueError):
+            raise ValueError("verify.wait must be a number of seconds") from None
+        return cls(kind, str(d.get("tool") or ""), dict(args), expect, str(d.get("path") or ""), str(d.get("text") or ""), wait)
 
 
 @dataclass

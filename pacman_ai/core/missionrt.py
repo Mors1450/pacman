@@ -741,7 +741,26 @@ class MissionRuntime:
         self._journal(mid, step["id"], "step_done", verification=v.status, evidence=short(v.evidence, 200))
 
     def verify(self, spec: ActionSpec, output: str, scope: SP.Scope | None = None) -> VerificationResult:
-        """Verify through a read-only verifier scope; verification must not widen the worker's authority."""
+        """Verify through a read-only verifier scope; verification must not widen the worker's authority.
+        Tool and file checks are re-run (they are read-only) until they pass or `verify.wait` seconds have gone by: the result
+        of a desktop action - a new window, a saved file - often appears a moment after the action returns."""
+        vs = spec.verify
+        v = self._verify_once(spec, output, scope)
+        if vs is None or vs.kind not in ("tool", "file_exists", "file_absent", "file_contains") or v.status != "failed" or vs.wait <= 0:
+            return v
+        t0 = time.monotonic()                                      # real time (the runtime's clock may be a test double)
+        cancel = scope.cancel if scope is not None else None
+        while v.status == "failed" and time.monotonic() - t0 < vs.wait:
+            if cancel is not None and cancel.wait(0.25):
+                return VerificationResult("unverified", "cancelled while verifying")
+            if cancel is None:
+                time.sleep(0.25)
+            v = self._verify_once(spec, output, scope)
+        if v.status == "passed" and time.monotonic() - t0 >= 0.2:
+            v = VerificationResult("passed", f"{v.evidence} (seen after {time.monotonic() - t0:.1f} s)")
+        return v
+
+    def _verify_once(self, spec: ActionSpec, output: str, scope: SP.Scope | None = None) -> VerificationResult:
         vs = spec.verify
         try:
             if vs is None or vs.kind == "builtin":
