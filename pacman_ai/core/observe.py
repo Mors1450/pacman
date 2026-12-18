@@ -120,6 +120,51 @@ def window_identity(hwnd: int) -> dict:
     return {"hwnd": int(hwnd), "title": title, "exe": exe, "pid": int(pid), "class": buf.value, "foreground": bool(fg) and int(fg) == int(hwnd)}
 
 
+def find_window(title: str = "", windows=None) -> int:
+    """The ONE visible window whose title matches (exact first, then substring); the window in front when no title is given.
+    Several matches are refused with their titles - Pakman never guesses which window was meant."""
+    title = str(title or "").strip()
+    if not title:
+        h = foreground_hwnd()
+        if not h:
+            raise RuntimeError("there is no window in front")
+        return h
+    if windows is None:
+        from ..winapp import desktop_win
+        windows = desktop_win._windows()
+    exact = [h for h, t in windows if t.lower() == title.lower()]
+    hits = exact or [h for h, t in windows if title.lower() in t.lower()]
+    if not hits:
+        raise RuntimeError(f"no open window titled like '{title}'")
+    if len(hits) > 1:
+        titles = [t for h, t in windows if h in hits][:6]
+        raise RuntimeError(f"'{title}' matches {len(hits)} windows ({'; '.join(titles)}) - say which one")
+    return hits[0]
+
+
+def check_ui(window: str, sel: dict, prop: str, expected: str, match: str = "equals", observe_fn=None) -> tuple[str, str]:
+    """A read-only UI postcondition for missions: ('passed'|'failed'|'unverified', evidence). The control is found in a FRESH
+    observation of the one matching window; a type-only selector is allowed here when exactly one control matches."""
+    if prop not in ("name", "value", "toggle", "enabled"):
+        return "unverified", f"unknown property '{prop}'"
+    try:
+        hwnd = find_window(window)
+    except RuntimeError as e:
+        return "failed", str(e)
+    snap = (observe_fn or observe)(hwnd)
+    if snap.private:
+        return "unverified", "that window is private, so its contents are not read"
+    if "uia" not in snap.sources:
+        return "unverified", "UI Automation could not read the window: " + "; ".join(snap.problems)[:200]
+    hits = snap.find(sel) if (sel.get("aid") or sel.get("name")) else [e for e in snap.elements if e.get("type") == sel.get("type")]
+    if len(hits) != 1:
+        return "failed", f"{len(hits)} controls match {sel} in '{snap.window.get('title', '')}'"
+    have = str(hits[0].get(prop, ""))
+    ok = (expected in have) if match == "contains" else (have == expected)
+    shown = have if len(have) <= 80 else have[:77] + "..."
+    return ("passed" if ok else "failed"), f"[uia] {sel} {prop} = '{shown}' in '{snap.window.get('title', '')}' at {time.strftime('%H:%M:%S', time.localtime(snap.ts))}"
+
+
 def foreground_hwnd() -> int:
     import ctypes
     from ctypes import wintypes

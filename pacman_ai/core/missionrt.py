@@ -746,7 +746,7 @@ class MissionRuntime:
         of a desktop action - a new window, a saved file - often appears a moment after the action returns."""
         vs = spec.verify
         v = self._verify_once(spec, output, scope)
-        if vs is None or vs.kind not in ("tool", "file_exists", "file_absent", "file_contains") or v.status != "failed" or vs.wait <= 0:
+        if vs is None or vs.kind not in ("tool", "file_exists", "file_absent", "file_contains", "ui") or v.status != "failed" or vs.wait <= 0:
             return v
         t0 = time.monotonic()                                      # real time (the runtime's clock may be a test double)
         cancel = scope.cancel if scope is not None else None
@@ -776,6 +776,17 @@ class MissionRuntime:
                 problem = verifier._path_problem({"path": vs.path})
                 if problem:
                     return VerificationResult("unverified", f"verification path refused: {problem}")
+            if vs.kind == "ui":                    # read-only: a fresh UI Automation observation of the one matching window
+                from . import observe as OBS
+                from ..winapp import uia as U
+                a = vs.args
+                try:
+                    sel = U.selector(a.get("automation_id", ""), a.get("name", ""), a.get("role", ""))
+                except ValueError:
+                    t = U.selector("x", "", a.get("role", "")).get("type", "")          # type-only (role) selector
+                    sel = {"type": t} if t else {}
+                status, ev = OBS.check_ui(str(a.get("window", "")), sel, str(a.get("prop") or "value"), vs.text, str(a.get("match") or "equals"))
+                return VerificationResult(status, ev)
             if vs.kind == "file_exists":
                 ok = os.path.exists(os.path.expanduser(vs.path))
                 return VerificationResult("passed" if ok else "failed", f"{vs.path} {'exists' if ok else 'does not exist'}")

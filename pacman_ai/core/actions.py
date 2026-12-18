@@ -157,7 +157,8 @@ class VerifySpec:
     wait: float = 5.0                    # tool / file checks: keep re-checking (read-only) for up to this many seconds, because
                                          # a desktop result (a window, a saved file) often appears a moment after the action
 
-    KINDS = ("tool", "file_exists", "file_absent", "file_contains", "builtin", "agent")
+    KINDS = ("tool", "file_exists", "file_absent", "file_contains", "builtin", "agent", "ui")
+    # ui: args = {window, automation_id|name|role, prop: name|value|toggle|enabled, match: equals|contains}; text = expected value
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "VerifySpec | None":
@@ -181,6 +182,13 @@ class VerifySpec:
             wait = max(0.0, min(float(d.get("wait", 5.0)), 30.0))
         except (TypeError, ValueError):
             raise ValueError("verify.wait must be a number of seconds") from None
+        if kind == "ui":
+            if not (args.get("automation_id") or args.get("name") or args.get("role")):
+                raise ValueError("verify.kind ui needs args.automation_id, args.name or args.role")
+            if str(args.get("prop") or "value") not in ("name", "value", "toggle", "enabled"):
+                raise ValueError("verify.args.prop must be name, value, toggle or enabled")
+            if str(args.get("match") or "equals") not in ("equals", "contains"):
+                raise ValueError("verify.args.match must be equals or contains")
         return cls(kind, str(d.get("tool") or ""), dict(args), expect, str(d.get("path") or ""), str(d.get("text") or ""), wait)
 
 

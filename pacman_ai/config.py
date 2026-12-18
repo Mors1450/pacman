@@ -216,7 +216,7 @@ DEFAULTS: dict = {
     "translate": {"local_only": False},
     "learning": {"auto_reflect": True, "phrases": True, "reflect_min_steps": 1, "auto_skills": True, "record_traces": True, "record_execution_details": False,
                  "auto_apply_lessons": True,   # learning loop (intel/learnloop.py): needs record_execution_details (opt-in) to have any data
-                 "interests": [],                                   # e.g. ["rust", "kali linux tools"]: topics Pakman studies on its own
+                 "interests": [],                                   # e.g. ["rust", "windows security"]: topics Pakman studies on its own
                  "web": {"enabled": True, "max_topics_per_day": 6, "use_goals": False}},
     "research": {"max_sources": 5, "timeout": 15, "search_backend": "ddg", "searxng_url": ""},
     "api": {"socket": True},

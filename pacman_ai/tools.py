@@ -222,9 +222,23 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         desktop_win.focus_hwnd(h, title, wait=5)
         return f" (into '{title}', checked in front)"
 
+    def _keyboard(do, window=""):
+        """Keyboard input, then re-observe (blueprint 112): which window is in front afterwards, and its title now."""
+        from .core import observe as _obs
+        bound = _into(window)
+        out = do() + bound
+        try:
+            h = _obs.foreground_hwnd()
+            snap = _obs.observe(h, uia=False) if h else None
+        except Exception:  # noqa: BLE001 - reporting must not turn a done action into an error
+            snap = None
+        if snap is not None and snap.window.get("title") is not None:
+            out += f"; afterwards '{snap.window.get('title', '')}' is in front"
+        return out
+
     T("app.type", "Type text into a window: give `window` (title) to bind the typing to it - Pakman brings it to the front and checks "
       "first, and stops if another window comes forward; without it, into whatever window is active", {"text": "text to type", "window?": "window title"},
-      lambda text, window="": (lambda w: apps.type_text(text) + w)(_into(window)), 2)
+      lambda text, window="": _keyboard(lambda: apps.type_text(text), window), 2)
     T("dialog.file", "Fill the Save As / Open dialog that's in front with a file path and press Save/Open; checks the result (never answers 'replace?')",
       {"path": "full file path", "mode?": "save (default) or open"},
       lambda path, mode="save": __import__("pacman_ai.winapp.filedialog", fromlist=["fill"]).fill(path, mode),
@@ -232,7 +246,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       (lambda w: (max(2, w[0]), w[1] or "save a file through the dialog"))(write_risk("path")(a)))
     T("app.key", "Press a key combo in a window (give `window` to bind it to that window; otherwise the active one)",
       {"combo": "e.g. ctrl+s, Return, alt+Tab", "window?": "window title"},
-      lambda combo, window="": (lambda w: apps.press_key(combo) + w)(_into(window)), 2)
+      lambda combo, window="": _keyboard(lambda: apps.press_key(combo), window), 2)
     T("app.click", "Click at screen coordinates", {"x": "x", "y": "y", "button?": "1 left,2 middle,3 right"},
       lambda x, y, button=1: apps.click(_num(x, 0, int), _num(y, 0, int), _num(button, 1, int)), 2)
 
@@ -300,22 +314,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _target_window(window=""):
         """The window to work in: the one in front, or the ONE visible window whose title matches (exact first, then substring)."""
         from .core import observe as _obs
-        window = str(window or "").strip()
-        if not window:
-            h = _obs.foreground_hwnd()
-            if not h:
-                raise RuntimeError("there is no window in front")
-            return h
-        from .winapp import desktop_win
-        wins = desktop_win._windows()
-        exact = [h for h, t in wins if t.lower() == window.lower()]
-        hits = exact or [h for h, t in wins if window.lower() in t.lower()]
-        if not hits:
-            raise RuntimeError(f"no open window titled like '{window}'")
-        if len(hits) > 1:
-            titles = [t for h, t in wins if h in hits][:6]
-            raise RuntimeError(f"'{window}' matches {len(hits)} windows ({'; '.join(titles)}) - say which one")
-        return hits[0]
+        return _obs.find_window(window)
 
     def _ui_invoke(name, role=""):
         """Native UI Automation first (fresh, unique, visible, enabled, in the window in front; re-read afterwards); the older reader
