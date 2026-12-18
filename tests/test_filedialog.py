@@ -66,7 +66,8 @@ class RealSaveAs(unittest.TestCase):
                 break
         self.assertIn("checked on disk", out)
         stdout, _ = proc.communicate(timeout=15)
-        self.assertIn("SAVED " + target, stdout)
+        saved_to = stdout.split("SAVED ", 1)[1].strip() if "SAVED " in stdout else ""
+        self.assertTrue(saved_to and os.path.samefile(saved_to, target), stdout)        # 8.3 short vs long temp path names
         with open(target, encoding="utf-8-sig") as f:
             self.assertEqual(f.read().strip(), "dialog test")
 
