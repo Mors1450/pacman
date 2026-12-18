@@ -98,7 +98,12 @@ class KeyboardShortcuts(PMCase):
             page.keyboard.press("Alt+2")
             page.wait_for_selector(f"#tab-{second}.on", timeout=5000)
             page.keyboard.press("Control+K")
-            page.wait_for_function("document.activeElement && document.activeElement.id === 'jv-ask'", timeout=5000)
+            # (wait_for_function with a string predicate needs eval, which the app's strict CSP blocks once polling starts)
+            page.locator("#jv-ask").wait_for(state="visible", timeout=5000)
+            end = time.time() + 5
+            while page.evaluate("() => document.activeElement && document.activeElement.id") != "jv-ask" and time.time() < end:
+                time.sleep(0.05)
+            self.assertEqual(page.evaluate("() => document.activeElement && document.activeElement.id"), "jv-ask")
             page.keyboard.press("Control+/")
             self.assertTrue(page.locator("#kb-help").is_visible())
             self.assertIn("Stop what Pakman is doing", page.inner_text("#kb-help"))
