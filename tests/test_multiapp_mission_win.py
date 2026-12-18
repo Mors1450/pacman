@@ -74,8 +74,13 @@ class NotepadSaveAsExplorer(PMCase):
             parked = [s["idx"] for s in rt.get(mid)["steps"] if s["status"] == "awaiting_approval"]
             approved += parked
             self.assertIn("Approved", rt.approve(mid))                       # exact arguments, single use, expiring
-        if state != "completed" and os.path.exists(self.path):
-            print("\nsaved file bytes:", open(self.path, "rb").read()[:200])
+        if state != "completed":
+            for r in self.app.db.query("SELECT idx, status, result, error FROM op_steps WHERE mission_id=? ORDER BY idx", (mid,)):
+                print(f"\nSTEP {r['idx']} {r['status']}: result={str(r['result'])[:400]!r} error={str(r['error'])[:300]!r}")
+            print("WINDOWS:", [t for _h, t in self.d._windows()][:15])
+            print("FOLDER:", os.listdir(self.dir))
+            if os.path.exists(self.path):
+                print("saved file bytes:", open(self.path, "rb").read()[:200])
         self.assertEqual(state, "completed", rt.status_text(mid))
         self.assertTrue(approved, "no risky step asked for approval")       # typing/keys/saving must not run unasked
         steps = {s["idx"]: s for s in rt.get(mid)["steps"]}
