@@ -208,6 +208,11 @@ class Scope:
                 continue
             if not self.paths:
                 return f"this agent has no file access ('{k}' given)"
+            if self.workspace:                    # Pakman's agent workspaces: only this agent's own folder, whatever else is granted
+                own = os.path.join(self.workspace, "agents", self.specialist.role_id)
+                if _under(str(v), os.path.dirname(os.path.normpath(self.workspace))) and not _under(str(v), own):
+                    return (f"'{v}' is outside this agent's allowed folders (it is inside Pakman's agent workspaces - other agents' "
+                            "files are reached only through shared artifacts)")
             if not any(_under(str(v), r) for r in self.paths):
                 return f"'{v}' is outside this agent's allowed folders"
         return ""

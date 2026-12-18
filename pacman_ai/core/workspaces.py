@@ -136,8 +136,12 @@ class Workspaces:
             # Explicit user grants may add folders outside this mission. They must
             # never override the private-agent boundary inside this mission: doing
             # so would let a specialist inherit another role's folder or shared/.
-            overlaps_mission = extra_path.is_relative_to(base) or base.is_relative_to(extra_path)
-            if overlaps_mission and not extra_path.is_relative_to(agent):
+            # A grant INSIDE Pakman's workspace tree (another agent, shared/, a mission folder, the Workspaces folder itself) is
+            # refused. A broad grant that merely CONTAINS that tree (e.g. the whole user profile - %LOCALAPPDATA% lives in it) is
+            # accepted so the owner doesn't have to pick narrow folders: Scope._path_problem then refuses every path inside the
+            # workspace tree except this agent's own folder, so the grant still can't expose other agents' files.
+            ws_root = base.parent
+            if extra_path.is_relative_to(ws_root) and not extra_path.is_relative_to(agent):
                 raise ValueError("an explicit folder grant cannot expose another agent's private workspace or shared mission data")
             values.append(str(extra_path))
         # Preserve order while removing duplicates.
