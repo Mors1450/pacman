@@ -131,6 +131,13 @@ class Workspaces:
         if agent.parent != agents_root:
             raise ValueError("agent workspace is not directly inside the agents directory")
         values = [str(agent)]                         # shared/ is reached only through the artifact store (core/artifacts.py)
-        values.extend(str(Path(p).expanduser().resolve()) for p in (extra or ()))
+        for granted in (extra or ()):
+            extra_path = Path(granted).expanduser().resolve()
+            # Explicit user grants may add folders outside this mission. They must
+            # never override the private-agent boundary inside this mission: doing
+            # so would let a specialist inherit another role's folder or shared/.
+            if extra_path.is_relative_to(base) and not extra_path.is_relative_to(agent):
+                raise ValueError("an explicit folder grant cannot expose another agent's private workspace or shared mission data")
+            values.append(str(extra_path))
         # Preserve order while removing duplicates.
         return tuple(dict.fromkeys(values))
