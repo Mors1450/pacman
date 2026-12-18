@@ -93,7 +93,7 @@ class NotepadSaveAsExplorer(PMCase):
         # the second app's own UI shows the file (File Explorer through UI Automation, not our file system call)
         from pacman_ai.winapp import uia
         folder = os.path.basename(self.dir)
-        hwnd = wait_for(lambda: next((h for h, t in self.d._windows() if t == folder or t.endswith(folder)), 0), 20)
+        hwnd = wait_for(lambda: next((h for h, t in self.d._windows() if folder in t and "explorer" in self.d._proc_name(h)), 0), 20)
         if not hwnd:
             self.skipTest(f"File Explorer didn't show a window on this runner; windows: {[t for _h, t in self.d._windows()][:10]}")
         stem = os.path.splitext(self.name)[0]
