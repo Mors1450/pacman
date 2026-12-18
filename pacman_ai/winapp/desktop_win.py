@@ -213,6 +213,35 @@ def focus(title: str, wait: float = 2.0) -> str:
     return focus_hwnd(_find(title), title, wait)
 
 
+class _GUITHREADINFO(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint32), ("flags", ctypes.c_uint32), ("hwndActive", ctypes.c_void_p), ("hwndFocus", ctypes.c_void_p),
+                ("hwndCapture", ctypes.c_void_p), ("hwndMenuOwner", ctypes.c_void_p), ("hwndMoveSize", ctypes.c_void_p),
+                ("hwndCaret", ctypes.c_void_p), ("rcCaret", ctypes.c_long * 4)]
+
+
+def in_menu_mode(h: int) -> bool:
+    """Is the window's UI thread in a menu loop (menu bar activated by Alt, an open menu, the system menu)? Keystrokes sent
+    now would go to the menu, not the document."""
+    u = ctypes.windll.user32
+    u.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    tid = u.GetWindowThreadProcessId(ctypes.c_void_p(h), None)
+    info = _GUITHREADINFO(cbSize=ctypes.sizeof(_GUITHREADINFO))
+    if not tid or not u.GetGUIThreadInfo(tid, ctypes.byref(info)):
+        return False
+    return bool(info.flags & (0x4 | 0x8 | 0x10))              # GUI_INMENUMODE | GUI_SYSTEMMENUMODE | GUI_POPUPMENUMODE
+
+
+def _leave_menu_mode(h: int) -> None:
+    """End a menu loop with Escape - only while Windows reports one (Escape is never sent to a normal window or a dialog)."""
+    u = ctypes.windll.user32
+    for _ in range(3):
+        if not in_menu_mode(h):
+            return
+        u.keybd_event(0x1B, 0, 0, 0)
+        u.keybd_event(0x1B, 0, 2, 0)
+        time.sleep(0.08)
+
+
 def focus_hwnd(h: int, title: str = "", wait: float = 2.0) -> str:
     """focus() for an exact window handle (no title matching)."""
     _need_windows()
@@ -221,7 +250,8 @@ def focus_hwnd(h: int, title: str = "", wait: float = 2.0) -> str:
     if u.IsIconic(h):
         u.ShowWindow(h, 9)                                    # SW_RESTORE only when minimised (keeps a maximised window maximised)
     if foreground() == int(h):                                # already in front: no Alt tap (it would open the window's menu bar
-        return f"focused '{title}' (checked: it is the active window)"   # and swallow the next shortcut, e.g. Ctrl+S)
+        _leave_menu_mode(h)                                   # and swallow the next shortcut, e.g. Ctrl+S); but if a menu loop
+        return f"focused '{title}' (checked: it is the active window)"   # is still active (Alt or a closed menu), end it
     deadline = time.time() + wait
     while True:
         u.keybd_event(0x12, 0, 0, 0)                          # a tap of Alt lets us take the foreground
@@ -233,6 +263,7 @@ def focus_hwnd(h: int, title: str = "", wait: float = 2.0) -> str:
             # briefly so the next SendInput call doesn't lose its first keystroke.
             time.sleep(0.08)
             if foreground() == int(h):
+                _leave_menu_mode(h)
                 return f"focused '{title}' (checked: it is the active window)"
         if time.time() > deadline:
             raise RuntimeError(f"Windows didn't let me bring '{title}' to the front (another window kept focus). Click it once and ask again.")
