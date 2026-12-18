@@ -333,3 +333,9 @@ input,select,textarea{background:#0f1213}
 .ctldot{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none;animation:ctlpulse 1.2s ease-in-out infinite}
 @keyframes ctlpulse{50%{opacity:.35}}
 @media (prefers-reduced-motion: reduce){.ctldot{animation:none}}
+
+.kbhelp{position:fixed;right:16px;top:64px;z-index:70;min-width:300px;max-width:calc(100vw - 32px);padding:14px 16px;border:1px solid var(--accent);border-radius:10px;background:#0d1117;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.kbhelp[hidden]{display:none}
+.kbhelp dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:8px 0 12px}
+.kbhelp dt{font-family:ui-monospace,Consolas,monospace;color:var(--accent)}
+.kbhelp dd{margin:0}

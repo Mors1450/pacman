@@ -421,6 +421,18 @@ async function poll(){
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
 }
+// ---- keyboard shortcuts (blueprint 530): work from any page; plain keys are never taken from text boxes
+function kbHelp(show){ const h=$('kb-help'); if(!h) return; h.hidden=(show===undefined)?!h.hidden:!show; if(!h.hidden) $('kb-help-close').focus() }
+document.addEventListener('keydown',e=>{
+  const k=e.key;
+  if(e.ctrlKey && !e.altKey && (k==='k'||k==='K')){ e.preventDefault(); const t=document.querySelector('.tab[data-tab=pakman]'); if(t) t.click(); else showTab('pakman'); setTimeout(()=>{ const a=$('jv-ask'); if(a) a.focus() },0); return }
+  if(e.ctrlKey && !e.altKey && k==='.'){ e.preventDefault(); post('/api/app/stop',{}).then(()=>toast('Stopped')).catch(err=>toast(err.message)); return }
+  if(e.ctrlKey && !e.altKey && k==='/'){ e.preventDefault(); kbHelp(); return }
+  if(k==='Escape' && $('kb-help') && !$('kb-help').hidden){ kbHelp(false); return }
+  if(e.altKey && !e.ctrlKey && /^[1-9]$/.test(k)){ const tabs=[...document.querySelectorAll('nav .tab')]; const t=tabs[Number(k)-1]; if(t){ e.preventDefault(); t.click() } }
+});
+{ const c=$('kb-help-close'); if(c) c.onclick=()=>kbHelp(false) }
+
 // ---- visible desktop-control session (blueprint 121-123): shown on every page while Pakman drives the mouse/keyboard
 function renderControl(){ const c=S.control, b=$('ctl-banner'); if(!b) return; b.hidden=!c; if(!c) return;
   const st=$('ctl-stop'); if(!st.onclick) st.onclick=async()=>{ try{ await post('/api/app/stop',{}); toast('Stopping desktop control') }catch(e){ toast(e.message) } poll() };

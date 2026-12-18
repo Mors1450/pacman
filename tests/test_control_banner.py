@@ -70,5 +70,49 @@ class ControlBannerPage(PMCase):
             b.close()
 
 
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class KeyboardShortcuts(PMCase):
+    def test_shortcuts(self):
+        from pacman_ai.interface.hud import HudServer
+        from pacman_ai.winapp.gui import GuiApi
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud = HudServer(app, port=0)
+        hud.start()
+        self.addCleanup(hud.stop)
+        GuiApi(app, hud, on_quit=lambda: None)
+        with sync_playwright() as pw:
+            try:
+                b = pw.chromium.launch()
+            except Exception as e:  # noqa: BLE001
+                self.skipTest("Chromium is not available: %s" % str(e)[:80])
+            ctx = b.new_context(viewport={"width": 1273, "height": 900})
+            ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+            page = ctx.new_page()
+            errs = []
+            page.on("pageerror", lambda e: errs.append(str(e)))
+            page.goto(f"http://127.0.0.1:{hud.port}/app")
+            page.wait_for_selector("#jv-ask")
+            second = page.eval_on_selector_all("nav .tab", "t => t[1].dataset.tab")
+            page.keyboard.press("Alt+2")
+            page.wait_for_selector(f"#tab-{second}.on", timeout=5000)
+            page.keyboard.press("Control+K")
+            page.wait_for_function("document.activeElement && document.activeElement.id === 'jv-ask'", timeout=5000)
+            page.keyboard.press("Control+/")
+            self.assertTrue(page.locator("#kb-help").is_visible())
+            self.assertIn("Stop what Pakman is doing", page.inner_text("#kb-help"))
+            page.keyboard.press("Escape")
+            self.assertTrue(page.locator("#kb-help").is_hidden())
+            before = app.orchestrator._cancel_gen
+            page.keyboard.press("Control+.")
+            end = time.time() + 5
+            while app.orchestrator._cancel_gen == before and time.time() < end:
+                time.sleep(0.1)
+            self.assertGreater(app.orchestrator._cancel_gen, before)
+            self.assertEqual(errs, [])
+            b.close()
+
+
 if __name__ == "__main__":
     unittest.main()
