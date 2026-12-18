@@ -121,6 +121,19 @@ class RealTestWindow(unittest.TestCase):
         off = next(n for n in nodes if n["name"] == "Off")
         self.assertNotIn("enabled", off["states"])
 
+    def test_ocr_reads_only_the_observed_window_and_is_labelled_a_guess(self):
+        hwnd, _t, _p = self.start("O")
+        self.d.focus_hwnd(hwnd, "", wait=5)
+        snap = self.O.observe(hwnd, ocr=True)
+        if "ocr" not in snap.sources:
+            self.skipTest(f"Windows OCR is not available on this runner: {snap.problems}")
+        self.assertTrue(snap.screenshot.endswith("-window.png"), snap.screenshot)
+        from PIL import Image
+        with Image.open(snap.screenshot) as im:
+            self.assertLessEqual(im.width, snap.window["rect"][2] + 1)            # cropped to the window, not the desktop
+        self.assertRegex(snap.ocr_text, r"(?i)count|rebuild|option")
+        self.assertIn("[ocr, may misread]", snap.to_text())
+
     def test_invoke_is_verified_and_stays_inside_its_own_window(self):
         a, _ta, _pa = self.start("A")
         b, _tb, _pb = self.start("B")
@@ -233,3 +246,4 @@ class ThroughTheTools(PMCase, RealTestWindow):
     test_stale_element_is_detected_and_the_fresh_control_is_used = None
     test_a_vanished_control_and_a_closed_window_fail_honestly = None
     test_the_general_control_list_types_winforms_controls = None
+    test_ocr_reads_only_the_observed_window_and_is_labelled_a_guess = None

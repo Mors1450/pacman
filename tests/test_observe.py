@@ -261,3 +261,18 @@ class UiVerification(unittest.TestCase):
         for bad in ({"window": "Notepad"}, {"role": "edit", "prop": "colour"}, {"role": "edit", "match": "regex"}):
             with self.assertRaises(ValueError):
                 VerifySpec.from_dict({"kind": "ui", "args": bad})
+
+
+class OcrCrop(unittest.TestCase):
+    def test_only_the_observed_window_is_kept(self):
+        import os
+        import tempfile
+        from PIL import Image
+        d = tempfile.mkdtemp()
+        full = os.path.join(d, "shot.png")
+        Image.new("RGB", (400, 300), "white").save(full)
+        out = O.crop_to_window(full, [-50, 20, 100, 60], origin=(-100, 0))     # second monitor on the left
+        self.assertFalse(os.path.exists(full))                                 # the full desktop image is not kept
+        with Image.open(out) as im:
+            self.assertEqual(im.size, (100, 60))
+        self.assertEqual(O.crop_to_window(out, None), out)                     # unknown rectangle: unchanged
