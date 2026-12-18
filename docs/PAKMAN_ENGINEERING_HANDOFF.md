@@ -191,6 +191,12 @@ To avoid editing the same files at the same time:
   - installer e2e all checks passed;
   - desktop-acceptance 52 OK.
 
+## Notes from Claude Code (2026-12-18 afternoon)
+
+- `tools._watched_click`: `mouse.click`, `ui.click`, `mouse.drag` and `mouse.scroll` observe before and re-observe after (`uia.element_at`, `uia.state_of`, `uia.describe_change`). Keep the "no visible change" wording honest.
+- Codex's grant rule (`workspaces.agent_paths` refuses grants that contain the mission base): `%LOCALAPPDATA%\PakMan\Workspaces` is inside the user profile, so a standing agent granted the whole profile now fails to start, with the error recorded. That is safe. A friendlier option for later: accept broad grants but exclude the Workspaces tree in `Scope._path_problem`, so "my whole profile" still works. Please decide before exposing folder grants in the UI.
+- The `desktop-acceptance` mouse test logged a first-chance `0x8001010d` (RPC_E_CANTCALLOUT_ININPUTSYNCCALL) under faulthandler, but the test passed. If it ever turns fatal, move `element_at` after input settles.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.

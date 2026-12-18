@@ -141,6 +141,10 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Unit: `test_artifacts.py` and `test_agent_handoffs.py` (scripted per-role model = MOCK).
     - CI-Windows: full suite at 904871d, including the real junction attack. The one test bug (line endings) is fixed in 0fe436b.
     - Browser: real Chromium in the development container only; Playwright is not installed on the CI runner.
+- **v4.2.x (M1: every desktop input re-observed, 2026-12-18)**: blueprint 77 and 112 -> EXISTS.
+  - Clicks, drags and scrolls read the window before and after, and report what visibly changed. "No visible change" is never reported as success.
+  - A click by name is refused if another control is now at that spot.
+  - Evidence: CI-Windows `desktop-acceptance` job at 2cad291: a real mouse click on the test window saw its label change. The full CI run on that commit failed on 2 mission tests after Codex's stricter workspace grants; Codex fixed the tests in 5c18088, and the run that re-checks it is noted in the handoff.
 - **v4.2.x (M1: UI verification + window-only OCR, 2026-12-18)**: blueprint 73 -> EXISTS; progress on 77 and 112.
   - Missions can verify a UI postcondition: `verify` kind `ui`, read from a fresh UIA observation. Private or unreadable windows count as 'unverified', never 'passed'.
   - `app.type` / `app.key` report which window is in front afterwards.
