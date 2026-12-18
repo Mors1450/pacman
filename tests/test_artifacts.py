@@ -164,6 +164,27 @@ class Store(PMCase):
         self.assertEqual(safe_name("a<b>:c?.txt"), "a_b_c_.txt")
 
     # ---------------------------------------------------------------- integrity
+    def test_artifact_reader_rejects_reparse_point_in_artifact_tree(self):
+        a = self.pub(text="safe", name="safe.txt")
+        shared = self.root / "shared"
+        artifacts = shared / "artifacts"
+        real = artifacts / a["id"]
+        moved = artifacts / (a["id"] + "-real")
+        real.rename(moved)
+        try:
+            os.symlink(moved, real, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("directory symlinks are unavailable on this runner")
+        with self.assertRaises(ArtifactError):
+            self.store.consume(a["id"], 1, "2", "research_agent", self.ws)
+
+    def test_artifact_reader_rejects_database_destination_rewrite(self):
+        a = self.pub(text="safe", name="safe.txt")
+        self.app.db.run("UPDATE op_artifacts SET dest_path=? WHERE id=?",
+                        ("shared/artifacts/other/safe.txt", a["id"]))
+        with self.assertRaises(ArtifactError):
+            self.store.consume(a["id"], 1, "2", "research_agent", self.ws)
+
     def test_tampered_artifact_is_refused_and_marked(self):
         (self.eng / "a.txt").write_text("trusted")
         a = self.pub(path=str(self.eng / "a.txt"))
