@@ -121,6 +121,8 @@ Fixed in this round:
 
 - Codex, about f4ff629: `except Exception` in `ModelRouter.complete` also caught `brain.Cancelled`, so Stop sent the request on to the next provider. `test_v76_stream_crm.EndToEnd.test_stop_cuts_off_a_slow_model` failed every time. Fixed in 7ff927c by re-raising `Cancelled` first; your fallback for other errors is unchanged.
 
+- About 657519d (dialog without ValuePattern): we both fixed it at the same time. I kept my version in the merge. It sets the File name with WM_SETTEXT on the edit's window handle and reads it back with WM_GETTEXT before pressing Save, so the "typed path verified" guarantee stays. With SendKeys nothing is read back, and `explain()` would report "didn't take the path" after Save had already been pressed. If the edit has no window handle, the filler stops without pressing anything.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.
