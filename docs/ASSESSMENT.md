@@ -141,6 +141,15 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Unit: `test_artifacts.py` and `test_agent_handoffs.py` (scripted per-role model = MOCK).
     - CI-Windows: full suite at 904871d, including the real junction attack. The one test bug (line endings) is fixed in 0fe436b.
     - Browser: real Chromium in the development container only; Playwright is not installed on the CI runner.
+- **v4.2.x (M1: UI verification + window-only OCR, 2026-12-18)**: blueprint 73 -> EXISTS; progress on 77 and 112.
+  - Missions can verify a UI postcondition: `verify` kind `ui`, read from a fresh UIA observation. Private or unreadable windows count as 'unverified', never 'passed'.
+  - `app.type` / `app.key` report which window is in front afterwards.
+  - OCR is cropped to the observed window, and the full-desktop image isn't kept.
+  - `core/observe.find_window` is now the single unique-window resolver.
+  - Evidence: CI-Windows at 843032a (run 50317210760):
+    - full suite: 2,159 tests OK;
+    - installer build and e2e: passed;
+    - `desktop-acceptance`: 53 OK. Notepad's text box confirmed the typed text inside the two-app mission, and Windows OCR read the test window.
 - **v4.2.x (M1 operator core + British voice, 2026-12-18)**: blueprint 33, 52, 71, 72, 96, 114, 119 -> EXISTS. Progress on 49, 53, 73-77, 108, 111, 112 and 120 (all still PARTIAL).
   - Observe API (`core/observe.py`): timestamped, source-labelled snapshots (win32 identity + UIA controls; OCR labelled as a guess); private windows give identity only.
   - Native UI Automation COM client (`winapp/uia_native.py`). The .NET client showed every WinForms control as an untyped pane with no patterns.
