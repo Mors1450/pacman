@@ -49,6 +49,33 @@ class AgentWorkspaceTests(unittest.TestCase):
             self.assertIn("YOUR PRIVATE WORKSPACE", scope.prompt_block())
             self.assertIn("artifact.publish", scope.prompt_block())
 
+    def test_explicit_external_folder_grants_remain_available(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Workspaces(Path(temp) / "workspaces").ensure_mission(80)
+            external = Path(temp) / "user-approved-project"
+            external.mkdir()
+            paths = Workspaces.agent_paths(root, "software_engineer", extra=[external])
+            self.assertIn(str(external.resolve()), paths)
+
+    def test_extra_grant_cannot_expose_another_agents_private_folder_or_shared(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Workspaces(Path(temp) / "workspaces").ensure_mission(81)
+            for forbidden in (root / "agents" / "research_agent", root / "shared", root / "agents"):
+                with self.subTest(forbidden=forbidden):
+                    with self.assertRaisesRegex(ValueError, "cannot expose another agent"):
+                        Workspaces.agent_paths(root, "software_engineer", extra=[forbidden])
+
+    def test_external_symlink_grant_cannot_alias_another_agents_private_folder(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Workspaces(Path(temp) / "workspaces").ensure_mission(82)
+            alias = Path(temp) / "approved-alias"
+            try:
+                alias.symlink_to(root / "agents" / "research_agent", target_is_directory=True)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f"directory symlinks are unavailable: {exc}")
+            with self.assertRaisesRegex(ValueError, "cannot expose another agent"):
+                Workspaces.agent_paths(root, "software_engineer", extra=[alias])
+
     def test_reused_mission_number_never_inherits_stale_files(self):
         with tempfile.TemporaryDirectory() as temp:
             manager = Workspaces(Path(temp) / "workspaces")
