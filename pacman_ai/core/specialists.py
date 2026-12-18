@@ -81,14 +81,15 @@ _SCOPES = {
         "SPECIALIST: SOFTWARE ENGINEER. Read the existing code and its conventions first. Make the smallest complete change, add or "
         "update a test, run the tests, read failures and fix them. Never claim tests passed unless they ran. " + _COMMON_RULES,
         ("fs.read", "fs.list", "fs.search", "fs.info", "fs.write", "fs.append", "fs.mkdir", "dev.*", "code.*", "git.run",
-         "terminal.run", "terminal.explain_last", "error.explain", "sandbox.run", "doc.read", "tools.find", "memory.search", "kb.search"),
+         "terminal.run", "terminal.explain_last", "error.explain", "sandbox.run", "doc.read", "tools.find", "memory.search", "kb.search", "artifact.*", "review.*"),
         Budget(16, 40, 1800.0)),
     "research_agent": (
         "SPECIALIST: RESEARCH AGENT. Search authoritative, current sources; compare at least two independent ones; separate "
         "publication dates from event dates; cite every claim with its source. You only read: you never post, send, buy or "
         "change anything. " + _COMMON_RULES,
         ("browser.search", "browser.fetch", "browser.google", "browser.read_all", "research.run", "research.notes", "verify.sources",
-         "news.headlines", "weather.get", "kb.search", "memory.search", "fs.read", "fs.list", "fs.search", "doc.read", "tools.find"),
+         "news.headlines", "weather.get", "kb.search", "memory.search", "fs.read", "fs.list", "fs.search", "doc.read", "tools.find",
+         "artifact.*", "review.*"),
         Budget(12, 25, 900.0)),
     "windows_operator": (
         "SPECIALIST: WINDOWS OPERATOR. Observe first (which window is in front, what the controls are), then do one action at a "
@@ -96,27 +97,28 @@ _SCOPES = {
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
         ("app.*", "window.*", "ui.*", "screen.*", "mouse.*", "clipboard.get", "clipboard.set", "media.*", "browser.*", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.copy", "fs.move", "fs.mkdir", "system.info", "system.settings", "system.volume",
-         "system.brightness", "system.theme", "audio.check", "tools.find"),
+         "system.brightness", "system.theme", "audio.check", "tools.find", "artifact.*", "review.*"),
         Budget(20, 40, 1200.0)),
     "intelligence_analyst": (
         "SPECIALIST: INTELLIGENCE ANALYST. Diagnose the PC from logs, health numbers, processes, disks and security status. Say how "
         "sure you are and what evidence each conclusion rests on. You only read: propose changes, never make them. " + _COMMON_RULES,
         ("system.info", "system.processes", "system.cleanup_report", "disk.usage", "health.*", "hardware.check", "diag.*", "status.overview",
          "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows",
-         "audit.tail", "backup.list", "tools.find"),
+         "audit.tail", "backup.list", "tools.find", "artifact.*", "review.*"),
         Budget(14, 30, 1200.0)),
     "verification_agent": (
         "SPECIALIST: VERIFICATION AGENT. Independently check whether the stated outcome is really true, using read-only observations "
         "(files on disk, running apps, windows, visible controls). Report passed / failed / could not verify with the evidence. "
         "Never fix anything yourself. " + _COMMON_RULES,
         ("fs.read", "fs.list", "fs.info", "fs.search", "app.running", "app.windows", "ui.elements", "screen.context", "media.now",
-         "system.info", "browser.page", "tools.find"),
+         "system.info", "browser.page", "tools.find", "artifact.*", "review.*"),
         Budget(10, 20, 600.0)),
     "memory_context": (
         "SPECIALIST: MEMORY & CONTEXT AGENT. Find what Pakman already knows that is relevant to the objective (memories, notes, "
         "knowledge base) and summarise it with where each item came from. Propose memory updates in your answer; never write memory. "
         + _COMMON_RULES,
-        ("memory.search", "memory.about_me", "memory.related", "kb.search", "note.search", "note.show", "note.list", "tools.find"),
+        ("memory.search", "memory.about_me", "memory.related", "kb.search", "note.search", "note.show", "note.list", "tools.find",
+         "artifact.*", "review.*"),
         Budget(8, 15, 300.0)),
 }
 
@@ -254,8 +256,9 @@ class Scope:
             lines.append("CONSTRAINTS YOU MUST RESPECT: " + "; ".join(str(r) for r in c["rules"])[:800])
         if self.workspace:
             own_workspace = os.path.join(self.workspace, "agents", s.role_id)
-            shared_workspace = os.path.join(self.workspace, "shared")
-            lines.append("YOUR PERSISTENT WORKSPACE: " + own_workspace + ". Save your files here. Use " + shared_workspace + " for artifacts other agents need.")
+            lines.append("YOUR PRIVATE WORKSPACE: " + own_workspace + ". Save your working files here. Other agents can't see it: "
+                         "publish what they (or the user) need with artifact.publish, find theirs with artifact.list and read them with "
+                         "artifact.read.")
         if self.paths is not None:
             lines.append("ALLOWED FOLDERS: " + (", ".join(self.paths) or "none"))
         if self.domains is not None:

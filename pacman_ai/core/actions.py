@@ -145,6 +145,8 @@ class VerifySpec:
           file_exists   `path` exists                    file_absent  `path` does not exist
           file_contains `path` exists and contains `text`
           builtin       use Pakman's per-tool checks (core/verifyact.py) for this step's tool
+          agent         an independent Verification Agent sub-task (read-only) checks the step's result and published
+                        artifacts and must return a verdict with evidence (delegated steps only)
     """
     kind: str = "builtin"
     tool: str = ""
@@ -153,7 +155,7 @@ class VerifySpec:
     path: str = ""
     text: str = ""
 
-    KINDS = ("tool", "file_exists", "file_absent", "file_contains", "builtin")
+    KINDS = ("tool", "file_exists", "file_absent", "file_contains", "builtin", "agent")
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "VerifySpec | None":

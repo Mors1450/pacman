@@ -1,8 +1,12 @@
 """Isolated, persistent working directories for PakMan missions and specialist agents.
 
 Workspaces live under the current Windows user's LocalAppData. Each mission has a
-shared handoff folder and a separate folder for each specialist. Agents can exchange
-artifacts through shared/, while their own folders remain isolated by default.
+private folder for each specialist and a shared/ folder that only the artifact store
+(core/artifacts.py) writes to: agents never get raw file access to shared/ or to another
+agent's folder; they publish, discover and read deliverables through the store, which
+hashes, records and verifies them. A marker file ties each mission folder to the mission
+record that created it, so a reused mission number (after a data reset) never inherits
+stale files: the old folder is moved aside.
 """
 from __future__ import annotations
 
@@ -46,8 +50,18 @@ class Workspaces:
     def mission_root(self, mission_id: int) -> Path:
         return self.base / f"mission-{self._mission_id(mission_id)}"
 
-    def ensure_mission(self, mission_id: int) -> Path:
+    def ensure_mission(self, mission_id: int, marker: str | None = None) -> Path:
         root = self.mission_root(mission_id)
+        if marker is not None and root.exists() and not self._is_link_like(root):
+            tag = root / ".mission"
+            try:
+                old = tag.read_text(encoding="utf-8").strip()
+            except OSError:
+                old = ""
+            if old != str(marker):                    # a different (older) mission used this number: keep its files, aside
+                import time as _t
+                import uuid as _u
+                root.rename(root.with_name(f"{root.name}.stale-{int(_t.time())}-{_u.uuid4().hex[:6]}"))
         root.mkdir(parents=True, exist_ok=True)
         if self._is_link_like(root) or not root.resolve().is_relative_to(self.base):
             raise ValueError("mission workspace escaped the managed workspace root")
@@ -64,6 +78,10 @@ class Workspaces:
             folder.mkdir(exist_ok=True)
             if self._is_link_like(folder) or not folder.resolve().is_relative_to(root.resolve()):
                 raise ValueError("agent workspace escaped the mission workspace")
+        if marker is not None:
+            tag = root / ".mission"
+            if not tag.exists():
+                tag.write_text(str(marker), encoding="utf-8")
         return root.resolve()
 
     @staticmethod
@@ -94,10 +112,10 @@ class Workspaces:
                 raise ValueError("agent workspace directory is missing")
             resolved.append(target)
 
-        agents_root, agent, shared = resolved
+        agents_root, agent, _shared = resolved
         if agent.parent != agents_root:
             raise ValueError("agent workspace is not directly inside the agents directory")
-        values = [str(agent), str(shared)]
+        values = [str(agent)]                         # shared/ is reached only through the artifact store (core/artifacts.py)
         values.extend(str(Path(p).expanduser().resolve()) for p in (extra or ()))
         # Preserve order while removing duplicates.
         return tuple(dict.fromkeys(values))
