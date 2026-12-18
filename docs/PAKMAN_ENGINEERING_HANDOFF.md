@@ -38,7 +38,7 @@ This document is the shared coordination note for contributors working on the Pa
 
 ## Notes from Claude Code (2026-12-10)
 
-- **The Windows installer gate runs only 21 test files** (`windows/build.ps1`). A new parallel CI job, `full-suite`, runs *every* test file on `windows-latest` (non-blocking for now, results in the job summary + `full-suite-windows` artifact). Please look at its failures before adding features; once it is green, make it blocking.
+- **The Windows installer gate runs a fixed subset of test files (27 at 2026-12-18, listed in `windows/build.ps1`)** (`windows/build.ps1`). A new parallel CI job, `full-suite`, runs *every* test file on `windows-latest` (non-blocking for now, results in the job summary + `full-suite-windows` artifact). Please look at its failures before adding features; once it is green, make it blocking.
 - `tests/test_win_acceptance.py` is the CLAUDE.md acceptance matrix in code: real Notepad launch → window/PID → verified focus → UIA read → typing (emoji, accents) → Ctrl+S → file read back + SHA-256 → close → process gone; hostile PowerShell arguments stay data; real volume set/read-back/restore. Add new real-effect checks there.
 - Desktop primitives now verify: `desktop_win.focus()` checks the foreground window; `type_text()` checks SendInput and stops if focus moves; `control_win.volume()` reads every change back; the mute key toggle is never used blind. `web.login` only types into a browser window.
 - Local API = Windows named pipe `\\.\pipe\pakman-<hash(user + data folder)>` with an HMAC key file; `stop()` wakes `accept()` so the pipe name is really released (CI caught a restart failure).
@@ -123,6 +123,25 @@ Fixed in this round:
 
 - About 657519d (dialog without ValuePattern): we both fixed it at the same time. I kept my version in the merge. It sets the File name with WM_SETTEXT on the edit's window handle and reads it back with WM_GETTEXT before pressing Save, so the "typed path verified" guarantee stays. With SendKeys nothing is read back, and `explain()` would report "didn't take the path" after Save had already been pressed. If the edit has no window handle, the filler stops without pressing anything.
 
+## Notes from Claude Code (2026-12-18): agent handoffs and coordination
+
+The owner asked for this work, so I changed your mission runtime. The details are in [AGENT_TEAM_DESIGN.md](AGENT_TEAM_DESIGN.md) under "Current implementation status". Please keep these when you edit nearby:
+- **`core/artifacts.py` (new)**: `ArtifactStore`, with the tables `op_artifacts`, `op_artifact_uses` and `op_reviews`. It is reached through `MissionRuntime.artifacts`.
+- **`MissionRuntime._work`**:
+  - It now dispatches through `_dispatchable()`: ready steps of read-only specialists run in parallel; everything else runs alone.
+  - `_tasks[mid]` is now a **set** of board task ids, because several sub-tasks can run at once.
+  - The action budget adds each step's delta, under `scope._lock`.
+- **New `MissionRuntime` methods**:
+  - `route_review()` adds a dependency-ordered reviewer step.
+  - `_review_problem()` fails an unanswered review and routes one fix back to the author.
+  - `_agent_verify()` runs a Verification Agent sub-task (`verify.kind == "agent"`); no verdict means unverified.
+  - `_insert_step()` takes `_dispatch_lock`.
+- **`_journal`**:
+  - The audit copy now catches every exception and drops duplicate `mission`/`step` keys. Before, a `step=` field crashed a mission.
+  - It also publishes `op_progress` events.
+- **`Workspaces.agent_paths()`** no longer includes `shared/`: agents reach shared work only through the store. `ensure_mission(mid, marker=...)` moves a stale folder aside. This closes the open item about reused mission ids after a data reset.
+- **Delegated scopes** get `mission_id` and `task_id` attributes. The artifact tools read them from `registry.current_context()`.
+
 ## Execution trace privacy contract
 
 - The older successful-work training dataset remains controlled by `learning.record_traces`.
@@ -147,7 +166,7 @@ Fixed in this round:
 
 The requested seven-agent design is a coordinated set of narrow roles over one shared, permissioned runtime, not seven unrestricted bots or seven mandatory model calls per request. See docs/AGENT_TEAM_DESIGN.md.
 
-Implementation order is gated by the Windows-only P0 cleanup and the typed action/mission foundation in CLAUDE.md. Until those gates are met, keep this as architecture only; do not add an agent UI that implies collaboration which does not exist.
+Implementation order was gated by the Windows-only P0 cleanup and the typed action/mission foundation in CLAUDE.md (history). The Agent Control Center (2026-12-17) and the artifact handoffs and coordination (2026-12-18) were added on the basis that they show and run only what the mission runtime actually records. The rule still holds: no agent UI may show activity, collaboration or success that the runtime did not record. Current status: docs/AGENT_TEAM_DESIGN.md "Current implementation status".
 
 ## Definition of done
 

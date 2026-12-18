@@ -8,8 +8,8 @@ Evidence: **Browser** = real Chromium vs real local server; **Unit** = automated
 | Chat send/receive | type, Enter, answer from a real tool shows, input clears, follow-up works, no duplicate sends | `test_v85_chat_browser.py` | **Browser: pass** |
 | Chat history | reload page and restart server: history is back; damaged file is not fatal; delete/clear persist | `test_v85_chat.py`, browser test | Browser + Unit: pass |
 | Chat reliability | failed send returns your text; Stop drops the late reply and cuts the model call; double-submit ignored | `test_v85_chat.py`, browser test | Unit + Browser: pass |
-| Streaming tokens | answer appears word by word | none yet | **Not implemented** |
-| Tool routing | 68 spoken commands reach the intended tool | `core/exam.py` (+ `test_every_exam_request_is_understood_without_ai`) | Unit: 68/68 |
+| Streaming | the answer appears while the model is still generating | `core/streaming.py` (sentence-level), `test_v76_stream_crm.py`, `test_v85_chat.py` | Unit + Browser: sentence-level streaming; token-by-token display not implemented |
+| Tool routing | the exam phrases in `core/exam.py` (168 at 2026-12-18) reach the intended tool | `core/exam.py` (+ `test_every_exam_request_is_understood_without_ai`) | Unit: all cases (count = `len(exam.CASES)`) |
 | Model picks tools | real model chooses the right tool for the same 68 | `exam.run(brain=True)` needs Ollama | **Unproven** (CI has only a tiny CPU model) |
 | YouTube | open browser, search, play a relevant result | `service.go` unit test only | **Not proven end-to-end** (needs real browser on Windows) |
 | Voice hears you | speak, correct transcript | `Find my microphone`, `Copy diagnostics` | **User PC** |

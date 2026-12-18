@@ -9,7 +9,7 @@ Evidence levels used below (nothing is called "working" without one):
 | Layer | Where | Status |
 |---|---|---|
 | Central brain: orchestrator, context builder, router, planner, missions, background tasks | `core/`, `intel/` | Unit. Weak point: a small local model picks tools unreliably. Mitigations added: parser hints, retry-and-verify, never-silent fallback, daily self-exam with lessons |
-| Tools (about 390): files, apps, web, research, code, school, notes, mail, system, security | `tools.py`, `computer/`, `dev/` | Unit; "Test every ability" runs the safe ones on your PC |
+| Tools (about 595 registered at 2026-12-18): files, apps, web, research, code, school, notes, mail, system, security, devices, agents | `tools.py`, `computer/`, `dev/` | Unit; "Test every ability" runs the safe ones on your PC |
 | Memory: long-term, preferences, lessons, view/edit/forget tab | `core/memory.py` | Unit; data survives upgrades (CI-Windows) |
 | Voice: Vosk recognition, Piper speech, barge-in, echo cancellation, mic auto-gain, find-my-mic | `interface/voice.py`, `winapp/audio.py` | Speech-to-text and text-to-speech round trip: CI-Windows. Real mic/speaker behaviour and echo tuning: **unproven on your PC** |
 | Windows control: apps, windows, mouse, UI Automation, OCR, hotkey, tray | `winapp/` | Unit and partly CI-Windows; real desktop use unproven |
@@ -130,6 +130,18 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Emergency Stop also stops the microphone (Resume restarts it only if it was on);
     - Windows malware script patterns.
   - Evidence: CI-Windows installer build + e2e green on 34c87a8, abb1a97, 8369dca, 12117ce; full suite 1877/1878 on CI-Windows; Browser test for code undo.
+- **v4.2.x (agent handoffs and coordination, 2026-12-18)**: blueprint 169-171, 216-217, 236-262, 516.
+  - Verified shared-artifact store (`core/artifacts.py`).
+  - Dependency-ordered dispatch, with bounded parallelism for read-only roles only.
+  - Reviews routed by the Mission Director, with one fix round.
+  - Independent Verification Agent verdicts.
+  - No raw `shared/` access for agents, and stale mission folders are moved aside.
+  - The Agent Control Center shows real artifacts, dependencies, models and evidence.
+  - Evidence:
+    - Unit: `test_artifacts.py` and `test_agent_handoffs.py` (scripted per-role model = MOCK).
+    - CI-Windows: full suite at 904871d, including the real junction attack. The one test bug (line endings) is fixed in 0fe436b.
+    - Browser: real Chromium in the development container only; Playwright is not installed on the CI runner.
+- **Documentation (2026-12-18)**: `docs/PAKMAN_MASTER_BLUEPRINT.md` v2.0. It audits the status of every one of the 630 features, with sources, tests, evidence and limitations, adds P0-P4 priorities, milestones M0-M5, security requirements and acceptance criteria, and replaces the owner's all-caps note with a "Product requirements and owner intent" section.
 - **v4.2.x (everyday polish, 2026-12-18)**: blueprint 78/405/489/490/498/520/529/530/559/569/578.
   - Scenes with saved and verified restore (`winapp/scenes.py`).
   - Evening wrap-up (`core/evening.py`).
@@ -140,14 +152,14 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
   - Settings search and activity-log filters.
   - Worker watchdog (`core/watchdog.py`).
   - Fixed a midnight flake in Codex's quiet-hours test.
-  - Evidence: Unit tests; Browser tests (shortcuts, filters, settings search); on CI-Windows: a real MessageBox read and a real night-mode round trip (pending).
+  - Evidence: Unit tests; Browser tests (shortcuts, filters, settings search); CI-Windows: a real MessageBox read and a real night-mode round trip (full suite green at d7cba36).
 - **v4.2.x (documents and downloads, 2026-12-18)**: blueprint 108/359/360/365.
   - `dialog.file` (winapp/filedialog.py): UIA, the dialog's own File name box and button; the path is read back; a "replace?" question is never answered.
   - `file.check` looks inside Office files and PDFs for macros, remote templates, DDE, JavaScript and launch actions.
   - security/downloadguard.py runs that check on each finished download and warns only when needed.
   - `doc.compare` and `doc.tables`.
   - Fixed: Stop fell through to the next AI provider (regression from f4ff629).
-  - Evidence: Unit tests for each outcome; real event-engine delivery test; real Notepad Save As round trip on CI-Windows (pending).
+  - Evidence: Unit tests for each outcome; real event-engine delivery test; CI-Windows: a real common Save As dialog round trip (green at d7cba36; the test uses a WinForms SaveFileDialog because Notepad's Ctrl+Shift+S did not open a dialog on the runner).
 - **v4.2.x (control you can take back, 2026-12-17)**: blueprint 111/121-123/133.
   - The hands-off guard (`winapp/takeover.py`) uses low-level hooks only during desktop-control sessions. Injected input is ignored. A real key press, click or mouse move of more than 40 px stops the session and typing.
   - A control banner on every page, with Stop.

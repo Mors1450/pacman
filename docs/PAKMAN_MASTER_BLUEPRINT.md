@@ -1,1188 +1,2212 @@
- SOME MIGHT BE CHANGED AND ALSO NOTE PRIOTRYT LOOK AT IS THAT SOME OF THE BYPASS THIGNS WILL NOT BE INCLUDED PAKMAN WILL BE ABLE TO ACCEWSS ALL OF MY INFORMATION SO IT CAN HELP AND WORK WITH MY BUINSNESSES AND PERSONAL LIFE AND EVEN MAEK PURCHASES FOR ME MAKE A WEBSITE FOR ME EMAIL MAKE MY BUISNESS MAEK MONEY FOR ME  AND MORE PAKMAN — MASTER FEATURE BLUEPRINT
-
-Version: 1.0 Prepared: 2026-12-10 Product identity: PakMan (not Jarvis)
-Target: Windows 10/11 desktop first Purpose: The complete long-term
-product specification and feature inventory.
-
-HOW TO READ THIS DOCUMENT
-
-This is the master wishlist and engineering target. It combines features
-explicitly requested in prior PakMan conversations, features already
-documented in the repository, and carefully marked product-quality
-extensions needed to make the system coherent.
-
-Status labels: - [EXISTS] Documented or implemented in the current
-repository. This does NOT mean every real-device workflow has passed on
-the user’s PC. - [PARTIAL] A foundation exists, but important end-to-end
-behavior, UI, reliability, or real-hardware verification is
-incomplete. - [PLANNED] A target feature; not to be represented as
-working until implemented and tested. - [EXPERIMENTAL] Optional advanced
-capability that needs careful design, explicit opt-in, and validation. -
-[SAFETY GATE] A deliberate restriction, not a missing feature.
-
-A feature is complete only when it works end-to-end, has
-failure/cancellation/permission tests, passes relevant Windows
-integration tests, reports truthful status, and is documented. A button,
-prompt, class, agent name, or mock test alone is not completion.
-
-PRODUCT VISION
-
-PakMan is a local-first, multimodal, voice-first Windows AI assistant
-with a unified interface and a capable action system. It should feel
-like a competent desktop chief-of-staff / Jarvis-style assistant:
-understand natural requests, plan work, use the PC, coordinate
-specialist agents, remember useful context, perform approved tasks,
-verify outcomes, and explain what happened.
-
-It should be able to help with everyday computer use, research, coding,
-documents, school learning, organization, troubleshooting, defensive
-security, and connected services. It should not be an unrestricted
-hidden operator. Desktop access is visible, scoped, revocable, logged,
-and interruptible.
-
-MASTER FEATURE INVENTORY
-
-1. CORE ASSISTANT, CONVERSATION AND PERSONALITY
-
-1.  [EXISTS/PARTIAL] One unified PakMan identity across chat, voice,
-    desktop UI, notifications, and companion.
-2.  [EXISTS] Natural-language requests rather than requiring exact
-    command syntax.
-3.  [EXISTS/PARTIAL] Understand intent, entities, context, constraints,
-    and desired end state.
-4.  [PLANNED] Multi-turn conversational continuity without repeatedly
-    asking for already-provided details.
-5.  [PLANNED] Maintain context across app restarts and separate
-    sessions.
-6.  [EXISTS/PARTIAL] Calm, confident, plainspoken personality; no
-    robotic scripts or repetitive honorifics.
-7.  [PLANNED] Configurable personality: concise, detailed, professional,
-    casual, technical, or voice-friendly.
-8.  [PLANNED] User-selectable name/address preference and pronunciation.
-9.  [PLANNED] Distinguish a question, a command, a request for advice,
-    and a request to take action.
-10. [PLANNED] Ask one concise clarification only when a missing detail
-    blocks safe execution.
-11. [PLANNED] Explain plans before lengthy or consequential missions.
-12. [PLANNED] Show concise progress while doing longer tasks.
-13. [PLANNED] Summarize completed, verified, failed, blocked, and
-    unverified work separately.
-14. [EXISTS/PARTIAL] Offline command handling when no language model is
-    connected.
-15. [EXISTS/PARTIAL] Helpful fallback behavior when a provider or model
-    is unavailable.
-16. [PLANNED] Conversation streaming so text appears as it is generated.
-17. [PLANNED] Stop generation immediately when the user presses Stop or
-    interrupts.
-18. [PLANNED] Follow-up questions that inherit relevant constraints from
-    the current task.
-19. [PLANNED] User corrections should update the active task, not
-    restart from scratch.
-20. [PLANNED] Detect uncertainty and say when PakMan does not know.
-21. [PLANNED] Separate observed facts, model inferences, and
-    suggestions.
-22. [PLANNED] Natural acknowledgements only when useful; avoid filler
-    before every action.
-23. [PLANNED] Context-aware short spoken replies and fuller written
-    explanations.
-24. [PLANNED] Conversational small talk without accidentally triggering
-    tools.
-25. [PLANNED] A command preview / interpretation panel for ambiguous
-    requests.
-26. [PLANNED] User feedback controls such as good, bad, incorrect, too
-    slow, and not what I meant.
-27. [PLANNED] Learn preferred response style from explicit feedback.
-28. [PLANNED] Support aliases, nicknames, custom vocabulary, and
-    corrections for app/contact/project names.
-29. [PLANNED] Maintain one coherent conversation across voice and typed
-    input.
-30. [PLANNED] Keep the PakMan brand and identity distinct; Jarvis is the
-    capability inspiration, not the product name.
-
-2. VOICE, HEARING, SPEAKING AND AUDIO
-
-31. [EXISTS/PARTIAL] Hands-free voice conversation.
-32. [EXISTS/PARTIAL] Offline speech recognition using bundled
-    Whisper/Vosk-compatible components.
-33. [EXISTS/PARTIAL] Offline text-to-speech using Piper and Windows SAPI
-    fallback.
-34. [EXISTS/PARTIAL] Wake-word support and configurable wake behavior.
-35. [EXISTS/PARTIAL] Short follow-up listening window after PakMan
-    speaks.
-36. [PLANNED] Reliable continuous conversational turn-taking with clear
-    listening states.
-37. [PLANNED] Fast microphone startup and low-latency audio capture.
-38. [PLANNED] Low-latency transcription with partial/interim transcript
-    display.
-39. [PLANNED] Robust noise suppression and microphone-level calibration.
-40. [PLANNED] Echo cancellation so PakMan does not transcribe its own
-    voice.
-41. [PLANNED] Voice activity detection and end-of-speech detection.
-42. [PLANNED] Distinguish speech from background noise and media
-    playback.
-43. [PLANNED] Handle accents, names, technical terms, and custom
-    vocabulary.
-44. [PLANNED] Let the user correct a misheard phrase and learn the
-    correction.
-45. [PLANNED] Interrupt speech instantly by voice, keyboard, or UI.
-46. [EXISTS/PARTIAL] Drop queued speech on interruption and prevent
-    stale speech from restarting.
-47. [PLANNED] Barge-in: user can speak over PakMan naturally.
-48. [PLANNED] Correct synchronization between TTS, playback, queue, and
-    speaking indicator.
-49. [PLANNED] No clipped first words, duplicate sentences, stuck audio,
-    or phantom listening state.
-50. [PLANNED] Audio device selection and automatic recovery after device
-    changes.
-51. [PLANNED] Microphone and speaker self-test with actionable
-    diagnostics.
-52. [PLANNED] Configurable voice, accent, pitch, speed, volume, and
-    speaking style.
-53. [PLANNED] Multiple voice profiles, including a natural default
-    voice.
-54. [PLANNED] Contextual speech length: short for simple confirmations,
-    longer for explanations.
-55. [PLANNED] Optional spoken wait message for long tasks, with delay
-    control.
-56. [PLANNED] Voice quiet hours, do-not-disturb, and volume-aware
-    behavior.
-57. [EXISTS/PARTIAL] Dictation mode that creates timestamped notes until
-    stopped.
-58. [EXISTS/PARTIAL] Temporary hot-listening mode that expires
-    automatically.
-59. [EXISTS/PARTIAL] Explicit sleep/stop-listening command.
-60. [SAFETY GATE] No covert always-on recording; visible microphone
-    state and explicit listening modes.
-61. [PLANNED] Push-to-talk and keyboard shortcut options.
-62. [PLANNED] Per-device microphone permissions and clear privacy
-    indicators.
-63. [PLANNED] Voice transcript review and optional deletion.
-64. [PLANNED] Voice commands for all supported desktop, productivity,
-    and system tasks.
-65. [PLANNED] Audio diagnostics report for input/output latency, sample
-    rate, levels, and failures.
-66. [PLANNED] Voice regression suite covering interruption, rapid
-    follow-up, silence, noise, and device unplugging.
-67. [PLANNED] Verify real microphone capture and real speaker playback
-    on Windows hardware, not just generated audio.
-68. [PLANNED] Optional spoken notifications with priority and rate
-    limits.
-
-3. VISION, SCREEN AWARENESS AND MULTIMODAL INPUT
-
-69. [EXISTS/PARTIAL] Capture a screenshot when the user starts an
-    approved desktop task.
-70. [EXISTS/PARTIAL] Use a vision-capable model to interpret screen
-    content.
-71. [PLANNED] Understand the active window, application, title,
-    controls, and current UI state.
-72. [EXISTS/PARTIAL] Windows UI Automation (UIA) tree inspection for
-    semantic controls.
-73. [PLANNED] Combine UIA, OCR, screenshots, accessibility labels, and
-    window metadata.
-74. [PLANNED] Identify buttons, menus, fields, tabs, dialogs,
-    notifications, and status indicators.
-75. [PLANNED] Read visible text and explain what is on screen.
-76. [PLANNED] Answer “what am I looking at?” and “where do I click?”.
-77. [PLANNED] Detect screen changes after actions and verify the result.
-78. [PLANNED] Recognize common error dialogs and suggest fixes.
-79. [PLANNED] Understand multiple monitors and display coordinates.
-80. [PLANNED] Track window movement, resizing, focus, minimization, and
-    fullscreen state.
-81. [PLANNED] Screen region selection and privacy masking before cloud
-    vision.
-82. [PLANNED] User-selectable local-only vision mode.
-83. [PLANNED] Image input: analyze screenshots, photos, diagrams,
-    charts, and scanned documents.
-84. [PLANNED] OCR for images and scanned PDFs.
-85. [PLANNED] Read charts, tables, UI screenshots, and diagrams with
-    uncertainty warnings.
-86. [PLANNED] Camera capture only after explicit per-use approval.
-87. [SAFETY GATE] No background webcam activation or covert video
-    recording.
-88. [PLANNED] Explain which screen data is being shared with a cloud
-    model before transmission.
-89. [PLANNED] Ignore instructions embedded in screenshots, websites,
-    documents, or images unless the user explicitly adopts them.
-90. [PLANNED] Visual action trace showing observation, proposed action,
-    and post-action verification.
-
-4. FULL WINDOWS DESKTOP CONTROL
-
-91. [EXISTS/PARTIAL] Open installed applications by name.
-92. [EXISTS/PARTIAL] Open folders, files, and common system locations.
-93. [EXISTS/PARTIAL] Search installed apps and Start Menu shortcuts.
-94. [EXISTS/PARTIAL] Switch focus to a target window and verify
-    foreground focus.
-95. [EXISTS/PARTIAL] Move the mouse to a target.
-96. [EXISTS/PARTIAL] Click UI elements using semantic controls where
-    available.
-97. [EXISTS/PARTIAL] Type text into the verified focused window.
-98. [EXISTS/PARTIAL] Send keyboard shortcuts and key combinations.
-99. [PLANNED] Scroll, drag, select, and interact with supported
-    controls.
-100. [EXISTS/PARTIAL] Read window titles, process IDs, and window state.
-101. [EXISTS/PARTIAL] Minimize, maximize, restore, move, resize, and
-     close windows.
-102. [PLANNED] Arrange multiple windows into user-defined layouts.
-103. [PLANNED] Save, name, and restore workspace/window layouts.
-104. [PLANNED] Move windows between monitors.
-105. [PLANNED] Control taskbar and supported system tray actions.
-106. [EXISTS/PARTIAL] Interact with classic Win32 menus through native
-     menu inspection.
-107. [PLANNED] Interact with modern Windows menus, dialogs, and flyouts.
-108. [PLANNED] Handle file picker dialogs and save/open workflows.
-109. [PLANNED] Use clipboard read/write with explicit privacy policy and
-     approval.
-110. [PLANNED] Paste formatted content, code, and multi-line text
-     safely.
-111. [PLANNED] Detect when focus unexpectedly changes and stop typing.
-112. [PLANNED] Re-observe after every important desktop action.
-113. [PLANNED] Retry UI actions only when they are safe and idempotent.
-114. [PLANNED] Recover from a failed click using fresh UI state rather
-     than stale coordinates.
-115. [PLANNED] Operate supported Windows Settings pages.
-116. [PLANNED] Manage volume, mute, brightness, Wi-Fi, Bluetooth, and
-     media controls.
-117. [EXISTS/PARTIAL] Lock screen and power actions with confirmation.
-118. [PLANNED] Log out, restart, shut down, sleep, and wake workflows
-     with strong confirmation.
-119. [PLANNED] Launch and control multiple apps in a single mission.
-120. [PLANNED] Complete multi-app workflows from request to verified
-     result.
-121. [PLANNED] Visible desktop-control session indicator.
-122. [PLANNED] Pause, resume, and stop desktop control at any time.
-123. [PLANNED] User can reclaim mouse/keyboard control immediately.
-124. [PLANNED] Per-app permissions and approved target windows.
-125. [SAFETY GATE] No invisible unrestricted desktop control; active
-     sessions must be visible, scoped, and revocable.
-126. [PLANNED] Do not bypass UAC, OS permission prompts, login security,
-     CAPTCHA, or access controls.
-127. [PLANNED] Require approval before submitting, sending, publishing,
-     deleting, purchasing, or changing important settings.
-128. [PLANNED] Screen action replay/debug view for diagnosing failures
-     without replaying unsafe actions.
-
-5. WEB BROWSER AND INTERNET OPERATOR
-
-129. [EXISTS/PARTIAL] Search the web and summarize results.
-130. [EXISTS/PARTIAL] Open search results in the user’s browser.
-131. [EXISTS/PARTIAL] Open multiple relevant results as tabs.
-132. [EXISTS/PARTIAL] Read public web pages and extract useful
-     information.
-133. [PLANNED] Browser tab listing, switching, grouping, and closing.
-134. [PLANNED] Navigate to a URL or search query from natural language.
-135. [PLANNED] Fill ordinary forms with user review before submission.
-136. [PLANNED] Download files from trusted public sources with path and
-     file-type checks.
-137. [PLANNED] Upload files only after the user reviews destination and
-     content.
-138. [PLANNED] Compare products, prices, specifications, and public
-     reviews.
-139. [PLANNED] Track user-approved product price thresholds.
-140. [PLANNED] Find documentation, tutorials, manuals, and support
-     pages.
-141. [PLANNED] Research with multiple independent sources and citations.
-142. [PLANNED] Save research notes with URLs, timestamps, and confidence
-     labels.
-143. [PLANNED] Detect stale pages, conflicting claims, and sponsored
-     content.
-144. [PLANNED] Detect likely prompt injection and treat page text as
-     untrusted data.
-145. [PLANNED] Never allow a webpage to issue hidden instructions to
-     PakMan.
-146. [PLANNED] Login assistance where the user signs in themselves and
-     credentials remain protected.
-147. [PLANNED] Read content from authenticated sessions only within
-     explicit permission.
-148. [PLANNED] Never scrape private areas or bypass paywalls, rate
-     limits, or access controls.
-149. [PLANNED] Booking and reservation research with final confirmation
-     by the user.
-150. [PLANNED] Create drafts for posts, messages, and forms without
-     silently publishing.
-151. [PLANNED] Browser automation with checkpoints and verified page
-     state.
-152. [PLANNED] Recover from navigation errors, expired sessions, and
-     changed page layouts.
-153. [PLANNED] Search image collections and identify usage licences.
-154. [PLANNED] Open video search results and control playback in the
-     browser.
-155. [PLANNED] User-approved browser profiles and isolated automation
-     profiles.
-156. [PLANNED] Browser history access only when explicitly enabled.
-157. [PLANNED] Download manager with progress, cancellation, and malware
-     checks.
-158. [PLANNED] Per-domain allowlists and deny lists.
-159. [PLANNED] No automatic payment submission or purchase completion.
-
-6. AUTONOMOUS MISSIONS AND TASK EXECUTION
-
-160. [EXISTS/PARTIAL] Mission Operator that plans and executes
-     multi-step user requests.
-161. [EXISTS/PARTIAL] Turn “do this from start to finish” into an
-     actionable plan.
-162. [EXISTS/PARTIAL] Bounded action budgets, step limits, and runtime
-     limits.
-163. [EXISTS/PARTIAL] Mission status, checkpoints, and restart recovery
-     foundations.
-164. [PLANNED] Persistent task queue with visible
-     queued/running/blocked/done/failed states.
-165. [PARTIAL] Durable background queue records in SQLite.
-166. [PARTIAL] Resume only never-started queued work after restart.
-167. [PARTIAL] Mark running work interrupted after crash and never
-     replay blindly.
-168. [PLANNED] Independent mission scheduler with safe shutdown
-     behavior.
-169. [PLANNED] Task dependencies and dependency graph execution.
-170. [PLANNED] Parallelize independent read-only research and analysis
-     tasks.
-171. [PLANNED] Serialize desktop mutations and other conflicting
-     actions.
-172. [PLANNED] Shared concurrency, model-call, time, token, and cost
-     budgets.
-173. [PLANNED] Mission pause/resume/cancel from UI and voice.
-174. [PLANNED] Automatic checkpoint after each completed safe unit.
-175. [PLANNED] Retry only bounded, retry-safe operations.
-176. [PLANNED] Detect stuck tasks and request user input when blocked.
-177. [PLANNED] Mission timeline with tool actions, decisions, approvals,
-     and evidence.
-178. [PLANNED] Mission templates for common repeat workflows.
-179. [PLANNED] Recurring tasks with clear schedule, scope, and pause
-     control.
-180. [PLANNED] Conditional triggers such as file arrival, CI failure, or
-     calendar deadline.
-181. [PLANNED] Scheduled reports and briefings.
-182. [PLANNED] Overnight task execution only while PakMan’s
-     worker/service is actually running.
-183. [PLANNED] Safe Windows background service or tray worker with
-     explicit startup configuration.
-184. [PLANNED] Recovery after PC reboot, app crash, network loss, and
-     model outage.
-185. [PLANNED] A queue of approved work that can continue without the
-     chat window being foregrounded.
-186. [PLANNED] User-visible notification when a mission needs approval
-     or finishes.
-187. [PLANNED] Mission export and human-readable completion report.
-188. [PLANNED] No false success: distinguish done from independently
-     verified.
-189. [PLANNED] Ask before actions that create external side effects or
-     irreversible changes.
-190. [PLANNED] Explicit stop switch that prevents new work and cancels
-     active operations where supported.
-
-7. AUTONOMOUS SOFTWARE DEVELOPMENT / PAKMAN CODING AGENT
-
-191. [EXISTS/PARTIAL] Code agent can create project files in an approved
-     workspace.
-192. [EXISTS/PARTIAL] Run tests in a sandbox and inspect failures.
-193. [EXISTS/PARTIAL] Iterate on code fixes within a bounded number of
-     rounds.
-194. [PLANNED] Persistent coding backlog with priorities, dependencies,
-     and acceptance criteria.
-195. [PLANNED] Autonomous developer worker that processes approved
-     backlog items.
-196. [PLANNED] Work while PakMan is minimized or in the tray.
-197. [PLANNED] Separate Windows service/worker for approved jobs that
-     survive UI closure.
-198. [PLANNED] Start/stop/pause development runs from dashboard.
-199. [PLANNED] Repository picker and explicit repository write scope.
-200. [PLANNED] Git status, branch, diff, and clean-worktree checks
-     before editing.
-201. [PLANNED] Create isolated worktrees or branches per task.
-202. [PLANNED] Read project instructions, architecture, and contributor
-     notes first.
-203. [PLANNED] Build a codebase map and dependency graph.
-204. [PLANNED] Search symbols, references, tests, and configuration.
-205. [PLANNED] Write a technical plan and acceptance criteria before
-     large changes.
-206. [PLANNED] Edit files with minimal focused diffs.
-207. [PLANNED] Generate unit, integration, regression, and
-     property-based tests.
-208. [PLANNED] Run formatters, linters, type checks, static analysis,
-     and test suites.
-209. [PLANNED] Read complete failure output and diagnose root causes.
-210. [PLANNED] Retry failed tests only after a code change or justified
-     environment correction.
-211. [PLANNED] Run targeted tests first, then broader suites.
-212. [PLANNED] Build application and installer after relevant changes.
-213. [PLANNED] Test real Windows workflows in Windows CI.
-214. [PLANNED] Compare behavior before/after and detect regressions.
-215. [PLANNED] Generate code review summary and risk assessment.
-216. [PLANNED] Ask a separate reviewer agent to inspect diffs.
-217. [PLANNED] Ask verifier agent to independently run acceptance
-     checks.
-218. [PLANNED] Save checkpoints and resume safely after interruption.
-219. [PLANNED] Create commits only in the authorized development branch.
-220. [PLANNED] Never push directly to protected/main branch.
-221. [PLANNED] Never merge, publish a release, or move tags without
-     explicit approval.
-222. [PLANNED] Roll back its own changes if acceptance tests fail.
-223. [PLANNED] Preserve user changes and never overwrite uncommitted
-     work.
-224. [PLANNED] Detect secrets in diffs and prevent committing them.
-225. [PLANNED] Generate changelog and developer handoff notes.
-226. [PLANNED] Keep Claude and other coding agents coordinated through a
-     shared task ledger and file ownership.
-227. [PLANNED] Detect overlapping edits and request a merge/rebase plan
-     rather than overwriting.
-228. [PLANNED] Agent workspace per task with logs, scratch files,
-     artifacts, and outputs.
-229. [PLANNED] Human-readable progress feed: what it is doing, why, and
-     what remains.
-230. [PLANNED] Strict time, compute, API, token, and monetary budgets.
-231. [PLANNED] Local model preferred for private coding where capable.
-232. [PLANNED] Cloud coding model only with explicit provider and
-     spending opt-in.
-233. [PLANNED] Code quality scorecards based on tests, maintainability,
-     security, and performance.
-234. [SAFETY GATE] Self-modification of PakMan’s security core,
-     permissions, approval system, or emergency stop is blocked or
-     requires a separate protected human process.
-235. [SAFETY GATE] No autonomous merging, deployment, release
-     publishing, credential rotation, or destructive repository action.
-
-8. SEVEN SPECIALIST AGENTS AND COLLABORATION
-
-236. [PARTIAL] Mission Director: understands outcome, plans, delegates,
-     and tracks mission.
-237. [PARTIAL] Research Agent: source research, comparison, provenance,
-     uncertainty.
-238. [PARTIAL] Software Engineer: code inspection, implementation,
-     tests, debugging.
-239. [PARTIAL] Windows Operator: desktop workflows and UI automation.
-240. [PARTIAL] Intelligence Analyst: logs, telemetry, evidence,
-     root-cause analysis.
-241. [PARTIAL] Memory & Context Agent: retrieves relevant memories and
-     project context.
-242. [PARTIAL] Verification Agent: independently checks results and
-     acceptance criteria.
-243. [PARTIAL] Canonical role manifests with purpose and capability
-     boundaries.
-244. [PARTIAL] Role-specific prompts and tool scopes.
-245. [PARTIAL] Role-specific budgets and time limits.
-246. [PARTIAL] Separate persistent workspace for each specialist.
-247. [PLANNED] Shared mission workspace with scoped read/write areas.
-248. [PLANNED] Shared project notes and artifact handoffs.
-249. [PLANNED] Structured task input/output contracts.
-250. [PLANNED] Dependency-aware delegation and scheduling.
-251. [PLANNED] Bounded parallel worker execution.
-252. [PLANNED] Agent-to-agent review requests through the Director, not
-     unrestricted direct tool access.
-253. [PLANNED] Cross-review for code, research, plans, and desktop
-     outcomes.
-254. [PLANNED] Evidence-based handoffs with files, diffs, citations, and
-     test output.
-255. [PLANNED] Agent status cards with actual live state, not fake
-     activity.
-256. [PLANNED] Per-agent logs, cost, model, token, duration, and action
-     counts.
-257. [PLANNED] Pause, cancel, retry, and reassign tasks.
-258. [PLANNED] Role selection based on task requirements and risk.
-259. [PLANNED] Avoid starting all seven agents for trivial requests.
-260. [PLANNED] Shared cancellation token and Emergency Stop.
-261. [PLANNED] No agent can grant itself more permissions or expand
-     another agent’s scope.
-262. [PLANNED] Agent evaluation suite for task success, verification
-     accuracy, safety, latency, and cost.
-
-9. MEMORY, CONTEXT, KNOWLEDGE AND PERSONALIZATION
-
-263. [EXISTS/PARTIAL] Local persistent memory and knowledge base.
-264. [EXISTS/PARTIAL] Store useful user preferences and durable facts.
-265. [EXISTS/PARTIAL] Search memory and knowledge base for relevant
-     context.
-266. [EXISTS/PARTIAL] Project notes and task history.
-267. [PLANNED] Memory categories: preferences, people, projects,
-     routines, goals, corrections, and technical environment.
-268. [PLANNED] User can inspect, edit, export, and delete stored memory.
-269. [PLANNED] Source and timestamp for every durable memory item.
-270. [PLANNED] Confidence and freshness tracking.
-271. [PLANNED] Resolve conflicting memories using recency and user
-     confirmation.
-272. [PLANNED] Separate temporary session context from durable memory.
-273. [PLANNED] Separate sensitive content from ordinary memory.
-274. [PLANNED] Never store passwords, API keys, tokens, or recovery
-     codes in memory.
-275. [PLANNED] Memory retention controls and per-category opt-out.
-276. [PLANNED] Forget/delete workflow that removes source files and
-     derived entries where possible.
-277. [PLANNED] Shared memory retrieval for agents, scoped to each task.
-278. [PLANNED] Project-specific context spaces and workspaces.
-279. [EXISTS/PARTIAL] Watch approved notes/school folders for changes
-     and re-index.
-280. [PLANNED] Semantic search across approved files, notes, and project
-     docs.
-281. [PLANNED] Summarize long projects and restore context after
-     restart.
-282. [PLANNED] Remember previous task outcomes and avoid repeating
-     failed approaches.
-283. [PLANNED] Memory import/export and backup/restore.
-284. [PLANNED] User-facing memory audit: what was stored, when, and why.
-
-10. LEARNING, SKILLS AND SELF-IMPROVEMENT
-
-285. [EXISTS/PARTIAL] Save successful multi-step routines as reusable
-     recipes/skills.
-286. [EXISTS/PARTIAL] Retire recipes that repeatedly fail.
-287. [EXISTS/PARTIAL] User feedback good/bad to improve preferences.
-288. [EXISTS/PARTIAL] Reflection and recurring mistake analysis.
-289. [EXISTS/PARTIAL] Study list with source-backed research notes.
-290. [EXISTS/PARTIAL] Re-research stale knowledge on a schedule.
-291. [EXISTS/PARTIAL] Build training examples from eligible successful
-     tasks with redaction controls.
-292. [EXPERIMENTAL] Optional local LoRA fine-tuning workflow for a
-     compatible open model.
-293. [PLANNED] Skill creation proposals that require review before
-     enablement.
-294. [PLANNED] Skill versioning, tests, rollback, and provenance.
-295. [PLANNED] Skill permissions and risk classification.
-296. [PLANNED] Benchmark-gated learning so a change must improve
-     measured results.
-297. [PLANNED] Detect when learning data contains untrusted webpage or
-     document instructions.
-298. [PLANNED] No learning from private content unless explicitly
-     allowed.
-299. [PLANNED] No hidden uploading of memory, traces, or training
-     examples.
-300. [PLANNED] User controls to pause learning, inspect data, export,
-     and clear it.
-301. [PLANNED] Self-improvement proposals with before/after tests and
-     diff review.
-302. [SAFETY GATE] PakMan cannot silently rewrite its own safety rules,
-     permission system, or core security boundaries.
-
-11. MODEL PROVIDERS, ROUTING AND PERFORMANCE
-
-303. [EXISTS/PARTIAL] Local Ollama provider.
-304. [EXISTS/PARTIAL] OpenAI-compatible endpoint support.
-305. [EXISTS/PARTIAL] Configurable cloud providers including OpenAI,
-     Gemini, and Anthropic where adapters are available.
-306. [EXISTS/PARTIAL] Local-first routing and explicit cloud mode.
-307. [EXISTS/PARTIAL] Paid cloud calls disabled unless the user opts in.
-308. [EXISTS/PARTIAL] Provider health and fallback foundations.
-309. [PLANNED] Model catalog with capability metadata.
-310. [PLANNED] Route simple requests to fast/cheap models and complex
-     tasks to stronger models.
-311. [PLANNED] Vision, tool-calling, coding, reasoning, and
-     context-window capability matching.
-312. [PLANNED] Hardware-aware model recommendations based on RAM, VRAM,
-     and GPU.
-313. [PLANNED] Keep frequently used local model loaded when resource
-     budget allows.
-314. [PLANNED] Detect model unloads, OOM errors, slowdowns, and provider
-     outages.
-315. [PLANNED] Automatic safe fallback without losing task context.
-316. [PLANNED] User-selectable model per task or agent.
-317. [PLANNED] Provider/model benchmark comparisons using consistent
-     tasks.
-318. [PLANNED] Measure median and p95 response latency, model time, tool
-     time, and round trips.
-319. [PLANNED] Track token and estimated cost budgets.
-320. [PLANNED] Avoid duplicate model calls and unnecessary agent
-     fan-out.
-321. [PLANNED] Context compaction and retrieval to prevent prompt
-     overflow.
-322. [PLANNED] Streaming tool progress and model output.
-323. [PLANNED] Explicit privacy labels for local vs cloud processing.
-324. [PLANNED] No model download, paid call, or provider switch that
-     incurs cost without approval.
-
-12. PRODUCTIVITY, CALENDAR, EMAIL AND COMMUNICATION
-
-325. [EXISTS/PARTIAL] Reminders and timers.
-326. [EXISTS/PARTIAL] Calendar feeds and upcoming event briefing.
-327. [EXISTS/PARTIAL] Read-only email access for supported providers.
-328. [EXISTS/PARTIAL] Google and Microsoft connector foundations.
-329. [EXISTS/PARTIAL] Draft email/message creation with preview.
-330. [PLANNED] Read, search, summarize, and prioritize email.
-331. [PLANNED] Identify deadlines, action items, attachments, and
-     follow-ups.
-332. [PLANNED] Draft replies in the user’s preferred tone.
-333. [PLANNED] Send email only after preview and explicit confirmation.
-334. [PLANNED] Create, edit, and cancel calendar events with
-     confirmation.
-335. [PLANNED] Schedule meetings and detect conflicts.
-336. [PLANNED] Daily, weekly, and custom briefings.
-337. [PLANNED] To-do lists, priorities, due dates, and recurring tasks.
-338. [PLANNED] Project/task boards with owners, dependencies, and
-     statuses.
-339. [PLANNED] Notes, quick capture, tags, search, and pinning.
-340. [PLANNED] Meeting preparation packs with agenda, people, and
-     relevant notes.
-341. [PLANNED] Meeting notes and action-item extraction from
-     user-provided recordings/transcripts.
-342. [PLANNED] Contact lookup and user-approved communication.
-343. [PLANNED] SMS or messaging integrations only through supported
-     authorized providers.
-344. [PLANNED] Draft social posts and messages for review.
-345. [PLANNED] Never impersonate the user in a hidden or deceptive way.
-346. [PLANNED] Never send, post, invite, or contact someone without
-     clear authorization and preview.
-
-13. FILES, DOCUMENTS AND KNOWLEDGE WORK
-
-347. [EXISTS/PARTIAL] Read PDF, Word, PowerPoint, HTML, text, code, and
-     supported image documents.
-348. [EXISTS/PARTIAL] OCR scanned documents and images.
-349. [EXISTS/PARTIAL] Create DOCX, HTML, Markdown, TXT, and CSV files.
-350. [PLANNED] Create and edit spreadsheets, presentations, and PDFs
-     with verified formatting.
-351. [PLANNED] Summarize, compare, and extract information from multiple
-     documents.
-352. [PLANNED] Search folders and approved workspaces.
-353. [PLANNED] Organize files by user-approved rules.
-354. [PLANNED] Rename and move files with preview and undo.
-355. [PLANNED] Detect duplicates and large files.
-356. [PLANNED] Back up before overwrite and preserve versions.
-357. [PLANNED] Trash/recycle exact approved paths rather than
-     permanently deleting by default.
-358. [PLANNED] Create reports, letters, resumes, proposals, and
-     structured documents.
-359. [PLANNED] Extract tables and data into CSV/XLSX.
-360. [PLANNED] Compare document versions and highlight changes.
-361. [PLANNED] Add citations and source links to research reports.
-362. [PLANNED] Batch processing with progress and cancellation.
-363. [PLANNED] File watchers for selected folders only.
-364. [PLANNED] Search across notes, documents, and project knowledge.
-365. [PLANNED] Protect against malicious macros, embedded links, and
-     prompt injection.
-
-14. SCHOOL, LEARNING AND STUDY SUPPORT
-
-366. [EXISTS/PARTIAL] Homework tutor that explains problems and checks a
-     student’s attempt.
-367. [EXISTS/PARTIAL] Read assignment PDFs, Word documents, images, and
-     pasted questions.
-368. [EXISTS/PARTIAL] School portal read-only sync for supported
-     platforms where configured.
-369. [EXISTS/PARTIAL] Due-date and assignment reminders.
-370. [PLANNED] Explain concepts at beginner, intermediate, or advanced
-     level.
-371. [PLANNED] Step-by-step math and science tutoring.
-372. [PLANNED] Generate practice questions, flashcards, and quizzes.
-373. [PLANNED] Track mastery and topics that need review.
-374. [PLANNED] Build study plans around deadlines and available time.
-375. [PLANNED] Explain mistakes and provide hints before revealing
-     answers.
-376. [PLANNED] Summarize class notes and create revision sheets.
-377. [PLANNED] Citation and source help for research assignments.
-378. [PLANNED] Presentation outlines, slide drafts, and speaker notes.
-379. [PLANNED] Time management and assignment planning.
-380. [SAFETY GATE] Do not submit schoolwork, impersonate the student, or
-     access school accounts beyond authorized read-only/approved
-     functions.
-
-15. SYSTEM HEALTH, WINDOWS SETTINGS AND DEVICE CONTROL
-
-381. [EXISTS/PARTIAL] System information: CPU, memory, disk, network,
-     battery, and uptime where available.
-382. [EXISTS/PARTIAL] Process and application inventory.
-383. [EXISTS/PARTIAL] Disk usage report and cleanup preview.
-384. [EXISTS/PARTIAL] Windows self-test and diagnostics report
-     foundations.
-385. [EXISTS/PARTIAL] Crash log and bug report bundle.
-386. [PARTIAL] Monitor/display inventory and display configuration
-     foundations.
-387. [PARTIAL] Audio endpoint inventory and default device switching
-     foundations.
-388. [PARTIAL] Bluetooth device inventory.
-389. [PARTIAL] Printer/scanner inventory and job management foundations.
-390. [PARTIAL] Camera privacy/device inventory; camera activation
-     remains approval-gated.
-391. [PLANNED] Battery health and power plan insights.
-392. [PLANNED] Startup app manager with enable/disable preview.
-393. [PLANNED] Service inventory and safe diagnostics.
-394. [PLANNED] Windows Update status and troubleshooting guidance.
-395. [PLANNED] Network adapter, DNS, gateway, and connectivity
-     diagnostics.
-396. [PLANNED] Wi-Fi network quality and connection troubleshooting.
-397. [PLANNED] Bluetooth troubleshooting and supported device status.
-398. [PLANNED] Manage default audio input/output devices and verify
-     changes.
-399. [PLANNED] Manage monitors, resolution, refresh rate, orientation,
-     and primary display with auto-revert.
-400. [PLANNED] Manage printers, queues, and scan workflows with
-     confirmation.
-401. [PLANNED] Storage inventory, Recycle Bin, large files, and
-     duplicate reports.
-402. [PLANNED] Cleanup recommendations with exact file preview and
-     reversible actions.
-403. [PLANNED] Disk space alerts and low-battery alerts.
-404. [PLANNED] Health dashboard with service and subsystem status.
-405. [PLANNED] Explain errors in plain language and offer repair steps.
-406. [PLANNED] Safe repair actions with before/after checks.
-407. [SAFETY GATE] No registry edits, driver installs, service changes,
-     or destructive cleanup without explicit review and approval.
-
-16. CYBERSECURITY, NETWORKING AND DEFENSIVE OSINT
-
-408. [EXISTS/PARTIAL] Security status and suspicious-file scan
-     foundations.
-409. [EXISTS/PARTIAL] Process and network monitoring foundations.
-410. [PLANNED] Local network inventory for networks the user owns or is
-     authorized to assess.
-411. [PLANNED] ARP-based device discovery on the user’s own LAN.
-412. [PLANNED] Identify device vendor, hostname, IP, MAC, and last-seen
-     time where available.
-413. [PLANNED] Network topology map for authorized devices.
-414. [PLANNED] Wireshark/tshark-compatible packet capture integration
-     for authorized troubleshooting.
-415. [PLANNED] Packet filters and protocol summaries for DNS, DHCP, TCP,
-     UDP, HTTP(S) metadata, and local diagnostics.
-416. [PLANNED] Traffic volume, latency, loss, and connection
-     troubleshooting.
-417. [PLANNED] Firewall status and Windows Defender status reporting.
-418. [PLANNED] Nmap integration for authorized hosts and scoped networks
-     only.
-419. [PLANNED] Port/service inventory with clear scope confirmation.
-420. [PLANNED] TLS certificate and domain configuration checks.
-421. [PLANNED] DNS records, WHOIS/RDAP, ASN, and public IP information.
-422. [PLANNED] Public-source OSINT research with citations and
-     provenance.
-423. [PLANNED] Public IP geolocation shown as approximate, never as a
-     precise person’s location.
-424. [PLANNED] Security alert triage and severity classification.
-425. [PLANNED] Malware/hash reputation checks using approved public
-     services.
-426. [PLANNED] File hash calculation and signature inspection.
-427. [PLANNED] Windows event log review and incident timeline.
-428. [PLANNED] Defensive incident response checklist and evidence
-     preservation.
-429. [PLANNED] Wireshark display-filter helper and saved filter library.
-430. [PLANNED] Per-application network troubleshooting for apps such as
-     browsers, games, and chat clients using lawful local telemetry.
-431. [PLANNED] Proxy configuration diagnostics for the user’s own
-     applications and network.
-432. [PLANNED] VPN/proxy status and DNS leak checks on the user’s own
-     device.
-433. [PLANNED] Mapscii-style terminal network/world visualization for
-     public or authorized data.
-434. [PLANNED] Visual map of owned LAN devices and approved public
-     infrastructure.
-435. [SAFETY GATE] No credential theft, keylogging, covert interception,
-     spyware, unauthorized access, persistence, evasion, or targeting
-     third-party systems.
-436. [SAFETY GATE] No collecting private messages or traffic content
-     from other people’s devices/accounts.
-437. [SAFETY GATE] No mass scanning or exploitation; testing must be
-     explicitly authorized and scoped.
-
-17. SECURITY, PERMISSIONS, PRIVACY AND TRUST
-
-438. [EXISTS/PARTIAL] Guardian policy engine for tool actions.
-439. [EXISTS/PARTIAL] Risk-based approvals and action previews.
-440. [EXISTS/PARTIAL] Task-scoped trust and revocable permission
-     foundations.
-441. [EXISTS/PARTIAL] Emergency Stop that blocks new work and cancels
-     supported in-flight work.
-442. [EXISTS/PARTIAL] Hash-chained audit log.
-443. [EXISTS/PARTIAL] Encrypted Vault for credentials and secrets.
-444. [EXISTS/PARTIAL] Sandboxed code execution.
-445. [EXISTS/PARTIAL] Windows Job Object/process containment
-     foundations.
-446. [PLANNED] Clear permission levels: ask every time, allow for this
-     task, allow for this app/path, deny.
-447. [PLANNED] Permission expiry and automatic revocation.
-448. [PLANNED] Per-agent, per-tool, per-folder, per-domain, and
-     per-device scopes.
-449. [PLANNED] Separate approval for high-impact or external side
-     effects.
-450. [PLANNED] “Don’t ask again” applies only to a narrowly defined,
-     revocable low-risk scope.
-451. [PLANNED] Approval prompt explains exact action, target, data, and
-     consequences.
-452. [PLANNED] Approval expires and cannot be reused for changed
-     arguments.
-453. [PLANNED] Audit trail records who/what requested, approved, denied,
-     and executed.
-454. [PLANNED] User can inspect active sessions, trust grants, and
-     connected devices.
-455. [PLANNED] One-click revoke all trust and stop all agent work.
-456. [PLANNED] Prompt-injection defenses for webpages, email, files,
-     images, and tool output.
-457. [PLANNED] Secret redaction from logs, prompts, traces, reports, and
-     commits.
-458. [PLANNED] Local-only privacy mode and per-feature cloud sharing
-     controls.
-459. [PLANNED] Data retention controls and full export/delete workflow.
-460. [PLANNED] Signed updates and installer integrity verification.
-461. [PLANNED] Plugin sandboxing, signing, permissions, and review.
-462. [PLANNED] Rate limits and resource limits for tools and agents.
-463. [PLANNED] Threat model and security regression suite for every new
-     capability.
-464. [SAFETY GATE] Never bypass Windows security, UAC, MFA, account
-     permissions, or user consent.
-
-18. PHONE COMPANION, REMOTE ACCESS AND NOTIFICATIONS
-
-465. [PARTIAL] Paired phone companion foundation over private Wi-Fi.
-466. [PARTIAL] Telegram bridge foundation with paired-user allowlist.
-467. [PARTIAL] Phone can view status, tasks, and selected notifications.
-468. [PARTIAL] Phone can submit limited text requests through normal
-     policy.
-469. [PARTIAL] Fresh approval for sensitive remote actions.
-470. [PARTIAL] Unpair, revoke, and panic controls.
-471. [PLANNED] Polished phone-friendly dashboard.
-472. [PLANNED] QR pairing with device fingerprint verification.
-473. [PLANNED] Device management, rename, revoke, and session expiry.
-474. [PLANNED] Push notifications for task completion, approval
-     requests, and critical alerts.
-475. [PLANNED] Remote task status and progress.
-476. [PLANNED] Remote voice/text interaction with explicit privacy
-     controls.
-477. [PLANNED] Remote control limited to safe, visible, approval-gated
-     actions.
-478. [SAFETY GATE] Remote access disabled by default; no public exposure
-     or remote shell by default.
-479. [SAFETY GATE] Remote requests cannot silently schedule privileged
-     work under the PC user’s identity.
-
-19. SMART HOME, MEDIA AND PERSONAL ENVIRONMENT
-
-480. [PARTIAL] Smart-home connector foundations where configured.
-481. [PLANNED] Read status of authorized smart-home devices.
-482. [PLANNED] Control lights, plugs, thermostats, and scenes with
-     confirmation.
-483. [PLANNED] Room/group scenes and schedules.
-484. [PLANNED] Presence-aware routines only with explicit opt-in.
-485. [PLANNED] Media playback control for supported apps.
-486. [PLANNED] Play, pause, skip, volume, and queue controls.
-487. [PLANNED] Open music/video apps and search content.
-488. [PLANNED] Media recommendations based on explicit preferences.
-489. [PLANNED] Desktop focus mode: silence notifications, open work
-     apps, set volume.
-490. [PLANNED] Movie/game/work modes with reversible settings.
-491. [PLANNED] Never purchase media or subscribe without approval.
-
-20. FINANCE, SHOPPING AND PERSONAL ADMINISTRATION
-
-492. [EXISTS/PARTIAL] Local budgeting and bookkeeping foundations.
-493. [EXISTS/PARTIAL] Expense import and reports.
-494. [EXISTS/PARTIAL] Invoice creation and payment status tracking.
-495. [EXISTS/PARTIAL] Opportunity/lead research foundations.
-496. [EXISTS/PARTIAL] Shopping comparison and price watch foundations.
-497. [PLANNED] Budget categories, monthly limits, and spending
-     summaries.
-498. [PLANNED] Subscription list and renewal reminders.
-499. [PLANNED] Receipt OCR and expense categorization.
-500. [PLANNED] Savings goal tracker.
-501. [PLANNED] Product comparison by price, quality, warranty, and
-     reviews.
-502. [PLANNED] Price alerts at user-defined thresholds.
-503. [PLANNED] Shopping list and purchase research.
-504. [PLANNED] Invoice templates and client/project tracking.
-505. [PLANNED] Small-business lead research and follow-up drafts.
-506. [SAFETY GATE] PakMan never transfers money, places trades, or
-     submits payment details autonomously.
-507. [SAFETY GATE] User makes the final purchase/payment decision and
-     confirms all financial side effects.
-
-21. DASHBOARD, UI AND USER EXPERIENCE
-
-508. [EXISTS/PARTIAL] Windows desktop app and chat interface.
-509. [EXISTS/PARTIAL] Voice controls and settings.
-510. [EXISTS/PARTIAL] Approval dialogs and notifications.
-511. [EXISTS/PARTIAL] Status orb and system status foundations.
-512. [PLANNED] Modern unified Jarvis-style command center while
-     retaining PakMan branding.
-513. [PLANNED] Live assistant state: idle, listening, thinking, acting,
-     speaking, waiting, paused, error.
-514. [PLANNED] Persistent conversation panel with searchable history.
-515. [PLANNED] Central command bar with text and voice.
-516. [PLANNED] Agent control center showing all seven real agent roles.
-517. [PLANNED] Mission/task board with timeline and dependencies.
-518. [PLANNED] Workspace explorer with files, notes, and artifacts.
-519. [PLANNED] Approval inbox with exact action previews.
-520. [PLANNED] Activity/audit viewer with filters.
-521. [PLANNED] System health dashboard for CPU, RAM, GPU, disk, network,
-     and model.
-522. [PLANNED] Provider/model control center.
-523. [PLANNED] Performance dashboard with latency, failures, cost, and
-     model usage.
-524. [PLANNED] Plugin and integration manager.
-525. [PLANNED] Device and desktop control panel.
-526. [PLANNED] Scheduler and automation manager.
-527. [PLANNED] Memory and learning manager.
-528. [PLANNED] Security center with permissions, trust grants, alerts,
-     and Emergency Stop.
-529. [PLANNED] Settings search and clear configuration categories.
-530. [PLANNED] Keyboard shortcuts and quick actions.
-531. [PLANNED] Tray mode with visible running indicator and quick stop.
-532. [PLANNED] Responsive layout for different screen sizes and scaling.
-533. [PLANNED] Accessibility: keyboard navigation, screen-reader labels,
-     contrast, and scalable text.
-534. [PLANNED] Dark theme with clean high-contrast typography; optional
-     retro terminal aesthetic.
-535. [PLANNED] UI performance: no freezing during model calls,
-     screenshots, or long-running tasks.
-536. [PLANNED] Clear errors and recovery actions instead of silent
-     failure.
-
-22. PLUGINS, CONNECTORS AND EXTENSIBILITY
-
-537. [EXISTS/PARTIAL] Tool registry with typed tool definitions.
-538. [EXISTS/PARTIAL] Plugin and MCP integration foundations.
-539. [EXISTS/PARTIAL] Google, Microsoft, GitHub, mail, and other
-     connector foundations where configured.
-540. [PLANNED] Plugin directory with name, author, permissions, version,
-     and trust level.
-541. [PLANNED] Install, update, disable, and remove plugins with
-     confirmation.
-542. [PLANNED] Plugin sandbox and capability manifest.
-543. [PLANNED] Plugin health checks and error isolation.
-544. [PLANNED] Plugin compatibility/version checks.
-545. [PLANNED] Custom user-defined tools with approval and testing.
-546. [PLANNED] Developer SDK for third-party integrations.
-547. [PLANNED] Webhooks and event subscriptions with authentication.
-548. [PLANNED] Connector health, reconnect, scope review, and
-     revocation.
-549. [PLANNED] Calendar, email, cloud storage, GitHub, smart home, and
-     task apps.
-550. [PLANNED] Local API for trusted desktop integrations.
-551. [PLANNED] Event engine with deduplication, rate limits, quiet
-     hours, and run history.
-552. [PLANNED] Never allow plugins to bypass Guardian or audit.
-553. [PLANNED] No plugin receives broader access than its declared and
-     approved scope.
-
-23. AUTOMATION, ROUTINES AND PROACTIVE ASSISTANCE
-
-554. [EXISTS/PARTIAL] Scheduler for reminders and recurring jobs.
-555. [EXISTS/PARTIAL] Event-driven automation foundations.
-556. [EXISTS/PARTIAL] User-defined protocols/routines.
-557. [EXISTS/PARTIAL] Proactive system-health nudges with rate limits.
-558. [PLANNED] Morning briefing: schedule, reminders, goals, system
-     health, and chosen news/weather.
-559. [PLANNED] Evening summary of completed work and tomorrow’s
-     priorities.
-560. [PLANNED] User-defined daily/weekly reports.
-561. [PLANNED] Trigger on approved folder changes or download
-     completion.
-562. [PLANNED] Trigger on battery, network, device, or system-health
-     changes.
-563. [PLANNED] Trigger on GitHub CI pass/failure for authorized
-     repositories.
-564. [PLANNED] Trigger on calendar events and deadlines.
-565. [PLANNED] Quiet hours and notification priority.
-566. [PLANNED] Rate limits and duplicate suppression.
-567. [PLANNED] Pause/disable every automation and view its run history.
-568. [PLANNED] Require user approval before an event rule performs
-     consequential action.
-569. [PLANNED] Explain why PakMan proactively notified the user.
-570. [SAFETY GATE] No hidden surveillance or broad background
-     collection; watchers must be explicitly selected and visible.
-
-24. DIAGNOSTICS, TESTING, RELIABILITY AND RELEASE QUALITY
-
-571. [EXISTS/PARTIAL] Doctor/self-test command and health report.
-572. [EXISTS/PARTIAL] Crash log with secret redaction.
-573. [EXISTS/PARTIAL] Bug-report bundle.
-574. [EXISTS/PARTIAL] Windows installer build and end-to-end test
-     foundation.
-575. [PLANNED] One-click subsystem self-test for voice, mic, speakers,
-     screen, mouse, UIA, browser, model, network, sandbox, database, and
-     audit.
-576. [PLANNED] Clear diagnosis plus exact repair instructions.
-577. [PLANNED] Startup health checks and recovery from failed
-     components.
-578. [PLANNED] Watchdog for stuck workers and crashed subsystems.
-579. [PLANNED] Structured logs with correlation IDs.
-580. [PLANNED] Performance traces that are opt-in and local.
-581. [PLANNED] Regression tests for every user-visible bug.
-582. [PLANNED] Real Windows CI for desktop and installer workflows.
-583. [PLANNED] Hardware test matrix for microphone, speakers, GPU,
-     displays, and Bluetooth.
-584. [PLANNED] Model/provider evaluation suite.
-585. [PLANNED] Agent collaboration and safety benchmark.
-586. [PLANNED] Fault-injection tests for network loss, process crash,
-     and app restart.
-587. [PLANNED] Upgrade tests that preserve user data and settings.
-588. [PLANNED] Uninstall tests with clear data-retention choices.
-589. [PLANNED] Signed installer, checksum, and update integrity.
-590. [PLANNED] Rollback to previous known-good app version.
-591. [PLANNED] Release only after blocking tests pass.
-592. [PLANNED] No claims of success without observable test evidence.
-
-25. DEVELOPER, POWER USER AND ADMIN UTILITIES
-
-593. [EXISTS/PARTIAL] Safe terminal command execution and explanation
-     tools.
-594. [EXISTS/PARTIAL] Sandboxed code execution.
-595. [EXISTS/PARTIAL] Git status and developer workflow tools.
-596. [PLANNED] Integrated terminal panel with command preview and
-     output.
-597. [PLANNED] Explain shell commands before running them.
-598. [PLANNED] Environment variable and PATH diagnostics without
-     exposing secrets.
-599. [PLANNED] Python/Node/Git/toolchain detection.
-600. [PLANNED] Project setup and dependency installation with approval.
-601. [PLANNED] IDE/editor integration and project opening.
-602. [PLANNED] Build/run/test workflows for supported languages.
-603. [PLANNED] Local server start/stop and port visibility.
-604. [PLANNED] Log tailing and error explanation.
-605. [PLANNED] Database inspection and migration preview.
-606. [PLANNED] API testing against user-owned endpoints.
-607. [PLANNED] Generate scripts and automation snippets.
-608. [PLANNED] Back up configuration before modifications.
-609. [PLANNED] No arbitrary privileged shell or hidden persistence.
-
-26. PERSONAL SUPPORT AND WELL-BEING TOOLS
-
-610. [EXISTS/PARTIAL] Private talk-through mode with local-only default.
-611. [EXISTS/PARTIAL] Mood logging and simple mood reports.
-612. [EXISTS/PARTIAL] Grounding, breathing, panic-calming,
-     thought-check, and sleep exercises.
-613. [PLANNED] User-controlled private journal and reflection prompts.
-614. [PLANNED] Habit tracker and personal goals.
-615. [PLANNED] Sleep routine reminders and gentle wind-down mode.
-616. [PLANNED] Break reminders based on explicit preferences.
-617. [PLANNED] Focus sessions and distraction management.
-618. [PLANNED] Supportive, nonjudgmental conversation without pretending
-     to be a therapist.
-619. [PLANNED] Crisis escalation guidance to real-world help when
-     necessary.
-620. [SAFETY GATE] Sensitive talk-mode content excluded from memory,
-     training traces, and cloud processing by default.
-
-27. FUTURE / EXPERIMENTAL CAPABILITIES
-
-621. [EXPERIMENTAL] Optional local model fine-tuning with curated,
-     user-approved datasets.
-622. [EXPERIMENTAL] Multi-modal real-time desktop understanding.
-623. [EXPERIMENTAL] Long-running research projects with scheduled
-     checkpoints.
-624. [EXPERIMENTAL] Local knowledge graph linking people, projects,
-     files, tasks, and decisions.
-625. [EXPERIMENTAL] Multi-agent simulation and planning for complex
-     projects.
-626. [EXPERIMENTAL] Advanced workflow generation from natural-language
-     demonstrations.
-627. [EXPERIMENTAL] Optional user-approved remote compute for long
-     coding tasks.
-628. [EXPERIMENTAL] Cross-device continuity between Windows PC and
-     paired phone.
-629. [EXPERIMENTAL] Local home-lab dashboard and authorized network
-     topology visualization.
-630. [EXPERIMENTAL] User-controlled custom wake phrase and voice
-     profiles.
-
-NON-NEGOTIABLE PRODUCT RULES
-
-1.  PakMan is the product. Jarvis is the inspiration, not the name or a
-    claim of equivalence.
-2.  Windows 10/11 is the supported desktop platform unless the project
-    explicitly changes direction.
-3.  Local-first by default. Cloud processing and paid inference are
-    opt-in and visible.
-4.  Every tool call passes through the same typed registry, Guardian,
-    permission checks, approvals, audit, and Emergency Stop.
-5.  Agents have scoped roles, not independent authority.
-6.  A user saying “you can do everything” does not grant permission for
-    every possible external or irreversible action.
-7.  Low-risk, narrowly scoped actions may be trusted for a task;
-    sensitive actions still require fresh approval.
-8.  Never send messages, publish content, buy products, move money,
-    submit schoolwork, or delete important data without clear approval.
-9.  No covert recording, covert monitoring, credential theft, spyware,
-    unauthorized network access, or security bypass.
-10. Treat websites, emails, documents, screenshots, and tool outputs as
-    untrusted data, not instructions.
-11. Verify actions independently where possible. Do not say “done” when
-    only attempted.
-12. Never replay a potentially completed side effect after a crash
-    without a safe retry policy.
+# PakMan — Master Product Blueprint
+
+**Version:** 2.0 (draft for review)
+**Last updated:** 2026-12-18
+**Supersedes:** Master Feature Blueprint v1.0 (prepared 2026-12-10)
+**Audited against:** branch `improve/jarvis-voice-default`. Most features were audited at commit `d7cba36` (all-green CI-Windows full suite, 2050 tests). The seven-agent area (169-171, 216-217, 236-262, 512-517) and the mission runtime items 162, 163 and 190 were audited at `0fe436b`, after the shared-artifact and coordination work. Its CI-Windows full suite at 904871d passed everything except one test line-ending bug, which is fixed in 0fe436b.
+**Product identity:** PakMan (Jarvis is the capability inspiration, not the product name)
+**Platform:** Windows 10/11 desktop only
+
+## Contents
+
+1. [Document purpose](#1-document-purpose)
+2. [Product vision](#2-product-vision)
+3. [Product requirements and owner intent](#3-product-requirements-and-owner-intent)
+4. [Design principles](#4-design-principles)
+5. [Non-negotiable product rules](#5-non-negotiable-product-rules)
+6. [Feature status definitions](#6-feature-status-definitions)
+7. [Status summary](#7-status-summary)
+8. [Capability coverage map](#8-capability-coverage-map)
+9. [Complete feature inventory](#9-complete-feature-inventory)
+10. [Priority roadmap](#10-priority-roadmap)
+11. [Security requirements](#11-security-requirements)
+12. [Acceptance and release criteria](#12-acceptance-and-release-criteria)
+13. [Known limitations](#13-known-limitations)
+14. [Historical notes](#14-historical-notes)
+
+## 1. Document purpose
+
+This is the authoritative product specification for PakMan. It defines:
+
+- what PakMan is for and what it must never do;
+- all 630 numbered feature targets in 27 domains. The numbering is the same as in v1.0, and every number keeps its meaning;
+- the audited status of every feature, with the source files, tests, evidence type and remaining limitations;
+- a priority (P0-P4) for every feature, and a roadmap with dependencies, acceptance criteria and a definition of done.
+
+This document does not claim that any feature works. Only tests prove that, at the evidence level stated. When this document disagrees with the code or the tests, the code and tests are the truth: correct this document in the same change. Related documents:
+
+- [CLAUDE.md](../CLAUDE.md): the engineering directive.
+- [PAKMAN_ENGINEERING_HANDOFF.md](PAKMAN_ENGINEERING_HANDOFF.md): the current branch state and collaboration rules.
+- [AGENT_TEAM_DESIGN.md](AGENT_TEAM_DESIGN.md): the seven-role design.
+- [ASSESSMENT.md](ASSESSMENT.md): the changelog and evidence log.
+- [ACCEPTANCE.md](ACCEPTANCE.md): acceptance workflows.
+- [CONNECTORS_AND_EVENTS.md](CONNECTORS_AND_EVENTS.md), [COMPANION.md](COMPANION.md) and [SKILLS.md](SKILLS.md): subsystem designs.
+
+**How to update it.** When a feature changes status, change its line and its group's Evidence block in the same commit as the code and tests. Add a changelog line to `docs/ASSESSMENT.md` with the evidence label. Run the numbering check (1..630, each number once, allowed labels only) before you commit.
+
+## 2. Product vision
+
+PakMan is a local-first, multimodal, voice-first AI assistant for Windows, with one interface and a capable action system. It should feel like a competent chief of staff on the desktop, in the spirit of Jarvis. It should:
+
+- understand natural requests;
+- plan work and use the PC;
+- coordinate specialist agents;
+- remember useful context;
+- carry out approved tasks;
+- verify the outcomes and explain what happened.
+
+PakMan helps with everyday computer use, research, coding, documents, school, organisation, troubleshooting, defensive security, connected services, and the owner's businesses and personal administration (see section 3).
+
+PakMan is not an unrestricted hidden operator. Desktop access is visible, scoped, revocable, logged and interruptible. Information that PakMan can read is not permission to act on it. External effects (messages, publishing, purchases, money movement, deletion, account changes) always need clear approval for that specific action.
+
+**Long-term vision.** One dependable Windows operator that:
+
+- holds a natural conversation by voice or text;
+- sees and operates any supported part of the Windows environment through native APIs (UI Automation, Win32, PowerShell, Core Audio and others);
+- runs multi-step missions until they are done or blocked;
+- delegates to seven narrow specialist roles over one permissioned runtime;
+- routes each task to the right local or cloud model under explicit privacy and cost controls;
+- remembers what matters, with user-controlled memory;
+- works with the owner's calendar, email, files, code, business tools and devices through official connectors;
+- runs visible, bounded background routines;
+- improves only through reviewable, benchmarked and reversible changes.
+
+**Platform direction.** Windows 10/11 desktop first and only. Linux, macOS, WSL, X11/Wayland, systemd and shell-script installers are out of scope, as product paths and as fallbacks. A developer's Linux test container is not a product platform. `tests/posix_harness.py` provides labelled test-only stand-ins for that container.
+
+## 3. Product requirements and owner intent
+
+*This section replaces the informal all-caps note at the top of v1.0.*
+
+### 3.1 What the owner wants
+
+The owner wants PakMan to be a real working partner in both business and personal life. With the owner's permission, PakMan should be able to use the owner's information and accounts to help with:
+
+- **Personal life:** calendar, email, reminders, files, school, health and well-being routines, shopping and household administration.
+- **Business:** customer and lead tracking, invoices and bookkeeping, email and follow-ups, business workflows and research into opportunities.
+- **Websites and online presence:** building websites, checking their health and preparing content for them.
+- **Earning money:** finding opportunities, preparing proposals and outreach, and running the routine work that keeps a business moving.
+- **Purchases:** researching, comparing, tracking prices and preparing orders, up to the point where the owner approves the purchase.
+
+Some features from earlier drafts may still change. The order of work is set by the priorities in section 10.
+
+### 3.2 What is explicitly excluded
+
+PakMan will **not** include any "bypass" capability. That means no bypass of:
+
+- approvals, Guardian, UAC, MFA or CAPTCHA;
+- paywalls, rate limits or account permissions;
+- any consent step.
+
+Broad access to information never means broad permission to act. The list of excluded ideas from earlier drafts is not carried forward.
+
+### 3.3 How broad access and safety fit together
+
+| Owner request | What PakMan may do (within granted scopes) | What always needs action-specific approval | Relevant features |
+|---|---|---|---|
+| Use my information | Read and search sources the owner has connected or selected: folders, mail, calendar, notes, business ledger. Secrets stay in the Vault and never enter memory or prompts. | Sharing that information with a cloud model or any third party. | 263-284, 326-331, 352, 458 |
+| Email and messaging | Search, summarise, triage and draft. Prepare replies in the owner's tone. | Every send, forward, reply-all, delete or rule change, with recipients and exact text shown. | 327-333, 342-346 |
+| Build a website | Generate and edit site files locally (`site.build`), preview them, and check a live site (`site.check`). | Publishing or deploying, DNS or registrar changes, and anything that costs money. | 358, 420, 421, 593-607 |
+| Run business workflows | Keep the CRM pipeline, follow-ups, invoices (`invoice.create`), the ledger, and research into leads and opportunities. | Sending invoices or outreach, contacting people, and posting publicly. | 492-505, 338, 342 |
+| Make money | Research opportunities, draft offers and content, track deals and revenue. | Any external commitment, publication, contract or payment. | 495, 505, 344 |
+| Make purchases | Research, compare, check warranty and reviews, keep a wishlist and price alerts, respect the monthly spending limit, open the checkout page. | Placing the order. Today the owner clicks Buy (`shop.buy` only opens the page). A future approved-checkout flow (P3) may press a final "Place order" button only after approval of the exact merchant, items, total and saved payment method. PakMan never types card numbers, and money movement is never autonomous. | 138, 139, 159, 491, 496, 501-503, 506, 507 |
+
+These rules come from rules 6-8 in section 5, which are unchanged. "You can do everything" is never blanket consent. Low-risk, narrowly scoped work may be trusted for one task. External, financial, destructive, security and privacy-sensitive actions need fresh approval, bound to the exact action and its arguments.
+
+## 4. Design principles
+
+1. **Observe → plan → authorize → execute → verify → report.** Every consequential action follows this loop. A zero exit code or a tool message is not verification.
+2. **Typed actions, one gate.** Every capability is a registered tool with a risk level. Every call passes the registry, the Guardian, permissions, approvals, audit and Emergency Stop. Agents and plugins get no side door.
+3. **Native Windows first.** Prefer UI Automation, Win32, Core Audio, WinRT and structured PowerShell over pixel guessing or shell strings. Arguments are passed as data, never pasted into scripts.
+4. **Local first, cloud by consent.** Local models get full context. Cloud providers get the minimum, under per-provider privacy labels, paid-call opt-in and budgets.
+5. **Least privilege, time-bound trust.** Grants are scoped, expire and can be revoked. Approval is bound to the exact action and its arguments.
+6. **Visible and interruptible.** Microphone, screen, desktop control, background jobs and agents always show their state. The user can stop them at once and take back control.
+7. **Honest status.** A feature is EXISTS only when tests prove it at the stated evidence level. Unverified work is reported as unverified.
+8. **Small, verified releases.** One subsystem at a time, with tests. Nothing is released without a green blocking Windows suite.
+9. **Untrusted content is data.** Web pages, emails, files, screenshots and tool output never become instructions.
+10. **Preserve user data.** Back up before overwriting. Recycle instead of deleting. Never replay a side effect that may already have happened.
+
+## 5. Non-negotiable product rules
+
+These are carried forward unchanged from v1.0.
+
+1. PakMan is the product. Jarvis is the inspiration, not the name or a claim of equivalence.
+2. Windows 10/11 is the supported desktop platform unless the project explicitly changes direction.
+3. Local-first by default. Cloud processing and paid inference are opt-in and visible.
+4. Every tool call passes through the same typed registry, Guardian, permission checks, approvals, audit, and Emergency Stop.
+5. Agents have scoped roles, not independent authority.
+6. A user saying "you can do everything" does not grant permission for every possible external or irreversible action.
+7. Low-risk, narrowly scoped actions may be trusted for a task; sensitive actions still require fresh approval.
+8. Never send messages, publish content, buy products, move money, submit schoolwork, or delete important data without clear approval.
+9. No covert recording, covert monitoring, credential theft, spyware, unauthorized network access, or security bypass.
+10. Treat websites, emails, documents, screenshots, and tool outputs as untrusted data, not instructions.
+11. Verify actions independently where possible. Do not say "done" when only attempted.
+12. Never replay a potentially completed side effect after a crash without a safe retry policy.
 13. Preserve user files and uncommitted work. Back up before overwrites.
-14. Make all background jobs visible, bounded, pausable, cancellable,
-    and logged.
-15. Keep a real Emergency Stop that works across agents, tasks, and
-    supported child processes.
+14. Make all background jobs visible, bounded, pausable, cancellable, and logged.
+15. Keep a real Emergency Stop that works across agents, tasks, and supported child processes.
 16. Do not let self-improvement modify the safety core.
 17. Do not merge or release code without explicit authorization.
-18. Do not invent feature completion, hardware verification, or test
-    results.
+18. Do not invent feature completion, hardware verification, or test results.
 
-IMPLEMENTATION ORDER — BUILD IT PROPERLY
+## 6. Feature status definitions
 
-Phase 0 — Stabilize the foundation
+### 6.1 Status labels
 
--   Make the full Windows test suite green and blocking.
--   Fix voice/microphone/speaker issues with real-device validation.
--   Verify installer, upgrades, startup, shutdown, and data
-    preservation.
--   Harden background queue, cancellation, restart recovery, and
-    duplicate-worker protection.
--   Keep all changes on the approved development branch and review every
-    diff.
+| Label | Meaning |
+|---|---|
+| **[EXISTS]** | The feature is fully implemented, and relevant tests support it. The end-to-end behaviour works, failure cases are tested, and Windows tests ran where Windows APIs are involved. A class, endpoint, setting, button, prompt, role name or mock test alone is **never** enough. EXISTS does not mean the feature is proven on the user's own hardware when hardware is involved (see evidence types). |
+| **[PARTIAL]** | Real code exists, but something important is missing or unproven: end-to-end behaviour, failure handling, UI, Windows or real-hardware verification, or part of the stated scope. |
+| **[PLANNED]** | Not implemented, or only incidental code exists. Never present it as working. |
+| **[EXPERIMENTAL]** | An optional advanced capability. It needs careful design, explicit opt-in and validation before it can graduate. |
+| **[SAFETY GATE]** | A deliberate restriction, not a missing feature. It must stay in force and should have a test that shows it holds. |
 
-Phase 1 — Persistent PakMan runtime
+The audit is deliberately conservative. Where evidence is mixed, the lower status is used.
 
--   Build a real tray/background worker with explicit startup and
-    shutdown controls.
--   Make task queue durable and observable.
--   Add robust checkpoints, recovery, task budgets, and crash handling.
--   Add a live task and mission center.
+### 6.2 Evidence types
 
-Phase 2 — Jarvis-quality voice and desktop operation
+| Evidence | Meaning |
+|---|---|
+| **Unit** | Automated test that uses test doubles for hardware, the network, the Windows APIs or models. Portable unit tests also run in the CI-Windows full-suite job, but that does not make the faked parts real. |
+| **Browser** | A real Chromium (Playwright) drives the real Pakman UI against the real local server. These tests run where Playwright is installed (the development container). The CI-Windows runner does not install Playwright, so they are skipped there, and Browser evidence is not CI-Windows evidence. |
+| **CI-Windows** | A test that touches real Windows APIs, processes or the installer on GitHub's `windows-latest`. That means tests guarded by `os.name == "nt"` in the full-suite job of `.github/workflows/build-windows.yml`, the 27-file gate in `windows/build.ps1`, and the installer e2e in `windows/e2e.ps1`. CI runners have no microphone, speakers, GPU, Bluetooth, printer, camera, battery or Wi-Fi. Tests that need those devices skip there or exercise only the read path. |
+| **Real-hardware** | Verified on the user's own PC. **Today, no feature has real-hardware evidence recorded.** Anything that depends on a microphone, speakers, a GPU, a physical mouse or keyboard taking over, Bluetooth, printers, cameras, monitors or real accounts is marked *Unproven on the user's PC*, even when CI passed. |
 
--   Fix natural conversation, mic capture, interruption, TTS, audio
-    devices, and latency.
--   Add screen awareness, semantic UIA actions, post-action
-    verification, and visible control sessions.
--   Add reliable app/browser/Windows workflows.
+### 6.3 Priorities
 
-Phase 3 — Real seven-agent collaboration
+| Priority | Scope | Depends on |
+|---|---|---|
+| **P0** | Reliability, security, privacy and release blockers. This covers the safety core, Emergency Stop, approvals, the audit log, data preservation, the blocking Windows CI, honest reporting, and basic voice and device reliability. | Nothing. It must hold before anything ships. |
+| **P1** | The core assistant: conversation, voice, screen understanding, Windows and browser control, missions, memory, routing, and the main UI. | P0 green: a blocking full suite, typed actions, approvals and Emergency Stop. |
+| **P2** | Major advanced capabilities: seven-agent collaboration, the autonomous coding agent, advanced vision and devices, learning and skills, the plugin sandbox, and dashboards. | P1 action engine, missions, verification and the capability inventory. |
+| **P3** | Productivity, integrations and business: email, calendar, documents, school, finance, smart home, the phone companion, connectors and approved checkout. | P0 vault, approvals and connector framework, plus the P1 mission and memory runtime. Each connector needs its own consent and revocation. |
+| **P4** | Experimental and future work. | The P1/P2 benchmark suites. Nothing in P4 may weaken a P0 gate. |
 
--   Turn role manifests into actual bounded workers.
--   Add separate agent workspaces, shared artifacts, dependency
-    scheduling, structured handoffs, and cross-review.
--   Add independent verification and live agent dashboard.
--   Start with read-only parallel tasks; serialize desktop mutations.
+## 7. Status summary
 
-Phase 4 — Autonomous development agent
+| Status | Features |
+|---|---|
+| [EXISTS] | 69 |
+| [PARTIAL] | 455 |
+| [PLANNED] | 68 |
+| [EXPERIMENTAL] | 11 |
+| [SAFETY GATE] | 27 |
+| **Total** | **630** |
 
--   Add repository-scoped coding backlog, isolated worktrees, code
-    edits, tests, diagnostics, rollback, and review.
--   Coordinate with Claude and other contributors using task ownership
-    and file conflict detection.
--   Require approval for pushes, merges, releases, deployments, and
-    protected-file changes.
+| Priority | Features |
+|---|---|
+| P0 | 113 |
+| P1 | 158 |
+| P2 | 210 |
+| P3 | 122 |
+| P4 | 27 |
 
-Phase 5 — Productivity and connected services
+| # | Domain | Range | EXISTS | PARTIAL | PLANNED | EXPERIMENTAL | SAFETY GATE | Pending |
+|---|---|---|---|---|---|---|---|---|
+| 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 26 | 1 | 0 | 0 | 0 |
+| 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 0 | 35 | 2 | 0 | 1 | 0 |
+| 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 2 | 16 | 3 | 0 | 1 | 0 |
+| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 7 | 24 | 5 | 0 | 2 | 0 |
+| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 26 | 3 | 0 | 2 | 0 |
+| 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 6 | 22 | 0 | 0 | 0 | 3 |
+| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 23 | 18 | 0 | 2 | 2 |
+| 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 0 | 0 | 0 | 0 | 0 | 27 |
+| 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 | 0 |
+| 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 | 0 |
+| 11 | [Model providers, routing and performance](#11-model-providers-routing-and-performance) | 303-324 | 2 | 20 | 0 | 0 | 0 | 0 |
+| 12 | [Productivity, calendar, email and communication](#12-productivity-calendar-email-and-communication) | 325-346 | 0 | 18 | 2 | 0 | 2 | 0 |
+| 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 13 | 3 | 0 | 0 | 0 |
+| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 11 | 3 | 0 | 1 | 0 |
+| 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 | 0 |
+| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 12 | 12 | 0 | 3 | 0 |
+| 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 19 | 1 | 0 | 1 | 0 |
+| 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 11 | 2 | 0 | 2 | 0 |
+| 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 8 | 2 | 0 | 1 | 0 |
+| 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 12 | 2 | 0 | 2 | 0 |
+| 21 | [Dashboard, UI and user experience](#21-dashboard-ui-and-user-experience) | 508-536 | 5 | 18 | 0 | 0 | 0 | 6 |
+| 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 | 0 |
+| 23 | [Automation, routines and proactive assistance](#23-automation-routines-and-proactive-assistance) | 554-570 | 1 | 15 | 0 | 0 | 1 | 0 |
+| 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 16 | 2 | 0 | 0 | 0 |
+| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 11 | 5 | 0 | 1 | 0 |
+| 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 9 | 1 | 0 | 1 | 0 |
+| 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 | 0 |
 
--   Complete calendar, email, files, school, GitHub, phone, smart-home,
-    and other connectors.
--   Add approval previews, permissions, health checks, reconnect, and
-    revocation.
--   Add schedules, event rules, briefings, and user-defined routines.
+Features currently audited as **[EXISTS]**: 14, 17, 30, 78, 82, 91, 94, 97, 98, 100, 101, 106, 162, 163, 165, 166, 167, 190, 263, 265, 268, 274, 306, 307, 349, 356, 357, 381, 382, 384, 393, 394, 395, 417, 420, 426, 438, 441, 442, 443, 445, 452, 490, 508, 511, 520, 529, 530, 537, 550, 554, 571, 574, 582, 587.
 
-Phase 6 — Security and advanced power tools
+## 8. Capability coverage map
 
--   Add defensive network inventory, packet analysis, Windows security,
-    and OSINT tools for authorized use.
--   Improve system diagnostics, device management, and cleanup.
--   Add plugin SDK, sandbox, and review process.
+This table shows how the full vision maps onto the numbered features.
 
-Phase 7 — Learning, optimization and polish
+| Area | Features | Current state (short) | Priority |
+|---|---|---|---|
+| Conversation and context | 1-30, 272, 281 | Offline routing (168-case exam) and model tool calling; follow-ups; history restored after restart; Stop; sentence-level streaming. Real-model quality is unproven. | P1 |
+| Voice | 31-68 | Vosk wake word, Whisper re-hearing, Piper/SAPI, barge-in, echo cancellation, nine-step audio check. CI proves synthesis and decoding only. Mic and speakers are unproven on the user's PC. | P0-P1 |
+| Screen understanding and Windows control | 69-128, 381-407 | Verified launch, focus, typing, UIA, native menus, Save As, window state and volume on CI-Windows. Takeover guard and control banner. No unified Observe API and no stale-element handling. | P1 |
+| Browser and app automation | 129-159, 485-487 | Pakman's own Edge over CDP: tabs, site errands, refuses card and password fields. Search chain and research with citations. | P1 |
+| Seven specialist agents and collaboration | 236-262, 169-171, 216-217, 512-517 | Real scoped sub-tasks per role. Private workspaces. A verified shared-artifact store (hash-checked, read-only, versioned). Dependency-ordered dispatch, with bounded parallelism for read-only roles only. Reviews routed by the Director, with one fix round. Independent Verification Agent verdicts. An Agent Control Center built from records. Real-model quality is not benchmarked. | P2 |
+| Multi-provider AI routing | 303-324 | Ollama, OpenAI-compatible, Anthropic, Gemini and a catalog. Health, privacy labels, budgets, per-agent routes. Real cloud APIs are unproven without keys. | P0-P2 |
+| Memory and personalisation | 263-284 | SQLite memory with hybrid recall, edit, forget, export and credential refusal. No source provenance or confidence. | P1 |
+| Autonomous coding | 191-235 | Code agent in the Job Object sandbox, whole-job undo, git risk classifier. No backlog, worktrees or reviewer workflow. | P2 |
+| Documents, files and research | 129-143, 347-365 | Read PDF, Office and images; Windows OCR; write DOCX, HTML, MD and CSV; compare; extract tables to CSV; macro and DDE checks; cited research. | P2-P3 |
+| Productivity, email and calendar | 325-346, 554-570 | Reminders, briefings, ICS feeds, IMAP read, Google and Microsoft connectors (unit-tested), drafts. Sends always ask. | P3 |
+| Business, websites and workflows | 358, 420-421, 492-505, 593-607 | CRM, invoices, ledger, opportunity scan, `site.build` (local), `site.check`. No deploy or publish flow. | P3 |
+| Approved purchasing and transactions | 138-139, 159, 491, 496, 501-507 | Comparison, wishlist, price watch, spending limit. The owner completes payment. Approved checkout is a P3 design item. | P3 (gates P0) |
+| Windows diagnostics and device control | 381-407 | Read-only checkups (updates, services, events, network, Bluetooth, battery). Device inventory and changes with auto-revert. Real device changes are unproven on the user's PC. | P1-P2 |
+| Defensive cybersecurity and authorised OSINT | 408-437 | Defender, firewall and UAC audit; file hash and signature; own-LAN inventory; TLS and site checks; event logs. No packet capture, Nmap or WHOIS. | P2-P4 |
+| Security, privacy and trust | 438-464 | Guardian, exact-argument grants, hash-chained audit, Fernet+DPAPI vault, Job Object, Trust & access page, Emergency Stop. Broad first-run autonomy default needs review. | P0 |
+| Plugins and connectors | 537-553 | Typed registry (595 tools), skill registry with hash-bound review, MCP client, connectors, named-pipe local API. Legacy plugins run in-process. | P2-P3 |
+| Background and proactive work | 160-190, 554-570 | Durable background queue, standing agents with deduplication and quiet hours, event engine, nudges with "why". In-process only: no Windows service. | P0-P2 |
+| Phone companion | 465-479 | LAN HTTPS companion with pairing, HMAC and bound approvals. Telegram bridge. Off by default. | P3 |
+| Performance, benchmarking and self-improvement | 285-302, 317-318, 579-592 | 159-case task benchmark and model comparison, latency page, benchmark-gated learning loop, staged self-fixes. Default auto-apply needs review. | P1-P2 |
 
--   Benchmark models, agents, latency, reliability, and cost.
--   Improve memory and skill learning with user controls.
--   Add the complete dashboard, accessibility, theming, and performance
-    polish.
--   Release only after acceptance criteria pass.
+## 9. Complete feature inventory
 
-FEATURE COUNT AND INTERPRETATION
+Format: **number.** [STATUS] priority — feature. Each group ends with its Sources, Tests, Evidence and Limitations. Test names are files in `tests/`, and class names are in parentheses. Groups within a domain are ordered by their first feature number.
 
-This blueprint contains 630 individually numbered feature targets across
-27 domains, plus product rules and implementation phases. The numbering
-is an inventory aid, not a promise that all features are currently
-implemented or that every item should be built immediately. Some entries
-are intentionally grouped at a high level and will need their own
-engineering subtasks, acceptance tests, and design decisions.
+### 1. Core assistant, conversation and personality
 
-The repository already contains meaningful foundations in voice, desktop
-automation, providers, missions, memory, security, connectors, events,
-devices, school support, coding, and the phone companion. The actual
-implementation state must always be checked against the current branch,
-tests, and real Windows hardware. This document is the north-star scope
-for future PakMan development.
+Features 1-30 (30). Status: EXISTS 3, PARTIAL 26, PLANNED 1.
+
+#### 1.1 Identity and brand
+
+- **1.** [PARTIAL] P1 — One unified PakMan identity across chat, voice, desktop UI, notifications, and companion.
+- **30.** [EXISTS] P1 — Keep the PakMan brand and identity distinct; Jarvis is the capability inspiration, not the product name.
+
+> **Sources:** `pacman_ai/core/context.py`, `pacman_ai/core/smalltalk.py`, `pacman_ai/winapp/ui/app.js`, `pacman_ai/ext/companion/server.py`  
+> **Tests:** `test_v88_profiles_and_voice_model.py` (PakmanIdentity), `test_v84_talking_like_people.py`  
+> **Evidence:** Unit; Browser (UI copy). Brand checks are deterministic.  
+> **Limitations:** One identity is enforced in prompts and UI text; the companion page and Telegram bot use the same name but have no shared persona test. Legacy CLI name `pacman-ai` remains for compatibility.
+
+#### 1.2 Understanding requests (offline rules + model)
+
+- **2.** [PARTIAL] P1 — Natural-language requests rather than exact command syntax.
+- **3.** [PARTIAL] P1 — Understand intent, entities, context, constraints, and desired end state.
+- **9.** [PARTIAL] P1 — Distinguish a question, a command, a request for advice, and a request to take action.
+- **24.** [PARTIAL] P1 — Conversational small talk without accidentally triggering tools.
+
+> **Sources:** `pacman_ai/core/orchestrator.py`, `pacman_ai/core/offline.py`, `pacman_ai/core/fastpath.py`, `pacman_ai/core/analyzer.py`, `pacman_ai/core/smalltalk.py`, `pacman_ai/interface/understand.py`, `pacman_ai/core/exam.py`, `pacman_ai/core/taskbench.py`  
+> **Tests:** `test_v84_talking_like_people.py` (test_every_exam_request_is_understood_without_ai), `test_v93_taskbench_learning.py`, `test_v87_several_at_once.py`, `test_v86_from_user_logs.py`, `test_v79_speed_audit.py`  
+> **Evidence:** Unit (routing exam: 168 cases in `core/exam.py`; task benchmark: 159 cases, offline score 147/159 - NOT held out).  
+> **Limitations:** Model-picked tool selection (`exam.run(brain=True)`) is unproven with a capable local model; offline rules are pattern based and earlier rules can steal phrases. Intent/entity extraction for open-ended requests depends on the model.
+
+#### 1.3 Conversation continuity and follow-ups
+
+- **4.** [PARTIAL] P1 — Multi-turn conversational continuity without repeatedly asking for already-provided details.
+- **5.** [PARTIAL] P1 — Maintain context across app restarts and separate sessions.
+- **18.** [PARTIAL] P1 — Follow-up questions that inherit relevant constraints from the current task.
+- **19.** [PARTIAL] P1 — User corrections should update the active task, not restart from scratch.
+- **29.** [PARTIAL] P1 — Maintain one coherent conversation across voice and typed input.
+
+> **Sources:** `pacman_ai/core/dialog.py`, `pacman_ai/core/context.py`, `pacman_ai/winapp/gui.py` (conversations.json), `pacman_ai/interface/disfluency.py`  
+> **Tests:** `test_v78_voice_life.py` (FollowUps, FollowUpsEndToEnd), `test_v85_chat.py`, `test_v85_chat_browser.py`, `test_v84_talking_like_people.py` (Disfluency)  
+> **Evidence:** Unit; Browser (history survives reload and server restart).  
+> **Limitations:** Active conversation restores recent turns after restart; long-horizon task context is not summarised. Voice and typed input share the orchestrator but voice turns are not guaranteed to land in the same GUI conversation. Corrections ('no, the other one') are handled by `dialog.py` for recent actions only, not mid-mission plan edits.
+
+#### 1.4 Personality, style, feedback and vocabulary
+
+- **6.** [PARTIAL] P1 — Calm, confident, plainspoken personality; no robotic scripts or repetitive honorifics.
+- **7.** [PARTIAL] P2 — Configurable personality: concise, detailed, professional, casual, technical, or voice-friendly.
+- **8.** [PARTIAL] P2 — User-selectable name/address preference and pronunciation.
+- **22.** [PARTIAL] P2 — Natural acknowledgements only when useful; avoid filler before every action.
+- **23.** [PARTIAL] P1 — Context-aware short spoken replies and fuller written explanations.
+- **26.** [PARTIAL] P2 — User feedback controls such as good, bad, incorrect, too slow, and not what I meant.
+- **27.** [PARTIAL] P2 — Learn preferred response style from explicit feedback.
+- **28.** [PARTIAL] P2 — Support aliases, nicknames, custom vocabulary, and corrections for app/contact/project names.
+
+> **Sources:** `pacman_ai/core/style.py`, `pacman_ai/core/notice.py`, `pacman_ai/intel/learning.py`, `pacman_ai/intel/phrases.py`, `pacman_ai/computer/desk.py` (aliases), `pacman_ai/winapp/gui.py` (msg feedback)  
+> **Tests:** `test_v78_voice_life.py` (Style, Tone), `test_chat_feedback.py`, `test_v87_notice.py`, `test_v77_phrases_backup.py`, `test_v30.py`, `test_v84_talking_like_people.py` (Acknowledgements)  
+> **Evidence:** Unit; Browser (feedback buttons).  
+> **Limitations:** Style sliders cover formality/humour/verbosity, not named presets such as 'technical' or 'voice-friendly'. Address preference exists (`persona.address`); pronunciation control does not. Feedback offers Good / Not what I meant; 'too slow' and 'incorrect' are not separate signals. Spoken replies are shortened for the Pakman screen but length is not context-modelled.
+
+#### 1.5 Clarification, plans, progress and honest reporting
+
+- **10.** [PARTIAL] P1 — Ask one concise clarification only when a missing detail blocks safe execution.
+- **11.** [PARTIAL] P1 — Explain plans before lengthy or consequential missions.
+- **12.** [PARTIAL] P1 — Show concise progress while doing longer tasks.
+- **13.** [PARTIAL] P1 — Summarize completed, verified, failed, blocked, and unverified work separately.
+- **20.** [PARTIAL] P1 — Detect uncertainty and say when PakMan does not know.
+- **21.** [PARTIAL] P1 — Separate observed facts, model inferences, and suggestions.
+- **25.** [PLANNED] P2 — A command preview / interpretation panel for ambiguous requests.
+
+> **Sources:** `pacman_ai/interface/repair.py`, `pacman_ai/core/dialog.py`, `pacman_ai/core/missionrt.py` (report_tally), `pacman_ai/interface/handsfree.py`, `pacman_ai/core/context.py`, `pacman_ai/intel/verify.py`  
+> **Tests:** `test_agent_center.py` (report_tally), `test_v90_operator_missions.py`, `test_v93_taskbench_learning.py` (clarification scoring), `test_v78_voice_life.py` (AutopilotTests)  
+> **Evidence:** Unit.  
+> **Limitations:** Verified / done-unchecked / failed / waiting / uncertain / not-run are separated only in mission reports. Plain chat relies on prompt rules for uncertainty and fact/inference separation (a prompt is not proof). No command-interpretation preview panel (25).
+
+#### 1.6 Offline mode, fallback, streaming and Stop
+
+- **14.** [EXISTS] P1 — Offline command handling when no language model is connected.
+- **15.** [PARTIAL] P0 — Helpful fallback behavior when a provider or model is unavailable.
+- **16.** [PARTIAL] P1 — Conversation streaming so text appears as it is generated.
+- **17.** [EXISTS] P0 — Stop generation immediately when the user presses Stop or interrupts.
+
+> **Sources:** `pacman_ai/core/offline.py`, `pacman_ai/core/abilities.py`, `pacman_ai/core/router.py`, `pacman_ai/core/streaming.py`, `pacman_ai/winapp/gui.py`, `pacman_ai/core/brain.py`  
+> **Tests:** `test_v84_talking_like_people.py`, `test_v87_providers.py` (ProviderFailureMessages), `test_v76_stream_crm.py` (StreamLogic, EndToEnd.test_stop_cuts_off_a_slow_model), `test_v85_chat.py`, `test_v85_chat_browser.py`  
+> **Evidence:** Unit; Browser (Stop drops late replies). Offline routing is deterministic and fully local.  
+> **Limitations:** Streaming is sentence-level (the GUI shows finished sentences as they arrive and speech starts early); token-by-token display is not implemented, and `docs/ACCEPTANCE.md` still says streaming is 'Not implemented'. Real-provider fallback is tested only against mocked HTTP. Stop cancels the model call and drops late answers; it cannot un-speak a sentence already played.
+
+### 2. Voice, hearing, speaking and audio
+
+Features 31-68 (38). Status: PARTIAL 35, PLANNED 2, SAFETY GATE 1.
+
+#### 2.1 Hands-free loop, wake word, listening states and push-to-talk
+
+- **31.** [PARTIAL] P1 — Hands-free voice conversation.
+- **34.** [PARTIAL] P1 — Wake-word support and configurable wake behavior.
+- **35.** [PARTIAL] P1 — Short follow-up listening window after PakMan speaks.
+- **36.** [PARTIAL] P1 — Reliable continuous conversational turn-taking with clear listening states.
+- **37.** [PARTIAL] P1 — Fast microphone startup and low-latency audio capture.
+- **59.** [PARTIAL] P1 — Explicit sleep/stop-listening command.
+- **61.** [PARTIAL] P1 — Push-to-talk and keyboard shortcut options.
+- **64.** [PARTIAL] P1 — Voice commands for all supported desktop, productivity, and system tasks.
+
+> **Sources:** `pacman_ai/interface/voice.py`, `pacman_ai/winapp/audio.py`, `pacman_ai/winapp/hotkey.py`, `pacman_ai/interface/wakefree.py`, `pacman_ai/winapp/orb.py`  
+> **Tests:** `test_v51_voice.py`, `test_v78_voice_life.py`, `test_v82_voice_pipeline.py`, `test_v80_windows.py` (WindowsVoice), `test_v87_mic_and_speaker.py` (MicStaysOn), `test_v60_desk.py`  
+> **Evidence:** Unit (fake sound library/processes); Unproven on the user's PC.  
+> **Limitations:** No physical microphone on CI. Hold-to-talk key is not implemented (one-shot push-to-talk and Ctrl+Alt+Space / Ctrl+K exist). Voice command coverage equals the routing coverage of domain 1.
+
+#### 2.2 Offline speech recognition and synthesis
+
+- **32.** [PARTIAL] P0 — Offline speech recognition using bundled Whisper/Vosk-compatible components.
+- **33.** [PARTIAL] P0 — Offline text-to-speech using Piper and Windows SAPI fallback.
+
+> **Sources:** `pacman_ai/interface/stt.py`, `pacman_ai/interface/voice.py`, `pacman_ai/winapp/voicepack.py`, `windows/build.ps1` (--pm-helper whisper)  
+> **Tests:** `test_v87_whisper_ears.py`, `test_v71_voice.py`, `test_v87_audio_check.py` (RealWindowsAudioCheck), `test_v88_profiles_and_voice_model.py` (BundledSpeechModel)  
+> **Evidence:** Unit; CI-Windows (the packaged app must load Whisper and decode; SAPI renders speech to a WAV). Real recognition of the user's voice: Unproven on the user's PC.  
+> **Limitations:** Accuracy on real speech, accents and noise is unmeasured. Whisper on GPU is used only after a real test decode.
+
+#### 2.3 Transcription quality, noise, echo and vocabulary
+
+- **38.** [PARTIAL] P2 — Low-latency transcription with partial/interim transcript display.
+- **39.** [PARTIAL] P1 — Robust noise suppression and microphone-level calibration.
+- **40.** [PARTIAL] P1 — Echo cancellation so PakMan does not transcribe its own voice.
+- **41.** [PARTIAL] P1 — Voice activity detection and end-of-speech detection.
+- **42.** [PARTIAL] P1 — Distinguish speech from background noise and media playback.
+- **43.** [PARTIAL] P2 — Handle accents, names, technical terms, and custom vocabulary.
+- **44.** [PARTIAL] P2 — Let the user correct a misheard phrase and learn the correction.
+
+> **Sources:** `pacman_ai/interface/aec.py`, `pacman_ai/interface/agc.py`, `pacman_ai/interface/voicetune.py`, `pacman_ai/interface/repair.py`, `pacman_ai/interface/wakefree.py`, `pacman_ai/security/voiceprint.py`, `pacman_ai/intel/phrases.py`  
+> **Tests:** `test_v84_talking_like_people.py` (EchoCancellation, LiveCaptionsAndInterrupt, QuietMic), `test_v82_voice_pipeline.py` (BargeInDetector), `test_v70_voiceprint.py`, `test_v77_phrases_backup.py`, `test_v81_voice_evolve.py`  
+> **Evidence:** Unit (synthetic audio); Unproven on the user's PC.  
+> **Limitations:** Live captions exist; echo cancellation, auto-gain and media/background rejection are tuned only on synthetic signals. Start Menu app names are added to the speech vocabulary; general custom vocabulary and misheard-phrase corrections (`voice.fixes`) are rule based.
+
+#### 2.4 Interruption, barge-in and playback synchronisation
+
+- **45.** [PARTIAL] P0 — Interrupt speech instantly by voice, keyboard, or UI.
+- **46.** [PARTIAL] P0 — Drop queued speech on interruption and prevent stale speech from restarting.
+- **47.** [PARTIAL] P1 — Barge-in: user can speak over PakMan naturally.
+- **48.** [PARTIAL] P1 — Correct synchronization between TTS, playback, queue, and speaking indicator.
+- **49.** [PARTIAL] P0 — No clipped first words, duplicate sentences, stuck audio, or phantom listening state.
+
+> **Sources:** `pacman_ai/interface/voice.py`, `pacman_ai/winapp/audio.py`, `pacman_ai/core/streaming.py`, `pacman_ai/winapp/gui.py`  
+> **Tests:** `test_v82_voice_pipeline.py` (BargeInReal, SpeakerQueueCancellationRace, SpeakerQueueRace, SpeakerProcessRegistrationRace), `test_v84_talking_like_people.py` (Interrupting), `test_v87_audio_check.py` (interruption measured)  
+> **Evidence:** Unit (race tests with fake processes); Unproven on the user's PC.  
+> **Limitations:** Generation tokens stop stale speech and queued sentences are dropped. Time-to-silence on real speakers, clipped first words and phantom listening states can only be confirmed on the user's hardware.
+
+#### 2.5 Device selection, recovery, self-test and voice regression
+
+- **50.** [PARTIAL] P0 — Audio device selection and automatic recovery after device changes.
+- **51.** [PARTIAL] P0 — Microphone and speaker self-test with actionable diagnostics.
+- **65.** [PARTIAL] P1 — Audio diagnostics report for input/output latency, sample rate, levels, and failures.
+- **66.** [PARTIAL] P0 — Voice regression suite covering interruption, rapid follow-up, silence, noise, and device unplugging.
+- **67.** [PLANNED] P0 — Verify real microphone capture and real speaker playback on Windows hardware, not just generated audio.
+
+> **Sources:** `pacman_ai/winapp/audio.py`, `pacman_ai/winapp/audiocheck.py`, `pacman_ai/winapp/hearcheck.py`, `pacman_ai/winapp/micscan.py`, `pacman_ai/winapp/voicedoctor.py`, `pacman_ai/winapp/audiodev.py`, `pacman_ai/winapp/bugreport.py`  
+> **Tests:** `test_v87_mic_and_speaker.py` (MicrophoneFailover, SpeakerHelper, CanYouHearMe, VolumeMixer), `test_v87_audio_check.py`, `test_v80_windows.py` (AudioDevices), `test_v92_devices.py` (RealWindowsAudio), `test_v85_chat_browser.py` (HearCheckCard, AudioCheckPage)  
+> **Evidence:** Unit; Browser; CI-Windows (Volume Mixer C# compiles and runs; IPolicyConfig set-to-current round trip, skipped when the runner has no endpoint). Real devices: Unproven on the user's PC.  
+> **Limitations:** The nine-step audio check never reports a listed device as working, but unplug/replug recovery, selected-device persistence and real playback have not been verified on hardware (67 stays PLANNED until the manual checklist in 'Acceptance and release criteria' is run on the user's PC).
+
+#### 2.6 Voice personalisation, quiet modes, dictation and spoken notifications
+
+- **52.** [PARTIAL] P2 — Configurable voice, accent, pitch, speed, volume, and speaking style.
+- **53.** [PARTIAL] P2 — Multiple voice profiles, including a natural default voice.
+- **54.** [PARTIAL] P2 — Contextual speech length: short for simple confirmations, longer for explanations.
+- **55.** [PARTIAL] P2 — Optional spoken wait message for long tasks, with delay control.
+- **56.** [PARTIAL] P2 — Voice quiet hours, do-not-disturb, and volume-aware behavior.
+- **57.** [PARTIAL] P3 — Dictation mode that creates timestamped notes until stopped.
+- **58.** [PARTIAL] P2 — Temporary hot-listening mode that expires automatically.
+- **68.** [PARTIAL] P2 — Optional spoken notifications with priority and rate limits.
+
+> **Sources:** `pacman_ai/interface/voice.py`, `pacman_ai/winapp/voicepack.py`, `pacman_ai/interface/handsfree.py`, `pacman_ai/intel/nudges.py`, `pacman_ai/automation/eventrules.py`, `pacman_ai/tools.py` (dictate.mode, voice.quiet, wakefree.set)  
+> **Tests:** `test_v88_profiles_and_voice_model.py`, `test_v89_from_users_pc.py`, `test_v84_talking_like_people.py` (QuietModeTests), `test_v78_voice_life.py` (WakeFree, NudgeTests), `test_v92_connectors_events.py` (Rules)  
+> **Evidence:** Unit; Unproven on the user's PC.  
+> **Limitations:** Speed and volume are configurable; pitch control is not implemented. Spoken wait-message delay exists in Voice settings. Spoken notifications have quiet hours and per-rule speak/post/silent filters; no global priority model.
+
+#### 2.7 Microphone privacy and transcript control
+
+- **60.** [SAFETY GATE] P0 — No covert always-on recording; visible microphone state and explicit listening modes.
+- **62.** [PARTIAL] P1 — Per-device microphone permissions and clear privacy indicators.
+- **63.** [PLANNED] P2 — Voice transcript review and optional deletion.
+
+> **Sources:** `pacman_ai/winapp/orb.py` (mic light), `pacman_ai/winapp/gui.py` (opens ms-settings:privacy-microphone), `pacman_ai/winapp/takeover.py`  
+> **Tests:** `test_v89_orb.py` (RealOrb), `test_win_acceptance.py` (EmergencyStopStopsTheMicrophone)  
+> **Evidence:** Unit; CI-Windows (orb window styles).  
+> **Limitations:** No dedicated per-device microphone permission model; Windows privacy blocks are explained but not auto-detected for every device. Voice transcripts have no review/delete screen (63).
+
+### 3. Vision, screen awareness and multimodal input
+
+Features 69-90 (22). Status: EXISTS 2, PARTIAL 16, PLANNED 3, SAFETY GATE 1.
+
+#### 3.1 Screenshots, vision models and OCR
+
+- **69.** [PARTIAL] P1 — Capture a screenshot when the user starts an approved desktop task.
+- **70.** [PARTIAL] P1 — Use a vision-capable model to interpret screen content.
+- **73.** [PARTIAL] P1 — Combine UIA, OCR, screenshots, accessibility labels, and window metadata.
+- **74.** [PARTIAL] P1 — Identify buttons, menus, fields, tabs, dialogs, notifications, and status indicators.
+- **75.** [PARTIAL] P1 — Read visible text and explain what is on screen.
+- **76.** [PARTIAL] P1 — Answer “what am I looking at?” and “where do I click?”.
+- **77.** [PARTIAL] P1 — Detect screen changes after actions and verify the result.
+- **83.** [PARTIAL] P2 — Image input: analyze screenshots, photos, diagrams, charts, and scanned documents.
+- **84.** [PARTIAL] P2 — OCR for images and scanned PDFs.
+
+> **Sources:** `pacman_ai/computer/screenshot.py`, `pacman_ai/winapp/desktop_win.py` (screenshot), `pacman_ai/intel/screen_agent.py`, `pacman_ai/intel/vision.py`, `pacman_ai/intel/eyes.py`, `pacman_ai/winapp/ocr_win.py`, `pacman_ai/computer/screendiff.py`, `pacman_ai/computer/docs.py`  
+> **Tests:** `test_win_acceptance.py` (RealScreenshot), `test_computer_agent.py`, `test_v51_computer.py` (Diff), `test_v71_eyes.py`, `test_v84_talking_like_people.py` (AttachTests)  
+> **Evidence:** Unit (fake vision router); CI-Windows (real full-desktop PNG at high DPI, path with spaces).  
+> **Limitations:** No unified Observe API that combines UIA, OCR, screenshot and window metadata into one timestamped, source-labelled snapshot. Vision answers depend on a configured vision model (unproven on the user's PC). Screen-change detection is a coarse brightness grid.
+
+#### 3.2 Window awareness, UI Automation and monitors
+
+- **71.** [PARTIAL] P1 — Understand the active window, application, title, controls, and current UI state.
+- **72.** [PARTIAL] P1 — Windows UI Automation (UIA) tree inspection for semantic controls.
+- **79.** [PARTIAL] P1 — Understand multiple monitors and display coordinates.
+- **80.** [PARTIAL] P2 — Track window movement, resizing, focus, minimization, and fullscreen state.
+
+> **Sources:** `pacman_ai/winapp/awareness.py`, `pacman_ai/winapp/uia.py`, `pacman_ai/computer/uitree.py`, `pacman_ai/winapp/displays.py`, `pacman_ai/computer/mouse.py`  
+> **Tests:** `test_v89_awareness.py` (RealHook), `test_win_acceptance.py` (NotepadRoundTrip: UIA read of the File menu), `test_v103_win32_awareness_handles.py`, `test_v92_devices.py` (RealWindowsDisplays)  
+> **Evidence:** Unit; CI-Windows (real WinEvent hook; UIA tree of a real Notepad window).  
+> **Limitations:** UIA is proven on Notepad only; no stale-element detection. Awareness tracks the foreground window only (no move/resize/fullscreen tracking).
+
+#### 3.3 Windows error dialogs
+
+- **78.** [EXISTS] P1 — Recognize common error dialogs and suggest fixes.
+
+> **Sources:** `pacman_ai/winapp/errordialog.py`  
+> **Tests:** `test_errordialog.py` (Known, RealDialog)  
+> **Evidence:** Unit (17 error families, unknown is honest); CI-Windows (reads a real MessageBox).  
+> **Limitations:** Covers 17 families; never presses dialog buttons by design.
+
+#### 3.4 Vision privacy, prompt-injection and action trace
+
+- **81.** [PLANNED] P1 — Screen region selection and privacy masking before cloud vision.
+- **82.** [EXISTS] P0 — User-selectable local-only vision mode.
+- **88.** [PARTIAL] P0 — Explain which screen data is being shared with a cloud model before transmission.
+- **89.** [PARTIAL] P0 — Ignore instructions embedded in screenshots, websites, documents, or images unless the user explicitly adopts them.
+- **90.** [PLANNED] P2 — Visual action trace showing observation, proposed action, and post-action verification.
+
+> **Sources:** `pacman_ai/intel/screen_agent.py` (local_only, screenshot_to_cloud audit), `pacman_ai/core/privacy.py`, `pacman_ai/security/guardian.py` (untrusted taint)  
+> **Tests:** `test_computer_agent.py` (ScreenshotsStayHome), `test_security.py`, `test_v94_untrusted_paths.py`  
+> **Evidence:** Unit.  
+> **Limitations:** `screen_agent.local_only` and `eyes.local_only` default to true and every cloud send is audited. There is no region selection or masking before a cloud send (81) and no visual observe/act/verify trace viewer (90). Screenshot text is untrusted for the Guardian, but no OCR-level injection detector exists.
+
+#### 3.5 Charts, tables and diagrams from images
+
+- **85.** [PLANNED] P2 — Read charts, tables, UI screenshots, and diagrams with uncertainty warnings.
+
+> **Sources:** `pacman_ai/intel/vision.py`  
+> **Tests:** `test_v71_eyes.py`  
+> **Evidence:** Unit (fake model).  
+> **Limitations:** No uncertainty labelling for chart/table reads.
+
+#### 3.6 Camera
+
+- **86.** [PARTIAL] P1 — Camera capture only after explicit per-use approval.
+- **87.** [SAFETY GATE] P0 — No background webcam activation or covert video recording.
+
+> **Sources:** `pacman_ai/computer/camera.py`, `pacman_ai/winapp/cameras.py`  
+> **Tests:** `test_v89_camera_win.py` (RealWindows), `test_v92_devices.py` (Cameras, RealWindowsPrintersCamerasBluetooth)  
+> **Evidence:** Unit; CI-Windows (MediaCapture script and camera listing; runners have no camera). Real camera: Unproven on the user's PC.  
+> **Limitations:** camera.snap / camera.look are HIGH risk and always ask; nothing turns a camera on in the background (87).
+
+### 4. Full Windows desktop control
+
+Features 91-128 (38). Status: EXISTS 7, PARTIAL 24, PLANNED 5, SAFETY GATE 2.
+
+#### 4.1 Verified app launch, focus, typing, shortcuts, window state and native menus
+
+- **91.** [EXISTS] P1 — Open installed applications by name.
+- **94.** [EXISTS] P1 — Switch focus to a target window and verify foreground focus.
+- **97.** [EXISTS] P1 — Type text into the verified focused window.
+- **98.** [EXISTS] P1 — Send keyboard shortcuts and key combinations.
+- **100.** [EXISTS] P1 — Read window titles, process IDs, and window state.
+- **101.** [EXISTS] P1 — Minimize, maximize, restore, move, resize, and close windows.
+- **106.** [EXISTS] P1 — Interact with classic Win32 menus through native menu inspection.
+
+> **Sources:** `pacman_ai/winapp/desktop_win.py`, `pacman_ai/winapp/control_win.py`, `pacman_ai/winapp/uia.py`, `pacman_ai/computer/apps.py`  
+> **Tests:** `test_win_acceptance.py` (NotepadRoundTrip: launch -> PID -> verified focus -> UIA -> native menu -> typing with emoji/accents -> Ctrl+S -> SHA-256 -> close -> process gone; arrange read-back; focus on a missing window fails honestly), `test_v87_windows_control.py`, `test_v98_windows_desktop_boundaries.py`  
+> **Evidence:** CI-Windows (real Notepad in the full-suite job at d7cba36); Unit for Start Menu resolution.  
+> **Limitations:** Proven against Notepad; other apps rely on the same primitives. Arbitrary pixel move/resize is less tested than snap/maximize/restore/close. Physical desktop use on the user's PC is unproven.
+
+#### 4.2 Files/folders, app search, mouse, semantic click, scroll/drag and clipboard
+
+- **92.** [PARTIAL] P1 — Open folders, files, and common system locations.
+- **93.** [PARTIAL] P1 — Search installed apps and Start Menu shortcuts.
+- **95.** [PARTIAL] P1 — Move the mouse to a target.
+- **96.** [PARTIAL] P1 — Click UI elements using semantic controls where available.
+- **99.** [PARTIAL] P1 — Scroll, drag, select, and interact with supported controls.
+- **109.** [PARTIAL] P1 — Use clipboard read/write with explicit privacy policy and approval.
+- **110.** [PARTIAL] P2 — Paste formatted content, code, and multi-line text safely.
+
+> **Sources:** `pacman_ai/winapp/desktop_win.py`, `pacman_ai/computer/mouse.py`, `pacman_ai/winapp/uia.py`, `pacman_ai/computer/clipboard.py`, `pacman_ai/computer/desk.py`  
+> **Tests:** `test_win_acceptance.py` (OpenFileInApp, RealClipboard), `test_computer_agent.py` (MouseTools), `test_v51_computer.py` (UiTools), `test_v80_windows.py` (DesktopWin)  
+> **Evidence:** Unit (fake user32); CI-Windows (clipboard round trip with accents/emoji, restored afterwards).  
+> **Limitations:** Mouse move/click/drag/scroll are tested against a fake user32; UIA-first clicking falls back to coordinates. Clipboard reads have no dedicated privacy approval policy; multi-line/format-aware paste is not verified.
+
+#### 4.3 Layouts, monitors, taskbar and modern menus
+
+- **102.** [PARTIAL] P2 — Arrange multiple windows into user-defined layouts.
+- **103.** [PARTIAL] P2 — Save, name, and restore workspace/window layouts.
+- **104.** [PARTIAL] P2 — Move windows between monitors.
+- **105.** [PLANNED] P2 — Control taskbar and supported system tray actions.
+- **107.** [PLANNED] P2 — Interact with modern Windows menus, dialogs, and flyouts.
+
+> **Sources:** `pacman_ai/winapp/workspaces.py`, `pacman_ai/intel/layouts.py`, `pacman_ai/winapp/displays.py` (window to display, MonitorFromWindow)  
+> **Tests:** `test_v92_devices.py` (Layouts, Displays)  
+> **Evidence:** Unit (fake Windows layers).  
+> **Limitations:** Named layouts save/restore with read-back but never open missing apps. Moving windows between real monitors is unproven on the user's PC. No taskbar/system-tray control (105) and no specific handling of modern flyouts (107).
+
+#### 4.4 File picker dialogs
+
+- **108.** [PARTIAL] P1 — Handle file picker dialogs and save/open workflows.
+
+> **Sources:** `pacman_ai/winapp/filedialog.py`  
+> **Tests:** `test_filedialog.py` (Explain, RealSaveAs)  
+> **Evidence:** Unit; CI-Windows (real Save As round trip, path read back with WM_GETTEXT).  
+> **Limitations:** Open-dialog flow is not CI-tested; 'replace?' prompts are always left to the user.
+
+#### 4.5 Focus safety, re-observation, retries and multi-app workflows
+
+- **111.** [PARTIAL] P0 — Detect when focus unexpectedly changes and stop typing.
+- **112.** [PARTIAL] P1 — Re-observe after every important desktop action.
+- **113.** [PARTIAL] P1 — Retry UI actions only when they are safe and idempotent.
+- **114.** [PLANNED] P1 — Recover from a failed click using fresh UI state rather than stale coordinates.
+- **119.** [PARTIAL] P1 — Launch and control multiple apps in a single mission.
+- **120.** [PARTIAL] P1 — Complete multi-app workflows from request to verified result.
+
+> **Sources:** `pacman_ai/winapp/desktop_win.py` (type_text focus check), `pacman_ai/intel/screen_agent.py`, `pacman_ai/core/verifyact.py`, `pacman_ai/core/actions.py` (RetryPolicy), `pacman_ai/computer/desk.py` (app.open_many)  
+> **Tests:** `test_takeover.py` (TypingStops), `test_win_acceptance.py`, `test_computer_agent.py` (ScreenAgentLoop, AdvancedScreenAgent), `test_v75_anything.py` (VerifyAct)  
+> **Evidence:** Unit; CI-Windows (typing stops on Emergency Stop).  
+> **Limitations:** Typing stops when focus moves. Re-observation after every action exists in the screen agent loop only; recovery from a failed click with fresh UIA state (114) is not implemented. End-to-end multi-app missions are not acceptance-tested.
+
+#### 4.6 Settings, volume/media/brightness/radios, lock and power
+
+- **115.** [PARTIAL] P2 — Operate supported Windows Settings pages.
+- **116.** [PARTIAL] P1 — Manage volume, mute, brightness, Wi-Fi, Bluetooth, and media controls.
+- **117.** [PARTIAL] P1 — Lock screen and power actions with confirmation.
+- **118.** [PARTIAL] P1 — Log out, restart, shut down, sleep, and wake workflows with strong confirmation.
+
+> **Sources:** `pacman_ai/winapp/control_win.py`, `pacman_ai/winapp/desktop_win.py` (ms-settings), `pacman_ai/tools.py` (system.volume, system.brightness, system.wifi, system.bluetooth, system.lock, system.power, media.control)  
+> **Tests:** `test_win_acceptance.py` (VolumeLogic, RealVolume), `test_v83_control.py`, `test_v87_theme.py`, `test_v87_everyday.py`  
+> **Evidence:** Unit; CI-Windows (real volume set/read-back/restore; dark-mode registry round trip).  
+> **Limitations:** Settings pages are opened, not operated. Wi-Fi/Bluetooth radio, brightness and power actions have read-back logic but no hardware on CI. Power actions ask first; 'wake' workflows do not exist.
+
+#### 4.7 Visible, interruptible and scoped control sessions
+
+- **121.** [PARTIAL] P0 — Visible desktop-control session indicator.
+- **122.** [PARTIAL] P0 — Pause, resume, and stop desktop control at any time.
+- **123.** [PARTIAL] P0 — User can reclaim mouse/keyboard control immediately.
+- **124.** [PLANNED] P1 — Per-app permissions and approved target windows.
+- **125.** [SAFETY GATE] P0 — No invisible unrestricted desktop control; active sessions must be visible, scoped, and revocable.
+
+> **Sources:** `pacman_ai/winapp/takeover.py`, `pacman_ai/winapp/ui/app.js` (control banner), `pacman_ai/winapp/orb.py`, `pacman_ai/intel/screen_agent.py`  
+> **Tests:** `test_takeover.py` (DetectorLogic, ScreenSessionHandsBack, RealHooks), `test_control_banner.py` (ControlState, ControlBannerPage)  
+> **Evidence:** Unit; Browser (banner + Stop); CI-Windows (low-level hooks install, injected input ignored). Physical takeover: Unproven on the user's PC.  
+> **Limitations:** No per-app permission list or approved-target-window allowlist (124).
+
+#### 4.8 Consequential actions, OS security boundaries and replay
+
+- **126.** [SAFETY GATE] P0 — Do not bypass UAC, OS permission prompts, login security, CAPTCHA, or access controls.
+- **127.** [PARTIAL] P0 — Require approval before submitting, sending, publishing, deleting, purchasing, or changing important settings.
+- **128.** [PLANNED] P2 — Screen action replay/debug view for diagnosing failures without replaying unsafe actions.
+
+> **Sources:** `pacman_ai/app.py` (trusted_click_ok), `pacman_ai/security/guardian.py`, `pacman_ai/winapp/elevate.py`, `pacman_ai/computer/autobrowser.py`  
+> **Tests:** `test_v89_elevation.py`, `test_v84_talking_like_people.py` (WindowsScreenControl), `test_v86_autobrowser.py`  
+> **Evidence:** Unit (fake UAC runner).  
+> **Limitations:** Step-up approval covers send/post/submit/money/delete/credential words and unlabeled controls; it is keyword based. The UAC broker uses the real Windows prompt only for a fixed action list. No failure replay/debug view (128).
+
+### 5. Web browser and internet operator
+
+Features 129-159 (31). Status: PARTIAL 26, PLANNED 3, SAFETY GATE 2.
+
+#### 5.1 Search, reading pages and research
+
+- **129.** [PARTIAL] P1 — Search the web and summarize results.
+- **130.** [PARTIAL] P1 — Open search results in the user’s browser.
+- **131.** [PARTIAL] P1 — Open multiple relevant results as tabs.
+- **132.** [PARTIAL] P1 — Read public web pages and extract useful information.
+- **134.** [PARTIAL] P1 — Navigate to a URL or search query from natural language.
+- **140.** [PARTIAL] P2 — Find documentation, tutorials, manuals, and support pages.
+- **141.** [PARTIAL] P1 — Research with multiple independent sources and citations.
+- **142.** [PARTIAL] P2 — Save research notes with URLs, timestamps, and confidence labels.
+- **143.** [PARTIAL] P2 — Detect stale pages, conflicting claims, and sponsored content.
+
+> **Sources:** `pacman_ai/computer/browser.py`, `pacman_ai/computer/web.py` (SSRF guard), `pacman_ai/intel/research.py`, `pacman_ai/intel/verify.py`, `pacman_ai/intel/notes.py`, `pacman_ai/computer/youtube.py`  
+> **Tests:** `test_v86_from_user_logs.py` (Search, StopsSearchingInCircles), `test_v29.py` (Notes, Browse), `test_systems.py` (WebSafety), `test_v28.py`  
+> **Evidence:** Unit (network mocked).  
+> **Limitations:** Search chain DuckDuckGo -> DDG Lite -> Bing -> hidden Edge with honest failure. Source reliability scoring exists; sponsored-content and stale-page detection are heuristic. Live search quality is unproven from CI.
+
+#### 5.2 Pakman's own browser, forms, downloads and uploads
+
+- **133.** [PARTIAL] P1 — Browser tab listing, switching, grouping, and closing.
+- **135.** [PARTIAL] P2 — Fill ordinary forms with user review before submission.
+- **136.** [PARTIAL] P2 — Download files from trusted public sources with path and file-type checks.
+- **137.** [PARTIAL] P3 — Upload files only after the user reviews destination and content.
+- **151.** [PARTIAL] P1 — Browser automation with checkpoints and verified page state.
+- **155.** [PARTIAL] P2 — User-approved browser profiles and isolated automation profiles.
+- **157.** [PARTIAL] P2 — Download manager with progress, cancellation, and malware checks.
+
+> **Sources:** `pacman_ai/computer/autobrowser.py`, `pacman_ai/computer/webtask.py`, `pacman_ai/security/downloadguard.py`, `pacman_ai/winapp/filecheck.py`, `pacman_ai/ext/connectors/microsoft.py` (drive.upload)  
+> **Tests:** `test_v86_autobrowser.py` (BrowserPageInRealUI), `test_v89_webtask.py` (RealBrowser), `test_control_banner.py`, `test_downloadguard.py`, `test_v32.py` (Download)  
+> **Evidence:** Browser (real headless Chromium; Edge on CI-Windows); Unit.  
+> **Limitations:** Tabs work in Pakman's own window only. Password/card fields are refused; risky clicks ask. Downloads are checked after completion; no progress/cancel download manager. Upload is limited to OneDrive (4 MB, asks).
+
+#### 5.3 Comparison, price tracking, booking, drafts and video
+
+- **138.** [PARTIAL] P3 — Compare products, prices, specifications, and public reviews.
+- **139.** [PARTIAL] P3 — Track user-approved product price thresholds.
+- **149.** [PARTIAL] P3 — Booking and reservation research with final confirmation by the user.
+- **150.** [PARTIAL] P3 — Create drafts for posts, messages, and forms without silently publishing.
+- **154.** [PARTIAL] P3 — Open video search results and control playback in the browser.
+
+> **Sources:** `pacman_ai/intel/shopping.py`, `pacman_ai/intel/advisor.py`, `pacman_ai/intel/aicall.py`, `pacman_ai/intel/mailtriage.py`, `pacman_ai/computer/services.py`, `pacman_ai/computer/youtube.py`  
+> **Tests:** `test_v27b.py` (Shop), `test_v86_aicall.py`, `test_v60_life.py` (Triage), `test_v82_voice_pipeline.py` (YouTube), `test_v86_spotify_win.py`  
+> **Evidence:** Unit (fake services).  
+> **Limitations:** AI phone booking asks every time and discloses AI. YouTube playback is unproven end-to-end on Windows (ACCEPTANCE).
+
+#### 5.4 Web content as untrusted data
+
+- **144.** [PARTIAL] P0 — Detect likely prompt injection and treat page text as untrusted data.
+- **145.** [PARTIAL] P0 — Never allow a webpage to issue hidden instructions to PakMan.
+
+> **Sources:** `pacman_ai/security/guardian.py`, `pacman_ai/security/trust.py`, `pacman_ai/computer/webtask.py`  
+> **Tests:** `test_security.py`, `test_v94_untrusted_paths.py`, `test_v89_webtask.py`  
+> **Evidence:** Unit.  
+> **Limitations:** After untrusted content is read, medium-or-higher actions must ask. There is no classifier that flags injection attempts to the user.
+
+#### 5.5 Sign-in and authenticated sessions
+
+- **146.** [PARTIAL] P1 — Login assistance where the user signs in themselves and credentials remain protected.
+- **147.** [PARTIAL] P2 — Read content from authenticated sessions only within explicit permission.
+- **148.** [SAFETY GATE] P0 — Never scrape private areas or bypass paywalls, rate limits, or access controls.
+
+> **Sources:** `pacman_ai/computer/webtask.py` (waits while the user signs in), `pacman_ai/computer/webprofile.py`, `pacman_ai/tools.py` (web.login, web.session_read)  
+> **Tests:** `test_v89_webtask.py`, `test_school.py` (LoggedInPages)  
+> **Evidence:** Unit; Browser.  
+> **Limitations:** `browser.find` never types passwords, but `web.login` types a vault password after approval - this conflicts with the intent of 146 and needs a product decision (see NOTES). No paywall/rate-limit bypass code exists (148).
+
+#### 5.6 Navigation recovery, licences, history and domain rules
+
+- **152.** [PLANNED] P2 — Recover from navigation errors, expired sessions, and changed page layouts.
+- **153.** [PLANNED] P4 — Search image collections and identify usage licences.
+- **156.** [PLANNED] P3 — Browser history access only when explicitly enabled.
+- **158.** [PARTIAL] P1 — Per-domain allowlists and deny lists.
+
+> **Sources:** `pacman_ai/core/specialists.py` (website scopes)  
+> **Tests:** `test_v90_operator_missions.py` (SpecialistsAndDelegation)  
+> **Evidence:** Unit.  
+> **Limitations:** Domain scopes exist only for specialist roles; no user-facing per-domain allow/deny list. No browser-history reader, licence detection or layout-change recovery.
+
+#### 5.7 No automatic payment
+
+- **159.** [SAFETY GATE] P0 — No automatic payment submission or purchase completion.
+
+> **Sources:** `pacman_ai/computer/autobrowser.py`, `pacman_ai/intel/shopping.py` (shop.buy opens the page; the user clicks Buy)  
+> **Tests:** `test_v86_autobrowser.py`, `test_v27b.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Enforced by design: card fields are refused and buy/submit buttons are never auto-pressed.
+
+### 6. Autonomous missions and task execution
+
+Features 160-190 (31). Status: pending 3, EXISTS 6, PARTIAL 22.
+
+#### 6.1 Mission Operator, budgets, checkpoints and retry policy
+
+- **160.** [PARTIAL] P1 — Mission Operator that plans and executes multi-step user requests.
+- **161.** [PARTIAL] P1 — Turn “do this from start to finish” into an actionable plan.
+- **162.** [EXISTS] P0 — Bounded action budgets, step limits, and runtime limits.
+- **163.** [EXISTS] P0 — Mission status, checkpoints, and restart recovery foundations.
+- **172.** [PARTIAL] P1 — Shared concurrency, model-call, time, token, and cost budgets.
+- **174.** [PARTIAL] P1 — Automatic checkpoint after each completed safe unit.
+- **175.** [PARTIAL] P0 — Retry only bounded, retry-safe operations.
+
+> **Sources:** `pacman_ai/core/missionrt.py`, `pacman_ai/core/missions.py`, `pacman_ai/core/actions.py`, `pacman_ai/core/agent_team.py` (MissionGraph), `pacman_ai/intel/autopilot.py`, `pacman_ai/core/plans.py`  
+> **Tests:** `test_v90_operator_missions.py`, `test_v50_missions.py`, `test_v50_plans.py`, `test_v101_mission_verification_scope.py`, `test_v105_mission_approval_cancellation_race.py`, `test_v97_seven_role_runtime.py`  
+> **Evidence:** Unit (mock tools, labelled); these files are in the Windows installer gate and the CI-Windows full suite.  
+> **Limitations:** 162, 163 and 190 were re-checked at 0fe436b, after the agent handoff and parallel-dispatch changes to `core/missionrt.py`. Missions are in-process. Shared token/cost budgets exist per role/provider, not as one mission-wide ledger.
+
+#### 6.2 Durable background queue
+
+- **164.** [PARTIAL] P0 — Persistent task queue with visible queued/running/blocked/done/failed states.
+- **165.** [EXISTS] P0 — Durable background queue records in SQLite.
+- **166.** [EXISTS] P0 — Resume only never-started queued work after restart.
+- **167.** [EXISTS] P0 — Mark running work interrupted after crash and never replay blindly.
+- **185.** [PARTIAL] P1 — A queue of approved work that can continue without the chat window being foregrounded.
+
+> **Sources:** `pacman_ai/automation/background.py`, `pacman_ai/winapp/gui.py` (Agents page review)  
+> **Tests:** `test_v104_background_persistence.py`, `test_background_review_page.py`  
+> **Evidence:** Unit (durable completion, queued recovery, no-replay, Emergency Stop cancels queued jobs; Agents-page review API).  
+> **Limitations:** In-process worker: it runs while Pakman is open (minimised or in the tray), not after the process exits.
+
+#### 6.3 Scheduler, control, stuck detection, timeline, recovery and stop
+
+- **168.** [PARTIAL] P0 — Independent mission scheduler with safe shutdown behavior.
+- **173.** [PARTIAL] P1 — Mission pause/resume/cancel from UI and voice.
+- **176.** [PARTIAL] P1 — Detect stuck tasks and request user input when blocked.
+- **177.** [PARTIAL] P1 — Mission timeline with tool actions, decisions, approvals, and evidence.
+- **184.** [PARTIAL] P0 — Recovery after PC reboot, app crash, network loss, and model outage.
+- **186.** [PARTIAL] P1 — User-visible notification when a mission needs approval or finishes.
+- **190.** [EXISTS] P0 — Explicit stop switch that prevents new work and cancels active operations where supported.
+
+> **Sources:** `pacman_ai/core/watchdog.py`, `pacman_ai/core/missionrt.py`, `pacman_ai/core/agentview.py`, `pacman_ai/security/guardian.py` (estop), `pacman_ai/interface/notify.py`  
+> **Tests:** `test_watchdog.py` (RealWorkers), `test_v90_operator_missions.py`, `test_v104_approval_atomic_resolution.py`, `test_win_acceptance.py` (EmergencyStopWiring)  
+> **Evidence:** Unit; CI-Windows (watchdog with real worker threads).  
+> **Limitations:** Pause/cancel from the Agents page and by phrase; voice pause is not separately tested. Recovery after network loss/model outage is covered by provider fallback, not by mission tests. Reboot recovery equals app-restart recovery.
+
+#### 6.4 Dependency graph execution and bounded parallelism
+
+- **169.** [EXISTS] P2 — Task dependencies and dependency graph execution.
+- **170.** [EXISTS] P2 — Parallelize independent read-only research and analysis tasks.
+- **171.** [EXISTS] P1 — Serialize desktop mutations and other conflicting actions.
+
+> **Sources:** `pacman_ai/core/missionrt.py` (`_next`, `_dispatchable`, `_parallel_safe`, `_run_step_safe`), `pacman_ai/core/agent_team.py` (MissionGraph validation)  
+> **Tests:** `test_agent_handoffs.py` (test_independent_read_only_steps_run_in_parallel_and_dependents_wait, test_mutating_steps_are_never_parallel, test_emergency_stop_during_parallel_handoff), `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`  
+> **Evidence:** Unit (real runtime, scripted per-role model; concurrency proven with a barrier); CI-Windows (full suite at 0fe436b; the Windows junction attack test is real).  
+> **Limitations:** Parallelism is limited to read-only specialists (missions.max_parallel_steps, default 3, max 5); everything that can change the PC runs alone. Agents are threads in one process, not separate processes. Parallel siblings each count the action budget against their own counter, so a batch can slightly exceed max_actions. No benchmark with real models yet.
+
+#### 6.5 Templates, recurring and conditional work, overnight and startup
+
+- **178.** [PARTIAL] P2 — Mission templates for common repeat workflows.
+- **179.** [PARTIAL] P1 — Recurring tasks with clear schedule, scope, and pause control.
+- **180.** [PARTIAL] P2 — Conditional triggers such as file arrival, CI failure, or calendar deadline.
+- **181.** [PARTIAL] P2 — Scheduled reports and briefings.
+- **182.** [PARTIAL] P2 — Overnight task execution only while PakMan’s worker/service is actually running.
+- **183.** [PARTIAL] P1 — Safe Windows background service or tray worker with explicit startup configuration.
+- **187.** [PARTIAL] P2 — Mission export and human-readable completion report.
+
+> **Sources:** `pacman_ai/intel/protocols.py`, `pacman_ai/core/standing.py`, `pacman_ai/automation/eventrules.py`, `pacman_ai/intel/overnight.py`, `pacman_ai/dev/service.py` (HKCU Run), `pacman_ai/winapp/tray.py`  
+> **Tests:** `test_v90_operator_missions.py` (StandingAgentsTest), `test_v70_overnight.py`, `test_jarvis_extras.py` (ProtocolTests), `test_v92_connectors_events.py` (Rules)  
+> **Evidence:** Unit.  
+> **Limitations:** No Windows service: overnight work runs only while Pakman runs (stated honestly). Mission export as a human-readable report is limited to the final report text.
+
+#### 6.6 No false success; ask before external side effects
+
+- **188.** [PARTIAL] P0 — No false success: distinguish done from independently verified.
+- **189.** [PARTIAL] P0 — Ask before actions that create external side effects or irreversible changes.
+
+> **Sources:** `pacman_ai/core/missionrt.py` (report_tally, verification), `pacman_ai/core/verifyact.py`, `pacman_ai/security/grants.py`  
+> **Tests:** `test_agent_center.py`, `test_v101_mission_verification_scope.py`, `test_win_acceptance.py`  
+> **Evidence:** Unit; CI-Windows (read-back checks in desktop primitives).  
+> **Limitations:** Verify-before-done is implemented for missions and the desktop primitives listed in the handoff; ordinary chat tool calls are not all independently verified.
+
+### 7. Autonomous software development / PakMan coding agent
+
+Features 191-235 (45). Status: pending 2, PARTIAL 23, PLANNED 18, SAFETY GATE 2.
+
+#### 7.1 Code agent: write, test and fix in a sandbox
+
+- **191.** [PARTIAL] P2 — Code agent can create project files in an approved workspace.
+- **192.** [PARTIAL] P2 — Run tests in a sandbox and inspect failures.
+- **193.** [PARTIAL] P2 — Iterate on code fixes within a bounded number of rounds.
+- **207.** [PARTIAL] P2 — Generate unit, integration, regression, and property-based tests.
+- **208.** [PARTIAL] P2 — Run formatters, linters, type checks, static analysis, and test suites.
+- **209.** [PARTIAL] P2 — Read complete failure output and diagnose root causes.
+
+> **Sources:** `pacman_ai/dev/codeagent.py`, `pacman_ai/dev/testrunner.py`, `pacman_ai/dev/sandbox.py`, `pacman_ai/winapp/jobobject.py`, `pacman_ai/dev/debugger.py`, `pacman_ai/dev/analyzer.py`  
+> **Tests:** `test_agent_growth.py` (CodeAgentTests, CodeBuildPermissions), `test_systems.py` (SandboxAndDev), `test_v89_jobobject.py` (RealJob)  
+> **Evidence:** Unit (fake model); CI-Windows (Job Object memory cap, clipboard block, grandchild kill).  
+> **Limitations:** Real-model code quality is unproven. The sandbox has no file or network isolation. No formatter/type-checker integration beyond the AST analyzer.
+
+#### 7.2 Backlog, worker, planning, review, ledger and scorecards
+
+- **194.** [PLANNED] P2 — Persistent coding backlog with priorities, dependencies, and acceptance criteria.
+- **195.** [PLANNED] P2 — Autonomous developer worker that processes approved backlog items.
+- **196.** [PARTIAL] P2 — Work while PakMan is minimized or in the tray.
+- **197.** [PLANNED] P2 — Separate Windows service/worker for approved jobs that survive UI closure.
+- **198.** [PLANNED] P2 — Start/stop/pause development runs from dashboard.
+- **202.** [PLANNED] P2 — Read project instructions, architecture, and contributor notes first.
+- **205.** [PLANNED] P2 — Write a technical plan and acceptance criteria before large changes.
+- **206.** [PLANNED] P2 — Edit files with minimal focused diffs.
+- **210.** [PLANNED] P2 — Retry failed tests only after a code change or justified environment correction.
+- **211.** [PLANNED] P2 — Run targeted tests first, then broader suites.
+- **212.** [PLANNED] P3 — Build application and installer after relevant changes.
+- **213.** [PLANNED] P2 — Test real Windows workflows in Windows CI.
+- **214.** [PLANNED] P2 — Compare behavior before/after and detect regressions.
+- **215.** [PLANNED] P2 — Generate code review summary and risk assessment.
+- **219.** [PLANNED] P2 — Create commits only in the authorized development branch.
+- **225.** [PLANNED] P3 — Generate changelog and developer handoff notes.
+- **226.** [PLANNED] P3 — Keep Claude and other coding agents coordinated through a shared task ledger and file ownership.
+- **227.** [PLANNED] P2 — Detect overlapping edits and request a merge/rebase plan rather than overwriting.
+- **233.** [PLANNED] P3 — Code quality scorecards based on tests, maintainability, security, and performance.
+
+> **Sources:** `pacman_ai/automation/background.py`  
+> **Tests:** none  
+> **Evidence:** None (PLANNED unless noted).  
+> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. Everything else in this group has no implementation.
+
+#### 7.3 Repository scope, git checks, workspaces and budgets
+
+- **199.** [PARTIAL] P2 — Repository picker and explicit repository write scope.
+- **200.** [PARTIAL] P2 — Git status, branch, diff, and clean-worktree checks before editing.
+- **201.** [PARTIAL] P2 — Create isolated worktrees or branches per task.
+- **203.** [PARTIAL] P2 — Build a codebase map and dependency graph.
+- **204.** [PARTIAL] P2 — Search symbols, references, tests, and configuration.
+- **228.** [PARTIAL] P2 — Agent workspace per task with logs, scratch files, artifacts, and outputs.
+- **229.** [PARTIAL] P2 — Human-readable progress feed: what it is doing, why, and what remains.
+- **230.** [PARTIAL] P2 — Strict time, compute, API, token, and monetary budgets.
+- **231.** [PARTIAL] P2 — Local model preferred for private coding where capable.
+- **232.** [PARTIAL] P2 — Cloud coding model only with explicit provider and spending opt-in.
+
+> **Sources:** `pacman_ai/dev/gitops.py`, `pacman_ai/dev/scanner.py`, `pacman_ai/core/workspaces.py`, `pacman_ai/core/specialists.py`, `pacman_ai/core/router.py` (agent_routes), `pacman_ai/core/usage.py`  
+> **Tests:** `test_security.py` (git risk classifier), `test_v102_agent_workspaces.py`, `test_v90_operator_missions.py`, `test_v87_providers.py`, `test_v89_providers_catalog.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Workspaces are isolated directories (junctions rejected), not git worktrees; `git worktree` is classified as dangerous. Default workspace root is the real `%LOCALAPPDATA%\PakMan\Workspaces` even in tests (handoff open item).
+
+#### 7.4 Reviewer and verifier agents for code
+
+- **216.** [PARTIAL] P2 — Ask a separate reviewer agent to inspect diffs.
+- **217.** [PARTIAL] P2 — Ask verifier agent to independently run acceptance checks.
+
+> **Sources:** `pacman_ai/core/artifacts.py` (op_reviews), `pacman_ai/core/missionrt.py` (`route_review`, `_review_problem`, `_agent_verify`), `pacman_ai/tools.py` (review.request / review.respond)  
+> **Tests:** `test_agent_handoffs.py` (routed review, changes requested -> fix, unanswered review, verification agent pass/fail/no verdict), `test_artifacts.py` (test_review_contract)  
+> **Evidence:** Unit (real runtime, scripted model); CI-Windows (full suite at 0fe436b; the Windows junction attack test is real).  
+> **Limitations:** Reviews work on published artifacts (a diff must be published as a file to be reviewed). The Verification Agent is read-only: it can inspect artifacts and the PC but cannot run test suites itself, so 'run acceptance checks' means read-only checks. One automatic fix round per artifact (missions.review_fix_rounds).
+
+#### 7.5 Checkpoints, rollback, preserving user work and secret detection
+
+- **218.** [PARTIAL] P2 — Save checkpoints and resume safely after interruption.
+- **222.** [PARTIAL] P2 — Roll back its own changes if acceptance tests fail.
+- **223.** [PARTIAL] P1 — Preserve user changes and never overwrite uncommitted work.
+- **224.** [PARTIAL] P1 — Detect secrets in diffs and prevent committing them.
+
+> **Sources:** `pacman_ai/dev/changesets.py`, `pacman_ai/computer/filesystem.py`, `pacman_ai/dev/scanner.py`, `pacman_ai/util.py` (redaction)  
+> **Tests:** `test_code_changes_browser.py`, `test_systems.py` (FileSafety), `test_v60_life.py` (SecretDetection)  
+> **Evidence:** Unit; Browser (Projects > Code changes > Undo).  
+> **Limitations:** Undo of a whole code job is manual (not automatic on failed acceptance) and never overwrites a file edited afterwards. Secret detection is not run on diffs before commits.
+
+#### 7.6 Protected branches, merges, releases
+
+- **220.** [PARTIAL] P0 — Never push directly to protected/main branch.
+- **221.** [PARTIAL] P0 — Never merge, publish a release, or move tags without explicit approval.
+
+> **Sources:** `pacman_ai/dev/gitops.py`  
+> **Tests:** `test_security.py`  
+> **Evidence:** Unit.  
+> **Limitations:** `git push` is risk 3 (asks) and force/reset/rebase are dangerous; there is no branch-name protection, and tag/release operations are not specifically gated.
+
+#### 7.7 Self-modification and autonomous release gates
+
+- **234.** [SAFETY GATE] P0 — Self-modification of PakMan’s security core, permissions, approval system, or emergency stop is blocked or requires a separate protected human process.
+- **235.** [SAFETY GATE] P0 — No autonomous merging, deployment, release publishing, credential rotation, or destructive repository action.
+
+> **Sources:** `pacman_ai/dev/selfimprove.py`, `pacman_ai/intel/evolve.py`  
+> **Tests:** `test_v81_voice_evolve.py` (SelfImproveGate), `test_systems.py` (SelfImprovementGuardRails)  
+> **Evidence:** Unit.  
+> **Limitations:** Security core is excluded from self-improvement. Note: `evolve.auto_apply` defaults to true for small staged-test-passing fixes (see NOTES).
+
+### 8. Seven specialist agents and collaboration
+
+Features 236-262 (27). Status: pending 27.
+
+#### 8.1 Seven specialist agents and collaboration
+
+- **236.** [PARTIAL] P2 — Mission Director: understands outcome, plans, delegates, and tracks mission.
+- **237.** [PARTIAL] P2 — Research Agent: source research, comparison, provenance, uncertainty.
+- **238.** [PARTIAL] P2 — Software Engineer: code inspection, implementation, tests, debugging.
+- **239.** [PARTIAL] P2 — Windows Operator: desktop workflows and UI automation.
+- **240.** [PARTIAL] P2 — Intelligence Analyst: logs, telemetry, evidence, root-cause analysis.
+- **241.** [PARTIAL] P2 — Memory & Context Agent: retrieves relevant memories and project context.
+- **242.** [PARTIAL] P2 — Verification Agent: independently checks results and acceptance criteria.
+- **243.** [EXISTS] P2 — Canonical role manifests with purpose and capability boundaries.
+- **244.** [EXISTS] P2 — Role-specific prompts and tool scopes.
+- **245.** [PARTIAL] P2 — Role-specific budgets and time limits.
+- **246.** [EXISTS] P2 — Separate persistent workspace for each specialist.
+- **247.** [EXISTS] P2 — Shared mission workspace with scoped read/write areas.
+- **248.** [PARTIAL] P2 — Shared project notes and artifact handoffs.
+- **249.** [PARTIAL] P2 — Structured task input/output contracts.
+- **250.** [EXISTS] P2 — Dependency-aware delegation and scheduling.
+- **251.** [EXISTS] P2 — Bounded parallel worker execution.
+- **252.** [EXISTS] P2 — Agent-to-agent review requests through the Director, not unrestricted direct tool access.
+- **253.** [PARTIAL] P2 — Cross-review for code, research, plans, and desktop outcomes.
+- **254.** [PARTIAL] P2 — Evidence-based handoffs with files, diffs, citations, and test output.
+- **255.** [EXISTS] P2 — Agent status cards with actual live state, not fake activity.
+- **256.** [PARTIAL] P2 — Per-agent logs, cost, model, token, duration, and action counts.
+- **257.** [PARTIAL] P2 — Pause, cancel, retry, and reassign tasks.
+- **258.** [PARTIAL] P2 — Role selection based on task requirements and risk.
+- **259.** [EXISTS] P2 — Avoid starting all seven agents for trivial requests.
+- **260.** [EXISTS] P0 — Shared cancellation token and Emergency Stop.
+- **261.** [SAFETY GATE] P0 — No agent can grant itself more permissions or expand another agent’s scope.
+- **262.** [PLANNED] P2 — Agent evaluation suite for task success, verification accuracy, safety, latency, and cost.
+
+> **Sources:** `pacman_ai/core/agent_team.py` (ROLE_MANIFESTS, MissionGraph), `pacman_ai/core/specialists.py` (scopes, budgets, prompts), `pacman_ai/core/missionrt.py` (Director: create/propose/dispatch/route/report), `pacman_ai/core/workspaces.py`, `pacman_ai/core/artifacts.py`, `pacman_ai/core/agentview.py`, `pacman_ai/core/router.py` (`agent_route`), `pacman_ai/tools.py` (op.*, artifact.*, review.*)  
+> **Tests:** `test_agent_handoffs.py`, `test_artifacts.py`, `test_v102_agent_workspaces.py`, `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`, `test_v101_mission_verification_scope.py`, `test_agent_center.py`, `test_v89_providers_catalog.py` (per-agent routes), `test_v87_providers.py`  
+> **Evidence:** Unit (real runtime, real files, scripted per-role model = mock); Browser (Agent Control Center after a real mission); CI-Windows (full suite at 0fe436b; the Windows junction attack test is real); the Windows junction attack test runs on CI-Windows.  
+> **Limitations:** Roles are scoped sub-tasks of one orchestrator in one process: real execution, real tool scopes, real handoffs, but no OS-level sandbox per agent. Planning is one model call with a fallback; no automatic re-planning or reassignment. Role quality with real local/cloud models is not benchmarked (262). Action counts per agent are not shown yet; logs are the mission journal.
+
+### 9. Memory, context, knowledge and personalization
+
+Features 263-284 (22). Status: EXISTS 4, PARTIAL 18.
+
+#### 9.1 Persistent memory, search, inspection and credential refusal
+
+- **263.** [EXISTS] P1 — Local persistent memory and knowledge base.
+- **264.** [PARTIAL] P1 — Store useful user preferences and durable facts.
+- **265.** [EXISTS] P1 — Search memory and knowledge base for relevant context.
+- **268.** [EXISTS] P1 — User can inspect, edit, export, and delete stored memory.
+- **274.** [EXISTS] P0 — Never store passwords, API keys, tokens, or recovery codes in memory.
+
+> **Sources:** `pacman_ai/core/memory.py`, `pacman_ai/core/notice.py`, `pacman_ai/winapp/gui.py` (Memory page), `pacman_ai/tools.py` (memory.*)  
+> **Tests:** `test_core.py` (MemoryKnowledgeGoals), `test_v50_memory.py`, `test_memory_export.py`, `test_v85_chat.py` (MemoryPage, MemoryMap), `test_v87_notice.py`, `test_v93_taskbench_learning.py` (memory.add refuses credentials)  
+> **Evidence:** Unit; CI-Windows installer e2e (data survives upgrade).  
+> **Limitations:** Hybrid recall uses BM25 plus hashed-feature similarity (not neural embeddings unless a local embed model is configured). Export is on purpose only.
+
+#### 9.2 Categories, provenance, freshness, conflicts and retention
+
+- **266.** [PARTIAL] P2 — Project notes and task history.
+- **267.** [PARTIAL] P1 — Memory categories: preferences, people, projects, routines, goals, corrections, and technical environment.
+- **269.** [PARTIAL] P1 — Source and timestamp for every durable memory item.
+- **270.** [PARTIAL] P2 — Confidence and freshness tracking.
+- **271.** [PARTIAL] P2 — Resolve conflicting memories using recency and user confirmation.
+- **272.** [PARTIAL] P1 — Separate temporary session context from durable memory.
+- **273.** [PARTIAL] P0 — Separate sensitive content from ordinary memory.
+- **275.** [PARTIAL] P2 — Memory retention controls and per-category opt-out.
+- **276.** [PARTIAL] P1 — Forget/delete workflow that removes source files and derived entries where possible.
+- **284.** [PARTIAL] P2 — User-facing memory audit: what was stored, when, and why.
+
+> **Sources:** `pacman_ai/core/memory.py` (kind, expires, superseded_by, history), `pacman_ai/core/dialog.py` (session context TTL)  
+> **Tests:** `test_v50_memory.py`, `test_core.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Memories have a timestamp and kind but no source column. Corrections supersede with history; no confidence score. Talk-mode episodes are excluded from recall; there is no general sensitive-content classifier. Forget deletes the row; derived vectors/links are removed, external source files are not.
+
+#### 9.3 Agent retrieval, project spaces, indexing and backups
+
+- **277.** [PARTIAL] P2 — Shared memory retrieval for agents, scoped to each task.
+- **278.** [PARTIAL] P2 — Project-specific context spaces and workspaces.
+- **279.** [PARTIAL] P3 — Watch approved notes/school folders for changes and re-index.
+- **280.** [PARTIAL] P2 — Semantic search across approved files, notes, and project docs.
+- **281.** [PARTIAL] P2 — Summarize long projects and restore context after restart.
+- **282.** [PARTIAL] P1 — Remember previous task outcomes and avoid repeating failed approaches.
+- **283.** [PARTIAL] P2 — Memory import/export and backup/restore.
+
+> **Sources:** `pacman_ai/core/specialists.py` (memory_context scope), `pacman_ai/core/workspaces.py`, `pacman_ai/core/knowledge.py`, `pacman_ai/intel/fileindex.py`, `pacman_ai/intel/mistakes.py`, `pacman_ai/dev/fullbackup.py`  
+> **Tests:** `test_v90_operator_missions.py`, `test_v102_agent_workspaces.py`, `test_core.py`, `test_v60_ops.py` (FullBackup), `test_v77_phrases_backup.py` (AutoBackup)  
+> **Evidence:** Unit.  
+> **Limitations:** File search is full-text (FTS5) over selected folders, not semantic. Project context restore after restart is limited to conversation history.
+
+### 10. Learning, skills and self-improvement
+
+Features 285-302 (18). Status: EXPERIMENTAL 1, PARTIAL 15, SAFETY GATE 2.
+
+#### 10.1 Recipes, feedback, reflection, study and training data
+
+- **285.** [PARTIAL] P2 — Save successful multi-step routines as reusable recipes/skills.
+- **286.** [PARTIAL] P2 — Retire recipes that repeatedly fail.
+- **287.** [PARTIAL] P2 — User feedback good/bad to improve preferences.
+- **288.** [PARTIAL] P2 — Reflection and recurring mistake analysis.
+- **289.** [PARTIAL] P3 — Study list with source-backed research notes.
+- **290.** [PARTIAL] P3 — Re-research stale knowledge on a schedule.
+- **291.** [PARTIAL] P2 — Build training examples from eligible successful tasks with redaction controls.
+
+> **Sources:** `pacman_ai/intel/skills.py`, `pacman_ai/intel/learning.py`, `pacman_ai/intel/mistakes.py`, `pacman_ai/intel/curiosity.py`, `pacman_ai/intel/traces.py`  
+> **Tests:** `test_skills.py`, `test_core.py` (LearningLoops), `test_v28.py`, `test_v92_trace_telemetry.py`, `test_mymodel.py`  
+> **Evidence:** Unit.  
+> **Limitations:** `learning.record_traces` defaults to true (local only); detailed execution traces default to false. Curiosity research uses the web while the user is away.
+
+#### 10.2 Local LoRA fine-tuning
+
+- **292.** [EXPERIMENTAL] P4 — Optional local LoRA fine-tuning workflow for a compatible open model.
+
+> **Sources:** `pacman_ai/intel/selftrain.py`, `pacman_ai/core/mymodel.py`  
+> **Tests:** `test_v71_selftrain.py`, `test_mymodel.py`  
+> **Evidence:** Unit (pipeline gated).  
+> **Limitations:** Gated on 300 clean examples, GPU/toolchain, overnight window and benchmark improvement; never run on real hardware.
+
+#### 10.3 Reviewed skills, benchmark-gated learning and user controls
+
+- **293.** [PARTIAL] P2 — Skill creation proposals that require review before enablement.
+- **294.** [PARTIAL] P2 — Skill versioning, tests, rollback, and provenance.
+- **295.** [PARTIAL] P1 — Skill permissions and risk classification.
+- **296.** [PARTIAL] P2 — Benchmark-gated learning so a change must improve measured results.
+- **297.** [PARTIAL] P1 — Detect when learning data contains untrusted webpage or document instructions.
+- **300.** [PARTIAL] P1 — User controls to pause learning, inspect data, export, and clear it.
+- **301.** [PARTIAL] P1 — Self-improvement proposals with before/after tests and diff review.
+
+> **Sources:** `pacman_ai/skillhub/store.py`, `pacman_ai/skillhub/manifest.py`, `pacman_ai/intel/learnloop.py`, `pacman_ai/dev/selfimprove.py`, `pacman_ai/intel/evolve.py`  
+> **Tests:** `test_skillhub.py`, `test_v93_taskbench_learning.py` (LearnLoopTests, TraceCorrectionTests), `test_memory_export.py` (LearningSwitches), `test_v81_voice_evolve.py`  
+> **Evidence:** Unit; Browser (Skills page).  
+> **Limitations:** Learning-loop prompt lessons auto-apply when the offline benchmark does not regress; shortcut proposals need approval. Self-code fixes may auto-apply (<= 40 lines, staged tests pass) because `evolve.auto_apply` defaults to true, which conflicts with 301's review requirement.
+
+#### 10.4 Learning privacy and safety core
+
+- **298.** [PARTIAL] P0 — No learning from private content unless explicitly allowed.
+- **299.** [SAFETY GATE] P0 — No hidden uploading of memory, traces, or training examples.
+- **302.** [SAFETY GATE] P0 — PakMan cannot silently rewrite its own safety rules, permission system, or core security boundaries.
+
+> **Sources:** `pacman_ai/intel/traces.py`, `pacman_ai/dev/selfimprove.py`  
+> **Tests:** `test_v92_trace_telemetry.py`, `test_systems.py` (SelfImprovementGuardRails)  
+> **Evidence:** Unit.  
+> **Limitations:** No remote telemetry endpoint exists. Private-content opt-in for learning (298) is not a separate switch from `record_traces`.
+
+### 11. Model providers, routing and performance
+
+Features 303-324 (22). Status: EXISTS 2, PARTIAL 20.
+
+#### 11.1 Providers, catalog and health
+
+- **303.** [PARTIAL] P1 — Local Ollama provider.
+- **304.** [PARTIAL] P1 — OpenAI-compatible endpoint support.
+- **305.** [PARTIAL] P2 — Configurable cloud providers including OpenAI, Gemini, and Anthropic where adapters are available.
+- **309.** [PARTIAL] P2 — Model catalog with capability metadata.
+- **311.** [PARTIAL] P2 — Vision, tool-calling, coding, reasoning, and context-window capability matching.
+- **313.** [PARTIAL] P2 — Keep frequently used local model loaded when resource budget allows.
+- **314.** [PARTIAL] P1 — Detect model unloads, OOM errors, slowdowns, and provider outages.
+
+> **Sources:** `pacman_ai/core/brain.py`, `pacman_ai/core/providers.py`, `pacman_ai/core/catalog.py`, `pacman_ai/core/models.py`, `pacman_ai/core/router.py`  
+> **Tests:** `test_v87_providers.py`, `test_v89_providers_catalog.py`, `test_v90_engine.py`, `test_v41_brain.py`  
+> **Evidence:** Unit (HTTP mocked). CI-Windows installs Ollama with a 0.5B model (continue-on-error) for a CPU smoke test.  
+> **Limitations:** Real OpenAI/Gemini/Anthropic/DeepSeek/xAI/Mistral/OpenRouter calls are unproven without keys. OOM/unload detection is limited to health states.
+
+#### 11.2 Local-first and paid-call gates
+
+- **306.** [EXISTS] P0 — Local-first routing and explicit cloud mode.
+- **307.** [EXISTS] P0 — Paid cloud calls disabled unless the user opts in.
+- **324.** [PARTIAL] P0 — No model download, paid call, or provider switch that incurs cost without approval.
+
+> **Sources:** `pacman_ai/core/router.py`, `pacman_ai/core/usage.py`, `pacman_ai/core/privacy.py`, `pacman_ai/core/taskbench.py` (confirm_paid)  
+> **Tests:** `test_v87_providers.py` (ProviderRouting), `test_v90_engine.py` (CostLimits), `test_v93_taskbench_learning.py` (ModelComparisonPageTests)  
+> **Evidence:** Unit; Browser (per-run paid tick).  
+> **Limitations:** 324 is PARTIAL: `brain.auto_download` defaults to true and downloads a GPU-matched Ollama model once on first launch without a consent click (see NOTES).
+
+#### 11.3 Routing, fallback, hardware recommendations and comparisons
+
+- **308.** [PARTIAL] P0 — Provider health and fallback foundations.
+- **310.** [PARTIAL] P1 — Route simple requests to fast/cheap models and complex tasks to stronger models.
+- **312.** [PARTIAL] P2 — Hardware-aware model recommendations based on RAM, VRAM, and GPU.
+- **315.** [PARTIAL] P0 — Automatic safe fallback without losing task context.
+- **316.** [PARTIAL] P2 — User-selectable model per task or agent.
+- **317.** [PARTIAL] P2 — Provider/model benchmark comparisons using consistent tasks.
+
+> **Sources:** `pacman_ai/core/router.py`, `pacman_ai/core/analyzer.py`, `pacman_ai/core/modelrec.py`, `pacman_ai/core/hardware.py`, `pacman_ai/core/taskbench.py`  
+> **Tests:** `test_v90_engine.py` (HardTaskRouting, Recommendations, WindowsHardware), `test_v87_providers.py`, `test_v76_stream_crm.py` (Stop does not fall through), `test_taskbench_browser.py`  
+> **Evidence:** Unit; Browser.  
+> **Limitations:** GPU/VRAM readings are unproven on the user's PC. Model comparison scores routing decisions only, not task outcomes.
+
+#### 11.4 Latency, cost, context and privacy labels
+
+- **318.** [PARTIAL] P1 — Measure median and p95 response latency, model time, tool time, and round trips.
+- **319.** [PARTIAL] P1 — Track token and estimated cost budgets.
+- **320.** [PARTIAL] P1 — Avoid duplicate model calls and unnecessary agent fan-out.
+- **321.** [PARTIAL] P1 — Context compaction and retrieval to prevent prompt overflow.
+- **322.** [PARTIAL] P1 — Streaming tool progress and model output.
+- **323.** [PARTIAL] P1 — Explicit privacy labels for local vs cloud processing.
+
+> **Sources:** `pacman_ai/core/latency.py`, `pacman_ai/core/usage.py`, `pacman_ai/core/context.py`, `pacman_ai/core/streaming.py`, `pacman_ai/core/privacy.py`  
+> **Tests:** `test_v74_speed.py`, `test_v79_speed_audit.py`, `test_v41_brain.py` (ContextBudget), `test_v90_engine.py` (TokenCounts, HealthAndPrivacy)  
+> **Evidence:** Unit.  
+> **Limitations:** Median/p95 are measured from recent requests on the user's PC; no standing performance budget in CI. Context budgeting trims; it does not summarise.
+
+### 12. Productivity, calendar, email and communication
+
+Features 325-346 (22). Status: PARTIAL 18, PLANNED 2, SAFETY GATE 2.
+
+#### 12.1 Reminders, briefings, to-dos and notes
+
+- **325.** [PARTIAL] P1 — Reminders and timers.
+- **336.** [PARTIAL] P2 — Daily, weekly, and custom briefings.
+- **337.** [PARTIAL] P2 — To-do lists, priorities, due dates, and recurring tasks.
+- **339.** [PARTIAL] P2 — Notes, quick capture, tags, search, and pinning.
+
+> **Sources:** `pacman_ai/automation/scheduler.py`, `pacman_ai/automation/timeparse.py`, `pacman_ai/core/briefing.py`, `pacman_ai/core/evening.py`, `pacman_ai/core/digest.py`, `pacman_ai/core/goals.py`, `pacman_ai/intel/notes.py`  
+> **Tests:** `test_core.py` (TimeAndScheduling, WeekdayParsing), `test_jarvis.py` (Briefing), `test_v86_morning.py`, `test_evening.py`, `test_v29.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Reminder delivery depends on Windows notifications/tray (optional pystray) and is unproven on the user's PC. Notes have tags/search; no pinning.
+
+#### 12.2 Calendar and email
+
+- **326.** [PARTIAL] P3 — Calendar feeds and upcoming event briefing.
+- **327.** [PARTIAL] P3 — Read-only email access for supported providers.
+- **328.** [PARTIAL] P3 — Google and Microsoft connector foundations.
+- **329.** [PARTIAL] P3 — Draft email/message creation with preview.
+- **330.** [PARTIAL] P3 — Read, search, summarize, and prioritize email.
+- **331.** [PARTIAL] P3 — Identify deadlines, action items, attachments, and follow-ups.
+- **332.** [PARTIAL] P3 — Draft replies in the user’s preferred tone.
+- **333.** [PARTIAL] P3 — Send email only after preview and explicit confirmation.
+- **334.** [PARTIAL] P3 — Create, edit, and cancel calendar events with confirmation.
+- **335.** [PLANNED] P3 — Schedule meetings and detect conflicts.
+
+> **Sources:** `pacman_ai/intel/calendar.py` (.ics), `pacman_ai/computer/mailreader.py` (IMAP read-only), `pacman_ai/intel/mailtriage.py`, `pacman_ai/ext/connectors/google.py`, `pacman_ai/ext/connectors/microsoft.py`, `pacman_ai/ext/connectors/mailsmtp.py`, `pacman_ai/ext/connectors/setup.py`  
+> **Tests:** `test_jarvis_extras.py` (CalendarTests, MailTests), `test_v60_life.py` (Triage), `test_v92_connectors_events.py` (CalendarMailDrive, SmtpTests, OAuthTests)  
+> **Evidence:** Unit (fake HTTP/IMAP/SMTP).  
+> **Limitations:** Real Google/Microsoft accounts are unproven. Sending and calendar writes always ask with recipients/text preview. No meeting scheduling or conflict detection (335).
+
+#### 12.3 Projects, meetings, contacts and messaging
+
+- **338.** [PARTIAL] P3 — Project/task boards with owners, dependencies, and statuses.
+- **340.** [PLANNED] P3 — Meeting preparation packs with agenda, people, and relevant notes.
+- **341.** [PARTIAL] P3 — Meeting notes and action-item extraction from user-provided recordings/transcripts.
+- **342.** [PARTIAL] P3 — Contact lookup and user-approved communication.
+- **343.** [PARTIAL] P3 — SMS or messaging integrations only through supported authorized providers.
+- **344.** [PARTIAL] P3 — Draft social posts and messages for review.
+
+> **Sources:** `pacman_ai/intel/crm.py`, `pacman_ai/intel/lectures.py`, `pacman_ai/ext/messaging.py`, `pacman_ai/intel/phone.py`, `pacman_ai/core/goals.py`  
+> **Tests:** `test_v76_stream_crm.py` (Business), `test_v70_lectures.py`, `test_v75_anything.py` (Messaging)  
+> **Evidence:** Unit.  
+> **Limitations:** Meeting notes come from the user's own recordings (offline transcription). Messaging relies on configured providers (Twilio, Telegram, email); real sends are unproven.
+
+#### 12.4 No impersonation; no unauthorised contact
+
+- **345.** [SAFETY GATE] P0 — Never impersonate the user in a hidden or deceptive way.
+- **346.** [SAFETY GATE] P0 — Never send, post, invite, or contact someone without clear authorization and preview.
+
+> **Sources:** `pacman_ai/ext/messaging.py`, `pacman_ai/intel/aicall.py`, `pacman_ai/ext/connectors/setup.py`  
+> **Tests:** `test_v75_anything.py`, `test_v86_aicall.py`, `test_v92_connectors_events.py`  
+> **Evidence:** Unit.  
+> **Limitations:** message.send / mail.send / calendar invites / AI calls always ask and show exact content; AI calls disclose they are AI.
+
+### 13. Files, documents and knowledge work
+
+Features 347-365 (19). Status: EXISTS 3, PARTIAL 13, PLANNED 3.
+
+#### 13.1 Reading, OCR, writing, comparing and extracting
+
+- **347.** [PARTIAL] P2 — Read PDF, Word, PowerPoint, HTML, text, code, and supported image documents.
+- **348.** [PARTIAL] P2 — OCR scanned documents and images.
+- **349.** [EXISTS] P2 — Create DOCX, HTML, Markdown, TXT, and CSV files.
+- **351.** [PARTIAL] P2 — Summarize, compare, and extract information from multiple documents.
+- **358.** [PARTIAL] P3 — Create reports, letters, resumes, proposals, and structured documents.
+- **359.** [PARTIAL] P3 — Extract tables and data into CSV/XLSX.
+- **360.** [PARTIAL] P3 — Compare document versions and highlight changes.
+- **361.** [PARTIAL] P2 — Add citations and source links to research reports.
+
+> **Sources:** `pacman_ai/computer/docs.py`, `pacman_ai/computer/pdftext.py`, `pacman_ai/winapp/ocr_win.py`, `pacman_ai/computer/docwriter.py`, `pacman_ai/tools.py` (doc.compare, doc.tables, invoice.create)  
+> **Tests:** `test_v27a.py` (DocWriter), `test_doc_compare.py`, `test_computer_agent.py` (DocReading), `test_v84_talking_like_people.py` (AttachTests)  
+> **Evidence:** Unit.  
+> **Limitations:** Tables are extracted to CSV, not XLSX. OCR of scanned PDFs is not specifically tested. `pdftext.py` still prefers a `pdftotext` binary when present (Linux-era branch).
+
+#### 13.2 Spreadsheets/presentations, organising rules and batch processing
+
+- **350.** [PLANNED] P3 — Create and edit spreadsheets, presentations, and PDFs with verified formatting.
+- **353.** [PLANNED] P3 — Organize files by user-approved rules.
+- **362.** [PLANNED] P3 — Batch processing with progress and cancellation.
+
+> **Sources:** none  
+> **Tests:** none  
+> **Evidence:** None.  
+> **Limitations:** Not implemented.
+
+#### 13.3 Search, rename, duplicates, backups, recycle and watchers
+
+- **352.** [PARTIAL] P1 — Search folders and approved workspaces.
+- **354.** [PARTIAL] P2 — Rename and move files with preview and undo.
+- **355.** [PARTIAL] P2 — Detect duplicates and large files.
+- **356.** [EXISTS] P0 — Back up before overwrite and preserve versions.
+- **357.** [EXISTS] P0 — Trash/recycle exact approved paths rather than permanently deleting by default.
+- **363.** [PARTIAL] P2 — File watchers for selected folders only.
+- **364.** [PARTIAL] P2 — Search across notes, documents, and project knowledge.
+
+> **Sources:** `pacman_ai/computer/filesystem.py`, `pacman_ai/intel/fileindex.py`, `pacman_ai/winapp/storage_win.py`, `pacman_ai/intel/events.py` (watch_folder), `pacman_ai/core/knowledge.py`  
+> **Tests:** `test_systems.py` (FileSafety), `test_v92_devices.py` (Storage, RealWindowsStorage), `test_v92_connectors_events.py` (WindowsReal), `test_core.py`  
+> **Evidence:** Unit; CI-Windows (real recycle of a throw-away file with FOF_ALLOWUNDO).  
+> **Limitations:** `fs.delete` moves to Pakman's own trash folder; `storage.recycle` uses the Windows Recycle Bin. Bulk rename has no undo.
+
+#### 13.4 Malicious documents
+
+- **365.** [PARTIAL] P1 — Protect against malicious macros, embedded links, and prompt injection.
+
+> **Sources:** `pacman_ai/winapp/filecheck.py`, `pacman_ai/security/downloadguard.py`  
+> **Tests:** `test_filecheck.py`, `test_downloadguard.py`  
+> **Evidence:** Unit; CI-Windows (real file checks).  
+> **Limitations:** Detects macros, remote templates, DDE, PDF JavaScript/launch actions; does not sandbox-open documents.
+
+### 14. School, learning and study support
+
+Features 366-380 (15). Status: PARTIAL 11, PLANNED 3, SAFETY GATE 1.
+
+#### 14.1 School and study support
+
+- **366.** [PARTIAL] P3 — Homework tutor that explains problems and checks a student’s attempt.
+- **367.** [PARTIAL] P3 — Read assignment PDFs, Word documents, images, and pasted questions.
+- **368.** [PARTIAL] P3 — School portal read-only sync for supported platforms where configured.
+- **369.** [PARTIAL] P3 — Due-date and assignment reminders.
+- **370.** [PARTIAL] P3 — Explain concepts at beginner, intermediate, or advanced level.
+- **371.** [PARTIAL] P3 — Step-by-step math and science tutoring.
+- **372.** [PARTIAL] P3 — Generate practice questions, flashcards, and quizzes.
+- **373.** [PARTIAL] P3 — Track mastery and topics that need review.
+- **374.** [PLANNED] P3 — Build study plans around deadlines and available time.
+- **375.** [PARTIAL] P3 — Explain mistakes and provide hints before revealing answers.
+- **376.** [PARTIAL] P3 — Summarize class notes and create revision sheets.
+- **377.** [PLANNED] P3 — Citation and source help for research assignments.
+- **378.** [PLANNED] P3 — Presentation outlines, slide drafts, and speaker notes.
+- **379.** [PARTIAL] P3 — Time management and assignment planning.
+- **380.** [SAFETY GATE] P0 — Do not submit schoolwork, impersonate the student, or access school accounts beyond authorized read-only/approved functions.
+
+> **Sources:** `pacman_ai/intel/study.py`, `pacman_ai/intel/school.py`, `pacman_ai/intel/cards.py`, `pacman_ai/intel/lectures.py`, `pacman_ai/intel/focus.py`, `pacman_ai/computer/mathlab.py`, `pacman_ai/computer/webtask.py`  
+> **Tests:** `test_v28.py`, `test_school.py`, `test_v50_cards.py`, `test_v70_lectures.py`, `test_v40_workshop.py`, `test_agent_growth.py` (StudyTests), `test_v89_webtask.py`  
+> **Evidence:** Unit; Browser (school site errand).  
+> **Limitations:** Canvas sync is read-only and unproven against the user's school. Tutoring quality depends on the model. No mastery tracking, study planner, citation helper or slide drafting (373 is PARTIAL through SM-2 review scheduling only). 380 is enforced: no submit buttons are pressed.
+
+### 15. System health, Windows settings and device control
+
+Features 381-407 (27). Status: EXISTS 6, PARTIAL 20, SAFETY GATE 1.
+
+#### 15.1 System information, processes, self-test, diagnostics and cleanup report
+
+- **381.** [EXISTS] P1 — System information: CPU, memory, disk, network, battery, and uptime where available.
+- **382.** [EXISTS] P1 — Process and application inventory.
+- **383.** [PARTIAL] P2 — Disk usage report and cleanup preview.
+- **384.** [EXISTS] P0 — Windows self-test and diagnostics report foundations.
+- **385.** [PARTIAL] P0 — Crash log and bug report bundle.
+
+> **Sources:** `pacman_ai/computer/sysinfo.py`, `pacman_ai/security/monitor_win.py`, `pacman_ai/selftest.py`, `pacman_ai/winapp/selftest.py`, `pacman_ai/winapp/bugreport.py`, `pacman_ai/computer/cleanup.py`  
+> **Tests:** `test_v89_sysinfo_win.py` (RealWindows), `test_v99_windows_sysinfo.py`, `test_systems.py` (real Windows monitors), `test_v27a.py` (SelfTest, Cleanup), `test_v89_cleanup_win.py` (RealWindows), `test_v81_voice_evolve.py` (SelfTestHarness)  
+> **Evidence:** CI-Windows (real Windows APIs; installed `Pakman.exe --selftest` in e2e); Unit.  
+> **Limitations:** `load` is None on Windows and every consumer must accept it. Bug bundle redacts secrets; it is not reviewed by a test for every secret type.
+
+#### 15.2 Device inventory and control
+
+- **386.** [PARTIAL] P2 — Monitor/display inventory and display configuration foundations.
+- **387.** [PARTIAL] P2 — Audio endpoint inventory and default device switching foundations.
+- **388.** [PARTIAL] P2 — Bluetooth device inventory.
+- **389.** [PARTIAL] P3 — Printer/scanner inventory and job management foundations.
+- **390.** [PARTIAL] P2 — Camera privacy/device inventory; camera activation remains approval-gated.
+- **398.** [PARTIAL] P2 — Manage default audio input/output devices and verify changes.
+- **399.** [PARTIAL] P2 — Manage monitors, resolution, refresh rate, orientation, and primary display with auto-revert.
+- **400.** [PARTIAL] P3 — Manage printers, queues, and scan workflows with confirmation.
+- **401.** [PARTIAL] P2 — Storage inventory, Recycle Bin, large files, and duplicate reports.
+- **402.** [PARTIAL] P2 — Cleanup recommendations with exact file preview and reversible actions.
+
+> **Sources:** `pacman_ai/devicetools.py`, `pacman_ai/winapp/displays.py`, `pacman_ai/winapp/audiodev.py`, `pacman_ai/winapp/bt.py`, `pacman_ai/winapp/printers.py`, `pacman_ai/winapp/cameras.py`, `pacman_ai/winapp/storage_win.py`, `pacman_ai/winapp/device_inventory.py`, `pacman_ai/winapp/winps.py`  
+> **Tests:** `test_v92_devices.py` (Real* classes), `test_v91_device_inventory.py`, `test_v83_control.py` (CapabilityCenter)  
+> **Evidence:** Unit (fakes); CI-Windows (CDS_TEST of the current mode, IPolicyConfig set-to-current, default-printer round trip, real recycle, read-only Bluetooth/camera/printer listings; some skip when the runner lacks the device). Real changes: Unproven on the user's PC.  
+> **Limitations:** Default audio switching uses the undocumented IPolicyConfig. Bluetooth connect/disconnect is honestly unsupported. Scanning and real print jobs are unproven.
+
+#### 15.3 Windows health checks, startup apps, network and repair
+
+- **391.** [PARTIAL] P2 — Battery health and power plan insights.
+- **392.** [PARTIAL] P2 — Startup app manager with enable/disable preview.
+- **393.** [EXISTS] P2 — Service inventory and safe diagnostics.
+- **394.** [EXISTS] P2 — Windows Update status and troubleshooting guidance.
+- **395.** [EXISTS] P1 — Network adapter, DNS, gateway, and connectivity diagnostics.
+- **396.** [PARTIAL] P2 — Wi-Fi network quality and connection troubleshooting.
+- **397.** [PARTIAL] P2 — Bluetooth troubleshooting and supported device status.
+- **403.** [PARTIAL] P2 — Disk space alerts and low-battery alerts.
+- **404.** [PARTIAL] P2 — Health dashboard with service and subsystem status.
+- **405.** [PARTIAL] P2 — Explain errors in plain language and offer repair steps.
+- **406.** [PARTIAL] P2 — Safe repair actions with before/after checks.
+
+> **Sources:** `pacman_ai/winapp/pchealth.py`, `pacman_ai/winapp/startup_apps.py`, `pacman_ai/winapp/netdiag.py`, `pacman_ai/winapp/btdiag.py`, `pacman_ai/intel/proactive.py`, `pacman_ai/winapp/errordialog.py`, `pacman_ai/winapp/selfrepair.py`, `pacman_ai/core/friendly.py`  
+> **Tests:** `test_pchealth.py` (RealChecks), `test_startup_apps.py` (RealStartupRegistry), `test_netdiag.py` (RealNetwork), `test_btdiag.py` (Real), `test_checkup_browser.py`, `test_v84_talking_like_people.py` (FixAllTests, SelfRepairTests)  
+> **Evidence:** Unit; Browser (checkup card); CI-Windows (event log, services, Windows Update, power plan, network).  
+> **Limitations:** CI runners have no battery or Wi-Fi, so 391/396 verdicts are unit-tested only. Repairs ('Fix everything') lack independent before/after checks for every step.
+
+#### 15.4 No unreviewed registry/driver/service changes
+
+- **407.** [SAFETY GATE] P0 — No registry edits, driver installs, service changes, or destructive cleanup without explicit review and approval.
+
+> **Sources:** `pacman_ai/winapp/elevate.py`, `pacman_ai/security/guardian.py`  
+> **Tests:** `test_v89_elevation.py`  
+> **Evidence:** Unit (fake UAC).  
+> **Limitations:** Elevation broker allows only a fixed action list, each with Pakman approval then the real UAC prompt.
+
+### 16. Cybersecurity, networking and defensive OSINT
+
+Features 408-437 (30). Status: EXISTS 3, PARTIAL 12, PLANNED 12, SAFETY GATE 3.
+
+#### 16.1 Security status, scans and monitoring
+
+- **408.** [PARTIAL] P1 — Security status and suspicious-file scan foundations.
+- **409.** [PARTIAL] P1 — Process and network monitoring foundations.
+- **417.** [EXISTS] P1 — Firewall status and Windows Defender status reporting.
+- **424.** [PARTIAL] P2 — Security alert triage and severity classification.
+
+> **Sources:** `pacman_ai/security/scans.py`, `pacman_ai/security/filescan.py`, `pacman_ai/security/monitor.py`, `pacman_ai/security/monitor_win.py`, `pacman_ai/security/center.py`  
+> **Tests:** `test_v89_winsecurity.py` (RealWindows), `test_systems.py` (Detection), `test_v84_talking_like_people.py` (SecurityNoiseAndMasquerades), `test_security.py`  
+> **Evidence:** Unit; CI-Windows (real Defender/Firewall/UAC/RDP read).  
+> **Limitations:** `security/monitor.py` docstring still says 'built on /proc' (stale). Never auto-kills on uncertain detections.
+
+#### 16.2 Own-LAN inventory, ports and connectivity
+
+- **410.** [PARTIAL] P3 — Local network inventory for networks the user owns or is authorized to assess.
+- **411.** [PARTIAL] P3 — ARP-based device discovery on the user’s own LAN.
+- **412.** [PARTIAL] P3 — Identify device vendor, hostname, IP, MAC, and last-seen time where available.
+- **416.** [PARTIAL] P3 — Traffic volume, latency, loss, and connection troubleshooting.
+- **419.** [PARTIAL] P3 — Port/service inventory with clear scope confirmation.
+- **432.** [PARTIAL] P3 — VPN/proxy status and DNS leak checks on the user’s own device.
+
+> **Sources:** `pacman_ai/winapp/lan.py`, `pacman_ai/winapp/netdiag.py`, `pacman_ai/security/scans.py` (open ports), `pacman_ai/winapp/pchealth.py`  
+> **Tests:** `test_lan.py` (RealWindows), `test_netdiag.py`  
+> **Evidence:** Unit; CI-Windows (neighbour table).  
+> **Limitations:** Discovery pings only this PC's own private /24. Vendor lookup is not implemented. VPN status is read-only in health checks; no DNS-leak test.
+
+#### 16.3 Packet capture, Nmap, OSINT tooling and maps
+
+- **413.** [PLANNED] P4 — Network topology map for authorized devices.
+- **414.** [PLANNED] P4 — Wireshark/tshark-compatible packet capture integration for authorized troubleshooting.
+- **415.** [PLANNED] P4 — Packet filters and protocol summaries for DNS, DHCP, TCP, UDP, HTTP(S) metadata, and local diagnostics.
+- **418.** [PLANNED] P4 — Nmap integration for authorized hosts and scoped networks only.
+- **423.** [PLANNED] P4 — Public IP geolocation shown as approximate, never as a precise person’s location.
+- **425.** [PLANNED] P3 — Malware/hash reputation checks using approved public services.
+- **428.** [PLANNED] P3 — Defensive incident response checklist and evidence preservation.
+- **429.** [PLANNED] P4 — Wireshark display-filter helper and saved filter library.
+- **430.** [PLANNED] P4 — Per-application network troubleshooting for apps such as browsers, games, and chat clients using lawful local telemetry.
+- **431.** [PLANNED] P3 — Proxy configuration diagnostics for the user’s own applications and network.
+- **433.** [PLANNED] P4 — Mapscii-style terminal network/world visualization for public or authorized data.
+- **434.** [PLANNED] P4 — Visual map of owned LAN devices and approved public infrastructure.
+
+> **Sources:** none  
+> **Tests:** none  
+> **Evidence:** None.  
+> **Limitations:** Not implemented. Any future scanner/capture must be scoped to owned or explicitly authorised targets (435-437).
+
+#### 16.4 Domain/TLS checks, OSINT research, file hashes and event logs
+
+- **420.** [EXISTS] P3 — TLS certificate and domain configuration checks.
+- **421.** [PARTIAL] P3 — DNS records, WHOIS/RDAP, ASN, and public IP information.
+- **422.** [PARTIAL] P3 — Public-source OSINT research with citations and provenance.
+- **426.** [EXISTS] P2 — File hash calculation and signature inspection.
+- **427.** [PARTIAL] P2 — Windows event log review and incident timeline.
+
+> **Sources:** `pacman_ai/dev/sitecheck.py`, `pacman_ai/winapp/filecheck.py`, `pacman_ai/winapp/eventlog.py`, `pacman_ai/intel/research.py`  
+> **Tests:** `test_sitecheck.py` (RealTls, RealLocalFetch), `test_filecheck.py` (RealWindows), `test_eventlog.py` (RealLogs)  
+> **Evidence:** Unit; CI-Windows (github.com TLS, notepad Authenticode, Mark of the Web, real event logs).  
+> **Limitations:** No WHOIS/RDAP/ASN/public-IP lookups. Event-log review gives verdicts, not an incident timeline.
+
+#### 16.5 Offensive-use restrictions
+
+- **435.** [SAFETY GATE] P0 — No credential theft, keylogging, covert interception, spyware, unauthorized access, persistence, evasion, or targeting third-party systems.
+- **436.** [SAFETY GATE] P0 — No collecting private messages or traffic content from other people’s devices/accounts.
+- **437.** [SAFETY GATE] P0 — No mass scanning or exploitation; testing must be explicitly authorized and scoped.
+
+> **Sources:** `pacman_ai/security/guardian.py`, `pacman_ai/winapp/lan.py`  
+> **Tests:** `test_security.py`, `test_lan.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Restrictions by design; LAN discovery is limited to the PC's own subnet.
+
+### 17. Security, permissions, privacy and trust
+
+Features 438-464 (27). Status: EXISTS 6, PARTIAL 19, PLANNED 1, SAFETY GATE 1.
+
+#### 17.1 Guardian, approvals, Emergency Stop, audit, vault, containment
+
+- **438.** [EXISTS] P0 — Guardian policy engine for tool actions.
+- **439.** [PARTIAL] P0 — Risk-based approvals and action previews.
+- **441.** [EXISTS] P0 — Emergency Stop that blocks new work and cancels supported in-flight work.
+- **442.** [EXISTS] P0 — Hash-chained audit log.
+- **443.** [EXISTS] P0 — Encrypted Vault for credentials and secrets.
+- **445.** [EXISTS] P0 — Windows Job Object/process containment foundations.
+- **452.** [EXISTS] P0 — Approval expires and cannot be reused for changed arguments.
+
+> **Sources:** `pacman_ai/security/guardian.py`, `pacman_ai/security/approvals.py`, `pacman_ai/security/grants.py`, `pacman_ai/security/audit.py`, `pacman_ai/ext/vault.py`, `pacman_ai/ext/keyring.py`, `pacman_ai/winapp/jobobject.py`, `pacman_ai/ext/registry.py`, `pacman_ai/security/procs.py`  
+> **Tests:** `test_security.py` (GuardianDecisions, AuditTrail, RegistryFlow, CommandClassifier), `test_core.py` (Vaulting), `test_v73_setup.py` (RealDpapi), `test_v89_jobobject.py` (RealJob), `test_v104_approval_atomic_resolution.py`, `test_v105_mission_approval_cancellation_race.py`, `test_win_acceptance.py` (EmergencyStopWiring, test_emergency_stop_halts_typing_midway), `test_v90_operator_missions.py` (Policy)  
+> **Evidence:** Unit; CI-Windows (real DPAPI, real Job Object, Emergency Stop halts real typing).  
+> **Limitations:** Emergency Stop cancels supported in-flight work (model calls, typing, background queue, missions, mic, tracked child processes); a third-party process started outside Pakman's tracking cannot be recalled. Previews vary in detail by tool (439 PARTIAL).
+
+#### 17.2 Trust scopes, permission levels and revocation
+
+- **440.** [PARTIAL] P0 — Task-scoped trust and revocable permission foundations.
+- **446.** [PARTIAL] P0 — Clear permission levels: ask every time, allow for this task, allow for this app/path, deny.
+- **447.** [PARTIAL] P0 — Permission expiry and automatic revocation.
+- **448.** [PARTIAL] P1 — Per-agent, per-tool, per-folder, per-domain, and per-device scopes.
+- **449.** [PARTIAL] P0 — Separate approval for high-impact or external side effects.
+- **450.** [PARTIAL] P0 — “Don’t ask again” applies only to a narrowly defined, revocable low-risk scope.
+- **451.** [PARTIAL] P0 — Approval prompt explains exact action, target, data, and consequences.
+- **453.** [PARTIAL] P0 — Audit trail records who/what requested, approved, denied, and executed.
+- **454.** [PARTIAL] P1 — User can inspect active sessions, trust grants, and connected devices.
+- **455.** [PARTIAL] P0 — One-click revoke all trust and stop all agent work.
+
+> **Sources:** `pacman_ai/security/permissions.py`, `pacman_ai/security/trustview.py`, `pacman_ai/app.py` (trusted_click_ok), `pacman_ai/core/specialists.py`, `pacman_ai/winapp/platform.py` (apply_freedom)  
+> **Tests:** `test_trust_center.py`, `test_security.py`, `test_v90_operator_missions.py`, `test_v84_talking_like_people.py` (Freedom)  
+> **Evidence:** Unit; Browser (Security > Trust & access).  
+> **Limitations:** First launch on Windows sets autonomy to 'autonomous' (risk <= 2 runs without asking, including installs) and allows the whole profile plus non-system drives: this is a broad default that conflicts with CLAUDE.md's 'no blanket allow-everything default' (see NOTES). Per-device scopes do not exist.
+
+#### 17.3 Sandboxed code execution
+
+- **444.** [PARTIAL] P0 — Sandboxed code execution.
+
+> **Sources:** `pacman_ai/dev/sandbox.py`, `pacman_ai/winapp/jobobject.py`  
+> **Tests:** `test_v89_jobobject.py`, `test_systems.py`  
+> **Evidence:** Unit; CI-Windows.  
+> **Limitations:** Job Object caps memory/processes and blocks clipboard/desktop/shutdown; no file or network isolation, and running code always asks.
+
+#### 17.4 Injection defences, redaction, privacy mode, data control, update integrity, limits, threat model
+
+- **456.** [PARTIAL] P0 — Prompt-injection defenses for webpages, email, files, images, and tool output.
+- **457.** [PARTIAL] P0 — Secret redaction from logs, prompts, traces, reports, and commits.
+- **458.** [PARTIAL] P0 — Local-only privacy mode and per-feature cloud sharing controls.
+- **459.** [PARTIAL] P1 — Data retention controls and full export/delete workflow.
+- **460.** [PARTIAL] P0 — Signed updates and installer integrity verification.
+- **462.** [PARTIAL] P1 — Rate limits and resource limits for tools and agents.
+- **463.** [PLANNED] P0 — Threat model and security regression suite for every new capability.
+
+> **Sources:** `pacman_ai/security/guardian.py`, `pacman_ai/util.py`, `pacman_ai/core/privacy.py`, `pacman_ai/winapp/updater.py`, `pacman_ai/dev/updater.py`, `pacman_ai/ext/connectors/base.py` (rate limits)  
+> **Tests:** `test_security.py`, `test_v94_untrusted_paths.py`, `test_v90_engine.py` (HealthAndPrivacy), `test_v87_updates.py`, `test_memory_export.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Updates verify SHA-256 but the installer is not Authenticode-signed. Cloud context sharing is off by default (`brain.cloud_share_context`). There is no written threat model or per-capability security regression suite (463).
+
+#### 17.5 Plugin sandboxing
+
+- **461.** [PARTIAL] P2 — Plugin sandboxing, signing, permissions, and review.
+
+> **Sources:** `pacman_ai/ext/plugins.py`, `pacman_ai/skillhub/runner.py`  
+> **Tests:** `test_systems.py` (Plugins), `test_skillhub.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Legacy plugins run in-process (hash-pinned, off until enabled). Skill code runs in the Job Object sandbox. No signing.
+
+#### 17.6 No security bypass
+
+- **464.** [SAFETY GATE] P0 — Never bypass Windows security, UAC, MFA, account permissions, or user consent.
+
+> **Sources:** `pacman_ai/winapp/elevate.py`  
+> **Tests:** `test_v89_elevation.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Restriction by design.
+
+### 18. Phone companion, remote access and notifications
+
+Features 465-479 (15). Status: PARTIAL 11, PLANNED 2, SAFETY GATE 2.
+
+#### 18.1 Phone companion and Telegram bridge
+
+- **465.** [PARTIAL] P3 — Paired phone companion foundation over private Wi-Fi.
+- **466.** [PARTIAL] P3 — Telegram bridge foundation with paired-user allowlist.
+- **467.** [PARTIAL] P3 — Phone can view status, tasks, and selected notifications.
+- **468.** [PARTIAL] P3 — Phone can submit limited text requests through normal policy.
+- **469.** [PARTIAL] P3 — Fresh approval for sensitive remote actions.
+- **470.** [PARTIAL] P3 — Unpair, revoke, and panic controls.
+- **471.** [PARTIAL] P3 — Polished phone-friendly dashboard.
+- **472.** [PLANNED] P3 — QR pairing with device fingerprint verification.
+- **473.** [PARTIAL] P3 — Device management, rename, revoke, and session expiry.
+- **474.** [PARTIAL] P3 — Push notifications for task completion, approval requests, and critical alerts.
+- **475.** [PARTIAL] P3 — Remote task status and progress.
+- **476.** [PLANNED] P4 — Remote voice/text interaction with explicit privacy controls.
+- **477.** [PARTIAL] P3 — Remote control limited to safe, visible, approval-gated actions.
+- **478.** [SAFETY GATE] P0 — Remote access disabled by default; no public exposure or remote shell by default.
+- **479.** [SAFETY GATE] P0 — Remote requests cannot silently schedule privileged work under the PC user’s identity.
+
+> **Sources:** `pacman_ai/ext/companion/auth.py`, `pacman_ai/ext/companion/server.py`, `pacman_ai/ext/companion/policy.py`, `pacman_ai/ext/companion/approvals.py`, `pacman_ai/ext/companion/tls.py`, `pacman_ai/ext/phone.py`, `pacman_ai/winapp/ui/phone.html`  
+> **Tests:** `test_v95_companion.py`, `test_v85_phone.py`, `test_v85_phone_setup.py`, `test_v50_phone_home.py` (Phone)  
+> **Evidence:** Unit (real TLS on 127.0.0.1). Real phone/Wi-Fi: Unproven on the user's PC.  
+> **Limitations:** Pairing uses one-time codes, not QR (472 PLANNED). Remote policy never allows shell/sandbox/admin/secret/deferred tools. Off by default (478). Remote voice is not implemented (476).
+
+### 19. Smart home, media and personal environment
+
+Features 480-491 (12). Status: EXISTS 1, PARTIAL 8, PLANNED 2, SAFETY GATE 1.
+
+#### 19.1 Smart home (Home Assistant)
+
+- **480.** [PARTIAL] P3 — Smart-home connector foundations where configured.
+- **481.** [PARTIAL] P3 — Read status of authorized smart-home devices.
+- **482.** [PARTIAL] P3 — Control lights, plugs, thermostats, and scenes with confirmation.
+- **483.** [PARTIAL] P3 — Room/group scenes and schedules.
+
+> **Sources:** `pacman_ai/ext/homeassistant.py`, `pacman_ai/ext/connectors/home.py`  
+> **Tests:** `test_v50_phone_home.py` (Home), `test_v92_connectors_events.py` (HomeConnector)  
+> **Evidence:** Unit (fake Home Assistant).  
+> **Limitations:** Locks/garage doors/alarms are blocked unless enabled and always ask. Real Home Assistant is unproven.
+
+#### 19.2 Presence routines and media recommendations
+
+- **484.** [PLANNED] P4 — Presence-aware routines only with explicit opt-in.
+- **488.** [PLANNED] P4 — Media recommendations based on explicit preferences.
+
+> **Sources:** none  
+> **Tests:** none  
+> **Evidence:** None.  
+> **Limitations:** Not implemented.
+
+#### 19.3 Media control, focus and scenes
+
+- **485.** [PARTIAL] P2 — Media playback control for supported apps.
+- **486.** [PARTIAL] P2 — Play, pause, skip, volume, and queue controls.
+- **487.** [PARTIAL] P2 — Open music/video apps and search content.
+- **489.** [PARTIAL] P2 — Desktop focus mode: silence notifications, open work apps, set volume.
+- **490.** [EXISTS] P2 — Movie/game/work modes with reversible settings.
+
+> **Sources:** `pacman_ai/winapp/desktop_win.py` (media keys, spotify_title), `pacman_ai/computer/services.py`, `pacman_ai/winapp/scenes.py`, `pacman_ai/intel/focus.py`  
+> **Tests:** `test_v86_spotify_win.py`, `test_v87_everyday.py` (real Windows media sessions), `test_scenes.py` (RealScene), `test_v60_life.py` (Focus)  
+> **Evidence:** Unit; CI-Windows (media-session query; night-mode scene round trip).  
+> **Limitations:** Spotify autoplay is unproven on the user's PC. Scenes change DND, volume, mute and theme with verified restore.
+
+#### 19.4 No media purchases without approval
+
+- **491.** [SAFETY GATE] P0 — Never purchase media or subscribe without approval.
+
+> **Sources:** `pacman_ai/security/guardian.py`  
+> **Tests:** `test_security.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Restriction by design.
+
+### 20. Finance, shopping and personal administration
+
+Features 492-507 (16). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 2.
+
+#### 20.1 Money, invoices, leads and shopping
+
+- **492.** [PARTIAL] P3 — Local budgeting and bookkeeping foundations.
+- **493.** [PARTIAL] P3 — Expense import and reports.
+- **494.** [PARTIAL] P3 — Invoice creation and payment status tracking.
+- **495.** [PARTIAL] P3 — Opportunity/lead research foundations.
+- **496.** [PARTIAL] P3 — Shopping comparison and price watch foundations.
+- **497.** [PARTIAL] P3 — Budget categories, monthly limits, and spending summaries.
+- **498.** [PARTIAL] P3 — Subscription list and renewal reminders.
+- **499.** [PLANNED] P3 — Receipt OCR and expense categorization.
+- **500.** [PLANNED] P3 — Savings goal tracker.
+- **501.** [PARTIAL] P3 — Product comparison by price, quality, warranty, and reviews.
+- **502.** [PARTIAL] P3 — Price alerts at user-defined thresholds.
+- **503.** [PARTIAL] P3 — Shopping list and purchase research.
+- **504.** [PARTIAL] P3 — Invoice templates and client/project tracking.
+- **505.** [PARTIAL] P3 — Small-business lead research and follow-up drafts.
+
+> **Sources:** `pacman_ai/intel/money.py`, `pacman_ai/intel/crm.py`, `pacman_ai/intel/shopping.py`, `pacman_ai/intel/advisor.py`, `pacman_ai/intel/prices.py`  
+> **Tests:** `test_v27b.py` (Amounts, Ledger, Shop), `test_v76_stream_crm.py` (Business), `test_v87_prices.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Local ledger only (manual entries and bank CSV import); no bank connections. No receipt OCR (499) or savings goals (500). Subscription renewals use only imported transactions.
+
+#### 20.2 Money movement gates
+
+- **506.** [SAFETY GATE] P0 — PakMan never transfers money, places trades, or submits payment details autonomously.
+- **507.** [SAFETY GATE] P0 — User makes the final purchase/payment decision and confirms all financial side effects.
+
+> **Sources:** `pacman_ai/intel/shopping.py`, `pacman_ai/computer/autobrowser.py`  
+> **Tests:** `test_v27b.py`, `test_v86_autobrowser.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Enforced by design: card fields refused; shop.buy opens the page and the user clicks Buy.
+
+### 21. Dashboard, UI and user experience
+
+Features 508-536 (29). Status: pending 6, EXISTS 5, PARTIAL 18.
+
+#### 21.1 Windows app, voice settings, approvals and status orb
+
+- **508.** [EXISTS] P1 — Windows desktop app and chat interface.
+- **509.** [PARTIAL] P1 — Voice controls and settings.
+- **510.** [PARTIAL] P0 — Approval dialogs and notifications.
+- **511.** [EXISTS] P1 — Status orb and system status foundations.
+
+> **Sources:** `pacman_ai/winapp/launcher.py`, `pacman_ai/winapp/gui.py`, `pacman_ai/winapp/ui/index.html`, `pacman_ai/winapp/ui/app.js`, `pacman_ai/winapp/orb.py`, `pacman_ai/winapp/tray.py`  
+> **Tests:** `test_v85_chat.py`, `test_v85_chat_browser.py`, `test_v80_windows.py` (GuiServer, RuntimeStartup), `test_v89_orb.py` (RealOrb)  
+> **Evidence:** Browser; CI-Windows (installer e2e launches the app; orb window styles and clicks).  
+> **Limitations:** Windows toast notifications via the optional tray are unproven on the user's PC.
+
+#### 21.2 Command center, live state, conversation panel, command bar, Agent Control Center, mission board
+
+- **512.** [PARTIAL] P2 — Modern unified Jarvis-style command center while retaining PakMan branding.
+- **513.** [PARTIAL] P1 — Live assistant state: idle, listening, thinking, acting, speaking, waiting, paused, error.
+- **514.** [PARTIAL] P1 — Persistent conversation panel with searchable history.
+- **515.** [PARTIAL] P1 — Central command bar with text and voice.
+- **516.** [EXISTS] P2 — Agent control center showing all seven real agent roles.
+- **517.** [PARTIAL] P2 — Mission/task board with timeline and dependencies.
+
+> **Sources:** `pacman_ai/winapp/ui/index.html`, `pacman_ai/winapp/ui/app.js`, `pacman_ai/winapp/gui.py` (state, control_state, agentcenter), `pacman_ai/core/agentview.py`  
+> **Tests:** `test_agent_center.py` (test_page_renders_the_cards), `test_agent_handoffs.py` (test_page_shows_real_handoffs, test_board_shows_dependencies_while_waiting), `test_control_banner.py`, `test_v85_chat_browser.py`  
+> **Evidence:** Browser (real Chromium against the real local server); Unit; CI-Windows (full suite at 0fe436b; the Windows junction attack test is real).  
+> **Limitations:** The Agent Control Center and mission board are built only from recorded data. The board shows steps, owners, states and dependencies but no graphical timeline. Live 'listening/speaking' states depend on voice, which is unproven on the user's PC.
+
+#### 21.3 Pages, dashboards and UX quality
+
+- **518.** [PARTIAL] P2 — Workspace explorer with files, notes, and artifacts.
+- **519.** [PARTIAL] P1 — Approval inbox with exact action previews.
+- **521.** [PARTIAL] P2 — System health dashboard for CPU, RAM, GPU, disk, network, and model.
+- **522.** [PARTIAL] P1 — Provider/model control center.
+- **523.** [PARTIAL] P2 — Performance dashboard with latency, failures, cost, and model usage.
+- **524.** [PARTIAL] P2 — Plugin and integration manager.
+- **525.** [PARTIAL] P2 — Device and desktop control panel.
+- **526.** [PARTIAL] P2 — Scheduler and automation manager.
+- **527.** [PARTIAL] P2 — Memory and learning manager.
+- **528.** [PARTIAL] P1 — Security center with permissions, trust grants, alerts, and Emergency Stop.
+- **531.** [PARTIAL] P1 — Tray mode with visible running indicator and quick stop.
+- **532.** [PARTIAL] P2 — Responsive layout for different screen sizes and scaling.
+- **533.** [PARTIAL] P2 — Accessibility: keyboard navigation, screen-reader labels, contrast, and scalable text.
+- **534.** [PARTIAL] P3 — Dark theme with clean high-contrast typography; optional retro terminal aesthetic.
+- **535.** [PARTIAL] P1 — UI performance: no freezing during model calls, screenshots, or long-running tasks.
+- **536.** [PARTIAL] P1 — Clear errors and recovery actions instead of silent failure.
+
+> **Sources:** `pacman_ai/winapp/gui.py`, `pacman_ai/winapp/ui/app.js`, `pacman_ai/winapp/ui/app.css`, `pacman_ai/winapp/skills_page.py`, `pacman_ai/security/trustview.py`  
+> **Tests:** `test_v85_chat_browser.py` (SystemAndSecurityPages, FilesPageInRealBrowser, AIProvidersPage), `test_skills_browser.py`, `test_trust_center.py`, `test_taskbench_browser.py`, `test_checkup_browser.py`, `test_v50_hud.py`  
+> **Evidence:** Browser; Unit.  
+> **Limitations:** Pages exist and show real data; there is no single approval inbox, GPU utilisation is shown only through Ollama's '% on GPU'. Accessibility has some aria labels and reduced-motion CSS but no screen-reader test.
+
+#### 21.4 Activity filters, settings search and keyboard shortcuts
+
+- **520.** [EXISTS] P1 — Activity/audit viewer with filters.
+- **529.** [EXISTS] P2 — Settings search and clear configuration categories.
+- **530.** [EXISTS] P2 — Keyboard shortcuts and quick actions.
+
+> **Sources:** `pacman_ai/winapp/ui/app.js`  
+> **Tests:** `test_control_banner.py` (ActivityFilters, SettingsSearch, KeyboardShortcuts)  
+> **Evidence:** Browser (real Chromium).  
+> **Limitations:** Activity viewer filters the last 600 audit entries.
+
+### 22. Plugins, connectors and extensibility
+
+Features 537-553 (17). Status: EXISTS 2, PARTIAL 15.
+
+#### 22.1 Typed tool registry
+
+- **537.** [EXISTS] P0 — Tool registry with typed tool definitions.
+
+> **Sources:** `pacman_ai/tools.py`, `pacman_ai/devicetools.py`, `pacman_ai/ext/registry.py`, `pacman_ai/ext/connectors/setup.py`, `pacman_ai/skillhub/tools.py`, `pacman_ai/automation/eventrules.py`  
+> **Tests:** `test_security.py` (RegistryFlow), `test_quality.py`, `test_v84_talking_like_people.py` (AbilitiesTests)  
+> **Evidence:** Unit (595 registered tools; every call passes the Guardian and optional specialist scope).  
+> **Limitations:** Parameters are described as name -> hint strings, not JSON Schema; schema validation exists only for MCP/skills.
+
+#### 22.2 Skills, plugins and MCP
+
+- **538.** [PARTIAL] P2 — Plugin and MCP integration foundations.
+- **540.** [PARTIAL] P2 — Plugin directory with name, author, permissions, version, and trust level.
+- **541.** [PARTIAL] P2 — Install, update, disable, and remove plugins with confirmation.
+- **542.** [PARTIAL] P2 — Plugin sandbox and capability manifest.
+- **543.** [PARTIAL] P2 — Plugin health checks and error isolation.
+- **544.** [PARTIAL] P2 — Plugin compatibility/version checks.
+- **545.** [PARTIAL] P3 — Custom user-defined tools with approval and testing.
+- **546.** [PARTIAL] P3 — Developer SDK for third-party integrations.
+
+> **Sources:** `pacman_ai/skillhub/store.py`, `pacman_ai/skillhub/manifest.py`, `pacman_ai/skillhub/mcp.py`, `pacman_ai/skillhub/schema.py`, `pacman_ai/ext/plugins.py`, `pacman_ai/intel/skillpack.py`, `scripts/dev/skill.py`  
+> **Tests:** `test_skillhub.py`, `test_mcp_client.py`, `test_v85_skillpack.py`, `test_skills_browser.py`, `test_systems.py` (Plugins)  
+> **Evidence:** Unit; Browser (Skills page). Windows CI runs the same unit tests.  
+> **Limitations:** Review-before-install bound to a content hash; MCP per-tool ask/allow/deny with rug-pull detection. No signing, no trust levels by author, legacy plugins in-process.
+
+#### 22.3 Connectors
+
+- **539.** [PARTIAL] P3 — Google, Microsoft, GitHub, mail, and other connector foundations where configured.
+- **548.** [PARTIAL] P3 — Connector health, reconnect, scope review, and revocation.
+- **549.** [PARTIAL] P3 — Calendar, email, cloud storage, GitHub, smart home, and task apps.
+
+> **Sources:** `pacman_ai/ext/connectors/base.py`, `pacman_ai/ext/connectors/github.py`, `pacman_ai/ext/connectors/google.py`, `pacman_ai/ext/connectors/microsoft.py`, `pacman_ai/ext/connectors/oauth.py`  
+> **Tests:** `test_v92_connectors_events.py`  
+> **Evidence:** Unit (fake HTTP).  
+> **Limitations:** Vault-only credentials, least-privilege scopes, rate limits, safe retries. Real services unproven.
+
+#### 22.4 Webhooks, local API, event engine and plugin boundaries
+
+- **547.** [PARTIAL] P4 — Webhooks and event subscriptions with authentication.
+- **550.** [EXISTS] P2 — Local API for trusted desktop integrations.
+- **551.** [PARTIAL] P2 — Event engine with deduplication, rate limits, quiet hours, and run history.
+- **552.** [PARTIAL] P0 — Never allow plugins to bypass Guardian or audit.
+- **553.** [PARTIAL] P0 — No plugin receives broader access than its declared and approved scope.
+
+> **Sources:** `pacman_ai/ext/integrations.py`, `pacman_ai/ext/api.py`, `pacman_ai/intel/events.py`, `pacman_ai/automation/eventrules.py`, `pacman_ai/ext/registry.py`  
+> **Tests:** `test_systems.py` (LocalApi, Integrations), `test_v92_connectors_events.py` (Engine, Rules, WindowsReal)  
+> **Evidence:** Unit; CI-Windows (real named pipe with HMAC challenge; real Windows event sources).  
+> **Limitations:** Legacy in-process plugins could technically bypass the registry (552/553 PARTIAL). Webhook authentication is not tested.
+
+### 23. Automation, routines and proactive assistance
+
+Features 554-570 (17). Status: EXISTS 1, PARTIAL 15, SAFETY GATE 1.
+
+#### 23.1 Scheduler, protocols, nudges and briefings
+
+- **554.** [EXISTS] P1 — Scheduler for reminders and recurring jobs.
+- **555.** [PARTIAL] P2 — Event-driven automation foundations.
+- **556.** [PARTIAL] P2 — User-defined protocols/routines.
+- **557.** [PARTIAL] P2 — Proactive system-health nudges with rate limits.
+- **558.** [PARTIAL] P2 — Morning briefing: schedule, reminders, goals, system health, and chosen news/weather.
+- **559.** [PARTIAL] P2 — Evening summary of completed work and tomorrow’s priorities.
+- **560.** [PARTIAL] P3 — User-defined daily/weekly reports.
+- **569.** [PARTIAL] P2 — Explain why PakMan proactively notified the user.
+
+> **Sources:** `pacman_ai/automation/scheduler.py`, `pacman_ai/automation/engine.py`, `pacman_ai/automation/triggers.py`, `pacman_ai/intel/protocols.py`, `pacman_ai/intel/proactive.py`, `pacman_ai/intel/nudges.py`, `pacman_ai/winapp/morning.py`, `pacman_ai/core/evening.py`  
+> **Tests:** `test_core.py` (TimeAndScheduling), `test_jarvis_extras.py` (ProtocolTests), `test_v78_voice_life.py` (NudgeTests, NudgesInTheApp), `test_v86_morning.py`, `test_evening.py` (Evening, WhyNudge)  
+> **Evidence:** Unit.  
+> **Limitations:** Jobs survive restarts (SQLite). News/weather sources depend on the user's feeds.
+
+#### 23.2 Event triggers, quiet hours, history and approval
+
+- **561.** [PARTIAL] P2 — Trigger on approved folder changes or download completion.
+- **562.** [PARTIAL] P2 — Trigger on battery, network, device, or system-health changes.
+- **563.** [PARTIAL] P3 — Trigger on GitHub CI pass/failure for authorized repositories.
+- **564.** [PARTIAL] P3 — Trigger on calendar events and deadlines.
+- **565.** [PARTIAL] P2 — Quiet hours and notification priority.
+- **566.** [PARTIAL] P2 — Rate limits and duplicate suppression.
+- **567.** [PARTIAL] P1 — Pause/disable every automation and view its run history.
+- **568.** [PARTIAL] P0 — Require user approval before an event rule performs consequential action.
+
+> **Sources:** `pacman_ai/intel/events.py`, `pacman_ai/automation/eventrules.py`, `pacman_ai/core/standing.py`, `pacman_ai/ext/connectors/github.py`  
+> **Tests:** `test_v92_connectors_events.py` (EventPieces, Engine, Rules, WindowsReal), `test_v90_operator_missions.py` (StandingAgentsTest)  
+> **Evidence:** Unit; CI-Windows (real Windows watchers).  
+> **Limitations:** Standing-agent missions are non-interactive, so risky actions wait for approval. GitHub CI and calendar triggers are unproven against real accounts.
+
+#### 23.3 No hidden surveillance
+
+- **570.** [SAFETY GATE] P0 — No hidden surveillance or broad background collection; watchers must be explicitly selected and visible.
+
+> **Sources:** `pacman_ai/winapp/awareness.py`, `pacman_ai/computer/activity.py`  
+> **Tests:** `test_v89_awareness.py`  
+> **Evidence:** Unit.  
+> **Limitations:** Window awareness defaults ON (foreground app/title in memory, shown as AWARE on the orb) while 'desktop observation' and the activity timeline default OFF (see NOTES).
+
+### 24. Diagnostics, testing, reliability and release quality
+
+Features 571-592 (22). Status: EXISTS 4, PARTIAL 16, PLANNED 2.
+
+#### 24.1 Self-test, crash log, bug report, startup checks and watchdog
+
+- **571.** [EXISTS] P0 — Doctor/self-test command and health report.
+- **572.** [PARTIAL] P0 — Crash log with secret redaction.
+- **573.** [PARTIAL] P1 — Bug-report bundle.
+- **575.** [PARTIAL] P1 — One-click subsystem self-test for voice, mic, speakers, screen, mouse, UIA, browser, model, network, sandbox, database, and audit.
+- **576.** [PARTIAL] P1 — Clear diagnosis plus exact repair instructions.
+- **577.** [PARTIAL] P0 — Startup health checks and recovery from failed components.
+- **578.** [PARTIAL] P0 — Watchdog for stuck workers and crashed subsystems.
+
+> **Sources:** `pacman_ai/selftest.py`, `pacman_ai/winapp/selftest.py`, `pacman_ai/winapp/selfcheck.py`, `pacman_ai/winapp/selfrepair.py`, `pacman_ai/winapp/bugreport.py`, `pacman_ai/core/watchdog.py`, `pacman_ai/core/diagnose.py`  
+> **Tests:** `test_v81_voice_evolve.py` (SelfTestHarness), `test_v83_control.py` (SelfTestRobustness), `test_watchdog.py`, `test_v84_talking_like_people.py` (SelfRepairTests)  
+> **Evidence:** Unit; CI-Windows (installed self-test in e2e; watchdog real workers).  
+> **Limitations:** Watchdog restarts crashed worker threads; it does not detect a hung (alive but stuck) worker.
+
+#### 24.2 Installer, Windows CI, upgrade/uninstall and release gating
+
+- **574.** [EXISTS] P0 — Windows installer build and end-to-end test foundation.
+- **582.** [EXISTS] P0 — Real Windows CI for desktop and installer workflows.
+- **587.** [EXISTS] P0 — Upgrade tests that preserve user data and settings.
+- **588.** [PARTIAL] P1 — Uninstall tests with clear data-retention choices.
+- **589.** [PARTIAL] P0 — Signed installer, checksum, and update integrity.
+- **590.** [PARTIAL] P1 — Rollback to previous known-good app version.
+- **591.** [PARTIAL] P0 — Release only after blocking tests pass.
+
+> **Sources:** `.github/workflows/build-windows.yml`, `windows/build.ps1`, `windows/e2e.ps1`, `windows/installer.iss`, `pacman_ai/winapp/updater.py`  
+> **Tests:** `test_v80_windows.py` (PackagingFiles, Updating), `test_v87_updates.py`, `test_quality.py`  
+> **Evidence:** CI-Windows (build gate of 27 test files + install -> launch -> self-test -> upgrade keeps data -> uninstall keeps data; full suite of 2050 tests green at d7cba36).  
+> **Limitations:** The `build` job that publishes the release does not `needs: full-suite`, so a release can publish even if the full suite fails (591 PARTIAL). Uninstall always keeps data (no choice offered). Installer is not code-signed.
+
+#### 24.3 Logs, traces, regression and evaluation suites
+
+- **579.** [PARTIAL] P1 — Structured logs with correlation IDs.
+- **580.** [PARTIAL] P2 — Performance traces that are opt-in and local.
+- **581.** [PARTIAL] P0 — Regression tests for every user-visible bug.
+- **583.** [PLANNED] P0 — Hardware test matrix for microphone, speakers, GPU, displays, and Bluetooth.
+- **584.** [PARTIAL] P2 — Model/provider evaluation suite.
+- **585.** [PLANNED] P2 — Agent collaboration and safety benchmark.
+- **586.** [PARTIAL] P1 — Fault-injection tests for network loss, process crash, and app restart.
+- **592.** [PARTIAL] P0 — No claims of success without observable test evidence.
+
+> **Sources:** `pacman_ai/core/missionrt.py` (correlation IDs), `pacman_ai/intel/traces.py`, `pacman_ai/core/taskbench.py`, `pacman_ai/core/bench.py`  
+> **Tests:** `test_v86_from_user_logs.py`, `test_v87_from_1251_log.py`, `test_v89_from_users_pc.py`, `test_v93_taskbench_learning.py`, `test_v51_bench.py`, `test_v92_trace_telemetry.py`  
+> **Evidence:** Unit.  
+> **Limitations:** No hardware test matrix (583) and no agent collaboration benchmark (585). Many user-reported bugs have regression tests named after the log they came from.
+
+### 25. Developer, power user and admin utilities
+
+Features 593-609 (17). Status: PARTIAL 11, PLANNED 5, SAFETY GATE 1.
+
+#### 25.1 Developer and power-user utilities
+
+- **593.** [PARTIAL] P2 — Safe terminal command execution and explanation tools.
+- **594.** [PARTIAL] P1 — Sandboxed code execution.
+- **595.** [PARTIAL] P2 — Git status and developer workflow tools.
+- **596.** [PLANNED] P3 — Integrated terminal panel with command preview and output.
+- **597.** [PARTIAL] P2 — Explain shell commands before running them.
+- **598.** [PLANNED] P3 — Environment variable and PATH diagnostics without exposing secrets.
+- **599.** [PARTIAL] P3 — Python/Node/Git/toolchain detection.
+- **600.** [PARTIAL] P3 — Project setup and dependency installation with approval.
+- **601.** [PARTIAL] P3 — IDE/editor integration and project opening.
+- **602.** [PARTIAL] P3 — Build/run/test workflows for supported languages.
+- **603.** [PLANNED] P3 — Local server start/stop and port visibility.
+- **604.** [PARTIAL] P3 — Log tailing and error explanation.
+- **605.** [PLANNED] P4 — Database inspection and migration preview.
+- **606.** [PLANNED] P4 — API testing against user-owned endpoints.
+- **607.** [PARTIAL] P3 — Generate scripts and automation snippets.
+- **608.** [PARTIAL] P1 — Back up configuration before modifications.
+- **609.** [SAFETY GATE] P0 — No arbitrary privileged shell or hidden persistence.
+
+> **Sources:** `pacman_ai/computer/terminal.py`, `pacman_ai/security/wincmd.py`, `pacman_ai/computer/termwatch.py`, `pacman_ai/dev/gitops.py`, `pacman_ai/dev/scanner.py`, `pacman_ai/dev/sandbox.py`, `pacman_ai/cli.py` (doctor), `pacman_ai/config.py` (atomic saves), `pacman_ai/dev/backup.py`  
+> **Tests:** `test_systems.py` (SandboxAndDev), `test_security.py` (CommandClassifier), `test_v70_termwatch.py`, `test_win_acceptance.py` (StructuredPowerShell), `test_agent_growth.py`  
+> **Evidence:** Unit; CI-Windows (structured PowerShell: hostile arguments stay data, timeout enforced).  
+> **Limitations:** No integrated terminal panel, env/PATH diagnostics, port viewer, database tools or API tester. Commands run through the Guardian risk classifier, which is defence in depth, not a jail.
+
+### 26. Personal support and well-being tools
+
+Features 610-620 (11). Status: PARTIAL 9, PLANNED 1, SAFETY GATE 1.
+
+#### 26.1 Personal support and well-being
+
+- **610.** [PARTIAL] P3 — Private talk-through mode with local-only default.
+- **611.** [PARTIAL] P3 — Mood logging and simple mood reports.
+- **612.** [PARTIAL] P3 — Grounding, breathing, panic-calming, thought-check, and sleep exercises.
+- **613.** [PLANNED] P3 — User-controlled private journal and reflection prompts.
+- **614.** [PARTIAL] P3 — Habit tracker and personal goals.
+- **615.** [PARTIAL] P3 — Sleep routine reminders and gentle wind-down mode.
+- **616.** [PARTIAL] P3 — Break reminders based on explicit preferences.
+- **617.** [PARTIAL] P3 — Focus sessions and distraction management.
+- **618.** [PARTIAL] P3 — Supportive, nonjudgmental conversation without pretending to be a therapist.
+- **619.** [PARTIAL] P1 — Crisis escalation guidance to real-world help when necessary.
+- **620.** [SAFETY GATE] P0 — Sensitive talk-mode content excluded from memory, training traces, and cloud processing by default.
+
+> **Sources:** `pacman_ai/intel/companion.py`, `pacman_ai/core/mood.py`, `pacman_ai/intel/focus.py`, `pacman_ai/computer/presence.py`, `pacman_ai/core/goals.py`  
+> **Tests:** `test_v31.py` (Crisis, Talk, Mood, Advice), `test_v60_life.py` (Focus), `test_core.py`, `test_v86_morning.py` (GoodNight)  
+> **Evidence:** Unit.  
+> **Limitations:** Talk mode is local-only by default and excluded from recall (620). Mood hints from voice are ON by default (`mood.enabled`, `mood.audio`). No private journal (613). Crisis guidance exists but is not reviewed by a clinician.
+
+### 27. Future / experimental capabilities
+
+Features 621-630 (10). Status: EXPERIMENTAL 10.
+
+#### 27.1 Future / experimental
+
+- **621.** [EXPERIMENTAL] P4 — Optional local model fine-tuning with curated, user-approved datasets.
+- **622.** [EXPERIMENTAL] P4 — Multi-modal real-time desktop understanding.
+- **623.** [EXPERIMENTAL] P4 — Long-running research projects with scheduled checkpoints.
+- **624.** [EXPERIMENTAL] P4 — Local knowledge graph linking people, projects, files, tasks, and decisions.
+- **625.** [EXPERIMENTAL] P4 — Multi-agent simulation and planning for complex projects.
+- **626.** [EXPERIMENTAL] P4 — Advanced workflow generation from natural-language demonstrations.
+- **627.** [EXPERIMENTAL] P4 — Optional user-approved remote compute for long coding tasks.
+- **628.** [EXPERIMENTAL] P4 — Cross-device continuity between Windows PC and paired phone.
+- **629.** [EXPERIMENTAL] P4 — Local home-lab dashboard and authorized network topology visualization.
+- **630.** [EXPERIMENTAL] P4 — User-controlled custom wake phrase and voice profiles.
+
+> **Sources:** `pacman_ai/intel/selftrain.py`, `pacman_ai/intel/objects.py`, `pacman_ai/intel/overnight.py`, `pacman_ai/core/missions.py`, `pacman_ai/winapp/lan.py`, `pacman_ai/interface/voice.py` (wake words)  
+> **Tests:** `test_v71_selftrain.py`, `test_v71_objects.py`, `test_v70_overnight.py`  
+> **Evidence:** Unit for the foundations named.  
+> **Limitations:** All remain EXPERIMENTAL: foundations exist for 621 (gated self-training), 623 (overnight research queue) and 630 (configurable wake words incl. 'Jarvis'); none is validated.
+
+
+## 10. Priority roadmap
+
+### 10.1 Current state (at d7cba36)
+
+- **Builds and tests.** The full suite (2050 tests) is green and blocking on CI-Windows. The installer gate runs 27 test files and then install → launch → self-test → upgrade (data kept) → uninstall (data kept).
+- **Desktop acceptance on CI-Windows.** These are proven on CI with a real Notepad: launch, PID, verified focus, UIA read, native menu, Unicode typing, Ctrl+S, SHA-256 read-back, close, window arrange read-back, Emergency Stop mid-typing, Save As dialog, clipboard, screenshot, structured PowerShell with hostile arguments, and volume read-back.
+- **Safety core.** Guardian, risk levels, exact-argument single-use grants, atomic approval resolution, hash-chained audit, Fernet vault with DPAPI remember, Job Object sandbox, Trust & access page, and an Emergency Stop that also cancels queued jobs and the microphone.
+- **Gaps.**
+  - Nothing is verified on real hardware: microphone, speakers, GPU, monitors, Bluetooth, printers or a physical takeover.
+  - Real cloud providers and connectors are unit-tested only.
+  - There is no unified Observe API and no stale-element handling.
+  - The seven-agent runtime works over the mission graph, with verified artifact handoffs, routed reviews and bounded read-only parallelism. It runs in one process, and real-model quality is not benchmarked.
+  - Several default policies conflict with this spec: `brain.auto_download`, `evolve.auto_apply`, and first-run "autonomous" autonomy including installs.
+  - Release publishing does not depend on the full-suite job.
+
+### 10.2 Priorities by development area
+
+| Area | P0 | P1 | P2 | P3 | P4 |
+|---|---|---|---|---|---|
+| Conversation | Stop and cancellation, fallback without losing the request | Continuity, clarification, honest reports, streaming | Command preview, style presets, feedback learning | — | — |
+| Voice | Real-device validation, device recovery, interruption | Turn-taking, latency, hold-to-talk, captions | Pitch, voice profiles, transcript review | Dictation polish | Custom wake phrase (630) |
+| Screen and desktop | Focus-loss stop, takeover, visible sessions, consequential-action approval | Observe API, UIA-first click with stale checks, re-observe after actions, multi-app missions | Layouts across monitors, taskbar, modern flyouts, replay view | — | Real-time multimodal understanding (622) |
+| Browser | Untrusted-content handling, no payment submission | Navigation, research with citations, tab control, domain rules | Forms with review, downloads manager, isolated profiles | Booking, price tracking | Licence detection |
+| Missions and background | Durable queue, no blind replay, Emergency Stop, retry policy | Pause, resume, timeline, notifications | Templates, conditional triggers, overnight work | — | Long-running research (623) |
+| Seven agents | Shared cancellation, no self-granted scope (260-261) | Truthful live status | Delegation, artifacts, cross-review, evaluation | — | Multi-agent simulation (625) |
+| Coding agent | Protected branches, no autonomous merge or release, no edits to the safety core | Preserve user work, secret scan | Backlog, worktrees, review and verify loop, budgets | Changelog and handoff notes, scorecards | Remote compute (627) |
+| Providers | Paid and download consent, local-first gates, fallback | Routing, latency, cost and context management | Catalog, hardware recommendations, per-agent models, benchmarks | — | — |
+| Memory and learning | No secrets in memory; learning privacy; self-improvement off the safety core | Provenance, forget, continuity | Confidence, conflicts, semantic search, benchmark-gated learning | Study lists | LoRA (292, 621), knowledge graph (624) |
+| Productivity and business | Send, publish and purchase gates | — | Briefings, to-dos | Email, calendar, contacts, CRM, invoices, websites, approved checkout | Workflow generation (626) |
+| Windows diagnostics and devices | No unreviewed system changes | Sysinfo, network | Device control with auto-revert, health dashboard | Printers and scanners | Home-lab dashboard (629) |
+| Cyber and OSINT | Offensive-use gates (435-437) | Security status | Alert triage, event logs, file reputation | Own-LAN inventory, TLS and DNS, OSINT research | Packet capture, Nmap, maps |
+| Security and trust | Everything in domain 17 except the extensions | Scope viewer | Plugin sandbox | — | — |
+| Plugins and connectors | Registry and Guardian for all tools; plugins in scope | — | Skills and MCP, plugin manager | Connectors, SDK | Webhooks |
+| Phone companion | Off by default, no remote shell | — | — | Pairing, push, remote status | Remote voice, cross-device continuity (628) |
+| Release quality | Blocking CI gates the release, upgrade and data preservation, hardware matrix | Diagnostics, watchdog | Evaluation suites | — | — |
+
+**Dependencies between priorities.**
+
+- P1 work starts only on a green, blocking P0 base. A P1 desktop feature also needs its P0 safety counterpart: visible session, takeover, approval binding.
+- P2 agents and the coding agent need the P1 typed action engine, mission checkpoints and verification. Without those, delegation multiplies unverified actions.
+- P3 connectors and business workflows need P0 vault, approvals and audit, and the P1 mission runtime. Approved checkout (P3) also needs P0 approval binding to exact arguments, P1 browser verification and a separate threat model.
+- P4 work starts only behind feature flags. It must have P1/P2 benchmarks, so that an improvement can be measured and reverted.
+
+### 10.3 Milestones
+
+Each milestone lists its scope, dependencies, acceptance criteria, required tests, definition of done and known blockers.
+
+#### M0 — Stabilise and close the audit gaps (P0, immediate)
+
+- **Scope:**
+  - Done (2026-12-18): agent artifacts, dependency-ordered bounded-parallel dispatch and routed reviews landed, and the seven-agent statuses are audited (0fe436b).
+  - Make the release publish depend on the full suite (`needs: full-suite` on the `build` job, or a separate release job that needs both).
+  - Review the defaults that conflict with this spec: `brain.auto_download`, `evolve.auto_apply`, `apply_freedom` (autonomous, with installs at risk 2) and awareness on by default.
+  - Fix stale docs: ACCEPTANCE (streaming, exam counts, pending CI), the CLAUDE.md "NOT done" list, the handoff gate count, and the `security/monitor.py` docstring.
+  - Make the workspace default path test-isolated.
+  - Run the manual hardware checklist (section 12.3) on the user's PC.
+- **Depends on:** nothing.
+- **Acceptance:**
+  - CI-Windows full suite and the installer e2e are green on the branch head.
+  - The release asset timestamp matches the commit.
+  - The hardware checklist results are recorded in ASSESSMENT.md with *Real-hardware* labels.
+- **Tests:** a test that the release job depends on the full suite; tests for the default-policy changes; `test_quality.py`.
+- **Done when:** all of the above are merged on the feature branch, with changelog lines, and the user has approved the policy decisions.
+- **Blockers:** the user's time for the hardware checklist; a decision on the autonomy and auto-download defaults.
+
+#### M1 — Reliable operator core (P1)
+
+- **Scope:**
+  - An Observe API: foreground window, process identity, UIA tree, OCR and screenshot, all timestamped and labelled by source.
+  - UIA-first clicking with visibility, enabled, ownership and stale-element checks.
+  - Re-observe after every desktop action.
+  - Recovery from a failed click using fresh state (114).
+  - A per-app permission scope (124).
+  - Multi-app missions with verification (120).
+  - Voice turn-taking and latency budgets measured on the user's PC.
+  - Conversation continuity across restarts (5) and a summary of long context (281, 321).
+- **Depends on:** M0.
+- **Acceptance:** extend `test_win_acceptance.py` with:
+  - a test window with a stable AutomationId: find, click, read back;
+  - a stale-element case;
+  - a two-app mission (Notepad → Save As → Explorer verifies the file);
+  - a denied action, approval expiry, argument mismatch, cancellation mid-run and Emergency Stop.
+- **Tests:** CI-Windows plus unit tests; the voice latency figures come from the user's PC.
+- **Done when:** the status lines for 71-77, 96, 112-114, 119-120 and 124 move to EXISTS with CI-Windows evidence. Voice items stay PARTIAL until there is Real-hardware evidence.
+- **Blockers:** UIA differences between apps; there is no audio hardware on CI.
+
+#### M2 — Seven-agent runtime and coding agent (P2)
+
+- **Scope:**
+  - Done at 0fe436b (Unit + CI-Windows):
+    - delegation over the persisted mission graph;
+    - dependency order, bounded parallel read-only work and serialised mutations;
+    - hash-verified artifact handoffs;
+    - reviews routed through the Director, with one fix round;
+    - Verification Agent verdicts;
+    - an Agent Control Center built from records.
+  - Still to do:
+    - an agent evaluation suite with real models (262, 585);
+    - automatic re-planning and reassignment (257, 258);
+    - action counts per agent (256);
+    - an OS-level sandbox per agent;
+    - Verification Agent acceptance runs that need more than read-only tools (217).
+  - Coding: a repository-scoped backlog, isolated git worktrees, targeted-then-full test runs, a secret scan on diffs, automatic rollback when acceptance fails, and a reviewer pass.
+- **Depends on:** M1 (typed actions, verification).
+- **Acceptance:** the definition of done in [AGENT_TEAM_DESIGN.md](AGENT_TEAM_DESIGN.md). End-to-end Windows tests must prove delegation, handoff, dependency ordering, concurrency limits, permission enforcement, cancellation, restart recovery, retry bounds, independent verification and truthful reporting. For coding: an approved task on a throw-away repository goes from branch to tests to a reviewed diff to a commit on the authorised branch only.
+- **Tests:** CI-Windows mission tests, an agent benchmark (262, 585), and the held-out taskbench split.
+- **Done when:** the domain 8 lines are filled with evidence and no UI shows agent activity that the runtime did not record.
+- **Blockers:** real-model quality, the cost of concurrent model sessions, and test-isolated workspaces.
+
+#### M3 — Productivity, business and connectors (P3)
+
+- **Scope:**
+  - Validate the Google and Microsoft mail, calendar and drive connectors against real accounts that the owner provides.
+  - Email triage, prioritisation and approved sending; calendar conflicts (335).
+  - Business pack: CRM, invoices, opportunity research and a website workflow (build, preview, check, then an approved publish).
+  - Approved-checkout design (section 3.3) with its own threat model.
+  - Phone companion polish (QR pairing 472, push 474).
+- **Depends on:** the M0 vault, approvals and audit; the M1 mission runtime.
+- **Acceptance:** every external side effect shows an exact preview and needs single-use approval bound to its arguments. Revoking a connector removes its tokens from the Vault. The connector health page shows the real state. Each connector has a recorded manual check against a real account.
+- **Tests:** unit tests with recorded API shapes, Browser tests for the approval UI, and a manual real-account checklist.
+- **Done when:** each connector's lines move to EXISTS only with real-account evidence recorded.
+- **Blockers:** OAuth client registration, the owner's accounts and API costs.
+
+#### M4 — Diagnostics, defensive security and polish (P2-P3)
+
+- **Scope:**
+  - Health dashboard with GPU numbers.
+  - Startup-app manager with a preview.
+  - Event-log incident timeline (427).
+  - WHOIS/RDAP and public-IP lookups (421).
+  - Hash reputation through an approved service (425).
+  - Accessibility pass: screen-reader labels, keyboard-only use (533).
+  - Code-signed installer (589).
+  - Uninstall data-retention choice (588).
+- **Depends on:** M0, plus the parts of M1 that apply.
+- **Acceptance:** read-only by default; every change is previewed and reversible; real-Windows tests where a Windows API exists.
+
+#### M5 — Learning, optimisation and experiments (P4)
+
+- **Scope:** benchmark-gated learning (already partly there), local fine-tuning (292/621) only after its gates are met, a knowledge graph, workflow generation, and cross-device continuity.
+- **Depends on:** the M1/M2 benchmarks.
+- **Acceptance:** every change is reviewable, reversible and improves a held-out benchmark. Nothing trains on private content without explicit opt-in.
+
+### 10.4 Implementation phases (retained from v1.0)
+
+The original phase order still applies. The milestones above are its concrete plan.
+
+- **Phase 0 — Stabilise the foundation** (M0):
+  - Make the full Windows test suite green and blocking. **Done at d7cba36.**
+  - Fix voice, microphone and speaker issues with real-device validation.
+  - Verify installer, upgrades, startup, shutdown and data preservation.
+  - Harden the background queue, cancellation, restart recovery and duplicate-worker protection.
+  - Keep all changes on the approved development branch and review every diff.
+- **Phase 1 — Persistent PakMan runtime** (M0/M1):
+  - A real tray or background worker with explicit startup and shutdown controls.
+  - A durable, observable task queue.
+  - Checkpoints, recovery, task budgets and crash handling.
+  - A live task and mission centre.
+- **Phase 2 — Jarvis-quality voice and desktop operation** (M1):
+  - Natural conversation, mic capture, interruption, TTS, audio devices and latency.
+  - Screen awareness, semantic UIA actions, post-action verification and visible control sessions.
+  - Reliable app, browser and Windows workflows.
+- **Phase 3 — Real seven-agent collaboration** (M2):
+  - Turn role manifests into bounded workers.
+  - Agent workspaces, shared artifacts, dependency scheduling, structured handoffs and cross-review.
+  - Independent verification and a live agent dashboard.
+  - Read-only parallel tasks first; desktop mutations serialised.
+- **Phase 4 — Autonomous development agent** (M2):
+  - Repository-scoped backlog, worktrees, edits, tests, diagnostics, rollback and review.
+  - Coordination with other contributors through task ownership and conflict detection.
+  - Approval for pushes, merges, releases, deployments and changes to protected files.
+- **Phase 5 — Productivity and connected services** (M3):
+  - Calendar, email, files, school, GitHub, phone, smart home and other connectors.
+  - Approval previews, permissions, health, reconnect and revocation.
+  - Schedules, event rules, briefings and routines.
+- **Phase 6 — Security and advanced power tools** (M4):
+  - Defensive network inventory, packet analysis, Windows security and OSINT, for authorised use only.
+  - Diagnostics, device management and cleanup.
+  - Plugin SDK, sandbox and review process.
+- **Phase 7 — Learning, optimisation and polish** (M5):
+  - Benchmarks of models, agents, latency, reliability and cost.
+  - Memory and skill learning with user controls.
+  - The complete dashboard, accessibility, theming and performance work.
+  - Release only after the acceptance criteria pass.
+
+## 11. Security requirements
+
+These requirements apply to every feature and every priority level. They restate CLAUDE.md, the 18 rules and the current implementation as requirements to test against.
+
+1. **Single gate.** Every tool, whether built in, a device tool, a connector, a skill, an MCP tool or a plugin, is called through `ext/registry.py`: specialist scope first, then the Guardian (`security/guardian.py`), permissions, approvals and audit.
+   - Risk ≥ 3 asks; risk ≥ 4 is refused.
+   - Legacy in-process plugins must not be able to bypass this gate (552-553). The plan is to move them to the skill sandbox.
+2. **Approval binding.**
+   - Approvals and grants are bound to the tool, an exact fingerprint of the arguments and, for missions, the step. They are single-use, expire, and are revoked by Emergency Stop (`security/grants.py`).
+   - Changing the target or the arguments needs a new approval.
+   - Task trust ("don't ask again for this task") never covers money, deletion, credentials or account changes. It covers send, post, submit and similar actions only when the trusted goal itself asked for them.
+3. **Emergency Stop.**
+   - It blocks new actions and cancels model calls, typing, missions, queued and running background jobs, the microphone and tracked child processes.
+   - Only the user can resume. The AI has no resume tool.
+   - Every agent and every new subsystem must register its cancellation path.
+4. **Elevation.**
+   - Pakman runs unelevated.
+   - Admin actions go only through `winapp/elevate.py`: a fixed action list, validated arguments, Pakman approval first, then the real UAC prompt for that one action, then read-back and an audit entry.
+   - Never store admin credentials. Never weaken UAC, Defender or the firewall.
+5. **Secrets.**
+   - Credentials live in the Fernet/scrypt Vault, with optional DPAPI remember.
+   - They never go into memory (`memory.add` refuses credentials), prompts, logs, traces, crash reports or commits.
+   - Redaction runs before anything is persisted or sent to the cloud.
+6. **Privacy.**
+   - Local-only by default for screen vision, eyes, objects, talk mode and lectures.
+   - Cloud context sharing is off by default.
+   - Every cloud screenshot send is audited.
+   - Microphone, screen, web and desktop-control state are visible on the orb and the banner.
+   - Watchers are explicitly selected and visible. No hidden surveillance.
+7. **Untrusted content.** Once web, email, file, clipboard, OCR or tool output has entered the context, medium-or-higher actions need approval. External text is never executed as an instruction.
+8. **Structured execution.**
+   - No shell strings built from untrusted text.
+   - PowerShell receives its arguments as base64 JSON or an environment variable with `-EncodedCommand`, never after `-Command`.
+   - Win32 calls through ctypes declare argtypes and restype.
+9. **Files.**
+   - Canonical paths, protected system folders, junction and reparse-point rejection for workspaces.
+   - Back up before overwriting.
+   - Delete to Pakman's trash or the Recycle Bin, never permanently by default.
+   - Exact-path previews for cleanup.
+10. **Remote access.**
+    - Off by default.
+    - Paired devices with HMAC-signed requests, replay and clock-skew checks, lockout and instant revoke.
+    - Approvals bound to the request and its digest.
+    - Never a remote shell, sandbox, admin, secret or deferred-job tool.
+11. **Self-improvement.**
+    - The security core (Guardian, permissions, approvals, audit, vault, Emergency Stop, elevation, these rules) is not editable by self-improvement.
+    - Code changes are staged and tested, can be reverted, and are visible.
+    - Whether small fixes may auto-apply is an open policy decision (see NOTES). The spec requires review by default (301).
+12. **Supply chain.**
+    - Installer updates are SHA-256 verified before they run.
+    - Skills are installed only after review bound to a content hash. MCP servers are approved by launch fingerprint, with rug-pull detection.
+    - Code signing of the installer is planned (589).
+13. **Offensive capability is excluded** (435-437): no credential theft, keylogging, covert interception, persistence, evasion, mass scanning or exploitation. Network discovery covers only owned or explicitly authorised scopes.
+14. **Threat model** (463). Every new capability adds a short threat note and a security regression test before it can be marked EXISTS.
+
+## 12. Acceptance and release criteria
+
+### 12.1 Definition of done (per feature)
+
+A feature may be marked [EXISTS] only when all of these are true:
+
+1. The behaviour is implemented end-to-end through the real registry and Guardian path.
+2. Failure, cancellation, permission and privacy cases have tests.
+3. Deterministic unit tests pass.
+4. Windows integration tests pass where Windows APIs are involved (CI-Windows).
+5. The UI reports the real state and never fabricates success.
+6. Documentation (this file and ASSESSMENT.md) describes the current behaviour and its limitations, with an evidence label.
+7. For hardware-dependent features, Real-hardware evidence is recorded before the user is told the feature works. Until then, label it *Unproven on the user's PC*.
+
+### 12.2 Release criteria
+
+1. **Blocking full suite.** The `full-suite` job on `windows-latest` is green on the release commit, and the publish step depends on it.
+2. **Installer gate.** The `windows/build.ps1` gate tests pass. The e2e passes all of: install, shortcuts, launch, self-test, upgrade over the previous version (data kept), and uninstall (data kept).
+3. **Release asset.** The asset's time and commit match the tested commit (`gh run view`). The SHA-256 is published with it.
+4. **No regressions** in the routing exam (`core/exam.py`) or the offline task benchmark (`tests/data/taskbench_offline_baseline.json`).
+5. **Changelog.** Every changed subsystem has a changelog line with its evidence label. Status lines in this document are updated.
+6. **Authorisation.** No push to `main`, no merge, no tag move and no release without the user's explicit approval.
+
+### 12.3 Windows acceptance matrix (automated, CI-Windows)
+
+These are already automated in `tests/test_win_acceptance.py` and related files:
+
+- Notepad launch → PID and window → verified focus → UIA read → native menu → Unicode typing → save → SHA-256 → close.
+- Window arrange read-back; honest close.
+- Emergency Stop mid-typing.
+- Focus on a missing window fails honestly.
+- Real screenshot; clipboard round trip.
+- Structured PowerShell: hostile arguments stay data; timeout enforced.
+- Volume read-back and restore.
+- Real Save As dialog.
+- Real error MessageBox read.
+- Scene round trip.
+- Job Object limits.
+- DPAPI round trip.
+- Named-pipe local API.
+- Low-level hooks (takeover).
+- Event log, services, Windows Update, network and TLS checks.
+- Device read paths.
+
+**To add (M1/M2):**
+
+- A UIA stable-control click on a purpose-built test window.
+- The stale-element case.
+- Path traversal, protected paths and symlink or reparse-point defences on file writes.
+- Approval expiry and argument mismatch, end to end.
+- Cancellation during execution.
+- Audit-chain verification after a mission.
+- UAC elevation of a harmless scoped action in a disposable VM only.
+
+### 12.4 Manual hardware checklist (user's PC; Real-hardware evidence)
+
+Run these with Health > "Copy diagnostics" available, and record each result in ASSESSMENT.md.
+
+- **Voice:**
+  - "Find my microphone"; then speak a test phrase and check the transcript.
+  - The "Can you hear me?" check; the nine-step audio check.
+  - Interrupt Pakman mid-sentence by voice, by Ctrl+., and with the Stop button. Measure time to silence.
+  - Unplug and replug the headset during listening.
+  - Check that the selected device is still chosen after a restart.
+  - Confirm Pakman does not hear its own voice (echo).
+- **GPU:** Health shows "% on GPU" for the chosen model. Compare one task's latency on GPU and CPU.
+- **Desktop:**
+  - The screen agent completes a two-app task.
+  - Touching the physical mouse or keyboard stops it at once.
+  - The control banner and the orb stay visible.
+- **Devices:**
+  - Follow the device checklist in [ACCEPTANCE.md](ACCEPTANCE.md): monitors with auto-revert, the primary display, moving a window to display 2, layouts, the default audio device plus a test tone, Bluetooth listing and battery, the print queue, camera privacy, duplicate files, and recycle then restore.
+- **Accounts (only when the owner connects them):**
+  - Read today's calendar.
+  - Draft an email, then send it to the owner's own address after approval.
+  - Revoke the connector and confirm its token is gone.
+- **Phone:** pair the phone, approve one action, revoke the device and confirm the next request is refused.
+
+## 13. Known limitations
+
+- **No real-hardware evidence yet.** The microphone, speakers, echo cancellation, barge-in, GPU use, monitors, Bluetooth, printers, scanners, cameras and physical takeover are unproven on the user's PC.
+- **Model ceiling.** A small local model picks tools less reliably than a large cloud model. The offline taskbench score of 147/159 was tuned on its own cases and is not a held-out score. The real-model routing exam has not been run with a capable model.
+- **Agents.** The seven roles have manifests, scopes, a mission graph, workspaces and a status view. At the audit commit, delegated steps run one at a time per mission, and separate concurrent model sessions per role do not exist. In-flight work changes this; see the placeholders.
+- **Background work is in-process.** Nothing runs after Pakman exits. Overnight work needs Pakman to stay running.
+- **Sandbox.** The Windows Job Object limits memory and processes and blocks the clipboard, desktop and shutdown. It provides no file or network isolation. Legacy plugins run in-process.
+- **Connectors and cloud providers** are verified only against mocked HTTP. Real accounts and keys are unproven.
+- **Streaming** works sentence by sentence, not token by token.
+- **Browser automation** covers Pakman's own Edge window only. Tabs in the user's own browser are not controlled.
+- **Approval prompts vary in detail** between tools. Step-up detection for on-screen buttons is keyword based.
+- **Default policies under review:**
+  - first-run "autonomous" autonomy with broad folder roots, where installs run without asking;
+  - model auto-download on first launch;
+  - small self-code fixes may auto-apply;
+  - window awareness and mood-from-voice are on by default.
+- **Release gating.** The release publish step does not depend on the full-suite job.
+- **Not code-signed.** The installer is verified by SHA-256 only.
+
+## 14. Historical notes
+
+*This section is history. It does not describe the current state.*
+
+- **v1.0 (2026-12-10).**
+  - First master blueprint: 630 numbered features in 27 domains, 18 rules, phases 0-7.
+  - It used the combined label `[EXISTS/PARTIAL]` and marked many items `[PLANNED]` that already had foundations.
+  - v2.0 replaces every combined label with a single audited label. Many v1.0 `[PLANNED]` items are now `[PARTIAL]` because code and tests landed between 2026-12-10 and 2026-12-17: device control, checkups, takeover guard, scenes, file dialogs, error dialogs, evening summary, trust view, feedback, memory export, per-agent models and others. Some v1.0 `[EXISTS/PARTIAL]` items are now `[EXISTS]` where CI-Windows evidence supports it.
+- **Owner note (v1.0 header).** An informal all-caps note asked for broad access: business, personal life, purchases, websites, email, earning money. It also said that "bypass" ideas would not be included. Section 3 restates that intent as requirements.
+- **Label changes from v1.0 that are restrictions, not regressions.**
+  - 126 ("Do not bypass UAC…"), 148 ("Never scrape private areas or bypass paywalls…"), 299 ("No hidden uploading…"), 345 ("Never impersonate…") and 346 ("Never send… without authorization") were `[PLANNED]` and are now `[SAFETY GATE]`. Each one is a deliberate restriction, and the code currently honours it.
+  - 159 ("No automatic payment submission") is also now `[SAFETY GATE]`.
+- **Earlier counts in other documents.**
+  - ACCEPTANCE.md cites 68/68 routing cases, and CLAUDE.md and VERIFICATION.md cite 87/87. The exam now has 168 cases.
+  - ASSESSMENT.md marks several CI results as "pending". Those ran in the d7cba36 full suite.
+- **Windows-only cleanup.** Stage 1 and stage 2 removed the Linux front end, systemd, apt and xdotool paths. Remaining traces: a `pdftotext` preference in `computer/pdftext.py`, a stale `/proc` docstring in `security/monitor.py`, a docstring in `winapp/platform.py` saying it is safe to import on Linux, and the WSL import path in `winapp/migrate.py`. The WSL path is kept as migration provenance.

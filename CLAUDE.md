@@ -186,7 +186,7 @@ Automate safe tests in a disposable Windows user session and verify actual state
 | Memory | `core/memory.py`, `intel/mistakes.py`, `intel/phrases.py` | lessons, preferences, corrections, forget. |
 | Self-improvement | `intel/evolve.py`, `dev/selfimprove.py`, `intel/selftrain.py` | Small code fixes auto-apply only after staged tests pass, no capability warning, and the line cap; manual review can be restored with `evolve.auto_apply=false`. Weight training is enabled for new configs but needs 300 clean examples, GPU/toolchain readiness, an overnight window, and a better safety benchmark before promotion. |
 | Security | `security/monitor.py`, `security/filescan.py`, `core/guardian*.py` | multi-signal; never auto-kill on uncertain detections. |
-| Voice | `winapp/voice*.py`, `winapp/audio.py`, `winapp/micscan.py`, `interface/aec.py`, `app.py` | helper process `Pakman.exe --pm-helper record|play|probe|devices|scan`. |
+| Voice | `interface/voice.py`, `interface/stt.py`, `interface/aec.py`, `winapp/audio.py`, `winapp/audiocheck.py`, `winapp/voicedoctor.py`, `winapp/micscan.py`, `app.py` | helper process `Pakman.exe --pm-helper record|play|probe|devices|scan`. |
 | Windows app | `winapp/launcher.py`, `winapp/gui.py` (API), `winapp/ui/{index.html,app.js,app.css}` | strict CSP: no inline script/style, no eval, `textContent` only. |
 | Installer | `windows/installer.iss`, `windows/build.ps1`, `.github/workflows/*.yml` | |
 
@@ -199,8 +199,8 @@ Automate safe tests in a disposable Windows user session and verify actual state
 - Backup / rollback: `py scripts/dev/backup.py save "why"` / `list` / `restore <name>`
 - Push only the active feature branch and let the Windows PR workflow verify it; never push directly to `main` or publish/merge without the user's explicit approval.
 
-## Current state (see `docs/ASSESSMENT.md`, `docs/ACCEPTANCE.md`, `docs/ARCHITECTURES.md`)
-- Routing exam: 87/87 example commands reach a real tool without AI (`core/exam.py`); brain-pick mode needs Ollama.
+## Current state (authoritative feature status: `docs/PAKMAN_MASTER_BLUEPRINT.md`; also `docs/ASSESSMENT.md`, `docs/ACCEPTANCE.md`, `docs/ARCHITECTURES.md`)
+- Routing exam: every case in `core/exam.py` (168 at 2026-12-18) reaches a real tool without AI; brain-pick mode needs Ollama.
 - Default screen: black Pakman screen (triangle inside a cyan/magenta particle sphere, `ui.core_style`), reply only, composer with attach / look-at-screen (3 s countdown) / mic (talk now) / send. Menu (☰) opens the pages.
 - Pages: Home dashboard, Assistant (conversations, safe markdown incl. `[[image:name]]`, model picker), Agents (jobs now or scheduled, results posted to chat + notification), Tasks, Projects, Files, Browser (+ Pakman's own Edge window), Memory (categories, search, inline edit, memory map), Voice, AI model (+ "give Pakman eyes" vision model), System (live numbers, End asks), Security (sorted warnings, quick permissions, safe mode, recent actions), Phone (Telegram bot + AI calls), Settings. Approvals float over every screen.
 - Brain: search engine chain (DDG -> DDG lite -> Bing -> hidden Edge) with honest failure; same tool call never re-run; two empty searches end the task.
@@ -209,7 +209,7 @@ Automate safe tests in a disposable Windows user session and verify actual state
 - Morning: `winapp/morning.py` (briefing.on_start / morning=wake|time), at most once a day, spoken + phone.
 - Typed replies are spoken through `app.mouth()` even when the mic side is off.
 - Unproven on the user's PC: mic/speaker/barge-in, GPU use, Spotify autoplay, AI calls (needs Bland key), Telegram, pictures service, Edge automation outside CI.
-- NOT done: plugin sandbox, multi-file coding with rollback in the UI, UI-Automation-first desktop control, inbound phone calls (impossible without a phone service).
+- NOT done: plugin sandbox (legacy plugins run in-process), automatic rollback after a failed acceptance check, stale-element detection for UI Automation, inbound phone calls (impossible without a phone service). Feature-level status: `docs/PAKMAN_MASTER_BLUEPRINT.md`.
 
 ## Conventions
 - New tool: add `T(...)` in `tools.py`, a test, an exam phrase in `core/exam.py`, and (if instant and safe) `FAST_TOOLS`. Offline rules go right after `rules = [` in `core/offline.py`; run the whole suite because earlier rules win and steal phrases.

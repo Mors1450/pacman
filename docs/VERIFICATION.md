@@ -27,4 +27,4 @@ Evidence levels: **CI-Windows** = ran on GitHub's real Windows machine (install,
 - Calls on **your own** phone number, or answering calls: impossible from a PC app. Alternatives built: free Telegram bot (Phone page) and AI calls to businesses via Bland AI (your key, ~9¢/min).
 - Real microphone, speakers, echo cancellation, barge-in and GPU use: only your PC can prove them. Use System > "Copy diagnostics" and send it.
 - Spotify autoplay: verified against a fake Windows layer; real Spotify behaviour unproven.
-- The local 8B model chooses tools less reliably than a big cloud model; the instant router (87/87 example commands) covers common requests without it.
+- The local 8B model chooses tools less reliably than a big cloud model; the instant router (every case in `core/exam.py`, 168 at 2026-12-18) covers common requests without it.

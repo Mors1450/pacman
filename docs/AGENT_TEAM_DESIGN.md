@@ -62,28 +62,96 @@ Agents return structured proposals/results. They do not call one another's tools
 6. Evaluation: benchmark role selection, delegation quality, task completion, verification accuracy, unsafe-action rate, latency, token/cost and resource use on a held-out Windows task suite.
 
 
-## Implemented coordination foundation
+## Current implementation status (audited 2026-12-18)
 
-The repository now contains `pacman_ai/core/agent_team.py`, which provides:
-- Seven versioned-in-code role manifests with purpose and capability descriptions.
-- A shared `AgentTask` contract with role, objective, dependencies, status, attempt budget, result and evidence.
-- A deterministic dependency graph that rejects unknown roles, missing dependencies, duplicate IDs and cycles, and maps existing specialist choices to canonical team roles in the orchestrator.
-- A ready-task scheduler with a hard concurrency ceiling of five (default three).
-- Existing mission subtasks receive a canonical specialist/team-role owner, persisted in mission checkpoints and shown in mission status.
-- Mission restart recovery preserves completed checkpoints but does not replay an interrupted part by default. A part resumes automatically only when its checkpoint contains the strict boolean `retry_safe: true`; otherwise the user must explicitly request `retry_interrupted=true`. This avoids duplicating a side effect that may have completed just before shutdown.
-- Explicit start, finish, bounded retry, pending-task cancellation and serializable snapshots with checkpoint restoration; interrupted work is never silently re-executed and requires an explicit retry-safe policy.
+This section is the authoritative status of the agent system. The feature-level status lives in
+[PAKMAN_MASTER_BLUEPRINT.md](PAKMAN_MASTER_BLUEPRINT.md) (domain "Seven-agent collaboration").
 
-This is the coordination foundation, not the complete seven-worker runtime. It does not create separate model sessions, dispatch worker tools, or run dependency-aware tasks through a persisted graph in the mission database. The legacy mission runner still launches independent parts directly through the background pool; it is not yet governed by `MissionGraph`. Independent real-world verification is still a planned role workflow, not an automated guarantee. The existing orchestrator remains the sole model/tool execution path; Guardian, approvals, audit and Emergency Stop remain authoritative. Do not present this foundation as seven autonomous agents already operating.
+### Per-role audit
 
-## Execution scopes and persistence (operator missions)
+"Execution" means the role really runs work today. "Model" means which AI answers for it. "Workspace" means its folder isolation.
 
-`core/specialists.py` gives six of the canonical roles a real execution scope (allowed tool patterns, budget, prompt; read-only for
-roles whose manifest says `read`); the Mission Director has no tool scope because `core/missionrt.py` is the director. Scopes are
-enforced in `ext/registry.py` before the Guardian and can only narrow permissions. `core/missionrt.py` persists every step in SQLite,
-builds a `MissionGraph` from the persisted steps for validation and status, and restores after a restart through
-`MissionGraph.from_snapshot` + `retry()`, so the explicit `retry_safe` boolean and the attempt budget decide what may re-run.
-Delegated steps run one at a time per mission (bounded by `missions.max_running` missions); separate concurrent model sessions per role
-are still not implemented. Evidence so far: portable unit tests only.
+| Role | Execution | Model routing | Workspace / permissions | Ownership, cancel, report |
+|---|---|---|---|---|
+| Mission Director | `core/missionrt.py`. It persists missions and steps, plans with `propose()`, dispatches by dependency, routes reviews and fixes, and writes the final report. It has no tool scope of its own. | `propose()` uses the router | n/a | Owns every mission. Cancel and E-stop are handled here. The report keeps verified, unchecked, failed, waiting and uncertain separate. |
+| Research Agent | Delegated sub-tasks run through the orchestrator under its `Scope`. **Read-only.** | Per-agent route (`brain.agent_routes`), else task routing | Own private folder only. Shared work only through the artifact store. | The step is owned by `research_agent`. Its sub-task is cancelled with the mission. |
+| Software Engineer | Same runtime. It can write in its own folder plus any extra paths the mission allows. | Same | Same. Writes still pass Guardian and approvals. | Same |
+| Windows Operator | Same runtime with desktop tools. The screen agent is a separate session with its own takeover guard. | Same | Same | Same. It never runs in parallel. |
+| Intelligence Analyst | Same runtime. **Read-only.** | Same | Same | Same |
+| Memory & Context | Same runtime. **Read-only.** It proposes memory changes and never writes memory. | Same | Same | Same |
+| Verification Agent | Its scope does post-condition checks (`verify()`). With `verify: {"kind": "agent"}` it runs an independent sub-task and must return a JSON verdict. | Same | Same. Read-only. | A missing or unparseable verdict counts as **unverified**, never as passed. |
+
+### Handoffs (`core/artifacts.py`)
+
+- Agents work in `agents/<role>/` and cannot see each other's folders or write to `shared/`.
+- An agent shares a deliverable with `artifact.publish`.
+  - The store validates it: own private folder only, no traversal, no links or junctions, 50 MB cap.
+  - The file opened must be the same file that was validated.
+  - The store streams and hashes the bytes (SHA-256), renames atomically into `shared/artifacts/<id>/`, marks the file read-only, then records it in `op_artifacts`.
+  - Each record holds: id, mission, task, agent and owner, source, destination, hash, content type, size, time, description, provenance and verification state.
+  - Publishing identical bytes again returns the existing artifact.
+  - `supersedes` creates a new version.
+- `artifact.list` discovers deliverables. `artifact.read` and `artifact.fetch` consume them.
+  - Every read is re-hashed. A changed artifact is refused and marked `tampered`.
+  - Every use is recorded in `op_artifact_uses`.
+  - Content is handed over inside `<untrusted_content>`.
+- `review.request` creates a review in `op_reviews`. The Director turns it into a dependency-ordered step for the reviewer.
+  - The reviewer must answer with `review.respond`; an unanswered review fails its step.
+  - `changes_requested` without a correction sends one bounded fix step (`missions.review_fix_rounds`) back to the author.
+  - No agent can review its own work, and each artifact can be reviewed at most 3 times.
+- The acting agent, mission and task always come from the registry call context (the Scope). They never come from model arguments.
+
+### Coordination (`core/missionrt.py`)
+
+- A step runs only when every step it depends on is `done`. A step whose dependency failed is skipped, not guessed.
+- Ready steps of **read-only** specialists run in parallel. The limit is `missions.max_parallel_steps` (default 3, hard cap 5).
+- Steps that can change the PC (Software Engineer, Windows Operator, typed tool steps) always run alone.
+- Missions run concurrently up to `missions.max_running`.
+- Each sub-task gets the dependencies' results and their published artifacts (id, name, publisher, size, hash prefix) as structured inputs.
+- Each parallel sub-task has its own board task. Cancel and Emergency Stop cancel all of them.
+- Restart recovery is unchanged:
+  - Retry-safe (read-only) steps run again.
+  - Non-idempotent steps become `uncertain` and wait for the user.
+  - Identical re-publication does not duplicate artifacts.
+  - Half-written artifact files are removed.
+- Mission folders carry a `.mission` marker. A reused mission number after a data reset moves the old folder aside instead of inheriting its files.
+- Progress events: `op_progress`, `op_step`, `op_artifact`, `op_mission`.
+
+### Agent Control Center
+
+The control center shows, per agent:
+- state;
+- current step, its dependencies and how long it has been running;
+- configured AI and the provider/model that last answered;
+- published artifacts (version, hash, verification) and consumed count;
+- reviews assigned to it;
+- last problem;
+- last verification evidence;
+- cost, tokens and duration over 24 h.
+
+A board lists each active mission's steps with owner, state and what each step is waiting for. Everything comes from SQLite records.
+
+### Evidence
+
+- Unit (portable, real files):
+  - `tests/test_artifacts.py`: store contract and attack paths.
+  - `tests/test_agent_handoffs.py`: the real runtime with a scripted per-role model (MOCK). Covers coordinated missions, parallelism proven with a barrier, mutating steps serialized, reviews, fixes, verification verdicts, E-stop during a parallel handoff, restart after publish, and the control center including a real-browser page.
+  - `tests/test_v102_agent_workspaces.py`: workspace isolation and stale-folder protection.
+- CI-Windows: the full suite at 904871d ran all of these, including the real Windows junction attack test, and they passed.
+  - The single failure was a test that wrote text with Windows line endings. It is fixed in 0fe436b.
+  - Browser tests are skipped on the CI runner because it has no Playwright. They ran against a real Chromium in the development container.
+
+### Still not done (honest limits)
+
+- Agents are sequential model sessions inside one process.
+  - Parallelism applies only to read-only roles.
+  - There is no separate process or sandbox per agent, so isolation is enforced by Scope paths and the store, not by the OS.
+  - Parallel siblings each check the action budget against their own counter, so a parallel batch can go slightly over `max_actions`.
+- The quality of delegation depends on the model:
+  - planning (`propose()`) is a single model call with a fallback;
+  - there is no automatic re-planning after a failed step.
+- Real-model end-to-end runs (a local or cloud model doing a full multi-agent mission) have not been benchmarked. The tests use scripted models.
+- Shared files are protected by the read-only attribute plus hash checks. A process running as the user can still change them, but the change is detected and the artifact is refused.
 
 ## Definition of done
 
