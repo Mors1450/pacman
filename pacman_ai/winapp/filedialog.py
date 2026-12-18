@@ -19,20 +19,34 @@ $o = @{ found = $false; title = [string]$dlg.Current.Name; cls = [string]$dlg.Cu
 if ($o.cls -ne '#32770') { $o | ConvertTo-Json -Compress; return }
 $id = { param($v) New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $v) }
 $box = $dlg.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (& $id '1001'))
-if ($box -and $box.Current.ControlType.ProgrammaticName -eq 'ControlType.ComboBox') {
-  $edit = $box.FindFirst([System.Windows.Automation.TreeScope]::Children,
-          (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)))
-  if ($edit) { $box = $edit } }
+$editCond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+$edit = $null
+if ($box) { if ($box.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit') { $edit = $box } else { $edit = $box.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $editCond) } }
 $btn = $dlg.FindFirst([System.Windows.Automation.TreeScope]::Children, (& $id '1'))
 if (-not $btn) { $btn = $dlg.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (& $id '1')) }
 if (-not $box -or -not $btn) { $o | ConvertTo-Json -Compress; return }
 $o.found = $true
 $o.button = [string]$btn.Current.Name
-$box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue([string]$A.path)
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class PakmanDlgEdit {
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, StringBuilder l);
+  public static void Set(IntPtr h, string s) { SendMessage(h, 0x000C, IntPtr.Zero, s); }
+  public static string Get(IntPtr h) { var b = new StringBuilder(1024); SendMessage(h, 0x000D, (IntPtr)1024, b); return b.ToString(); }
+}
+'@
+$vp = $null
+foreach ($c in @($edit, $box)) { if ($c -and -not $vp) { try { $vp = $c.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern) } catch { $vp = $null } } }
+$hwndEdit = if ($edit) { [IntPtr]$edit.Current.NativeWindowHandle } else { [IntPtr]$box.Current.NativeWindowHandle }
+if ($vp) { $vp.SetValue([string]$A.path); $o.how = 'uia' }
+elseif ($hwndEdit -ne [IntPtr]::Zero) { [PakmanDlgEdit]::Set($hwndEdit, [string]$A.path); $o.how = 'win32' }
+else { $o | ConvertTo-Json -Compress; return }
 Start-Sleep -Milliseconds 150
-$o.typed = [string]$box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+$o.typed = if ($vp) { [string]$vp.Current.Value } else { [PakmanDlgEdit]::Get($hwndEdit) }
 if ($o.typed -ne [string]$A.path) { $o | ConvertTo-Json -Compress; return }
-$btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+try { $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+catch { [void][PakmanDlgEdit]::SendMessage([IntPtr]$btn.Current.NativeWindowHandle, 0x00F5, [IntPtr]::Zero, [string]$null) }   # BM_CLICK
 $end = (Get-Date).AddSeconds(6)
 while ((Get-Date) -lt $end) {
   Start-Sleep -Milliseconds 200
