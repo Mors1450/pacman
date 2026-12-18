@@ -158,6 +158,16 @@ class ArtifactStore:
     def publish(self, mission_id: int, task_id: str, agent: str, workspace: str, *, path: str = "", text: str | None = None,
                 name: str = "", description: str = "", provenance: dict | None = None, supersedes: str = "",
                 cancelled=None) -> dict:
+        # One publication at a time (in this process), including the private write of a text deliverable: on Windows,
+        # replacing a file that another publication has open fails with 'Access is denied' (two parallel steps of the same
+        # role publishing the same name hit this on CI-Windows).
+        with self._lock:
+            return self._publish(mission_id, task_id, agent, workspace, path=path, text=text, name=name, description=description,
+                                 provenance=provenance, supersedes=supersedes, cancelled=cancelled)
+
+    def _publish(self, mission_id: int, task_id: str, agent: str, workspace: str, *, path: str = "", text: str | None = None,
+                 name: str = "", description: str = "", provenance: dict | None = None, supersedes: str = "",
+                 cancelled=None) -> dict:
         mid = int(mission_id)
         root, private, shared = self._roots(workspace, agent)
         if text is not None:                                     # convenience for agents without file tools: write it privately first
