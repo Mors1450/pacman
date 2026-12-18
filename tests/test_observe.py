@@ -236,3 +236,28 @@ class VerificationSettles(PMCase):
         self.assertLess(_t.monotonic() - t0, 3)
         with self.assertRaises(ValueError):
             ActionSpec.from_dict({"tool": "fs.list", "verify": {"kind": "file_exists", "path": late, "wait": "soon"}})
+
+
+class UiVerification(unittest.TestCase):
+    """Mission verify kind 'ui': a read-only postcondition read from a FRESH observation (MOCK observations here; the real one
+    runs in test_multiapp_mission_win.py on CI-Windows)."""
+    def snap(self, private=False, elements=None, sources=("win32", "uia")):
+        return O.Snapshot(ts=1.0, window={"hwnd": 5, "title": "Untitled - Notepad"}, private=private, elements=elements if elements is not None else
+                          [{"aid": "15", "type": "Edit", "name": "Text Editor", "value": "Pakman wrote this"}], sources=list(sources))
+
+    def test_passes_fails_and_refuses_honestly(self):
+        wins = [(5, "Untitled - Notepad")]
+        with mock.patch("pacman_ai.winapp.desktop_win._windows", lambda: wins):
+            self.assertEqual(O.check_ui("Notepad", {"type": "Edit"}, "value", "Pakman", "contains", lambda h: self.snap())[0], "passed")
+            self.assertEqual(O.check_ui("Notepad", {"aid": "15"}, "value", "Pakman", "equals", lambda h: self.snap())[0], "failed")
+            self.assertEqual(O.check_ui("Notepad", {"type": "Edit"}, "value", "x", "contains", lambda h: self.snap(private=True))[0], "unverified")
+            self.assertEqual(O.check_ui("Notepad", {"type": "Edit"}, "value", "x", "contains", lambda h: self.snap(sources=("win32",)))[0], "unverified")
+            self.assertEqual(O.check_ui("Word", {"type": "Edit"}, "value", "x", "contains", lambda h: self.snap())[0], "failed")
+
+    def test_spec_validation(self):
+        from pacman_ai.core.actions import VerifySpec
+        v = VerifySpec.from_dict({"kind": "ui", "args": {"window": "Notepad", "role": "edit", "match": "contains"}, "text": "hi"})
+        self.assertEqual(v.kind, "ui")
+        for bad in ({"window": "Notepad"}, {"role": "edit", "prop": "colour"}, {"role": "edit", "match": "regex"}):
+            with self.assertRaises(ValueError):
+                VerifySpec.from_dict({"kind": "ui", "args": bad})

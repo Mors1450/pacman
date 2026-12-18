@@ -57,7 +57,8 @@ class NotepadSaveAsExplorer(PMCase):
             {"tool": "app.open", "args": {"name": "notepad"}, "idempotent": False,
              "verify": {"kind": "tool", "tool": "app.windows", "expect": "Notepad"}},
             {"tool": "app.focus", "args": {"title": "Notepad"}, "depends_on": [1], "idempotent": True},
-            {"tool": "app.type", "args": {"text": text, "window": "Notepad"}, "depends_on": [2], "idempotent": False},
+            {"tool": "app.type", "args": {"text": text, "window": "Notepad"}, "depends_on": [2], "idempotent": False,
+             "verify": {"kind": "ui", "args": {"window": "Notepad", "role": "edit", "prop": "value", "match": "contains"}, "text": text}},
             {"tool": "app.key", "args": {"combo": "ctrl+s", "window": "Notepad"}, "depends_on": [3], "idempotent": False},
             {"tool": "dialog.file", "args": {"path": self.path}, "depends_on": [4], "idempotent": False,
              "verify": {"kind": "file_contains", "path": self.path, "text": text}},
@@ -86,6 +87,9 @@ class NotepadSaveAsExplorer(PMCase):
         steps = {s["idx"]: s for s in rt.get(mid)["steps"]}
         self.assertEqual({i: s["status"] for i, s in steps.items()}, {i: "done" for i in range(1, 7)})
         import json
+        v3 = json.loads(self.app.db.one("SELECT verification FROM op_steps WHERE mission_id=? AND idx=3", (mid,))["verification"])
+        self.assertEqual(v3["status"], "passed", v3)                          # Notepad's own text box shows what was typed (UIA)
+        self.assertIn("[uia]", v3["evidence"])
         v5 = json.loads(self.app.db.one("SELECT verification FROM op_steps WHERE mission_id=? AND idx=5", (mid,))["verification"])
         self.assertEqual(v5["status"], "passed", v5)                          # independent check: the file on disk
         with open(self.path, encoding="utf-8-sig") as f:
