@@ -185,4 +185,5 @@ class Tools(PMCase):
         self.assertTrue(SP.get("verification_agent").allows("screen.observe"))
         self.assertFalse(SP.get("verification_agent").allows("ui.act"))          # the verifier only reads
         self.assertTrue(SP.get("windows_operator").allows("ui.act"))
+        self.assertTrue(SP.get("windows_operator").allows("dialog.file"))      # Save As / Open dialogs are desktop work
         self.assertFalse(SP.get("research_agent").allows("ui.act"))
