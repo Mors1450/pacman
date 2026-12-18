@@ -180,6 +180,30 @@ class Tools(PMCase):
         self.assertIn("DISABLED", r.output)
         self.assertEqual(legacy, ["File"])
 
+    def test_typing_bound_to_a_window_refuses_rather_than_type_elsewhere(self):
+        from pacman_ai.computer import apps
+        from pacman_ai.winapp import desktop_win
+        typed = []
+        with mock.patch.object(desktop_win, "_windows", lambda: [(1, "a - Notepad"), (2, "b - Notepad")]), \
+                mock.patch.object(apps, "type_text", lambda t, *a: typed.append(t) or "typed"):
+            r = self.call("app.type", {"text": "secret plan", "window": "Notepad"})
+        self.assertFalse(r.ok)
+        self.assertEqual(typed, [])                                         # ambiguous target: nothing typed anywhere
+
+        def refuse(h, title="", wait=2.0):
+            raise RuntimeError(f"Windows didn't let me bring '{title}' to the front")
+        with mock.patch.object(desktop_win, "_windows", lambda: [(1, "a - Notepad")]), mock.patch.object(desktop_win, "focus_hwnd", refuse), \
+                mock.patch.object(apps, "type_text", lambda t, *a: typed.append(t) or "typed"):
+            r = self.call("app.type", {"text": "x", "window": "Notepad"})
+        self.assertFalse(r.ok)
+        self.assertEqual(typed, [])
+        with mock.patch.object(desktop_win, "_windows", lambda: [(1, "a - Notepad")]), \
+                mock.patch.object(desktop_win, "focus_hwnd", lambda h, t="", wait=2.0: "focused"), \
+                mock.patch.object(apps, "type_text", lambda t, *a: typed.append(t) or "typed 1 characters"):
+            r = self.call("app.type", {"text": "y", "window": "Notepad"})
+        self.assertTrue(r.ok, r.output)
+        self.assertIn("into 'a - Notepad', checked in front", r.output)
+
     def test_scopes(self):
         from pacman_ai.core import specialists as SP
         self.assertTrue(SP.get("verification_agent").allows("screen.observe"))

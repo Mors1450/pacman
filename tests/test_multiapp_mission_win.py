@@ -57,8 +57,8 @@ class NotepadSaveAsExplorer(PMCase):
             {"tool": "app.open", "args": {"name": "notepad"}, "idempotent": False,
              "verify": {"kind": "tool", "tool": "app.windows", "expect": "Notepad"}},
             {"tool": "app.focus", "args": {"title": "Notepad"}, "depends_on": [1], "idempotent": True},
-            {"tool": "app.type", "args": {"text": text}, "depends_on": [2], "idempotent": False},
-            {"tool": "app.key", "args": {"combo": "ctrl+s"}, "depends_on": [3], "idempotent": False},
+            {"tool": "app.type", "args": {"text": text, "window": "Notepad"}, "depends_on": [2], "idempotent": False},
+            {"tool": "app.key", "args": {"combo": "ctrl+s", "window": "Notepad"}, "depends_on": [3], "idempotent": False},
             {"tool": "dialog.file", "args": {"path": self.path}, "depends_on": [4], "idempotent": False,
              "verify": {"kind": "file_contains", "path": self.path, "text": text}},
             {"tool": "app.open_path", "args": {"path": self.dir}, "depends_on": [5], "idempotent": False,
@@ -74,6 +74,8 @@ class NotepadSaveAsExplorer(PMCase):
             parked = [s["idx"] for s in rt.get(mid)["steps"] if s["status"] == "awaiting_approval"]
             approved += parked
             self.assertIn("Approved", rt.approve(mid))                       # exact arguments, single use, expiring
+        if state != "completed" and os.path.exists(self.path):
+            print("\nsaved file bytes:", open(self.path, "rb").read()[:200])
         self.assertEqual(state, "completed", rt.status_text(mid))
         self.assertTrue(approved, "no risky step asked for approval")       # typing/keys/saving must not run unasked
         steps = {s["idx"]: s for s in rt.get(mid)["steps"]}
