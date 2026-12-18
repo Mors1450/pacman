@@ -60,7 +60,7 @@ class AgentWorkspaceTests(unittest.TestCase):
     def test_extra_grant_cannot_expose_another_agents_private_folder_or_shared(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Workspaces(Path(temp) / "workspaces").ensure_mission(81)
-            for forbidden in (root / "agents" / "research_agent", root / "shared", root / "agents"):
+            for forbidden in (root / "agents" / "research_agent", root / "shared", root / "agents", root, root.parent):
                 with self.subTest(forbidden=forbidden):
                     with self.assertRaisesRegex(ValueError, "cannot expose another agent"):
                         Workspaces.agent_paths(root, "software_engineer", extra=[forbidden])
