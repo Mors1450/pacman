@@ -60,7 +60,7 @@ DEFAULTS: dict = {
         "gemini_model": "",
         "gemini_key_name": "gemini_api_key",
         "gemini_vision": False,
-        "auto_download": True,                # first launch: download the best model for this GPU by itself (once)
+        "auto_download": False,               # never download a model without your consent: the AI model page offers it with one click
         "base_model": "",                  # the open model your 'pacman' model is built on
         "num_ctx": 8192,                   # context window sent to Ollama (needs ~1-3 GB extra RAM); raise to 16384+ if you have the memory
         "keep_alive": "24h",               # keep the model loaded on the GPU all day so replies never wait for a reload
@@ -135,7 +135,7 @@ DEFAULTS: dict = {
                      "local_only": True},                 # desktop-control screenshots go to a vision model on THIS PC only (blueprint 82/88)
     "persona": {"address": "", "style": "pakman"},       # how Pakman addresses you ("sir", "boss", your name...)
     "briefing": {"on_start": True, "speak_on_start": True, "morning": "wake", "morning_time": "07:30", "weather_location": "", "news": False, "mail": True},
-    "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": True,
+    "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": False,
                "interval_minutes": 30, "max_proposals_per_day": 3},
     "voice": {
         "enabled": False,

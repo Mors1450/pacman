@@ -107,11 +107,22 @@ jobs:
             dist/Pakman-Setup.exe
             dist/latest.json
             dist/Pakman-Setup.exe.sha256
+
+  # Releases are published only when BOTH the installer build/e2e job and the complete test suite passed.
+  publish:
+    needs: [build, full-suite]
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pakman-Setup
+          path: dist
       # The v4-latest tag is NOT moved (moving it was refused once by GitHub); which commit the installer came from is in the
       # release text and in latest.json. Assets are replaced in place.
-      - name: Publish the installer as a GitHub Release (only after every check above passed)
+      - name: Publish the installer as a GitHub Release (only after the build, installer e2e AND the full suite passed)
         id: publish
-        if: success() && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+        if: success()
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:

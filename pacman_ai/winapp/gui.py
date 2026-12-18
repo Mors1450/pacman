@@ -1845,7 +1845,7 @@ class GuiApi:
         """First launch with Ollama running and no good model for THIS machine's GPU: start downloading the right one, no clicks needed.
         Once only (a failed or interrupted download is not retried on its own; the Settings button does it again). Returns what it did."""
         cfg = self.app.cfg
-        if os.environ.get("PACMAN_NO_AUTODOWNLOAD") or not cfg.get("brain.auto_download", True) or cfg.get("brain.ollama_model_chosen", False) or cfg.get("brain.auto_download_tried", False):
+        if os.environ.get("PACMAN_NO_AUTODOWNLOAD") or not cfg.get("brain.auto_download", False) or cfg.get("brain.ollama_model_chosen", False) or cfg.get("brain.auto_download_tried", False):
             return "skipped"
         env = self._environment()
         if not env.get("ollama_running") or env.get("has_recommended") or not env.get("recommended"):
