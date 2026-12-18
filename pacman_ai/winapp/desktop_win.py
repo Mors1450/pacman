@@ -220,6 +220,8 @@ def focus_hwnd(h: int, title: str = "", wait: float = 2.0) -> str:
     u = ctypes.windll.user32
     if u.IsIconic(h):
         u.ShowWindow(h, 9)                                    # SW_RESTORE only when minimised (keeps a maximised window maximised)
+    if foreground() == int(h):                                # already in front: no Alt tap (it would open the window's menu bar
+        return f"focused '{title}' (checked: it is the active window)"   # and swallow the next shortcut, e.g. Ctrl+S)
     deadline = time.time() + wait
     while True:
         u.keybd_event(0x12, 0, 0, 0)                          # a tap of Alt lets us take the foreground

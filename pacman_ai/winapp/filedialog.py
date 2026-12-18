@@ -108,10 +108,33 @@ def _stat(path: str):
         return False, 0.0, 0
 
 
+def _wait_for_dialog(seconds: float = 6.0) -> None:
+    """A Save/Open dialog opens a moment after Ctrl+S: wait (bounded) until a standard dialog window (#32770) is in front."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32")
+    u.GetForegroundWindow.restype = wintypes.HWND
+    u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    end = time.time() + seconds
+    while time.time() < end:
+        h = u.GetForegroundWindow()
+        buf = ctypes.create_unicode_buffer(64)
+        if h and u.GetClassNameW(h, buf, 64) and buf.value == "#32770":
+            return
+        time.sleep(0.1)
+
+
 def fill(path: str, mode: str = "save", runner=None) -> str:
+    """Fill the dialog in front and press Save/Open. Raises (never 'succeeds') when there was no dialog, it wasn't filled,
+    Windows asked a follow-up question, or the file wasn't saved - the message says which."""
     from . import winps
     mode = "open" if str(mode).lower().startswith("o") else "save"
     p = check_path(path, mode)
     before = _stat(p)
+    if runner is None and os.name == "nt":
+        _wait_for_dialog()
     r = winps.run_json(PS, {"path": p}, timeout=30, runner=runner) or {}
-    return explain(r, p, mode, before if before[0] else None, lambda: _stat(p))
+    msg = explain(r, p, mode, before if before[0] else None, lambda: _stat(p))
+    if not msg.startswith(("Saved ", "Opened ")):
+        raise RuntimeError(msg)
+    return msg
