@@ -108,6 +108,7 @@ class Handoffs(_Base):
         self.assertEqual(len(steps), 3)                                         # the review became step 3, owned by the verifier
         review_spec = json.loads(self.app.db.one("SELECT spec FROM op_steps WHERE mission_id=? AND idx=3", (mid,))["spec"])
         self.assertEqual((review_spec["specialist"], review_spec["depends_on"]), ("verification_agent", [2]))
+        self.assertIn("<untrusted_content>Does the summary match the facts?</untrusted_content>", review_spec["task"])   # agent text is DATA
         arts = {a["name"]: a for a in st.list(mid)}
         self.assertEqual(set(arts), {"facts.md", "summary.md"})
         self.assertEqual((arts["facts.md"]["agent"], arts["facts.md"]["task_id"]), ("research_agent", "1"))
