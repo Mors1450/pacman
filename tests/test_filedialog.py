@@ -36,6 +36,18 @@ class Explain(unittest.TestCase):
                 F.check_path(os.path.join(d, "a.txt"), "open")
 
 
+class FailuresAreErrors(unittest.TestCase):
+    """dialog.file never reports success for something that didn't happen: no dialog / not saved -> the tool fails."""
+    def test_no_dialog_raises(self):
+        from pacman_ai.winapp import filedialog as F
+        import tempfile, os as _os
+        target = _os.path.join(tempfile.mkdtemp(), "x.txt")
+        with self.assertRaises(RuntimeError) as e:
+            F.fill(target, "save", runner=lambda *a, **k: __import__("types").SimpleNamespace(   # MOCK PowerShell runner
+                stdout='{"cls": "Notepad", "title": "Untitled - Notepad"}', stderr="", returncode=0))
+        self.assertIn("isn't a Save/Open dialog", str(e.exception))
+
+
 @unittest.skipUnless(os.name == "nt", "fills a real Windows Save As dialog")
 class RealSaveAs(unittest.TestCase):
     """A real common Save dialog (the same IFileSaveDialog apps use), opened by a helper PowerShell process that then writes
@@ -61,9 +73,13 @@ class RealSaveAs(unittest.TestCase):
                 d.focus(title, wait=3)                      # a dialog opened by a background process may not be in front yet
             except Exception:  # noqa: BLE001
                 pass
-            out = F.fill(target, "save")
-            if "isn't a Save/Open dialog" not in out:
-                break
+            try:
+                out = F.fill(target, "save")                # raises when the dialog wasn't in front / wasn't saved
+            except RuntimeError as e:
+                out = str(e)
+                if "isn't a Save/Open dialog" in out:
+                    continue
+            break
         self.assertIn("checked on disk", out)
         stdout, _ = proc.communicate(timeout=15)
         saved_to = stdout.split("SAVED ", 1)[1].strip() if "SAVED " in stdout else ""
