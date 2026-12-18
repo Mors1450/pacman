@@ -248,7 +248,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return f"clicked {hits[0].role} '{hits[0].name}' at ({x},{y})"
 
     T("ui.invoke", "Activate a visible Windows button, link, checkbox, menu item or other control by its exact accessibility name using the native UI Automation pattern", {"name": "exact visible control name", "role?": "button|link|menu item|check box|radio button"}, 
-      lambda name, role="": __import__("pacman_ai.winapp.uia", fromlist=["invoke"]).invoke(name, role), 2)
+      lambda name, role="": _ui_invoke(name, role), 2)
     T("ui.elements", "List the buttons, links and fields in the active window with exact positions (Windows UI Automation)", {}, _ui_elements, 0, untrusted=True)
 
     def _screen_context():
@@ -302,6 +302,22 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             titles = [t for h, t in wins if h in hits][:6]
             raise RuntimeError(f"'{window}' matches {len(hits)} windows ({'; '.join(titles)}) - say which one")
         return hits[0]
+
+    def _ui_invoke(name, role=""):
+        """Native UI Automation first (fresh, unique, visible, enabled, in the window in front; re-read afterwards); the older reader
+        only when the native one can't find or press it (e.g. a classic Win32 menu bar that isn't in the UIA tree)."""
+        from .core import observe as _obs
+        from .winapp import uia as _uia
+        sel = _uia.selector("", name, role)
+        try:
+            hwnd = _target_window("")
+            res = _uia.act("invoke", sel, hwnd, observed=_obs.observed_element(hwnd, sel))
+        except _uia.UiaError as e:
+            if e.code in ("NOT_FOUND", "NO_PATTERN", "UNSUPPORTED", "COM", "ERROR"):
+                return _uia.invoke(name, role)
+            raise RuntimeError(f"{e.code}: {e}") from None
+        _obs.observe(hwnd)
+        return _uia.describe_act(res, "invoke", sel)
 
     def _observe(window="", ocr=False):
         from .core import observe as _obs

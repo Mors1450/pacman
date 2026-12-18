@@ -88,8 +88,73 @@ def parse(text: str) -> list[dict]:
     return out
 
 
+INTERACTIVE = {"Button", "Hyperlink", "Edit", "CheckBox", "RadioButton", "ComboBox", "MenuItem", "TabItem", "ListItem", "SplitButton",
+               "TreeItem", "Slider", "Spinner"}
+
+
+def from_native(res: dict) -> list[dict]:
+    """uia_native elements() answer -> the node dicts uitree.build() takes (interactive, visible controls only). Pure."""
+    app = str((res.get("window") or {}).get("title") or "")
+    out = []
+    for e in res.get("elements") or []:
+        if e.get("type") not in INTERACTIVE or e.get("offscreen") or not e.get("rect"):
+            continue
+        x, y, w, h = e["rect"]
+        st = {"showing"} | ({"enabled"} if e.get("enabled") else set()) | ({"focused"} if e.get("focused") else set())
+        role = "password text" if e.get("password") else ROLES.get(e["type"].lower(), e["type"].lower())
+        out.append({"role": role, "name": str(e.get("name") or ""), "x": x, "y": y, "w": w, "h": h, "app": app, "states": st,
+                    "aid": e.get("aid", "")})
+    return out
+
+
+def native_menu(hwnd: int, app: str = "") -> list[dict]:
+    """Labels and screen rectangles of a classic Win32 menu bar (not always in the UIA tree), read straight from user32."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32")
+    u.GetMenu.argtypes, u.GetMenu.restype = [wintypes.HWND], wintypes.HMENU
+    u.GetMenuItemCount.argtypes = [wintypes.HMENU]
+    u.GetMenuStringW.argtypes = [wintypes.HMENU, wintypes.UINT, wintypes.LPWSTR, ctypes.c_int, wintypes.UINT]
+    u.GetMenuItemRect.argtypes = [wintypes.HWND, wintypes.HMENU, wintypes.UINT, ctypes.POINTER(wintypes.RECT)]
+    m = u.GetMenu(hwnd)
+    out = []
+    if not m:
+        return out
+    for i in range(min(max(u.GetMenuItemCount(m), 0), 40)):
+        buf = ctypes.create_unicode_buffer(256)
+        u.GetMenuStringW(m, i, buf, 256, 0x400)                                  # MF_BYPOSITION
+        r = wintypes.RECT()
+        if buf.value and u.GetMenuItemRect(hwnd, m, i, ctypes.byref(r)):
+            out.append({"role": "menu item", "name": buf.value.replace("&", ""), "x": r.left, "y": r.top, "w": r.right - r.left,
+                        "h": r.bottom - r.top, "app": app, "states": {"showing", "enabled"}})
+    return out
+
+
 def nodes(max_nodes: int = 400, seconds: float = 8.0, hwnd: int | None = None) -> list[dict]:
-    """Controls of the window in front. Output is forced to UTF-8 (the console code page mangled names like 'Größe' or 'café')."""
+    """Controls of the window in front (or `hwnd`): the native UI Automation client first (it types WinForms and other controls
+    correctly), plus a classic Win32 menu bar; the older .NET/PowerShell reader only if the native one fails."""
+    global last_error
+    try:
+        res = elements(hwnd, max(int(max_nodes) * 2, 200), seconds)
+        found = from_native(res)
+        win = res.get("window") or {}
+        have = {n["name"] for n in found if n["role"] == "menu item"}
+        try:
+            found += [n for n in native_menu(int(win.get("hwnd") or 0), str(win.get("title") or "")) if n["name"] not in have]
+        except OSError:
+            pass
+        last_error = ""
+        return found[:max_nodes]
+    except UiaError as e:
+        if e.code == "NO_WINDOW":
+            last_error = str(e)
+            return []
+        last_error = f"native UI Automation: {e.code}: {e}"           # fall through to the .NET reader
+    return _nodes_dotnet(max_nodes, seconds, hwnd)
+
+
+def _nodes_dotnet(max_nodes: int = 400, seconds: float = 8.0, hwnd: int | None = None) -> list[dict]:
+    """The older reader: .NET UI Automation through PowerShell. Output is forced to UTF-8 (the console code page mangled 'Größe')."""
     global last_error
     script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n" + SCRIPT.replace("%MAX%", str(int(max_nodes))).replace("%HWND%", str(int(hwnd or 0)))
     encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
@@ -268,7 +333,9 @@ def selector(automation_id: str = "", name: str = "", type: str = "") -> dict:
     t = {"button": "Button", "link": "Hyperlink", "hyperlink": "Hyperlink", "edit": "Edit", "field": "Edit", "text box": "Edit",
          "checkbox": "CheckBox", "check box": "CheckBox", "radio button": "RadioButton", "radiobutton": "RadioButton",
          "combo box": "ComboBox", "combobox": "ComboBox", "menu item": "MenuItem", "menuitem": "MenuItem", "tab": "TabItem",
-         "tabitem": "TabItem", "list item": "ListItem", "listitem": "ListItem", "text": "Text", "label": "Text"}.get(type.lower(), type)
+         "tabitem": "TabItem", "list item": "ListItem", "listitem": "ListItem", "text": "Text", "label": "Text",
+         "push button": "Button", "toggle button": "Button", "tool bar button": "Button", "page tab": "TabItem", "entry": "Edit",
+         "tree item": "TreeItem", "spin button": "Spinner", "slider": "Slider", "split button": "SplitButton"}.get(type.lower(), type)
     if t and not t.isalnum():
         raise ValueError("bad control type")
     return {k: v for k, v in (("aid", aid), ("name", name), ("type", t)) if v}
