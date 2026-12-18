@@ -1,4 +1,4 @@
-"""Process and network monitoring, built on /proc (no root or extra packages needed; psutil is not required).
+"""Process and network monitoring (Windows data comes from security/monitor_win.py; psutil is not required).
 
 * ProcessMonitor - lists processes, flags suspicious ones, reports newly started ones
 * NetworkMonitor - listening ports and live connections, flags new listeners vs. a baseline

@@ -33,6 +33,8 @@ class Workspaces:
         return False
 
     def __init__(self, base: str | os.PathLike | None = None):
+        if base is None and os.environ.get("PACMAN_HOME"):      # a separate data folder (tests, portable runs) keeps its own workspaces
+            base = Path(os.environ["PACMAN_HOME"]) / "Workspaces"
         if base is None:
             local = os.environ.get("LOCALAPPDATA")
             if not local:
