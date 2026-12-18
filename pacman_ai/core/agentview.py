@@ -44,7 +44,7 @@ def control_center(app, now: float | None = None) -> dict:
     cards = {r.id: {"id": r.id, "name": r.name, "purpose": r.purpose, "state": "idle", "now": None, "waiting": [], "queued": 0,
                     "done_24h": 0, "failed_24h": 0, "verified_24h": 0, "secs_24h": 0.0, "last": None, "standing": 0,
                     "cost": "no AI calls recorded in 24 h", "cost_usd": 0.0, "tokens": 0, "ai_calls": 0,
-                    "model": "", "last_model": "", "published": [], "consumed_24h": 0, "reviews": [], "error": None}
+                    "model": "", "last_model": "", "published": [], "consumed_24h": 0, "reviews": [], "verdicts": [], "error": None}
              for r in ROLE_MANIFESTS}
     routes = app.cfg.get("brain.agent_routes", {}) or {}
     for rid, c in cards.items():                # the AI each agent WILL use: your per-agent choice, else task routing
@@ -85,6 +85,11 @@ def control_center(app, now: float | None = None) -> dict:
                 card["state"] = "working" if st == SS.RUNNING else "verifying"
                 card["now"] = {"mission": m["id"], "step": s["idx"], "text": label, "status": st, "depends_on": deps,
                                "for_secs": round(now - (s["started"] or now))}
+                if st == SS.VERIFYING and (spec.get("verify") or {}).get("kind") == "agent" and card["id"] != "verification_agent":
+                    vc = cards["verification_agent"]           # the independent check runs as the Verification Agent (missionrt._agent_verify)
+                    vc["state"] = "working"
+                    vc["now"] = {"mission": m["id"], "step": s["idx"], "text": f"independently checking step {s['idx']} ({card['name']})",
+                                 "status": "verifying", "depends_on": [s["idx"]], "for_secs": round(now - (s["started"] or now))}
             elif st == SS.AWAITING_APPROVAL:
                 card["waiting"].append({"mission": m["id"], "step": s["idx"], "text": label})
                 if card["state"] == "idle":
@@ -142,6 +147,12 @@ def control_center(app, now: float | None = None) -> dict:
             if r["reviewer"] in cards:
                 cards[r["reviewer"]]["reviews"].append({"review": r["id"], "mission": r["mission_id"], "artifact": r["artifact_id"],
                                                         "from": r["requested_by"], "status": r["status"]})
+        for r in db.query("SELECT id, mission_id, artifact_id, requested_by, reviewer, status, correction, updated FROM op_reviews "
+                          "WHERE status IN ('approved','changes_requested') AND updated>? ORDER BY updated DESC LIMIT 100", (now - DAY,)):
+            card = cards.get(r["reviewer"])
+            if card is not None and len(card["verdicts"]) < 5:                 # review history: the recorded verdicts
+                card["verdicts"].append({"review": r["id"], "mission": r["mission_id"], "artifact": r["artifact_id"], "for": r["requested_by"],
+                                         "verdict": r["status"], "correction": r["correction"] or ""})
     except Exception:  # noqa: BLE001 - no artifact tables yet (fresh database): nothing to show
         pass
     try:                                       # the provider/model that actually answered each agent's most recent AI call
