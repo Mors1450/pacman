@@ -28,11 +28,35 @@ if (-not $btn) { $btn = $dlg.FindFirst([System.Windows.Automation.TreeScope]::De
 if (-not $box -or -not $btn) { $o | ConvertTo-Json -Compress; return }
 $o.found = $true
 $o.button = [string]$btn.Current.Name
-$box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue([string]$A.path)
-Start-Sleep -Milliseconds 150
-$o.typed = [string]$box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
-if ($o.typed -ne [string]$A.path) { $o | ConvertTo-Json -Compress; return }
-$btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+# UIA providers differ: some common-dialog edit controls expose ValuePattern, others only accept keyboard input.
+$vp = [System.Windows.Automation.ValuePattern]::Pattern
+$ip = [System.Windows.Automation.InvokePattern]::Pattern
+if (@($box.GetSupportedPatterns()) -contains $vp) {
+  try {
+    $box.GetCurrentPattern($vp).SetValue([string]$A.path)
+    Start-Sleep -Milliseconds 150
+    $o.typed = [string]$box.GetCurrentPattern($vp).Current.Value
+  } catch { $o.typed = '' }
+}
+if ($o.typed -ne [string]$A.path) {
+  Add-Type -AssemblyName System.Windows.Forms
+  [void]$box.SetFocus()
+  [System.Windows.Forms.SendKeys]::SendWait('^a')
+  $escaped = [string]::Concat((foreach ($ch in [string]$A.path) {
+    if ('{}+^%~()[]'.Contains([string]$ch)) { '{' + $ch + '}' } else { [string]$ch }
+  }))
+  [System.Windows.Forms.SendKeys]::SendWait($escaped)
+  Start-Sleep -Milliseconds 200
+  $o.input_method = 'keyboard'
+} else { $o.input_method = 'ValuePattern' }
+# InvokePattern is not implemented by every dialog provider; Enter activates the focused default Save/Open button.
+if (@($btn.GetSupportedPatterns()) -contains $ip) {
+  try { $btn.GetCurrentPattern($ip).Invoke() }
+  catch { [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') }
+} else {
+  Add-Type -AssemblyName System.Windows.Forms
+  [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+}
 $end = (Get-Date).AddSeconds(6)
 while ((Get-Date) -lt $end) {
   Start-Sleep -Milliseconds 200
