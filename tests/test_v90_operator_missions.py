@@ -254,7 +254,9 @@ class OperatorRuntime(PMCase):
 
     def test_typed_mission_completes_with_real_file_verification(self):
         app = self.app()
-        target = os.path.join(self.home, "proof.txt")
+        project = os.path.join(self.home, "mission-project")
+        os.makedirs(project, exist_ok=True)
+        target = os.path.join(project, "proof.txt")
         with open(target, "w", encoding="utf-8") as f:
             f.write("hello mission")
         mid = app.opmissions.create("prove it", [
@@ -263,7 +265,7 @@ class OperatorRuntime(PMCase):
             {"tool": "t.once", "args": {"tag": "b"}, "verify": {"kind": "tool", "tool": "tools.find", "args": {"query": "read a text file"}, "expect": r"fs\.read"},
              "depends_on": [1]},
             {"tool": "t.once", "args": {"tag": "c"}, "verify": {"kind": "file_exists", "path": target + ".missing"}},
-        ], specialist="tester", paths=[self.home], interactive=False, start=True)
+        ], specialist="tester", paths=[project], interactive=False, start=True)
         self.assertEqual(app.opmissions.wait(mid, 10), "partial")
         m = app.opmissions.get(mid)
         self.assertEqual([s["status"] for s in m["steps"]], ["done", "done", "failed"])
@@ -538,17 +540,19 @@ class SpecialistsAndDelegation(PMCase):
         app = self.make_app()
         CALLS.clear()
         add_test_tools(app)
-        app.cfg.set("security.fs_roots", [os.path.join(self.home, "inside")])   # so the target below is outside the allowed folders
-        self.script(app, [{"tool": "fs.write", "args": {"path": os.path.join(self.home, "..", "outside.txt"), "content": "x"}},
+        app.cfg.set("security.fs_roots", [os.path.join(self.home, "inside")])   # Guardian's narrower write roots
+        granted = os.path.join(self.home, "granted-project")
+        os.makedirs(granted, exist_ok=True)
+        self.script(app, [{"tool": "fs.write", "args": {"path": os.path.join(granted, "outside.txt"), "content": "x"}},
                           {"final": "drafted; writing needs approval"}])
-        # Explicitly extend the coder's isolated workspace to this test folder. The Guardian
-        # still denies writes outside security.fs_roots and must park the exact action.
-        mid = app.opmissions.delegate("save the note", "coder", paths=[os.path.dirname(self.home)], interactive=False)
+        # Give the coder one narrow external project folder. Its path scope allows the
+        # request, but the Guardian's narrower fs_roots must still park the exact action.
+        mid = app.opmissions.delegate("save the note", "coder", paths=[granted], interactive=False)
         self.assertEqual(app.opmissions.wait(mid, 15, until={"awaiting_approval", "completed", "failed"}), "awaiting_approval")
         st = app.opmissions.get(mid)["steps"]
         self.assertEqual(st[-1]["status"], "awaiting_approval")
         self.assertEqual(st[-1]["approval"]["tool"], "fs.write")
-        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.home), "outside.txt")))
+        self.assertFalse(os.path.exists(os.path.join(granted, "outside.txt")))
 
 
 class StandingAgentsTest(PMCase):
