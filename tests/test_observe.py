@@ -187,3 +187,28 @@ class Tools(PMCase):
         self.assertTrue(SP.get("windows_operator").allows("ui.act"))
         self.assertTrue(SP.get("windows_operator").allows("dialog.file"))      # Save As / Open dialogs are desktop work
         self.assertFalse(SP.get("research_agent").allows("ui.act"))
+
+
+class VerificationSettles(PMCase):
+    """A desktop result often appears a moment after the action: tool/file checks re-check (read-only) up to verify.wait."""
+    def test_a_file_that_appears_late_passes_and_one_that_never_appears_fails(self):
+        import os
+        import tempfile
+        import threading
+        import time as _t
+        from pacman_ai.core.actions import ActionSpec
+        app = self.make_app()
+        d = tempfile.mkdtemp()
+        late = os.path.join(d, "late.txt")
+        threading.Timer(0.8, lambda: open(late, "w").write("ok")).start()
+        spec = ActionSpec.from_dict({"tool": "fs.list", "args": {}, "verify": {"kind": "file_exists", "path": late, "wait": 5}})
+        t0 = _t.monotonic()
+        v = app.opmissions.verify(spec, "")
+        self.assertEqual(v.status, "passed", v)
+        self.assertIn("seen after", v.evidence)
+        spec = ActionSpec.from_dict({"tool": "fs.list", "args": {}, "verify": {"kind": "file_exists", "path": late + ".never", "wait": 1}})
+        t0 = _t.monotonic()
+        self.assertEqual(app.opmissions.verify(spec, "").status, "failed")
+        self.assertLess(_t.monotonic() - t0, 3)
+        with self.assertRaises(ValueError):
+            ActionSpec.from_dict({"tool": "fs.list", "verify": {"kind": "file_exists", "path": late, "wait": "soon"}})
