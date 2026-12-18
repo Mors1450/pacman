@@ -76,7 +76,9 @@ def _synth_piper(text: str, out: Path) -> tuple[bool, str]:
     voices = sorted((P.bundled("voices")).glob("*.onnx")) if P.bundled("voices").is_dir() else []
     if not exe or not voices:
         return False, "Piper or its voice is not bundled" + ("" if getattr(sys, "frozen", False) else " (only the installed app bundles them)")
-    model = str(voices[0])
+    from ..interface.voiceprofile import rank
+    model = str(rank([str(v) for v in voices])[0])                 # the voice Pakman speaks with by default (British first)
+    _synth_piper.model = model
     conf = piper_config(model)
     cmd = [exe, "--model", model] + (["--config", conf] if conf else []) + ["--output_file", str(out)]
     r = subprocess.run(cmd, input=text.encode(), capture_output=True, timeout=120)
@@ -272,6 +274,17 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
             return SKIP, why
         return (PASS, f"synthesised {wavp.stat().st_size} bytes with the bundled Piper voice") if ok else (FAIL, why)
     _run(results, "spoken responses: Piper voice synthesises", piper)
+
+    def british():
+        from ..interface.voiceprofile import DEFAULT_VOICE, voice_id, voice_locale
+        model = getattr(_synth_piper, "model", "")
+        if not model:
+            return SKIP, "no Piper voice ran"
+        vid, loc = voice_id(model), voice_locale(model)
+        if vid == DEFAULT_VOICE and loc == "en_GB":
+            return PASS, f"the default voice is {vid} (British English, from its own settings file)"
+        return FAIL, f"the default voice is {vid} ({loc or 'unknown accent'}), not the British {DEFAULT_VOICE}"
+    _run(results, "spoken responses: the default voice is British English", british)
 
     def sapi():
         if sys.platform != "win32":

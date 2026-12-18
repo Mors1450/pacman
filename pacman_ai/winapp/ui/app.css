@@ -339,3 +339,7 @@ input,select,textarea{background:#0f1213}
 .kbhelp dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:8px 0 12px}
 .kbhelp dt{font-family:ui-monospace,Consolas,monospace;color:var(--accent)}
 .kbhelp dd{margin:0}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:6px 0 10px;font-size:.92em}
+dl.kv dt{color:var(--dim, #8aa)}
+dl.kv dd{margin:0}
+textarea{width:100%;box-sizing:border-box;font:inherit}

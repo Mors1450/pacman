@@ -31,16 +31,21 @@ _END_PHRASES = ("that's all", "thats all", "that is all", "thank you", "thanks",
 _EMOJI = re.compile("[\U00010000-\U0010ffff☀-➿←-⇿⌀-⏿■-◿️]+")
 
 
-def sapi_command(speed: float, volume: int, voice: str = "") -> list[str]:
-    """Speak stdin with the Windows built-in voice (System.Speech). Text arrives on stdin so quotes in it can never break the command."""
+def sapi_command(speed: float, volume: int, voice: str = "", pitch: int = 0) -> list[str]:
+    """Speak stdin with the Windows built-in voice (System.Speech). Text arrives on stdin so quotes in it can never break the command.
+    pitch (-10..10) is applied through SSML prosody (System.Speech supports it); the text is XML-escaped inside PowerShell."""
     rate = max(-10, min(10, round((speed - 1.0) * 10)))
+    pitch = max(-10, min(10, int(pitch or 0)))
     if voice:
         pick = "try{$s.SelectVoice(" + "'" + voice.replace("'", "''") + "')}catch{};"
     else:   # no choice made: a British male voice if Windows has one (e.g. "Microsoft George"), then any British one
         pick = ("try{$vs=$s.GetInstalledVoices()|%{$_.VoiceInfo};$v=($vs|?{$_.Culture.Name -eq 'en-GB' -and $_.Gender -eq 'Male'}|select -First 1);"
                 "if(-not $v){$v=($vs|?{$_.Culture.Name -eq 'en-GB'}|select -First 1)};if($v){$s.SelectVoice($v.Name)}}catch{};")
     script = ("[Console]::InputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
-              f"$s.Rate={rate};$s.Volume={max(0, min(100, int(volume)))};{pick}$t=[Console]::In.ReadToEnd();if($t.Trim()){{$s.Speak($t)}}")
+              f"$s.Rate={rate};$s.Volume={max(0, min(100, int(volume)))};{pick}$t=[Console]::In.ReadToEnd();"
+              + (f"if($t.Trim()){{$s.Speak($t)}}" if not pitch else
+                 "if($t.Trim()){$x=[Security.SecurityElement]::Escape($t);$s.SpeakSsml(\"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' "
+                 f"xml:lang='$($s.Voice.Culture.Name)'><prosody pitch='{pitch * 3:+d}%'>$x</prosody></speak>\")}}"))
     return ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]
 
 
@@ -298,14 +303,11 @@ class Voice:
             f = paths.home() / "voices" / (want if want.endswith(".onnx") else want + ".onnx")
             if f.is_file():
                 return str(f)
-        found = sorted(glob.glob(str(paths.home() / "voices" / "*.onnx")))
-        # If the user has not explicitly chosen a voice, prefer the natural male
-        # high-quality Ryan pack installed by voice-setup. Keep an explicit choice
-        # authoritative, and use other installed voices as a fallback.
-        found.sort(key=lambda f: (0 if "en_GB-alan" in os.path.basename(f) else          # calm British male (the Jarvis the user asked for)
-                                  1 if "en_US-ryan-high" in os.path.basename(f) else
-                                  2 if "en_US-lessac-high" in os.path.basename(f) else
-                                  3, "small" in f, f))
+        # No explicit choice: Pakman's own British voice first, then other voices with the wanted accent, then anything installed.
+        # Whatever ends up speaking, voice_status() reports it when it isn't the British default (never a silent accent change).
+        from .voiceprofile import DEFAULT_ACCENT, DEFAULT_VOICE, rank
+        found = rank(glob.glob(str(paths.home() / "voices" / "*.onnx")), str(self.cfg.get("voice.default_voice", DEFAULT_VOICE) or DEFAULT_VOICE),
+                     str(self.cfg.get("voice.accent", DEFAULT_ACCENT) or DEFAULT_ACCENT))
         return found[0] if found else None
 
     def _piper_bin(self) -> list[str] | None:
@@ -342,6 +344,9 @@ class Voice:
             return 22050
 
     piper_failures = 0                                  # Piper runs in a row that produced no sound (Windows)
+    _piper_retry_at = 0.0                               # when a disabled Piper may be tried again
+    _delivery = (None, None)                            # (generation, voiceprofile.Delivery) for what is being said now
+    _announced = ""                                     # the last voice fallback reported to you (each one once)
 
     def _piper_log(self):
         """Piper's own error messages go to a file (they used to vanish), so 'why is it silent' has an answer."""
@@ -358,26 +363,117 @@ class Voice:
         if self.cfg.get("voice.force_windows_voice", False):
             return "sapi"                                # you chose the built-in Windows voice (e.g. Piper can't be heard on your speakers)
         if self.piper_failures >= 2:
-            return "sapi"                                # Piper made no sound twice: the Windows voice always can
+            if not self._piper_retry_at:
+                self._piper_retry_at = time.time() + 300
+            if time.time() < self._piper_retry_at:
+                return "sapi"                            # Piper made no sound twice: the Windows voice always can...
+            self.piper_failures = 1                      # ...and after 5 minutes Piper gets one more chance (one failure re-disables it)
         if self.piper_model() and self._piper_bin() and self._player(22050):
             return "piper"
         return "sapi"                                    # the built-in Windows voice: always there, so Pakman is never mute
 
-    def _tts_cmds(self, text: str) -> tuple[list[str], list[str] | None]:
-        """Returns (command, player-or-None). With a player, the command's stdout is piped into it."""
+    def _current_delivery(self):
+        gen, d = self._delivery
+        from .voiceprofile import PROFILES
+        return d if d is not None and gen == getattr(self._tls, "speech_gen", self._gen) else PROFILES["normal"]
+
+    _sapi_cache: tuple = (0.0, [])
+
+    def sapi_voices(self) -> list[dict]:
+        """Windows voices [{name, culture, gender}] (cached 10 min). Empty off Windows or when PowerShell can't answer."""
+        t, cached = Voice._sapi_cache
+        if cached and time.time() - t < 600:
+            return cached
+        out: list[dict] = []
+        if os.name == "nt":
+            try:
+                from ..compat import CREATE_NO_WINDOW
+                r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+                                    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Speech;"
+                                    "@((New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices()|%{$i=$_.VoiceInfo;"
+                                    "@{name=$i.Name;culture=$i.Culture.Name;gender=[string]$i.Gender}})|ConvertTo-Json -Compress"],
+                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20, creationflags=CREATE_NO_WINDOW)
+                data = json.loads(r.stdout.strip() or "[]")
+                out = [d for d in (data if isinstance(data, list) else [data]) if isinstance(d, dict)]
+            except (OSError, subprocess.SubprocessError, ValueError):
+                out = []
+        Voice._sapi_cache = (time.time(), out)
+        return out
+
+    def sapi_choice(self) -> dict:
+        """The Windows voice sapi_command() will use: your choice, else a British male, else any British voice, else the default."""
+        vs = self.sapi_voices()
+        want = str(self.cfg.get("voice.sapi_voice", "") or "")
+        pick = next((v for v in vs if v.get("name") == want), None) if want else None
+        pick = pick or next((v for v in vs if v.get("culture") == "en-GB" and v.get("gender") == "Male"), None) \
+            or next((v for v in vs if v.get("culture") == "en-GB"), None) or (vs[0] if vs else None)
+        return pick or {}
+
+    def voice_status(self) -> dict:
+        """Everything the Voice page shows: what speaks, in which accent, whether that is the British default, health and state."""
+        from .voiceprofile import ACCENTS, DEFAULT_ACCENT, DEFAULT_VOICE, PROFILES, describe_choice
         eng = self.engine()
-        user_vol = max(0.05, min(1.0, float(self.cfg.get("voice.volume", 1.0) or 1.0)))
+        model = self.piper_model()
+        chose = bool((self.cfg.get("voice.piper_model") or "").strip() or (self.cfg.get("voice.piper_voice") or "").strip())
+        accent = str(self.cfg.get("voice.accent", DEFAULT_ACCENT) or DEFAULT_ACCENT)
+        default = str(self.cfg.get("voice.default_voice", DEFAULT_VOICE) or DEFAULT_VOICE)
+        sc = self.sapi_choice() if eng == "sapi" else {}
+        d = describe_choice(eng, model if eng == "piper" else None, chose, default, accent, sc.get("culture", ""), sc.get("name", ""))
+        if eng == "sapi" and self.piper_failures >= 2:
+            d["fallback"] = (f"The Piper voice made no sound twice, so the Windows voice is speaking until "
+                             f"{time.strftime('%H:%M', time.localtime(self._piper_retry_at))}, then Piper is tried again. " + d["fallback"]).strip()
+        elif eng == "sapi" and self.cfg.get("voice.force_windows_voice", False):
+            d["note"], d["fallback"] = "You chose the built-in Windows voice. " + d["fallback"], ""
+        installed = {os.path.basename(f)[:-5] for f in glob.glob(str(paths.home() / "voices" / "*.onnx"))}
+        d.update({"default_voice": default, "default_installed": default in installed, "wanted_accent": ACCENTS.get(accent, accent),
+                  "installed": sorted(installed), "delivery": str(self.cfg.get("voice.delivery", "auto") or "auto"),
+                  "profiles": {k: p.label for k, p in PROFILES.items()},
+                  "compute": "CPU (Piper voices run on the processor)" if eng == "piper" else "Windows speech service",
+                  "pitch_supported": eng == "sapi", "last_error": self.last_error, "speaking": self.is_busy(), "listening": bool(self.listening),
+                  "healthy": not self.last_error and not (eng == "sapi" and self.piper_failures >= 2)})
+        return d
+
+    def report_fallback(self) -> str:
+        """Say ONCE (bus event + notification) when what speaks isn't the British default the owner expects; '' when all is well."""
+        try:
+            why = self.voice_status().get("fallback", "")
+        except Exception:  # noqa: BLE001 - status must never break speech
+            return ""
+        if why and why != self._announced:
+            self._announced = why
+            if self.bus:
+                self.bus.publish("voice_fallback", reason=why)
+            if self.notifier:
+                try:
+                    self.notifier.send("Pakman's voice", why, "normal")
+                except Exception:  # noqa: BLE001
+                    pass
+        return why
+
+    def _tts_cmds(self, text: str) -> tuple[list[str], list[str] | None]:
+        """Returns (command, player-or-None). With a player, the command's stdout is piped into it. The delivery profile of what is
+        being said nudges pace, pauses, loudness and (Piper) expressiveness around the voice's own defaults - same voice, other mood."""
+        eng = self.engine()
+        dv = self._current_delivery()
+        user_vol = max(0.05, min(1.0, float(self.cfg.get("voice.volume", 1.0) or 1.0) * dv.volume))
         if eng == "piper":
             model = self.piper_model()
             st = self._style()
-            speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)))
+            speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0) * dv.speed))
+            pause = max(0.0, min(1.5, float(self.cfg.get("voice.pause", 0.14) or 0.0) * dv.pause))
             conf = piper_config(model)
-            return (self._piper_bin() + ["--model", model] + (["--config", conf] if conf else []) + ["--output-raw", "--length_scale", f"{1 / speed:.2f}", "--sentence_silence", str(self.cfg.get("voice.pause", 0.06))],
+            extra = []
+            if dv.expressive != 1.0:
+                from .voiceprofile import voice_inference
+                extra = ["--noise_scale", f"{voice_inference(model).get('noise_scale', 0.667) * dv.expressive:.3f}"]
+            return (self._piper_bin() + ["--model", model] + (["--config", conf] if conf else []) + ["--output-raw", "--length_scale", f"{1 / speed:.2f}",
+                    "--sentence_silence", f"{pause:g}"] + extra,
                     self._player(self._model_rate(model), user_vol * (st.volume if st else 1.0)))
         st = self._style()
         if eng == "sapi":
-            speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)))
-            return sapi_command(speed, int(100 * user_vol * (st.volume if st else 1.0)), str(self.cfg.get("voice.sapi_voice", "") or "")), None
+            speed = max(0.5, min(2.0, float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0) * dv.speed))
+            return sapi_command(speed, int(100 * user_vol * (st.volume if st else 1.0)), str(self.cfg.get("voice.sapi_voice", "") or ""),
+                                pitch=int(self.cfg.get("voice.pitch", 0) or 0)), None
         return [], None
 
     def _say_now(self, text: str) -> None:
@@ -419,7 +515,9 @@ class Voice:
                     self.last_error = ("the Piper voice made no sound (exit %s); switched to the Windows voice" % tts.returncode if silent
                                        else f"speaker helper failed (exit {play.returncode}); used the Windows voice instead")
                     if silent:
-                        self.piper_failures += 1                 # twice in a row: stop using Piper for this run (engine() -> sapi)
+                        self.piper_failures += 1                 # twice in a row: stop using Piper for 5 minutes (engine() -> sapi)
+                        if self.piper_failures >= 2:
+                            self._piper_retry_at = time.time() + 300
                     if self.bus:
                         self.bus.publish("voice_fallback", reason=self.last_error)
                     self._say_sapi(text, gen)
@@ -442,6 +540,8 @@ class Voice:
             self._kill_procs()
             if player and not interrupted and gen == self._gen and not self._stop.is_set():
                 self.piper_failures += 1
+                if self.piper_failures >= 2:
+                    self._piper_retry_at = time.time() + 300
                 self.last_error = f"Piper/player could not start ({exc}); switched to the Windows voice"
                 if self.bus:
                     self.bus.publish("voice_fallback", reason=self.last_error)
@@ -479,11 +579,12 @@ class Voice:
         # voice-volume setting and the current time/mood style multiplier.
         try:
             st = self._style()
-            speed = float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0)
-            volume = float(self.cfg.get("voice.volume", 1.0) or 1.0) * (st.volume if st else 1.0)
+            dv = self._current_delivery()
+            speed = float(self.cfg.get("voice.speed", 1.0) or 1.0) * (st.speed if st else 1.0) * dv.speed
+            volume = float(self.cfg.get("voice.volume", 1.0) or 1.0) * (st.volume if st else 1.0) * dv.volume
             speed = max(0.5, min(2.0, speed))
             volume = max(0.05, min(1.0, volume))
-            cmd = sapi_command(speed, int(100 * volume), str(self.cfg.get("voice.sapi_voice", "") or ""))
+            cmd = sapi_command(speed, int(100 * volume), str(self.cfg.get("voice.sapi_voice", "") or ""), pitch=int(self.cfg.get("voice.pitch", 0) or 0))
             p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if not self._register_procs([p], gen):
                 return
@@ -567,6 +668,7 @@ class Voice:
                     self._followup_until = time.time() + secs
 
     _last_spoken = ""
+    _last_queued = (None, "")
     now_saying = ""                     # the sentence being spoken right now (live captions)
     style_fn = None                     # set by the app: () -> core.style.Style
     presence_fn = None                  # set by the app: () -> True / False / None (at the desk?)
@@ -644,9 +746,9 @@ class Voice:
         old answer (a slow model still writing) is silently dropped instead of being read out over your new request."""
         return self._turn
 
-    def speak(self, text: str, follow: bool = True, _ack: bool = False, turn: int | None = None) -> None:
+    def speak(self, text: str, follow: bool = True, _ack: bool = False, turn: int | None = None, delivery: str = "") -> None:
         """Queue text to be spoken, sentence by sentence (so speech starts quickly). follow=True re-opens the
-        'no wake word needed' window afterwards."""
+        'no wake word needed' window afterwards. `delivery` hints a profile (e.g. 'urgent' for alerts); see voiceprofile.choose."""
         if turn is not None and turn != self._turn:
             return
         if not _ack:
@@ -654,12 +756,21 @@ class Voice:
             self._last_spoken = text
             self._turn_full.append(text)
         st = self._style()
+        from .voiceprofile import choose, load_lexicon, speakable
         text = clean_for_speech(text, int(st.max_chars if st else self.cfg.get("voice.max_spoken_chars", 400)))
+        text = speakable(text, load_lexicon(self.cfg.get("voice.pronunciations", "")))
         sentences = split_sentences(text) if text else []
         if not sentences or self.engine() == "none":
             return
+        self.report_fallback()
         with self._speaker_lock:
+            if not _ack:
+                self._delivery = (self._gen, choose(text, str(self.cfg.get("voice.delivery", "auto") or "auto"), delivery))
             for i, s in enumerate(sentences):
+                key = (self._turn, s.strip().lower())
+                if key == self._last_queued:                    # a streamed answer repeating its last sentence is never said twice
+                    continue
+                self._last_queued = key
                 self._q.put((self._gen, s, i == len(sentences) - 1, follow))
             if not (self._speaker and self._speaker.is_alive()):
                 self._speaker = threading.Thread(target=self._speaker_loop, name="tts", daemon=True)

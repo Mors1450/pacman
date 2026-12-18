@@ -177,6 +177,19 @@
       <h2>Voice &amp; audio</h2>
       <div id="v-ears" class="dim small"></div>
       <div class="grid">
+        <div class="card" id="vs-card"><h3>Pakman's voice</h3>
+          <div id="vs-fallback" class="bad small" hidden></div>
+          <dl class="kv" id="vs-kv">
+            <dt>Engine</dt><dd id="vs-engine">…</dd><dt>Voice</dt><dd id="vs-voice">…</dd><dt>Accent</dt><dd id="vs-accent">…</dd>
+            <dt>British default installed</dt><dd id="vs-installed">…</dd><dt>Runs on</dt><dd id="vs-compute">…</dd>
+            <dt>Health</dt><dd id="vs-health">…</dd><dt>Last voice error</dt><dd id="vs-error">none</dd>
+            <dt>Right now</dt><dd id="vs-state">…</dd><dt>Microphone</dt><dd id="vs-mic">…</dd><dt>Speaker</dt><dd id="vs-speaker">…</dd></dl>
+          <div class="row"><button id="t-preview" class="primary">Preview the British voice</button><button id="t-conv" class="ghost">Test conversation</button><span id="r-preview" class="small"></span></div>
+          <label>Delivery<select id="s-voice.delivery"><option value="auto">Automatic – fits what is being said</option><option value="normal">Normal – composed, natural</option><option value="professional">Professional – precise and formal</option><option value="casual">Casual – relaxed</option><option value="analytical">Analytical – measured, explanatory</option><option value="urgent">Urgent – concise and direct</option><option value="reassuring">Reassuring – calm and supportive</option></select></label>
+          <label>Pause between sentences (seconds, Piper voices)<input id="s-voice.pause" type="number" step="0.02" min="0" max="1.5"></label>
+          <label>Pitch (−10 to 10, Windows voice only – Piper voices have no real pitch control)<input id="s-voice.pitch" type="number" min="-10" max="10"></label>
+          <label>Pronunciation dictionary (one per line: word = how to say it)<textarea id="s-voice.pronunciations" rows="4" placeholder="Pakman = Pack-man&#10;SQL = sequel"></textarea></label>
+        </div>
         <div class="card"><h3>Microphone</h3>
           <label>Which microphone<select id="s-audio.input_device"></select></label>
           <label>Microphone volume boost<input id="s-audio.mic_gain" placeholder="auto or a number like 2"></label>
@@ -186,7 +199,7 @@
           <div class="row"><button id="t-findmic" class="primary">Find my microphone (talk for 3 seconds)</button><button id="t-mic">Test microphone</button><span id="r-mic" class="small"></span></div></div>
         <div class="card"><h3>Speakers &amp; voice</h3>
           <label>Which speaker<select id="s-audio.output_device"></select></label>
-          <label>Piper voice<select id="s-voice.piper_voice"></select></label>
+          <label>Voice (Automatic = the British default)<select id="s-voice.piper_voice"></select></label>
           <div class="row"><select id="vp-pick"></select><button id="vp-get" class="ghost">Get this voice</button></div><div id="vp-status" class="small dim"></div>
           <label>Windows voice (used when Piper isn't available)<select id="s-voice.sapi_voice"></select></label>
           <label>Speaking speed (1.15 = natural conversation pace)<input id="s-voice.speed" type="number" step="0.05" min="0.5" max="2"></label>

@@ -37,6 +37,9 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "voice.enabled": ("bool", None), "voice.wake_words": ("list", 8), "voice.speak_replies": ("bool", None), "voice.speed": ("float", (0.5, 2.0)),
     "voice.piper_voice": ("str", 80), "voice.sapi_voice": ("str", 80), "voice.barge_in": ("bool", None), "voice.wake_confidence": ("float", (0.0, 1.0)),
     "voice.stop_word": ("bool", None), "voice.wake_free": ("bool", None), "voice.quiet_hours": ("str", 20), "voice.speech_peak": ("int", (200, 20000)),
+    "voice.delivery": ("enum", ("auto", "normal", "professional", "casual", "analytical", "urgent", "reassuring")),
+    "voice.pitch": ("int", (-10, 10)), "voice.pause": ("float", (0.0, 1.5)), "voice.pronunciations": ("str", 4000),
+    "voice.accent": ("enum", ("en_GB", "en_US", "en_AU", "en_IE")),
     "voice.volume": ("float", (0.05, 1.0)), "voice.vad_sensitivity": ("int", (1, 10)), "voice.interrupt_sensitivity": ("int", (1, 10)), "voice.vosk_model": ("str", 260),
     "voice.follow_up_secs": ("int", (0, 60)), "voice.ack_after_secs": ("float", (0.0, 10.0)), "voice.silence_secs": ("float", (0.4, 5.0)), "voice.speaker_mode": ("enum", ("off", "soft", "strict")),
     "evolve.enabled": ("bool", None), "evolve.auto_apply": ("bool", None), "evolve.study": ("bool", None), "evolve.tune": ("bool", None),
@@ -801,22 +804,20 @@ class GuiApi:
     def voices(self) -> dict:
         v = self.app.voice
         piper = sorted(p.stem for p in (paths.home() / "voices").glob("*.onnx"))
-        sapi: list[str] = []
-        try:
-            r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
-                                "Add-Type -AssemblyName System.Speech;(New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices()|%{$_.VoiceInfo.Name}"],
-                               capture_output=True, text=True, timeout=15, creationflags=CREATE_NO_WINDOW)
-            sapi = [x.strip() for x in r.stdout.splitlines() if x.strip()]
-        except (OSError, subprocess.SubprocessError):
-            pass
+        speaker = v or self.app.mouth()
+        sapi = [x["name"] for x in speaker.sapi_voices()]              # one Windows-voice reader (cached) for the list and the status
         models = []
         for base in (paths.home() / "models", P.bundled("models")):
             if base.is_dir():
                 models += [{"name": d.name, "path": str(d)} for d in sorted(base.glob("vosk*")) if d.is_dir()]
         from . import voicepack
         have = voicepack.installed(paths.home() / "voices") | set(piper)
+        try:
+            status = speaker.voice_status()
+        except Exception as e:  # noqa: BLE001 - the page must still open
+            status = {"error": f"{type(e).__name__}: {e}"[:200]}
         return {"piper": piper, "sapi": sapi, "models": models, "engine": v.engine() if v else "?", "download": dict(self.vdl),
-                "catalog": [{**c, "installed": c["id"] in have} for c in voicepack.CATALOG]}
+                "catalog": [{**c, "installed": c["id"] in have} for c in voicepack.CATALOG], "status": status}
 
     def voicepack_action(self, b: dict) -> dict:
         """Download a more natural voice (only when you press the button) and switch to it when it is ready."""
@@ -1816,7 +1817,51 @@ class GuiApi:
                 v = Voice(self.app.cfg, lambda *_: None)
             threading.Thread(target=v._say_now, args=("Hello. This is how I sound.",), daemon=True).start()
             return {"ok": True}
+        if kind == "preview":                         # the British default, even when another voice is selected
+            return self._preview_british()
+        if kind == "conversation":
+            return self._test_conversation()
         raise ValueError("unknown test")
+
+    PREVIEW = ("Good evening. I'm Pakman, your assistant. Your system is running normally, with 32 per cent of memory in use, "
+               "and your next meeting is at half past three.")
+
+    def _preview_british(self) -> dict:
+        """Speak a short sample with Pakman's British default voice. Honest when it isn't installed (says what would speak instead)."""
+        from ..interface.voice import Voice
+        from ..interface.voiceprofile import DEFAULT_VOICE
+
+        class _Only:                                   # the real settings, except: no explicit voice choice, Piper allowed
+            def __init__(self, cfg):
+                self.cfg = cfg
+
+            def get(self, key, default=None):
+                if key in ("voice.piper_voice", "voice.piper_model"):
+                    return ""
+                if key == "voice.force_windows_voice":
+                    return False
+                return self.cfg.get(key, default)
+
+            def set(self, *a, **k):
+                return self.cfg.set(*a, **k)
+        v = Voice(_Only(self.app.cfg), lambda *_: None)
+        st = v.voice_status()
+        if st.get("voice") != str(self.app.cfg.get("voice.default_voice", DEFAULT_VOICE) or DEFAULT_VOICE):
+            return {"ok": False, "error": "The British voice isn't installed. " + (st.get("fallback") or ""), "status": st}
+        threading.Thread(target=lambda: v.speak(self.PREVIEW, follow=False), daemon=True, name="pacman-preview").start()
+        return {"ok": True, "voice": st.get("voice"), "accent": st.get("accent_name")}
+
+    def _test_conversation(self) -> dict:
+        """Say a prompt and open the microphone for one request, exactly as a real conversation turn (needs voice running)."""
+        v = self.app.voice
+        if v is None or not self._voice_running():
+            return {"ok": False, "error": "Turn on 'Always listening' first - the test uses the real microphone and speaker."}
+        v.speak("I'm listening. Ask me anything, and feel free to interrupt me.", follow=True)
+        try:
+            v.listen_now(20.0)
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"[:200]}
+        return {"ok": True, "message": "Speak now: your request and Pakman's answer appear in the chat."}
 
     def ollama_action(self, b: dict) -> dict:
         act = b.get("action")

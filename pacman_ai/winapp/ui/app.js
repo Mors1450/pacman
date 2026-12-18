@@ -209,7 +209,8 @@ $('device-refresh').onclick=loadHardwareInventory;
 document.querySelector('[data-tab=devices]').addEventListener('click',loadHardwareInventory);
 
 async function loadDevices(){
-  try{ devices = await api('/api/app/devices'); voices = await api('/api/app/voices') }catch(e){return}
+  try{ voices = await api('/api/app/voices'); renderVoiceStatus(voices.status||{}) }catch(e){ return }
+  try{ devices = await api('/api/app/devices') }catch(e){ return }
   const mark = d => ({value:d.name, label:d.name+(d.default?'  (Windows default)':'')});
   fillSelect($('s-audio.input_device'), devices.inputs.filter(d=>!d.virtual).map(mark), S.settings['audio.input_device'], 'Automatic (the one Windows uses)');
   fillSelect($('s-audio.output_device'), devices.outputs.filter(d=>!d.virtual).map(mark), S.settings['audio.output_device'], 'Automatic (the one Windows uses)');
@@ -217,10 +218,32 @@ async function loadDevices(){
   {const vp=$('vp-pick'); if(vp && document.activeElement!==vp){ const cur=vp.value; clear(vp); for(const c of voices.catalog||[]) { const o=el('option',null,c.label+(c.installed?'  ✓ installed':'  ('+c.mb+' MB)')); o.value=c.id; vp.append(o) } if(cur) vp.value=cur }
    const d=voices.download||{}; const st=$('vp-status'); if(st) st.textContent=d.error?('Failed: '+d.error):(d.voice?(d.done?('Now using '+d.voice+' ✓'):('Downloading '+d.voice+'… '+d.pct+'%')):''); const gb=$('vp-get'); if(gb) gb.disabled=!d.done}
   const sv = $('s-voice.sapi_voice'); fillSelect(sv, voices.sapi, S.settings['voice.sapi_voice'], 'Windows default'); if(!S.settings['voice.sapi_voice']) sv.value='auto';
+  renderVoiceStatus(voices.status||{});
   const vm = $('s-voice.vosk_model'); fillSelect(vm, voices.models.map(m=>({value:m.path,label:m.name})), S.settings['voice.vosk_model'], 'Automatic (best installed)');
   if(devices.error) toast('Audio problem: '+devices.error);
 }
 $('s-voice.sapi_voice').onchange = e => { post('/api/app/setting',{key:'voice.sapi_voice', value: e.target.value==='auto'?'':e.target.value}).catch(x=>toast(x.message)) };
+
+// ---- Pakman's voice: what really speaks (from the engine itself, never assumed)
+function renderVoiceStatus(st){
+  const set=(id,t)=>{ const e=$(id); if(e && e.textContent!==t) e.textContent=t };
+  if(st.error){ set('vs-health','Unknown: '+st.error); return }
+  set('vs-engine', st.engine==='piper'?'Piper (offline neural voice)':'Windows speech (SAPI)');
+  set('vs-voice', st.voice||'?'); set('vs-accent', (st.accent_name||st.accent||'unknown')+(st.british?' ✓':''));
+  set('vs-installed', st.default_installed?('Yes – '+st.default_voice):('No – '+st.default_voice+' is missing'));
+  set('vs-compute', st.compute||''); set('vs-health', st.healthy?'Working':'Problem – see the error below');
+  set('vs-error', st.last_error||'none');
+  const fb=$('vs-fallback'); const msg=st.fallback||st.note||''; fb.hidden=!msg; if(fb.textContent!==msg) fb.textContent=msg;
+}
+function renderVoiceLive(){ const v=(S&&S.voice)||{};
+  const set=(id,t)=>{ const e=$(id); if(e && e.textContent!==t) e.textContent=t };
+  set('vs-state', v.speaking?('Speaking'+(v.saying?': “'+v.saying.slice(0,60)+'”':'')):(v.listening?'Listening':(v.running?'Idle':'Voice is off')));
+  set('vs-mic', !v.running?'not in use (voice is off)':(v.mic&&v.mic.age<=5?('delivering audio (level '+(v.mic.level??v.mic.peak??'?')+')'):'no audio from the microphone'));
+  set('vs-speaker', (v.problems||[]).find(p=>/speaker|hear/i.test(p))||'no problem reported');
+}
+$('t-preview').onclick=async()=>{ const o=$('r-preview'); o.textContent='Playing…'; o.className='small';
+  try{ const r=await post('/api/app/test',{kind:'preview'}); o.textContent=r.ok?('Playing '+r.voice+' ('+r.accent+')'):(r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }catch(e){ o.textContent=e.message; o.className='small bad' } };
+$('t-conv').onclick=async()=>{ const o=$('r-preview'); try{ const r=await post('/api/app/test',{kind:'conversation'}); o.textContent=r.ok?r.message:(r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }catch(e){ o.textContent=e.message; o.className='small bad' } };
 
 // ---- tests
 function testBtn(id, kind, out){ $(id).onclick = async () => { const o=$(out); o.textContent='testing…'; o.className='small';
@@ -772,6 +795,7 @@ function jvRender(){
       $('jv-hear-yes').hidden=$('jv-hear-no').hidden=!h.active }
     if(!S.hear_confirmed && !hearAsked && !S.hearcheck){ hearAsked=true; setTimeout(()=>{ if(S && !S.hear_confirmed && !S.hearcheck) post('/api/app/hearcheck',{answer:'start'}).then(poll).catch(()=>{}) },2500) } }
   renderAudioCheck();
+  renderVoiceLive();
   { const ol=S.ollama||{}, pu=S.pull||{}, box=$('jv-brain'); const pulling=pu.model&&!pu.done;
     const offer=ol.ollama_running&&ol.recommended&&!ol.has_recommended&&S.upgrade_dismissed!==ol.recommended;
     box.hidden=!(offer||pulling)||!!S.hearcheck; if(!box.hidden){

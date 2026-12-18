@@ -241,6 +241,9 @@ class Announcer:
         self._last = t
         self._stamps.append(t)
         try:
-            v.speak(text, follow=False)
+            try:
+                v.speak(text, follow=False, delivery="urgent" if critical else "")     # a critical alert is said concisely and directly
+            except TypeError:                                                          # an older/simple speaker without delivery support
+                v.speak(text, follow=False)
         except Exception:  # noqa: BLE001
             pass

@@ -11,11 +11,12 @@ from pathlib import Path
 
 BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 CATALOG = [
-    {"id": "en_US-ryan-high", "label": "Ryan - US English male, high quality (Pakman's default)", "mb": 120},
-    {"id": "en_US-lessac-high", "label": "Lessac - US English, high quality (natural female voice)", "mb": 110},
-    {"id": "en_GB-alan-medium", "label": "Alan - British English male, medium quality", "mb": 63},
+    {"id": "en_GB-alan-medium", "label": "Alan - calm British English male (Pakman's default; dataset not licensed for commercial use)", "mb": 63},
+    {"id": "en_GB-northern_english_male-medium", "label": "Northern English male (British; CC-BY-SA 4.0 dataset)", "mb": 63},
+    {"id": "en_GB-cori-high", "label": "Cori - British English female, high quality", "mb": 110},
     {"id": "en_GB-alba-medium", "label": "Alba - Scottish English female", "mb": 63},
-    {"id": "en_GB-northern_english_male-medium", "label": "Northern English male", "mb": 63},
+    {"id": "en_US-ryan-high", "label": "Ryan - US English male, high quality", "mb": 120},
+    {"id": "en_US-lessac-high", "label": "Lessac - US English, high quality (natural female voice)", "mb": 110},
     {"id": "en_US-amy-medium", "label": "Amy - US English female", "mb": 63},
     {"id": "en_US-libritts_r-medium", "label": "LibriTTS - US English, many speakers", "mb": 80},
 ]
