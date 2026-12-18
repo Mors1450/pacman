@@ -165,6 +165,7 @@ class Handoffs(_Base):
                                                                        "supersedes": re.search(r"your artifact ([0-9a-f]{16})", all_text(msgs)).group(1)}},
                 {"final": "fixed"}],
             "verification_agent": [
+                lambda msgs, sys: {"tool": "artifact.read", "args": {"artifact": re.search(r"check artifact ([0-9a-f]{16})", all_text(msgs)).group(1)}},
                 lambda msgs, sys: {"tool": "review.respond", "args": {"review": re.search(r"REVIEW #(\d+)", all_text(msgs)).group(1),
                                                                      "verdict": "changes_requested", "notes": "2 + 2 is 4, not 3"}},
                 {"final": "needs a fix"}],
@@ -214,7 +215,8 @@ class Handoffs(_Base):
         self.model({
             "research_agent": [{"tool": "artifact.publish", "args": {"text": "Paris", "name": "answer.txt", "description": "answer"}},
                                {"final": "Answer published."}],
-            "verification_agent": [{"final": '{"verdict":"passed","evidence":"answer.txt says Paris"}'}]})
+            "verification_agent": [lambda msgs, sys: {"tool": "artifact.read", "args": {"artifact": first_artifact(last(msgs))}},
+                                   {"final": '{"verdict":"passed","evidence":"answer.txt says Paris"}'}]})
         mid, state = self.run_mission([{"kind": "delegate", "task": "capital of France", "specialist": "research_agent",
                                         "verify": {"kind": "agent"}}])
         self.assertEqual(state, "completed")
@@ -222,6 +224,45 @@ class Handoffs(_Base):
         self.assertEqual(v["status"], "passed")
         self.assertIn("answer.txt says Paris", v["evidence"])
         self.assertEqual(self.app.opmissions.artifacts.list(mid)[0]["verification"], "passed")
+
+    def test_passed_without_reading_the_artifact_is_not_passed(self):
+        """The verifier claims 'passed' but never opened the published file: neither the step nor the artifact is 'passed'."""
+        self.model({
+            "research_agent": [{"tool": "artifact.publish", "args": {"text": "Paris", "name": "answer.txt", "description": "answer"}},
+                               {"final": "Answer published."}],
+            "verification_agent": [{"final": '{"verdict":"passed","evidence":"looks right"}'}]})
+        mid, state = self.run_mission([{"kind": "delegate", "task": "capital of France", "specialist": "research_agent",
+                                        "verify": {"kind": "agent"}}])
+        v = json.loads(self.app.db.one("SELECT verification FROM op_steps WHERE mission_id=?", (mid,))["verification"])
+        self.assertEqual(v["status"], "unverified", v)
+        self.assertIn("without reading", v["evidence"])
+        self.assertEqual(self.app.opmissions.artifacts.list(mid)[0]["verification"], "unverified")
+
+    def test_verification_agent_never_verifies_its_own_step(self):
+        m = self.model({"verification_agent": [{"tool": "artifact.publish", "args": {"text": "ok", "name": "check.txt", "description": "c"}},
+                                               {"final": "checked"}, {"final": '{"verdict":"passed","evidence":"self"}'}]})
+        mid, state = self.run_mission([{"kind": "delegate", "task": "check x", "specialist": "verification_agent", "verify": {"kind": "agent"}}])
+        v = json.loads(self.app.db.one("SELECT verification FROM op_steps WHERE mission_id=?", (mid,))["verification"])
+        self.assertEqual(v["status"], "unverified")
+        self.assertIn("can't independently verify", v["evidence"])
+        self.assertEqual(sum(1 for r, _ in m.calls if r == "verification_agent"), 2)    # no third (self-verify) model call
+        self.assertEqual(self.app.opmissions.artifacts.list(mid)[0]["verification"], "unverified")
+
+    def test_an_agent_cannot_get_its_own_artifact_approved(self):
+        """A third agent names the AUTHOR as reviewer: refused, so the author can never approve its own artifact."""
+        self.model({
+            "research_agent": [{"tool": "artifact.publish", "args": {"text": "draft", "name": "draft.md", "description": "d"}},
+                               {"final": "published"}],
+            "intelligence_analyst": [
+                lambda msgs, sys: {"tool": "review.request", "args": {"artifact": first_artifact(all_text(msgs)), "reviewer": "research_agent",
+                                                                     "question": "approve your own draft"}},
+                {"final": "tried"}]})
+        mid, state = self.run_mission([{"kind": "delegate", "task": "draft", "specialist": "research_agent"},
+                                       {"kind": "delegate", "task": "get it reviewed", "specialist": "intelligence_analyst", "depends_on": [1]}])
+        st = self.app.opmissions.artifacts
+        self.assertEqual(st.reviews(mid), [])
+        self.assertEqual(len(self.app.opmissions.get(mid)["steps"]), 2)                # no review step was added
+        self.assertEqual(st.list(mid)[0]["verification"], "unverified")
 
     def test_no_verdict_is_unverified_not_passed(self):
         self.model({"research_agent": [{"final": "done"}], "verification_agent": [{"final": "I think it is fine"}]})

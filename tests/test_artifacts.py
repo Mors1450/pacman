@@ -264,5 +264,92 @@ class Store(PMCase):
             self.store.request_review(1, a["id"], "software_engineer", "verification_agent", "one too many")
 
 
+    # ---------------------------------------------------------------- integrity audit (2026-12-18)
+    def test_author_can_never_be_the_reviewer(self):
+        a = self.pub(text="draft", name="d.txt")
+        with self.assertRaises(ArtifactError) as e:                     # a THIRD agent names the author as reviewer
+            self.store.request_review(1, a["id"], "intelligence_analyst", "software_engineer", "approve it")
+        self.assertIn("own work", str(e.exception))
+
+    def test_verdict_bound_to_mission_routed_task_and_actual_read(self):
+        a = self.pub(text="draft", name="d.txt")
+        r = self.store.request_review(1, a["id"], "software_engineer", "verification_agent", "ok?")
+        with self.assertRaises(ArtifactError):                          # not routed yet: an agent can't answer early
+            self.store.respond(r["id"], "verification_agent", "approved", "early", mission_id=1, task_id="2")
+        self.store.assign_review(r["id"], "2")
+        with self.assertRaises(ArtifactError):                          # another mission
+            self.store.respond(r["id"], "verification_agent", "approved", "x", mission_id=2, task_id="2")
+        with self.assertRaises(ArtifactError):                          # another task of the same role
+            self.store.respond(r["id"], "verification_agent", "approved", "x", mission_id=1, task_id="7")
+        with self.assertRaises(ArtifactError) as e:                     # never read it
+            self.store.respond(r["id"], "verification_agent", "approved", "x", mission_id=1, task_id="2")
+        self.assertIn("read the artifact", str(e.exception))
+        self.store.consume(a["id"], 1, "2", "verification_agent", self.ws)
+        done = self.store.respond(r["id"], "verification_agent", "approved", "fine", mission_id=1, task_id="2")
+        self.assertEqual(done["status"], "approved")
+        got = self.store.get(a["id"])
+        self.assertEqual(got["verification"], "passed")
+        self.assertIn(a["sha256"][:16], got["evidence"])                # the verdict names the exact bytes that were read
+
+    def test_supersede_rules_no_forks_no_strangers(self):
+        a1 = self.pub(text="v1", name="a.txt")
+        with self.assertRaises(ArtifactError):                          # not the author, not reviewing it
+            self.pub(agent="research_agent", text="mine now", name="a.txt", supersedes=a1["id"])
+        a2 = self.pub(text="v2", name="a.txt", supersedes=a1["id"])
+        with self.assertRaises(ArtifactError):                          # the old version can't be forked again
+            self.pub(text="v2b", name="a.txt", supersedes=a1["id"])
+        self.assertIn(a2["id"], self.store.get(a1["id"])["provenance"])  # superseded_by recorded
+        r = self.store.request_review(1, a2["id"], "software_engineer", "research_agent", "fix?")
+        a3 = self.pub(agent="research_agent", text="v3", name="a.txt", supersedes=a2["id"])   # the assigned reviewer may correct it
+        self.assertEqual(a3["version"], 3)
+        self.assertEqual(r["status"], "requested")
+
+    def test_concurrent_supersede_makes_one_version(self):
+        a1 = self.pub(text="v1", name="a.txt")
+        ok, errs, barrier = [], [], threading.Barrier(4)
+
+        def go(i):
+            barrier.wait()
+            try:
+                ok.append(self.pub(text=f"v2-{i}", name="a.txt", task=str(10 + i), supersedes=a1["id"]))
+            except ArtifactError as e:
+                errs.append(e)
+        ts = [threading.Thread(target=go, args=(i,)) for i in range(4)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(len(ok), 1)
+        self.assertEqual(len(errs), 3)
+        self.assertEqual([x["version"] for x in self.store.list(1)], [2])
+
+    def test_fetch_copies_only_the_verified_bytes(self):
+        """The file is swapped AFTER consume() checked it and before fetch() copies it: the copy is refused, nothing lands."""
+        a = self.pub(text="good", name="g.txt")
+        real_consume = self.store.consume
+        dest = self.root / a["dest_path"]
+
+        def consume_then_tamper(*args, **kw):
+            out = real_consume(*args, **kw)
+            os.chmod(dest, stat.S_IREAD | stat.S_IWRITE)
+            dest.write_bytes(b"evil")
+            return out
+        self.store.consume = consume_then_tamper
+        with self.assertRaises(ArtifactError):
+            self.store.fetch(a["id"], 1, "2", "research_agent", self.ws)
+        inbox = self.res / "inbox" / a["id"]
+        self.assertEqual([p.name for p in inbox.iterdir()] if inbox.exists() else [], [])
+
+    def test_fetch_refuses_a_linked_inbox(self):
+        a = self.pub(text="good", name="g.txt")
+        outside = Path(tempfile.mkdtemp())
+        self.addCleanup(self._rm, str(outside))
+        if os.name == "nt":                                              # a junction needs no admin rights on Windows
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(self.res / "inbox"), str(outside)], check=True, capture_output=True)
+        else:
+            os.symlink(outside, self.res / "inbox")
+        with self.assertRaises(ArtifactError):
+            self.store.fetch(a["id"], 1, "2", "research_agent", self.ws)
+        self.assertEqual(list(outside.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()
