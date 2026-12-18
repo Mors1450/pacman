@@ -1295,10 +1295,21 @@ async function loadTeam(){ let d; try{ d=await api('/api/app/agentcenter') }catc
       ok.onclick=async()=>{ try{ const q=await post('/api/app/opact',{action:'approve',id:String(w.mission),step:String(w.step)}); toast(q.message) }catch(e){ toast(e.message) } loadTeam() };
       no.onclick=async()=>{ try{ const q=await post('/api/app/opact',{action:'reject',id:String(w.mission),step:String(w.step)}); toast(q.message) }catch(e){ toast(e.message) } loadTeam() };
       r.append(ok,no); c.append(r) }
+    if(a.now && a.now.depends_on && a.now.depends_on.length) c.append(el('div','dim small','Uses results of step(s) '+a.now.depends_on.join(', ')));
+    c.append(el('div','dim small','AI: '+a.model+(a.last_model?' · last answered by '+a.last_model:'')));
+    for(const r of a.reviews||[]) c.append(el('div','small','Review #'+r.review+' asked by '+r.from.replace(/_/g,' ')+' (mission #'+r.mission+', '+r.status+')'));
+    if((a.published||[]).length){ const p=el('div','small'); p.append(el('div',null,'Published:'));
+      for(const x of a.published) p.append(el('div','dim small','• '+x.name+' v'+x.version+' (mission #'+x.mission+' step '+x.step+', sha256 '+x.sha256+'…, '+x.verification+(x.status!=='published'?', '+x.status:'')+')'));
+      c.append(p) }
+    if(a.consumed_24h) c.append(el('div','dim small','Used '+a.consumed_24h+' deliverable(s) from other agents in 24 h (each hash-checked)'));
+    if(a.error) c.append(el('div','warn small','Last problem (mission #'+a.error.mission+' step '+a.error.step+'): '+a.error.text));
     const stats=[]; if(a.queued) stats.push(a.queued+' queued'); stats.push('last 24 h: '+a.done_24h+' done, '+a.verified_24h+' independently verified, '+a.failed_24h+' failed, '+tcAgo(a.secs_24h)+' working');
     if(a.standing) stats.push(a.standing+' standing agent(s) on'); stats.push('cost: '+a.cost); c.append(el('div','dim small',stats.join(' · ')));
-    if(a.last) c.append(el('div','small','Last: '+a.last.text+' - '+a.last.status+' ('+a.last.verified+')'));
+    if(a.last) c.append(el('div','small','Last: '+a.last.text+' - '+a.last.status+' ('+a.last.verified+(a.last.evidence?': '+a.last.evidence:'')+')'));
     box.append(c) }
+  const bd=$('tc-board'); clear(bd); if(!d.active_missions.length) bd.append(el('div','dim','No mission is running.'));
+  for(const m of d.active_missions){ bd.append(el('div',null,'Mission #'+m.id+' ['+m.status+'] '+m.objective));
+    for(const s of m.steps||[]) bd.append(el('div','dim small','  '+s.step+'. '+s.owner.replace(/_/g,' ')+' - '+s.status+(s.depends_on.length?' · after step '+s.depends_on.join(', '):'')+(s.waiting_on.length?' (waiting for '+s.waiting_on.join(', ')+')':'')+' · '+s.text)) }
   const f=$('tc-feed'); clear(f); if(!d.feed.length) f.append(el('div','dim','No mission activity yet.'));
   for(const e of d.feed) f.append(el('div','small',fmtTime(e.ts)+' · mission #'+e.mission+' · '+e.event)) }
 document.querySelector('[data-tab=team]').addEventListener('click',loadTeam);

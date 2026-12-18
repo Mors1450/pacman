@@ -43,7 +43,12 @@ def control_center(app, now: float | None = None) -> dict:
     db = app.db
     cards = {r.id: {"id": r.id, "name": r.name, "purpose": r.purpose, "state": "idle", "now": None, "waiting": [], "queued": 0,
                     "done_24h": 0, "failed_24h": 0, "verified_24h": 0, "secs_24h": 0.0, "last": None, "standing": 0,
-                    "cost": "no AI calls recorded in 24 h", "cost_usd": 0.0, "tokens": 0, "ai_calls": 0} for r in ROLE_MANIFESTS}
+                    "cost": "no AI calls recorded in 24 h", "cost_usd": 0.0, "tokens": 0, "ai_calls": 0,
+                    "model": "", "last_model": "", "published": [], "consumed_24h": 0, "reviews": [], "error": None}
+             for r in ROLE_MANIFESTS}
+    routes = app.cfg.get("brain.agent_routes", {}) or {}
+    for rid, c in cards.items():                # the AI each agent WILL use: your per-agent choice, else task routing
+        c["model"] = str(routes.get(rid) or "") or "automatic (task routing, privacy and budget rules)"
     missions = {m["id"]: m for m in db.query("SELECT id, objective, specialist, status, created, updated FROM op_missions "
                                               "WHERE status NOT IN (?,?,?,?) OR updated>? ORDER BY id DESC LIMIT 200",
                                               (MS.COMPLETED, MS.PARTIAL, MS.CANCELLED, MS.FAILED, now - DAY))}
@@ -55,9 +60,12 @@ def control_center(app, now: float | None = None) -> dict:
         director["now"] = {"mission": lead["id"], "text": short(redact(lead["objective"]), 140), "status": lead["status"],
                            "for_secs": round(now - (lead["created"] or now))}
         director["queued"] = sum(1 for m in active.values() if m["status"] == MS.QUEUED)
+    boards: dict[int, list] = {mid: [] for mid in active}
     if missions:
         qs = ",".join("?" * len(missions))
-        for s in db.query(f"SELECT * FROM op_steps WHERE mission_id IN ({qs}) ORDER BY mission_id, idx", tuple(missions)):
+        all_steps = db.query(f"SELECT * FROM op_steps WHERE mission_id IN ({qs}) ORDER BY mission_id, idx", tuple(missions))
+        status_of = {(s["mission_id"], s["idx"]): s["status"] for s in all_steps}
+        for s in all_steps:
             m = missions[s["mission_id"]]
             try:
                 spec = json.loads(s["spec"] or "{}")
@@ -68,9 +76,14 @@ def control_center(app, now: float | None = None) -> dict:
                 continue
             label = short(redact(_label(spec)), 140)
             st = s["status"]
+            deps = [int(d) for d in (spec.get("depends_on") or []) if str(d).isdigit()]
+            waiting_on = [d for d in deps if status_of.get((m["id"], d)) != SS.DONE]
+            if m["id"] in boards:                                          # the mission's task board: owner, status, dependencies
+                boards[m["id"]].append({"step": s["idx"], "owner": card["id"], "status": st, "depends_on": deps,
+                                        "waiting_on": waiting_on if st == SS.PENDING else [], "text": label})
             if st in (SS.RUNNING, SS.VERIFYING) and m["status"] not in MS.TERMINAL:
-                card["state"] = "working"
-                card["now"] = {"mission": m["id"], "step": s["idx"], "text": label, "status": st,
+                card["state"] = "working" if st == SS.RUNNING else "verifying"
+                card["now"] = {"mission": m["id"], "step": s["idx"], "text": label, "status": st, "depends_on": deps,
                                "for_secs": round(now - (s["started"] or now))}
             elif st == SS.AWAITING_APPROVAL:
                 card["waiting"].append({"mission": m["id"], "step": s["idx"], "text": label})
@@ -94,7 +107,9 @@ def control_center(app, now: float | None = None) -> dict:
                     card["secs_24h"] += max(0.0, ended - s["started"])
                 if not card["last"] or ended > card["last"]["ts"]:
                     card["last"] = {"ts": ended, "text": label, "status": st, "verified": ver.get("status") or "not checked",
-                                    "mission": m["id"]}
+                                    "evidence": short(redact(str(ver.get("evidence") or "")), 200), "mission": m["id"]}
+                if st in (SS.FAILED, SS.UNCERTAIN) and (not card["error"] or ended > card["error"]["ts"]):
+                    card["error"] = {"ts": ended, "mission": m["id"], "step": s["idx"], "text": short(redact(str(s["error"] or "")), 200)}
     try:
         for a in app.standing.list():
             card = cards.get(_role_of(a.get("specialist") or "researcher"))
@@ -112,6 +127,30 @@ def control_center(app, now: float | None = None) -> dict:
                 card["tokens"] += int(r["t"])
     except Exception:  # noqa: BLE001 - older databases without the column: shown as nothing recorded
         pass
+    try:                                       # handoffs: what each agent published (with hash/verification) and consumed
+        for a in db.query("SELECT id, mission_id, task_id, agent, name, sha256, verification, status, version, created FROM op_artifacts "
+                          "WHERE created>? ORDER BY created DESC LIMIT 200", (now - DAY,)):
+            card = cards.get(a["agent"])
+            if card is not None and len(card["published"]) < 5:
+                card["published"].append({"id": a["id"], "name": short(redact(a["name"]), 60), "mission": a["mission_id"], "step": a["task_id"],
+                                          "sha256": a["sha256"][:12], "verification": a["verification"], "status": a["status"],
+                                          "version": a["version"]})
+        for u in db.query("SELECT agent, COUNT(*) AS n FROM op_artifact_uses WHERE ts>? AND ok=1 GROUP BY agent", (now - DAY,)):
+            if u["agent"] in cards:
+                cards[u["agent"]]["consumed_24h"] = int(u["n"])
+        for r in db.query("SELECT id, mission_id, artifact_id, requested_by, reviewer, status FROM op_reviews WHERE status IN ('requested','routed')"):
+            if r["reviewer"] in cards:
+                cards[r["reviewer"]]["reviews"].append({"review": r["id"], "mission": r["mission_id"], "artifact": r["artifact_id"],
+                                                        "from": r["requested_by"], "status": r["status"]})
+    except Exception:  # noqa: BLE001 - no artifact tables yet (fresh database): nothing to show
+        pass
+    try:                                       # the provider/model that actually answered each agent's most recent AI call
+        for r in db.query("SELECT agent, provider, model, MAX(ts) AS ts FROM ai_usage WHERE agent!='' AND ts>? GROUP BY agent", (now - DAY,)):
+            card = cards.get(str(r["agent"]).split("|", 1)[0])
+            if card is not None:
+                card["last_model"] = f"{r['provider']}" + (f":{r['model']}" if r["model"] else "")
+    except Exception:  # noqa: BLE001
+        pass
     for c in cards.values():
         c["secs_24h"] = round(c["secs_24h"], 1)
         if c["ai_calls"]:
@@ -121,5 +160,6 @@ def control_center(app, now: float | None = None) -> dict:
     for j in db.query("SELECT mission_id, step_id, ts, event FROM op_journal ORDER BY id DESC LIMIT 25"):
         feed.append({"ts": j["ts"], "mission": j["mission_id"], "event": str(j["event"]).replace("_", " ")})
     return {"agents": [cards[r.id] for r in ROLE_MANIFESTS], "active_missions": [
-        {"id": m["id"], "objective": short(redact(m["objective"]), 140), "status": m["status"]} for m in active.values()],
+        {"id": m["id"], "objective": short(redact(m["objective"]), 140), "status": m["status"], "steps": boards.get(m["id"], [])}
+        for m in active.values()],
         "feed": feed, "estop": bool(app.guardian.estopped)}
