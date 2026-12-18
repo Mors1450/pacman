@@ -1,7 +1,9 @@
 """Persistent, isolated specialist workspaces."""
 import os
+import stat
 import tempfile
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -93,6 +95,17 @@ class AgentWorkspaceTests(unittest.TestCase):
             except (OSError, NotImplementedError) as exc:
                 self.skipTest(f"directory symlinks are unavailable: {exc}")
             self.assertIn("outside", scope._path_problem({"path": str(link / "private.txt")}))
+
+    def test_workspace_boundary_rejects_non_symlink_reparse_points(self):
+        # Windows mount points and other reparse points may not report as symlinks
+        # or junctions. They must still be rejected at the workspace boundary.
+        info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0x400)
+        with patch("pacman_ai.core.workspaces.os.lstat", return_value=info):
+            self.assertTrue(Workspaces._is_link_like(Path("synthetic-reparse-point")))
+
+    def test_workspace_boundary_fails_closed_when_metadata_cannot_be_read(self):
+        with patch("pacman_ai.core.workspaces.os.lstat", side_effect=PermissionError("denied")):
+            self.assertTrue(Workspaces._is_link_like(Path("uninspectable-boundary")))
 
     def test_unknown_agent_and_invalid_mission_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
