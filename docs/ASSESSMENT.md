@@ -130,6 +130,17 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Emergency Stop also stops the microphone (Resume restarts it only if it was on);
     - Windows malware script patterns.
   - Evidence: CI-Windows installer build + e2e green on 34c87a8, abb1a97, 8369dca, 12117ce; full suite 1877/1878 on CI-Windows; Browser test for code undo.
+- **v4.2.x (everyday polish, 2026-12-18)**: blueprint 78/405/489/490/498/520/529/530/559/569/578.
+  - Scenes with saved and verified restore (`winapp/scenes.py`).
+  - Evening wrap-up (`core/evening.py`).
+  - `nudges.why`.
+  - Subscription renewal heads-up.
+  - `error.screen` (`winapp/errordialog.py`, 17 Windows error families, also used by `error.explain`).
+  - Keyboard shortcuts.
+  - Settings search and activity-log filters.
+  - Worker watchdog (`core/watchdog.py`).
+  - Fixed a midnight flake in Codex's quiet-hours test.
+  - Evidence: Unit tests; Browser tests (shortcuts, filters, settings search); on CI-Windows: a real MessageBox read and a real night-mode round trip (pending).
 - **v4.2.x (documents and downloads, 2026-12-18)**: blueprint 108/359/360/365.
   - `dialog.file` (winapp/filedialog.py): UIA, the dialog's own File name box and button; the path is read back; a "replace?" question is never answered.
   - `file.check` looks inside Office files and PDFs for macros, remote templates, DDE, JavaScript and launch actions.

@@ -24,6 +24,14 @@ Mission requests receive a larger but bounded action budget (up to the configure
 
 ## New in December 2026
 
+- **Scenes**: say "movie mode", "game mode", "work mode", "presentation mode" or "night mode". Do Not Disturb, volume, mute and dark theme change together. "End movie mode" puts every one of them back exactly as it was, and each change is checked.
+- **Evening wrap-up**: "evening summary" or "what did we get done today" shows what finished, what's waiting for you, and what's on tomorrow.
+- **"Why did you tell me that?"** explains the rule behind any suggestion Pakman made on its own, and how to turn it off.
+- **Subscription heads-up**: Pakman warns a few days before a recurring charge renews. This uses only the transactions you added or imported.
+- **"What does this error mean?"**: Pakman reads the Windows error box in front of you and explains it, for example a missing MSVCP140.dll, access denied or a full disk. It never presses the box's buttons.
+- **Keyboard shortcuts**: Ctrl+K to talk, Ctrl+. to stop, Alt+1 to Alt+9 for pages, Ctrl+/ for the list.
+- **Settings search and activity-log filters.**
+- **Watchdog**: if one of Pakman's own background workers crashes, it's restarted and you're told.
 - **Downloads get checked**: when a download finishes, Pakman checks programs, scripts, installers, Office files and PDFs on this PC. It tells you only when one needs a look: an unsigned program from the internet, a broken signature, macros, or a PDF that runs code. Nothing is uploaded. Settings: `security.check_downloads`.
 - **Documents**: "compare offer v1.docx and offer v2.docx" shows what changed, word by word. "Get the tables from prices.docx into Excel" saves each table as a CSV.
 - **Save As / Open dialogs**: Pakman can fill the file name in the dialog in front and press Save/Open, then checks that the file really appeared. If Windows asks "replace it?", Pakman leaves that answer to you.
