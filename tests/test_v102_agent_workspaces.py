@@ -65,6 +65,32 @@ class AgentWorkspaceTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "cannot expose another agent"):
                         Workspaces.agent_paths(root, "software_engineer", extra=[forbidden])
 
+    def test_a_broad_grant_works_but_never_reaches_other_agents(self):
+        """Owner request 2026-12-18 ('make it auto so I click less'): granting a big folder that CONTAINS Pakman's workspaces
+        (e.g. the whole profile) is accepted, and every path inside the workspace tree except the agent's own folder is refused."""
+        from pacman_ai.core import specialists as SP
+        with tempfile.TemporaryDirectory() as temp:
+            root = Workspaces(Path(temp) / "data" / "workspaces").ensure_mission(83)
+            broad = Path(temp)                                                  # contains the whole workspace tree
+            project = broad / "my project"
+            project.mkdir()
+            paths = Workspaces.agent_paths(root, "software_engineer", extra=[broad])
+            self.assertIn(str(broad.resolve()), paths)
+            sc = SP.Scope(SP.get("software_engineer"), paths=paths, workspace=str(root))
+            own = root / "agents" / "software_engineer" / "notes.md"
+            self.assertEqual(sc._path_problem({"path": str(project / "main.py")}), "")      # the granted project folder: fine
+            self.assertEqual(sc._path_problem({"path": str(own)}), "")                       # its own workspace: fine
+            for other in (root / "agents" / "research_agent" / "x.md", root / "shared" / "artifacts" / "a", root / "agents",
+                          root.parent / "mission-9" / "agents" / "software_engineer" / "y"):
+                with self.subTest(other=other):
+                    self.assertIn("inside Pakman's agent workspaces", sc._path_problem({"path": str(other)}))
+            alias = broad / "sneaky"
+            try:
+                alias.symlink_to(root / "agents" / "research_agent", target_is_directory=True)
+            except (OSError, NotImplementedError):
+                return
+            self.assertIn("inside Pakman's agent workspaces", sc._path_problem({"path": str(alias / "x.md")}))   # links resolve first
+
     def test_external_symlink_grant_cannot_alias_another_agents_private_folder(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Workspaces(Path(temp) / "workspaces").ensure_mission(82)
