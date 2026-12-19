@@ -72,8 +72,16 @@ def roles_brief(registry, per_role: int = 40) -> str:
     for rid in ROLE_ORDER:
         sp = SP.get(rid)
         allowed = [n for n in names if sp.allows(n) and not n.startswith(("artifact.", "review."))][:per_role]
-        lines.append(f"- {rid} ({sp.label}): {PURPOSE[rid]}. Tools: {', '.join(allowed)}")
+        marked = [n + ("*" if _changes(registry, n) else "") for n in allowed]
+        lines.append(f"- {rid} ({sp.label}): {PURPOSE[rid]}. Tools: {', '.join(marked)}")
     return "\n".join(lines)
+
+
+def _changes(registry, name: str) -> bool:
+    """Does this tool change something (static risk >= 2, or a dynamic risk)? Shown to the model as '*'."""
+    t = registry.get(name)
+    r = getattr(t, "risk", 0)
+    return callable(r) or (isinstance(r, int) and r >= 2)
 
 
 def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
@@ -82,6 +90,8 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
         return None, "no model is available to plan this"
     brief = roles_brief(registry)
     used = sorted({t for line in brief.splitlines() for t in re.findall(r"[a-z_]+\.[a-z_]+", line.split("Tools:", 1)[-1])})
+    # Measured on CI with qwen2.5:3b (run 50534929498): small models pad plans to the maximum and add actions nobody asked for,
+    # so the prompt now asks for the fewest steps and marks tools that change things.
     try:
         from .usage import attributed                         # planning is Mission Director work: brain.agent_routes["mission_director"] applies
         with attributed("mission_director|planning"):
@@ -95,8 +105,11 @@ def _ask(router, request, brief, registry, used):
     return router.complete(
         [{"role": "user", "content": f"Request: {request}\n\nTeam roles and the ONLY tools each may use:\n{brief}\n\n"
                                      f"Tool details:\n{registry.describe(used)[:6000]}\n\n"
-                                     "Write 1 to 8 steps that carry out the request, in order. Give each step to the role whose job it is "
-                                     "and use only that role's tools. JSON only: {\"steps\":[{\"role\":\"windows_operator\",\"tool\":\"x.y\","
+                                     "Write the FEWEST steps that do exactly what was asked - most requests need 1 to 3, never more than 8. "
+                                     "Do NOT add anything the user didn't ask for: tools marked * change things (open, click, type, install, "
+                                     "delete...) and may only be used when the request asks for that change; a request to check, find, show "
+                                     "or tell uses only unmarked tools. Give each step to the role whose job it is and use only that role's "
+                                     "tools. JSON only: {\"steps\":[{\"role\":\"windows_operator\",\"tool\":\"x.y\","
                                      "\"args\":{},\"depends_on\":[],\"expect\":\"what will be true after\"}]}. depends_on lists earlier step "
                                      "numbers (1-based) a step needs. A step may instead be {\"role\":\"research_agent\",\"task\":\"...\"} to "
                                      "hand that role a sub-task it plans itself."}],
@@ -171,8 +184,11 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
             problems.append(f"step {i}: there is no tool '{tool_name}'")
             continue
         if not sp.allows(tool_name):
-            problems.append(f"step {i}: '{tool_name}' is outside the {sp.label}'s tools")
-            continue
+            owner = role_for_tool(tool_name)                # the model named the wrong owner: give the step to the role that OWNS
+            if owner is None:                               # that tool (its own scope is what runs it) - never a role without it
+                problems.append(f"step {i}: '{tool_name}' is outside the {sp.label}'s tools")
+                continue
+            sp = SP.get(owner)
         missing = [key for key in tool.required() if key not in args]
         unknown = [key for key in args if key not in tool.all_args()]
         if missing:
