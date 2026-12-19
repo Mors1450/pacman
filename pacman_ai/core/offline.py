@@ -34,6 +34,31 @@ def _text_via(verb: str) -> str:
     return "whatsapp" if "whatsapp" in v else "email" if "email" in v or "mail" in v else "sms" if ("text" in v or "sms" in v) else ""
 
 
+_PIC = r"(?:pictures?|photos?|images?|pics?|wallpapers?)"
+_PIC_OF = re.compile(r"\b" + _PIC + r" of (?:an? |the |some )?(?!(?:my|the|this|that) (?:screen|desktop|window)\b)([^,.;]+?)(?=,| and | then | on (?:my|the) screen|$)", re.I)
+_PIC_BEFORE = re.compile(r"\b(?:search(?: for)?|find|show|get|grab|pull up|look up|look for|open)(?: me)? (?:an? |some |the )?"
+                         r"(?:good |nice |cool |great |high[- ]res(?:olution)? |hd |4k )*([^,.;]+?) " + _PIC + r"\b", re.I)
+_NOT_FIND = re.compile(r"\b(?:make|draw|generate|create|paint|design|take|edit|crop|resize|screenshot|of (?:my|the|this) (?:screen|desktop))\b", re.I)
+
+
+def _photo_request(text: str) -> dict | None:
+    """'find me a lamborghini picture', 'open chrome, search for lamborghini aventador pictures, find a good one and put it on
+    my screen' -> image.show (find several real photos, pick a good one, open it on the screen). Drawing/making a picture and
+    screenshots are other tools."""
+    if _NOT_FIND.search(text):
+        return None
+    m = _PIC_OF.search(text) or _PIC_BEFORE.search(text)
+    if not m:
+        return None
+    q = re.sub(r"^(?:for |me |a |an |some )+", "", m.group(1).strip(), flags=re.I).strip()
+    if re.search(r"\b(?:my|our|mine|i took|i've taken|we took|folder)\b", q + " " + text, re.I) and not re.search(r"\bon my screen\b", text, re.I) \
+            or re.search(r"\b(?:my|our)\b", q, re.I):
+        return None                                          # your own photos are files, not a web search
+    if len(q) < 2 or q.lower() in ("a", "some", "good", "nice", "it", "that", "this"):
+        return None
+    return _tool("image.show", {"query": q}, "Finding a good photo.")
+
+
 _INSTALLED_CACHE: list = [0.0, []]
 _NOT_APPS = re.compile(r"\b(file|files|folder|reminder|event|task|note|notes|email|mail|message|memory|memories|draft|skill|shortcut|"
                        r"history|alarm|timer|photo|picture|screenshot|download|downloads|cache|junk|temp|it|this|that|everything)\b", re.I)
@@ -253,6 +278,7 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"\b(?:pictures?|photos?|images?|pics?|wallpapers?)\b", lambda m: _photo_request(t)),
         (r"^(?:please )?(?:(?:download|install)(?: me)?|get(?: me)?(?= .+ (?:on|from) steam$)) (?:the )?(?:game |app |program )?"
          r"(?!.*\b(?:skill|skills|file|files|picture|photo|image|video|song|music|voice|model|updates?|progress|https?|www\.)\b)"
          r"(?!(?:it|this|that|them|one|these|those)$)(?!(?:a|an|some|something|anything|any)\b)([a-z0-9][\w .+:'\-]{0,40}?)(?: (?:on|from|through|via) (?:steam|winget))?"

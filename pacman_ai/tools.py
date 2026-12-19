@@ -2004,8 +2004,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("weather.get", "Weather now / today / tomorrow, with a tip (umbrella, jacket). Uses your weather city from Settings unless you name a place",
       {"when?": "now | today | tomorrow", "place?": "a city, if not the usual one"},
       lambda when="today", place="": __import__("pacman_ai.intel.weather", fromlist=["x"]).forecast(cfg, when, place), 1, untrusted=True)
-    T("image.show", "Find a real photo of something or someone on the web and SHOW it on the screen ('pull up a photo of ...')", {"query": "what the photo should show"},
-      lambda query: app.images.find_photo(query, browser_html=(lambda u: app._browser_page_html(u))), 1, untrusted=True)
+    T("image.show", "Find a real photo of something or someone on the web, compare several and pick a good one (large, not a "
+      "watermarked stock photo), show it in the chat AND open it on the screen, saying which website it came from ('pull up a "
+      "photo of ...', 'find me a picture of a lamborghini and put it on my screen')",
+      {"query": "what the photo should show", "screen?": "false to keep it in the chat only"},
+      lambda query, screen=True: app.images.find_photo(query, browser_html=(lambda u: app._browser_page_html(u)),
+                                                       desktop=None if _truthy(screen) else False), 1, untrusted=True)
     T("image.generate", "Make a picture from a description (sends the description to the free online Pollinations image service) and show it",
       {"prompt": "what the picture should show, in detail", "size?": "square | wide | tall"},
       lambda prompt, size="square": app.images.generate(prompt, size), 1)
