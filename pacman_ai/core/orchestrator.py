@@ -238,6 +238,13 @@ class Orchestrator:
                     plan, path = {"tool": many[0]["tool"], "args": many[0]["args"], "many": many}, "fast"
                 elif len(fastpath.split(prompt)) < 2 or fastpath.whole_wins(prompt, offline.intent):   # several parts that need thought: the model does it all
                     plan, path = fastpath.plan(prompt, offline.intent, have), "fast"
+                elif "op.direct" in have and scope is None and source in ("user", "voice", "chat", "desktop", "api"):
+                    try:                                         # every part is understood, but one needs approval/time: the Mission
+                        from . import director as _director     # Director runs them as one mission, each part owned by its agent
+                        if _director.parser_plan(prompt, offline.intent, self.registry):
+                            plan, path = {"tool": "op.direct", "args": {"request": prompt}}, "fast"
+                    except Exception:  # noqa: BLE001 - planning trouble: the model path still gets it
+                        plan = None
             if plan:
                 return self._fast(original, plan, ctx, task, source, use_history, t0, path, rule=rule, eff=prompt if prompt != original else "")
         tool_hint, hinted = "", ""

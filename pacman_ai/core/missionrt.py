@@ -151,6 +151,8 @@ class MissionRuntime:
             spec = ActionSpec.from_dict(raw)
             if spec.kind == "tool" and not (isinstance(raw, dict) and "idempotent" in raw) and ui_idempotent(spec.tool, spec.args):
                 spec.idempotent, spec.max_retries = True, 1                # reading the screen / setting a field: one safe retry
+            if spec.kind == "tool" and spec.specialist:
+                spec.specialist = SP.get(spec.specialist).id                     # a step owned by another role (Mission Director plans)
             if spec.kind == "delegate":
                 spec.specialist = SP.get(spec.specialist or specialist).id      # canonical role id; unknown -> ValueError now, not mid-mission
                 if SP.get(spec.specialist).read_only and not (isinstance(raw, dict) and "idempotent" in raw):
@@ -169,8 +171,8 @@ class MissionRuntime:
         spec_obj = SP.get(specialist)
         specs = self._normalize(list(steps), spec_obj.id)
         probs = [p for i, s in enumerate(specs, 1) for p in s.validate(self.registry, i)]
-        probs += [f"step {i}: '{s.tool}' is outside the {spec_obj.label}'s tools" for i, s in enumerate(specs, 1)
-                  if s.kind == "tool" and self.registry.get(s.tool) is not None and not spec_obj.allows(s.tool)]
+        probs += [f"step {i}: '{s.tool}' is outside the {SP.get(s.specialist or spec_obj.id).label}'s tools" for i, s in enumerate(specs, 1)
+                  if s.kind == "tool" and self.registry.get(s.tool) is not None and not SP.get(s.specialist or spec_obj.id).allows(s.tool)]
         if probs:
             raise ValueError("; ".join(probs[:6]))
         from .agent_team import MissionGraph
@@ -270,7 +272,7 @@ class MissionRuntime:
         tasks = []
         for i, spec in enumerate(specs if specs is not None else [ActionSpec.from_dict(json.loads(r["spec"])) for r in rows], 1):
             r = rows[i - 1] if rows is not None else {"idx": i, "status": SS.PENDING, "attempts": 0, "result": "", "error": ""}
-            role = SP.get(spec.specialist if spec.kind == "delegate" and spec.specialist else m["specialist"]).role_id
+            role = SP.get(spec.specialist or m["specialist"]).role_id
             tasks.append(AgentTask(id=str(r["idx"]), role=role, objective=spec.label()[:500], depends_on=tuple(str(d) for d in spec.depends_on),
                                    status=self._GRAPH_STATUS.get(r["status"], "queued"), attempts=int(r["attempts"] or 0),
                                    max_attempts=spec.max_retries + 1, result=str(r.get("result") or ""), error=str(r.get("error") or ""),
@@ -521,6 +523,34 @@ class MissionRuntime:
                         domains=None if sc.get("domains") is None else tuple(sc["domains"]),
                         used_actions=int(m["actions_used"] or 0), used_secs=float(m["secs_used"] or 0), cancel=cancel, now=self.now)
 
+    def _step_scope(self, m: dict, step: dict, scope: SP.Scope, cancel: threading.Event) -> SP.Scope:
+        """A tool step the Mission Director gave to another role runs with THAT role's scope (tools, workspace), sharing the
+        mission's action and time budget."""
+        try:
+            spec = ActionSpec.from_dict(json.loads(step["spec"]))
+        except Exception:  # noqa: BLE001
+            return scope
+        if spec.kind != "tool" or not spec.specialist or SP.get(spec.specialist).id == scope.specialist.id:
+            return scope
+        own = self._scope(m, SP.get(spec.specialist), cancel)
+        own.actions, own.deadline = scope.actions, scope.deadline
+        return own
+
+    # ------------------------------------------------------------------ the Mission Director: one request -> several roles
+    def direct(self, request: str, intent=None, interactive: bool = True, start: bool = True, use_model: bool = True) -> tuple[int, list, str]:
+        """Plan a request across the team (core/director.py) and start it as ONE mission whose steps are owned by different
+        roles. Returns (mission id, steps, how). Raises ValueError with the honest reason when it can't be planned."""
+        from . import director
+        if intent is None:
+            from .offline import intent as intent
+        steps, how, problem = director.plan(request, intent, self.registry, self.router if use_model else None)
+        if not steps:
+            raise ValueError(problem or "I couldn't split that into steps for the team")
+        lead = steps[0].get("specialist") or "windows_operator"
+        mid = self.create(request, steps, specialist=lead, interactive=interactive, start=start, origin="director")
+        self._journal(mid, None, "directed", how=how, roles=[s.get("specialist") for s in steps])
+        return mid, steps, how
+
     def _next(self, mid: int) -> dict | None:
         steps = self._steps(mid)
         by_idx = {s["idx"]: s for s in steps}
@@ -561,7 +591,10 @@ class MissionRuntime:
                 if not batch:
                     break
                 if len(batch) == 1:
-                    self._run_step(m, batch[0], scope, cancel)
+                    own = self._step_scope(m, batch[0], scope, cancel)          # the step's OWN role's tools and workspace
+                    self._run_step(m, batch[0], own, cancel)
+                    if own is not scope:
+                        scope.actions = own.actions                            # one mission budget across roles
                 else:                                                   # independent read-only work in parallel (bounded)
                     self._journal(mid, None, "parallel", steps=[s["idx"] for s in batch])
                     threads = [threading.Thread(target=self._run_step_safe, args=(m, s, scope, cancel),
@@ -1134,7 +1167,7 @@ class MissionRuntime:
         steps = []
         for s in self._steps(mid):
             spec = ActionSpec.from_dict(json.loads(s["spec"]))
-            owner = SP.get(spec.specialist if spec.kind == "delegate" and spec.specialist else m["specialist"]).label
+            owner = SP.get(spec.specialist or m["specialist"]).label
             steps.append({"id": s["id"], "idx": s["idx"], "status": s["status"], "label": short(redact(spec.label()), 160), "owner": owner,
                           "kind": spec.kind, "idempotent": spec.idempotent, "attempts": s["attempts"], "error": short(s["error"], 300),
                           "verification": json.loads(s["verification"]) if s["verification"] else None,

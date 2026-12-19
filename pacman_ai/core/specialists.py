@@ -97,7 +97,7 @@ _SCOPES = {
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
         ("app.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.copy", "fs.move", "fs.mkdir", "system.info", "system.settings", "system.volume",
-         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "artifact.*", "review.*"),
+         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "artifact.*", "review.*"),
         Budget(20, 40, 1200.0)),
     "intelligence_analyst": (
         "SPECIALIST: INTELLIGENCE ANALYST. Diagnose the PC from logs, health numbers, processes, disks and security status. Say how "

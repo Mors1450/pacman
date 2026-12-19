@@ -605,6 +605,19 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         mid = app.opmissions.delegate(task, specialist, objective=objective, constraints=cons, interactive=True)
         return f"Delegated to the {SP_get(specialist).label} as mission #{mid}; the objective and constraints go with it. Check it with op.status."
 
+    def _op_direct(request):
+        from .core import director as _dir
+        mid, steps, how = app.opmissions.direct(str(request))
+        who = "my parser" if how == "parser" else "the AI model"
+        return (f"Mission #{mid}: the Mission Director split it into {len(steps)} step(s) (planned by {who}) and gave each to an agent:\n"
+                + _dir.describe(steps, app.registry) + "\nEach agent can only use its own tools; anything that needs your OK will ask. "
+                "Progress: op.status.")
+
+    T("op.direct", "Carry out a request with several parts as ONE mission planned by the Mission Director: it splits the request, "
+      "gives each part to the right agent (Windows Operator, Research Agent, Software Engineer, ...) - each limited to its own "
+      "tools and workspace - runs them in order with checkpoints, and asks before anything risky", {"request": "the whole request"},
+      _op_direct, 1)                          # starting the mission is harmless: every step inside still goes through Guardian/approvals
+
     def SP_get(sid):
         from .core.specialists import get as _g
         return _g(sid)

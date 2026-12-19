@@ -284,7 +284,8 @@ def _intent(text: str) -> dict | None:
         (r"\b(?:pictures?|photos?|images?|pics?|wallpapers?)\b", lambda m: _photo_request(t)),
         (r"^(?:please )?(?:(?:download|install)(?: me)?|get(?: me)?(?= .+ (?:on|from) steam$)) (?:the )?(?:game |app |program )?"
          r"(?!.*\b(?:skills?|files?|pictures?|photos?|images?|pics?|wallpapers?|videos?|songs?|music|voices?|models?|updates?|progress|https?|www\.)\b)"
-         r"(?!(?:it|this|that|them|one|these|those)$)(?!(?:a|an|some|something|anything|any)\b)([a-z0-9][\w .+:'\-]{0,40}?)(?: (?:on|from|through|via) (?:steam|winget))?"
+         r"(?!(?:it|this|that|them|one|these|those)$)(?!(?:a|an|some|something|anything|any)\b)"
+         r"(?!.*\b(?:and|then) (?:open|close|play|check|tell|show|find|start|sort|look|launch|run|uninstall|delete|install|download)\b)([a-z0-9][\w .+:'\-]{0,40}?)(?: (?:on|from|through|via) (?:steam|winget))?"
          r"(?: (?:for me|on my (?:pc|computer|laptop)|please))?$",
          lambda m: _tool("apps.install", {"name": m.group(1).strip()})),
         (r"^(?:please )?uninstall (?!(?:the )?skills?\b)(?:the )?(?:game |app |program )?(.+?)(?: (?:from|off) my (?:pc|computer|laptop))?$",
