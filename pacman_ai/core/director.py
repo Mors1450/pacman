@@ -66,14 +66,20 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
     return steps
 
 
-def roles_brief(registry, per_role: int = 40) -> str:
+def signature(registry, name: str) -> str:
+    """apps.find(name) / weather.get(when?) / app.open*(name, args?) - the EXACT argument names, '*' = changes things.
+    Measured: with descriptions cut off at 6000 characters a 3B model guessed argument names (query vs name) and failed."""
+    t = registry.get(name)
+    return f"{name}{'*' if _changes(registry, name) else ''}({', '.join(t.params)})" if t else name
+
+
+def roles_brief(registry, per_role: int = 150) -> str:
     names = registry.names()
     lines = []
     for rid in ROLE_ORDER:
         sp = SP.get(rid)
         allowed = [n for n in names if sp.allows(n) and not n.startswith(("artifact.", "review."))][:per_role]
-        marked = [n + ("*" if _changes(registry, n) else "") for n in allowed]
-        lines.append(f"- {rid} ({sp.label}): {PURPOSE[rid]}. Tools: {', '.join(marked)}")
+        lines.append(f"- {rid} ({sp.label}): {PURPOSE[rid]}. Tools: {'; '.join(signature(registry, n) for n in allowed)}")
     return "\n".join(lines)
 
 
@@ -89,7 +95,7 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
     if router is None:
         return None, "no model is available to plan this"
     brief = roles_brief(registry)
-    used = sorted({t for line in brief.splitlines() for t in re.findall(r"[a-z_]+\.[a-z_]+", line.split("Tools:", 1)[-1])})
+    used: list[str] = []
     # Measured on CI with qwen2.5:3b (run 50534929498): small models pad plans to the maximum and add actions nobody asked for,
     # so the prompt now asks for the fewest steps and marks tools that change things.
     try:
@@ -103,8 +109,8 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
 
 def _ask(router, request, brief, registry, used):
     return router.complete(
-        [{"role": "user", "content": f"Request: {request}\n\nTeam roles and the ONLY tools each may use:\n{brief}\n\n"
-                                     f"Tool details:\n{registry.describe(used)[:6000]}\n\n"
+        [{"role": "user", "content": f"Request: {request}\n\nTeam roles and the ONLY tools each may use, with their EXACT argument "
+                                     f"names (? = optional):\n{brief}\n\n"
                                      "Write the FEWEST steps that do exactly what was asked - most requests need 1 to 3, never more than 8. "
                                      "Do NOT add anything the user didn't ask for: tools marked * change things (open, click, type, install, "
                                      "delete...) and may only be used when the request asks for that change; a request to check, find, show "
@@ -204,13 +210,40 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
     return steps, ""
 
 
-def plan(request: str, intent, registry, router=None) -> tuple[list[dict] | None, str, str]:
-    """(steps, how, problem): how is 'parser' or 'model'."""
-    steps = parser_plan(request, intent, registry)
+def plan(request: str, intent, registry, router=None, split=None) -> tuple[list[dict] | None, str, str]:
+    """(steps, how, problem): how is 'parser', 'model' or 'parser+model'.
+    Part by part: what the parser understands becomes a fixed step; only the parts it doesn't go to the model (a smaller,
+    easier job - measured to matter for small local models). Parts run in order: each part's first step waits for the
+    previous part's last step."""
+    steps = parser_plan(request, intent, registry, split)
     if steps:
         return steps, "parser", ""
-    steps, problem = model_plan(request, router, registry)
-    return steps, ("model" if steps else ""), problem
+    if split is None:
+        from .fastpath import split as split
+    parts = [p for p in split(request) if p.strip()] or [request]
+    if len(parts) < 2:
+        steps, problem = model_plan(request, router, registry)
+        return steps, ("model" if steps else ""), problem
+    out: list[dict] = []
+    used_model = False
+    for part in parts:
+        one = parser_plan(part, intent, registry, split=lambda x: [x])
+        if not one:
+            one, problem = model_plan(part, router, registry)
+            if not one:
+                return None, "", f"'{part}': {problem}"
+            used_model = True
+        base = len(out)
+        for j, step in enumerate(one):
+            step = dict(step)
+            deps = [d + base for d in (step.get("depends_on") or [])]
+            if base and j == 0 and not deps:
+                deps = [base]                                   # this part starts after the previous part's last step
+            step["depends_on"] = deps
+            out.append(step)
+    if len(out) > 8:
+        return None, "", "that needs more than 8 steps - split it into smaller requests"
+    return out, ("parser+model" if used_model else "parser"), ""
 
 
 def describe(steps: list[dict], registry=None) -> str:
