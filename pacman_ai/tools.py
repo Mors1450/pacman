@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import paths as _paths
 from .automation.timeparse import parse_when
-from .computer import apps, browser, cadlab, datalab, desk, mathlab, camera, cleanup, clipboard, diskusage, docs, docwriter, mouse, screenshot, sysinfo, webprofile
+from .computer import apps, browser, cadlab, datalab, desk, mathlab, camera, cleanup, clipboard, diskusage, docs, docwriter, games, mouse, screenshot, sysinfo, webprofile
 from .dev import analyzer, debugger, gitops, scanner, testrunner
 from .ext.registry import Tool
 from .intel import advisor, companion as _companion, verify
@@ -1168,6 +1168,19 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("file.download", "Download a file from a public URL to ~/Downloads/Pakman (size-limited, never executable, asks first)", {"url": "http(s) link", "folder?": "where to save", "filename?": "name"},
       lambda url, folder="", filename="": _download(url, folder, filename), _dl_risk)
     T("download.list", "Files Pakman has downloaded, with checksums", {}, lambda: "\n".join(f"{time.strftime('%b %d %H:%M', time.localtime(r['ts']))}  {r['path']}  ({human_bytes(r['size'])})" for r in (app.db.query("SELECT * FROM downloads ORDER BY id DESC LIMIT 20") if app.db.one("SELECT name FROM sqlite_master WHERE name='downloads'") else [])) or "nothing downloaded yet", 0)
+
+    # Steam owns game downloads and removal. Pakman only opens Steam's native confirmation flow.
+    T("game.search", "Search the official Steam store for a game and return exact titles and Steam app IDs",
+      {"query": "game title", "n?": "number of results (maximum 10)"},
+      lambda query, n=5: "\\n".join(f"{h['name']} (Steam app {h['appid']})" for h in games.search(query, _num(n, 5, int))) or "No matching Steam games found.", 0, untrusted=True)
+    T("game.install", "Install a game through Steam: resolves the exact store title and opens Steam's native install confirmation. Steam handles the download; Pakman does not execute downloaded files.",
+      {"query": "exact game title, e.g. Counter-Strike 2"},
+      lambda query: games.install(query),
+      lambda a: (3, "open Steam's install confirmation for " + short(str(a.get("query", "")), 80)))
+    T("game.uninstall", "Uninstall a Steam game by opening Steam's native uninstall confirmation. Steam handles removal; Pakman never deletes game folders directly.",
+      {"query": "exact installed game title"},
+      lambda query: games.uninstall(query),
+      lambda a: (3, "open Steam's uninstall confirmation for " + short(str(a.get("query", "")), 80)))
 
     # ---- advice & wellbeing
     def _advice_ask(question, topic=""):
