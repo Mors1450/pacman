@@ -21,12 +21,15 @@ CONTROL_TYPES = {50000: "Button", 50001: "Calendar", 50002: "CheckBox", 50003: "
                  50029: "DataItem", 50030: "Document", 50031: "SplitButton", 50032: "Window", 50033: "Pane", 50034: "Header",
                  50035: "HeaderItem", 50036: "Table", 50037: "TitleBar", 50038: "Separator"}
 KEEP = {"Button", "Hyperlink", "Edit", "CheckBox", "RadioButton", "ComboBox", "MenuItem", "TabItem", "ListItem", "SplitButton",
-        "TreeItem", "Slider", "Spinner", "Text", "Document", "MenuBar", "Menu", "Tab", "List", "Tree", "ToolBar", "StatusBar", "DataItem"}
+        "TreeItem", "Slider", "Spinner", "Text", "Document", "MenuBar", "Menu", "Tab", "List", "Tree", "ToolBar", "StatusBar", "DataItem",
+        "ProgressBar"}
+SELECTABLE = {"TabItem", "ListItem", "RadioButton", "TreeItem", "DataItem"}
+RANGED = {"ProgressBar", "Slider", "Spinner"}
 TOGGLE = {0: "Off", 1: "On", 2: "Indeterminate"}
 
 # pattern id -> interface id
-INVOKE, VALUE, EXPAND, SELITEM, TOGGLEP = 10000, 10002, 10005, 10010, 10015
-IIDS = {INVOKE: "{fb377fbe-8ea6-46d5-9c73-6499642d3059}", TOGGLEP: "{94cf8058-9b8d-4ab9-8bfd-4cd0a33c8c70}",
+INVOKE, VALUE, RANGE, EXPAND, SELITEM, TOGGLEP = 10000, 10002, 10003, 10005, 10010, 10015
+IIDS = {RANGE: "{59213f4f-7346-49e5-b120-80555987a148}", INVOKE: "{fb377fbe-8ea6-46d5-9c73-6499642d3059}", TOGGLEP: "{94cf8058-9b8d-4ab9-8bfd-4cd0a33c8c70}",
         VALUE: "{a94cd8b1-0844-4cd6-9d2d-640537ab39e9}", SELITEM: "{a8efa66a-0fda-421a-9194-38021f3578ea}",
         EXPAND: "{619be086-1f4e-4ee4-bafa-210128738730}"}
 CLSID_CUIAutomation = "{ff48dba4-60ef-4201-aa87-54103eef594e}"
@@ -107,6 +110,11 @@ class _Com:
     def int_(self, el, index: int) -> int:
         out = c_int()
         _m(index, POINTER(c_int))(el, byref(out))
+        return out.value
+
+    def double(self, el, index: int) -> float:
+        out = ctypes.c_double()
+        _m(index, POINTER(ctypes.c_double))(el, byref(out))
         return out.value
 
     def bool_(self, el, index: int) -> bool:
@@ -190,6 +198,14 @@ class _Com:
         t = self.pattern(el, TOGGLEP)
         if t is not None:
             d["toggle"] = TOGGLE.get(self.int_(t, 4), "?")
+        if d["type"] in SELECTABLE:
+            s = self.pattern(el, SELITEM)
+            if s is not None:
+                d["selected"] = self.bool_(s, 6)                                   # IUIAutomationSelectionItemPattern::get_CurrentIsSelected
+        if d["type"] in RANGED:
+            r = self.pattern(el, RANGE)
+            if r is not None:                                                      # IUIAutomationRangeValuePattern: Value 4, Maximum 6, Minimum 7
+                d["range"] = [self.double(r, 4), self.double(r, 7), self.double(r, 6)]
         if not d["password"]:
             v = self.pattern(el, VALUE)
             if v is not None:

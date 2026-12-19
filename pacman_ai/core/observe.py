@@ -61,11 +61,16 @@ class Snapshot:
                  + (" - in front" if w.get("foreground") else "")]
         if self.private:
             lines.append("(private window: its contents are not read)")
+        lines += ["[overview] " + x for x in overview(self)]
         shown = [e for e in self.elements if not e.get("offscreen") and e.get("rect")]
         for e in shown[:max_elements]:
             state = [s for s, on in (("disabled", not e.get("enabled", True)), ("focused", e.get("focused"))) if on]
             if "toggle" in e:
                 state.append(f"toggle={e['toggle']}")
+            if e.get("selected"):
+                state.append("selected")
+            if e.get("range"):
+                state.append(f"value={e['range'][0]:g} of {e['range'][1]:g}..{e['range'][2]:g}")
             if e.get("value") not in (None, ""):
                 state.append(f"value='{str(e['value'])[:80]}'")
             ident = f"#{e['aid']} " if e.get("aid") else ""
@@ -118,7 +123,74 @@ def window_identity(hwnd: int) -> dict:
     buf = ctypes.create_unicode_buffer(256)
     u.GetClassNameW(hwnd, buf, 256)
     fg = u.GetForegroundWindow()
-    return {"hwnd": int(hwnd), "title": title, "exe": exe, "pid": int(pid), "class": buf.value, "foreground": bool(fg) and int(fg) == int(hwnd)}
+    return {"hwnd": int(hwnd), "title": title, "exe": exe, "pid": int(pid), "class": buf.value, "foreground": bool(fg) and int(fg) == int(hwnd),
+            "dialogs": owned_dialogs(hwnd)}
+
+
+def owned_dialogs(hwnd: int) -> list[dict]:
+    """Visible windows OWNED by this window - the dialogs, message boxes and pickers it has open (win32 GetWindow(GW_OWNER))."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.GetWindow.argtypes, u.GetWindow.restype = [wintypes.HWND, ctypes.c_uint], wintypes.HWND
+    u.IsWindowVisible.argtypes = [wintypes.HWND]
+    u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    u.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    out: list[dict] = []
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(h, _lp):
+        if u.IsWindowVisible(h) and int(u.GetWindow(h, 4) or 0) == int(hwnd):                 # GW_OWNER
+            t, c = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(256)
+            u.GetWindowTextW(h, t, 256)
+            u.GetClassNameW(h, c, 256)
+            out.append({"hwnd": int(h), "title": t.value, "class": c.value, "message_box": c.value == "#32770"})
+        return True
+    u.EnumWindows(proto(each), 0)
+    return out[:8]
+
+
+def overview(snap: Snapshot) -> list[str]:
+    """What kinds of things are in the window, grouped (blueprint 74): open dialogs, tabs (which one is selected), menus, fields,
+    buttons, check boxes, progress and status-bar indicators. Pure; only UIA/win32 facts, never guesses."""
+    if snap.private:
+        return []
+    shown = [e for e in snap.elements if not e.get("offscreen") and e.get("rect")]
+    by = lambda *types: [e for e in shown if e.get("type") in types]   # noqa: E731
+    nm = lambda e: str(e.get("name") or e.get("aid") or "(no name)")[:50]   # noqa: E731
+    out = []
+    for d in snap.window.get("dialogs") or []:
+        out.append(f"Open {'message box' if d.get('message_box') else 'dialog'}: '{d.get('title', '')}' - it is waiting for an answer")
+    tabs = by("TabItem")
+    if tabs:
+        out.append("Tabs: " + ", ".join(nm(t) + (" (selected)" if t.get("selected") else "") for t in tabs[:12]))
+    menus = by("MenuItem", "MenuBar", "Menu")
+    if menus:
+        out.append("Menus: " + ", ".join(nm(m) for m in menus if m.get("type") == "MenuItem")[:300])
+    fields = by("Edit", "ComboBox", "Document")
+    if fields:
+        out.append(f"Fields ({len(fields)}): " + ", ".join(nm(f) + (" (password, not read)" if f.get("password") else "") for f in fields[:10]))
+    buttons = by("Button", "SplitButton", "Hyperlink")
+    if buttons:
+        off = [b for b in buttons if not b.get("enabled", True)]
+        out.append(f"Buttons ({len(buttons)}): " + ", ".join(nm(b) for b in buttons[:15]) + (f"; greyed out: {', '.join(nm(b) for b in off[:6])}" if off else ""))
+    checks = by("CheckBox", "RadioButton")
+    if checks:
+        out.append("Options: " + ", ".join(nm(c) + (f" = {c['toggle']}" if "toggle" in c else " (selected)" if c.get("selected") else "") for c in checks[:12]))
+    for p in by("ProgressBar", "Slider"):
+        r = p.get("range")
+        if r and len(r) == 3 and r[2] > r[1]:
+            pct = round(100 * (r[0] - r[1]) / (r[2] - r[1]))
+            out.append(f"{'Progress' if p.get('type') == 'ProgressBar' else 'Slider'} '{nm(p)}': {pct}%" + (" (finished)" if p.get("type") == "ProgressBar" and pct >= 100 else ""))
+        else:
+            out.append(f"{p.get('type')} '{nm(p)}' (no value exposed)")
+    for sb in by("StatusBar"):
+        x, y, w, h = sb["rect"]
+        inside = [nm(t) for t in shown if t is not sb and t.get("type") == "Text" and t.get("rect")
+                  and x <= t["rect"][0] < x + w and y <= t["rect"][1] < y + h]
+        text = "; ".join(inside) or (sb.get("name") or "")
+        out.append(f"Status bar: '{text}'" if text else "Status bar (empty)")
+    return out
 
 
 def find_window(title: str = "", windows=None) -> int:
