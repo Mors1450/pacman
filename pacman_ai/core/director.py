@@ -107,15 +107,37 @@ def _ask(router, request, brief, registry, used):
 def _validate(comp, registry) -> tuple[list[dict] | None, str]:
     if getattr(comp, "backend", "") == "offline":
         return None, "no model is available to plan this"
-    m = re.search(r"\{.*\}", comp.text or "", re.S)
+    m = re.search(r"\\{.*\\}", comp.text or "", re.S)
     try:
         raw = json.loads(m.group(0)).get("steps") if m else None
-    except ValueError:
+    except (ValueError, TypeError):
         raw = None
     if not isinstance(raw, list) or not raw:
         return None, "the model's plan wasn't valid JSON steps"
+    if len(raw) > 8:
+        return None, "the model's plan has more than 8 steps"
+
     steps, problems = [], []
-    for i, s in enumerate(raw[:8], 1):
+
+    def dependencies(value, index):
+        if value is None:
+            value = []
+        if not isinstance(value, list):
+            return None, f"step {index}: depends_on must be a list"
+        parsed, seen = [], set()
+        for dep in value:
+            if isinstance(dep, bool) or not (isinstance(dep, int) or (isinstance(dep, str) and dep.isdigit())):
+                return None, f"step {index}: dependency references must be positive step numbers"
+            number = int(dep)
+            if number < 1 or number >= index:
+                return None, f"step {index}: dependency {number} must refer to an earlier step"
+            if number in seen:
+                return None, f"step {index}: dependency {number} is duplicated"
+            seen.add(number)
+            parsed.append(number)
+        return parsed, ""
+
+    for i, s in enumerate(raw, 1):
         if not isinstance(s, dict):
             problems.append(f"step {i} isn't an object")
             continue
@@ -125,16 +147,41 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
         except ValueError:
             problems.append(f"step {i}: '{role}' is not a team role")
             continue
-        deps = [int(d) for d in (s.get("depends_on") or []) if str(d).isdigit()]
-        if s.get("task") and not s.get("tool"):
-            steps.append({"kind": "delegate", "task": str(s["task"])[:1000], "specialist": sp.id, "depends_on": deps})
+        deps, dep_problem = dependencies(s.get("depends_on", []), i)
+        if dep_problem:
+            problems.append(dep_problem)
             continue
-        tool = str(s.get("tool") or "")
-        if registry.get(tool) is None:
-            problems.append(f"step {i}: there is no tool '{tool}'")
-        elif not sp.allows(tool):
-            problems.append(f"step {i}: '{tool}' is outside the {sp.label}'s tools")
-        steps.append({"tool": tool, "args": s.get("args") if isinstance(s.get("args"), dict) else {}, "specialist": sp.id,
+        task = s.get("task")
+        tool_name = s.get("tool")
+        if task is not None and not tool_name:
+            if not isinstance(task, str) or not task.strip():
+                problems.append(f"step {i}: delegated task must be non-empty text")
+                continue
+            steps.append({"kind": "delegate", "task": task.strip()[:1000], "specialist": sp.id, "depends_on": deps})
+            continue
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            problems.append(f"step {i}: provide a tool or a delegated task")
+            continue
+        args = s.get("args", {})
+        if not isinstance(args, dict):
+            problems.append(f"step {i}: arguments for '{tool_name}' must be an object")
+            continue
+        tool = registry.get(tool_name)
+        if tool is None:
+            problems.append(f"step {i}: there is no tool '{tool_name}'")
+            continue
+        if not sp.allows(tool_name):
+            problems.append(f"step {i}: '{tool_name}' is outside the {sp.label}'s tools")
+            continue
+        missing = [key for key in tool.required() if key not in args]
+        unknown = [key for key in args if key not in tool.all_args()]
+        if missing:
+            problems.append(f"step {i}: '{tool_name}' is missing arguments: {', '.join(missing)}")
+            continue
+        if unknown:
+            problems.append(f"step {i}: '{tool_name}' has unknown arguments: {', '.join(unknown)}")
+            continue
+        steps.append({"tool": tool_name, "args": dict(args), "specialist": sp.id,
                       "depends_on": deps, "expect": str(s.get("expect") or "")[:200]})
     if problems:
         return None, "; ".join(problems[:5])
