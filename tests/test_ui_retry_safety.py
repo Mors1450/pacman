@@ -39,6 +39,9 @@ class Classification(unittest.TestCase):
         self.assertFalse(not_started("ui.act", "AMBIGUOUS: more than one control matches"))          # needs a decision, not a wait
         self.assertFalse(not_started("mouse.click", "NOT_FOUND: whatever"))                          # coordinates: no target to resolve
         self.assertFalse(not_started("fs.write", "no open window titled like x"))
+        # a hostile control name quoted in an after-the-press message can't fake "not started"
+        self.assertFalse(not_started("ui.act", "RuntimeError: invoke on 'Save' via InvokePattern; NOT VERIFIED: expected state not seen "
+                                               "(saw NOT_FOUND: no matching control in that window)"))
 
 
 class InAMission(PMCase):
@@ -62,12 +65,19 @@ class InAMission(PMCase):
                 raise RuntimeError(out[1:])
             return out
         self.app_.registry.register(Tool("ui.act", "mock ui.act", {"action": "a", "automation_id?": "id", "name?": "n", "window?": "w",
-                                                                  "value?": "v"}, act, 1, "test"))
+                                                                  "value?": "v"}, act, 2, "test"))
 
     def run_mission(self, step):
+        """Runs the mission; ui.act asks for approval (risk 2), so approve each time it parks and count how often that was."""
         m = self.app_.opmissions
         mid = m.create("ui", [step], specialist="uitester", interactive=False, start=True)
-        return m.wait(mid, 20), m.journal(mid)
+        self.approvals = 0
+        while True:
+            state = m.wait(mid, 20, until={"completed", "failed", "blocked", "cancelled", "partial", "awaiting_approval"})
+            if state != "awaiting_approval" or self.approvals > 6:
+                return state, m.journal(mid)
+            self.approvals += 1
+            m.approve(mid)
 
     def test_a_click_whose_button_appears_late_is_looked_for_again_then_done_once(self):
         self.fake_ui_act(["!NOT_FOUND: no matching control in that window", "!NOT_FOUND: no matching control in that window",
@@ -76,6 +86,8 @@ class InAMission(PMCase):
         self.assertEqual(state, "completed")
         self.assertEqual(self.calls, ["invoke"] * 3)                       # 2 lookups that did nothing + 1 real press
         self.assertTrue(any("nothing was done" in str(j) for j in journal))
+        self.assertEqual(self.approvals, 1)                                # one OK for one press - not one per lookup
+        self.assertTrue(any(e.get("kind") == "approval_grant_refunded" for e in self.app_.audit.tail(50)))
 
     def test_a_click_that_ran_but_was_not_verified_is_never_repeated(self):
         self.fake_ui_act(["!invoke on 'pmSave' via InvokePattern; NOT VERIFIED: expected state not seen (saw 'x')"])
@@ -95,6 +107,27 @@ class InAMission(PMCase):
         state, _ = self.run_mission({"tool": "ui.act", "args": {"action": "set_value", "automation_id": "pmText", "value": "hi"}})
         self.assertEqual(state, "completed")
         self.assertEqual(self.calls, ["set_value", "set_value"])
+
+
+class GrantRefund(PMCase):
+    """A refund only gives back a used, live grant: never a revoked (Emergency Stop) or expired one."""
+    def test_refund_rules(self):
+        app = self.make_app()
+        g = app.grants
+        a = g.issue("ui.act", {"action": "invoke"}, "s1")
+        self.assertIsNotNone(g.consume("ui.act", {"action": "invoke"}, "s1"))
+        self.assertTrue(g.refund(a.id, "test"))
+        self.assertIsNotNone(g.consume("ui.act", {"action": "invoke"}, "s1"))        # usable once more...
+        self.assertIsNone(g.consume("ui.act", {"action": "invoke"}, "s1"))           # ...and only once
+        b = g.issue("ui.act", {"action": "toggle"}, "s2")
+        g.consume("ui.act", {"action": "toggle"}, "s2")
+        g.db.run("UPDATE approval_grants SET revoked=1 WHERE id=?", (b.id,))          # Emergency Stop / cancel
+        self.assertFalse(g.refund(b.id, "test"))
+        c = g.issue("ui.act", {"action": "select"}, "s3", ttl=1)
+        g.consume("ui.act", {"action": "select"}, "s3")
+        g.now = lambda: c.expires + 5
+        self.assertFalse(g.refund(c.id, "test"))                                     # expired stays expired
+        self.assertFalse(g.refund(a.id + 999, "test"))
 
 
 if __name__ == "__main__":

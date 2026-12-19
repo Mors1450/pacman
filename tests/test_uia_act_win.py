@@ -303,6 +303,34 @@ class ThroughTheTools(PMCase, RealTestWindow):
         r = self.call("screen.observe", {"window": title})                 # the same overview reaches the model through the tool
         self.assertIn("[overview] Open message box", r.output)
 
+    def test_a_mission_click_waits_for_a_late_window_and_presses_once(self):
+        """Blueprint 113 on real Windows: the mission's ui.act starts BEFORE the window exists. Its target lookups fail without
+        doing anything, so the runtime looks again; the press happens exactly once (the counter ends at 1, not more)."""
+        import threading
+        title = f"Pakman UIA test L {os.getpid()}"
+        rt = self.app.opmissions
+        rt.backoff_base = 2.0                                               # waits 2, 4, 8 s: room for PowerShell + WinForms to start
+        mid = rt.create("press Count in a window that is still opening",
+                        [{"tool": "ui.act", "args": {"action": "invoke", "automation_id": "pmCount", "window": title,
+                                                     "expect_automation_id": "pmLabel", "expect_prop": "name", "expect_equals": "1"}}],
+                        specialist="windows_operator", interactive=False, start=True)
+        threading.Timer(3.0, lambda: self.procs.append(subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", self.script, "-Title", title]))).start()
+        approvals, end = 0, time.time() + 90
+        while time.time() < end:
+            state = rt.wait(mid, 60, until={"completed", "failed", "blocked", "cancelled", "awaiting_approval", "partial"})
+            if state != "awaiting_approval" or approvals > 5:
+                break
+            approvals += 1
+            rt.approve(mid)                                                 # pressing a button asks first (exact args, single use)
+        journal = rt.journal(mid)
+        self.assertEqual(state, "completed", [(j["event"], str(j)[:200]) for j in journal])
+        self.assertLessEqual(approvals, 1)                                  # one OK for one press, not one per lookup
+        self.assertTrue(any(j["event"] == "step_retry" and "nothing was done" in str(j) for j in journal), journal)
+        hwnd = wait_for(lambda: next((h for h, t in self.d._windows() if t == title), 0), 10)
+        time.sleep(1.0)
+        self.assertEqual(self.label(int(hwnd)), "1")                        # pressed once - the waits never pressed anything
+
     def test_a_plain_mouse_click_is_re_observed(self):
         hwnd, title, _p = self.start("M")
         self.d.focus_hwnd(hwnd, title, wait=5)
