@@ -55,8 +55,12 @@ jobs:
   # latency and reports it in the job summary; it does not gate the release (model quality is a measurement, not a build break).
   real-model-agents:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen2.5:3b", "qwen2.5:7b"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,22 +71,22 @@ jobs:
         run: |
           python -m pip install --upgrade pip | Out-Null
           python -m pip install -r windows/requirements.txt
-      - name: Install Ollama and a 3B model
+      - name: Install Ollama and the model
         shell: pwsh
         timeout-minutes: 15
         run: |
-          ./windows/ci-ollama.ps1 -Model qwen2.5:3b
+          ./windows/ci-ollama.ps1 -Model ${{ matrix.model }}
       - name: Mission Director with a real model
         shell: pwsh
-        timeout-minutes: 40
+        timeout-minutes: 55
         env:
-          PAKMAN_REAL_MODEL: qwen2.5:3b
+          PAKMAN_REAL_MODEL: ${{ matrix.model }}
         run: |
           Push-Location tests
           python -X faulthandler -m unittest -v test_agent_bench_realmodel 2>&1 | Tee-Object -FilePath ../agent-bench.txt
           $code = $LASTEXITCODE
           Pop-Location
-          "## Mission Director with a real model (qwen2.5:3b, CPU)" | Out-File $env:GITHUB_STEP_SUMMARY
+          "## Mission Director with a real model (${{ matrix.model }}, CPU)" | Out-File $env:GITHUB_STEP_SUMMARY
           "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
           (Get-Content agent-bench.txt | Select-String -Pattern "PASS|FAIL|REAL-MODEL|skipped|Error" | Select-Object -First 40) | Out-File $env:GITHUB_STEP_SUMMARY -Append
           "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
@@ -90,7 +94,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: agent-bench-realmodel
+          name: agent-bench-${{ strategy.job-index }}
           path: |
             agent-bench.txt
             dist/agent-bench.json
