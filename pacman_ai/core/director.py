@@ -83,18 +83,28 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
     brief = roles_brief(registry)
     used = sorted({t for line in brief.splitlines() for t in re.findall(r"[a-z_]+\.[a-z_]+", line.split("Tools:", 1)[-1])})
     try:
-        comp = router.complete(
-            [{"role": "user", "content": f"Request: {request}\n\nTeam roles and the ONLY tools each may use:\n{brief}\n\n"
-                                         f"Tool details:\n{registry.describe(used)[:6000]}\n\n"
-                                         "Write 1 to 8 steps that carry out the request, in order. Give each step to the role whose job it is "
-                                         "and use only that role's tools. JSON only: {\"steps\":[{\"role\":\"windows_operator\",\"tool\":\"x.y\","
-                                         "\"args\":{},\"depends_on\":[],\"expect\":\"what will be true after\"}]}. depends_on lists earlier step "
-                                         "numbers (1-based) a step needs. A step may instead be {\"role\":\"research_agent\",\"task\":\"...\"} to "
-                                         "hand that role a sub-task it plans itself."}],
-            "You are the Mission Director of a desktop assistant. You split requests into steps and give each to one specialist. "
-            "Reply with JSON only.", hint="normal", json_mode=True, max_tokens=1200)
+        from .usage import attributed                         # planning is Mission Director work: brain.agent_routes["mission_director"] applies
+        with attributed("mission_director|planning"):
+            comp = _ask(router, request, brief, registry, used)
     except Exception as e:  # noqa: BLE001
         return None, f"the model couldn't plan it: {type(e).__name__}: {e}"
+    return _validate(comp, registry)
+
+
+def _ask(router, request, brief, registry, used):
+    return router.complete(
+        [{"role": "user", "content": f"Request: {request}\n\nTeam roles and the ONLY tools each may use:\n{brief}\n\n"
+                                     f"Tool details:\n{registry.describe(used)[:6000]}\n\n"
+                                     "Write 1 to 8 steps that carry out the request, in order. Give each step to the role whose job it is "
+                                     "and use only that role's tools. JSON only: {\"steps\":[{\"role\":\"windows_operator\",\"tool\":\"x.y\","
+                                     "\"args\":{},\"depends_on\":[],\"expect\":\"what will be true after\"}]}. depends_on lists earlier step "
+                                     "numbers (1-based) a step needs. A step may instead be {\"role\":\"research_agent\",\"task\":\"...\"} to "
+                                     "hand that role a sub-task it plans itself."}],
+        "You are the Mission Director of a desktop assistant. You split requests into steps and give each to one specialist. "
+        "Reply with JSON only.", hint="normal", json_mode=True, max_tokens=1200)
+
+
+def _validate(comp, registry) -> tuple[list[dict] | None, str]:
     if getattr(comp, "backend", "") == "offline":
         return None, "no model is available to plan this"
     m = re.search(r"\{.*\}", comp.text or "", re.S)
