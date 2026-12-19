@@ -90,6 +90,23 @@ def _changes(registry, name: str) -> bool:
     return callable(r) or (isinstance(r, int) and r >= 2)
 
 
+def split_call(text: str) -> tuple[str, dict]:
+    """'app.open*(name="notepad")' -> ('app.open', {'name': 'notepad'}). Small models copy the prompt's signature format into the
+    tool field (measured on CI). Only the exact key=value literal form is read; anything else stays unparsed and is refused."""
+    text = str(text or "").strip()
+    m = re.fullmatch(r"([a-z_]+\.[a-z_]+)\*?\s*(?:\((.*)\))?", text, re.S)
+    if not m:
+        return text, {}
+    args: dict = {}
+    kv = r"""([a-z_]+)\s*=\s*('[^']*'|"[^"]*"|-?\d+(?:\.\d+)?|true|false)"""
+    inner = (m.group(2) or "").strip()
+    if inner and not re.fullmatch(rf"\s*{kv}(?:\s*,\s*{kv})*\s*", inner, re.I):
+        return text, {}                                      # anything but a plain key=value list: refused as an unknown tool
+    for k, v in re.findall(kv, inner, re.I):
+        args[k] = v[1:-1] if v[:1] in "'\"" else (v.lower() == "true" if v.lower() in ("true", "false") else (float(v) if "." in v else int(v)))
+    return m.group(1), args
+
+
 def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
     """(steps, problem). The model chooses roles and tools; nothing it says is trusted until validated."""
     if router is None:
@@ -182,6 +199,9 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
             problems.append(f"step {i}: provide a tool or a delegated task")
             continue
         args = s.get("args", {})
+        tool_name, inline = split_call(tool_name)              # the model copied the signature: app.running*(query='x')
+        if inline and not args:
+            args = inline
         if not isinstance(args, dict):
             problems.append(f"step {i}: arguments for '{tool_name}' must be an object")
             continue
