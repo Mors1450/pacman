@@ -51,6 +51,56 @@ jobs:
 
   # Every test file on a real Windows machine (the installer gate runs a fixed subset so builds stay fast).
   # BLOCKING since 2026-12-16 (green on a82e8b9 and 2505d50): a failing Windows test fails the workflow (blueprint Phase 0).
+  # The Mission Director planning REAL requests with a REAL local model (Ollama on CPU). It measures plan quality and
+  # latency and reports it in the job summary; it does not gate the release (model quality is a measurement, not a build break).
+  real-model-agents:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test requirements
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip | Out-Null
+          python -m pip install -r windows/requirements.txt
+      - name: Install Ollama and a 3B model
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          Invoke-WebRequest https://ollama.com/download/OllamaSetup.exe -OutFile $env:TEMP\OllamaSetup.exe
+          Start-Process $env:TEMP\OllamaSetup.exe -ArgumentList "/VERYSILENT","/NORESTART" -Wait
+          $ol = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
+          Start-Process $ol -ArgumentList "serve" -WindowStyle Hidden
+          Start-Sleep 8
+          & $ol pull qwen2.5:3b
+          & $ol list
+      - name: Mission Director with a real model
+        shell: pwsh
+        timeout-minutes: 40
+        env:
+          PAKMAN_REAL_MODEL: qwen2.5:3b
+        run: |
+          Push-Location tests
+          python -X faulthandler -m unittest -v test_agent_bench_realmodel 2>&1 | Tee-Object -FilePath ../agent-bench.txt
+          $code = $LASTEXITCODE
+          Pop-Location
+          "## Mission Director with a real model (qwen2.5:3b, CPU)" | Out-File $env:GITHUB_STEP_SUMMARY
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content agent-bench.txt | Select-String -Pattern "PASS|FAIL|REAL-MODEL|skipped|Error" | Select-Object -First 40) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-bench-realmodel
+          path: |
+            agent-bench.txt
+            dist/agent-bench.json
+
   full-suite:
     runs-on: windows-latest
     timeout-minutes: 75

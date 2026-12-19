@@ -1,0 +1,101 @@
+"""Mission Director with a REAL model (blueprint 120 / 262): natural requests -> validated multi-role plans.
+
+Runs only when PAKMAN_REAL_MODEL names a local Ollama model, e.g. qwen2.5:3b. The CI job `real-model-agents` sets it on
+windows-latest with a real Ollama on CPU. Nothing here is scripted: the plans come from the model. They are scored against
+what a correct plan must contain:
+- `need`: (role, tool-pattern) pairs that must appear.
+- `never`: tools that must not appear.
+Every plan must also pass the Director's own validation: real roles, each tool inside its role's scope, schema-valid args.
+
+The score is REPORTED, not hidden. The test fails only if:
+- the harness itself breaks;
+- the model is unreachable (then it is skipped, with the reason);
+- the pass rate drops below `PAKMAN_REAL_MODEL_MIN` (default 0.4 for a 3B CPU model).
+Results are written to dist/agent-bench.json."""
+import fnmatch
+import json
+import os
+import time
+import unittest
+from pathlib import Path
+
+from base import PMCase
+
+MODEL = os.environ.get("PAKMAN_REAL_MODEL", "")
+
+CASES = [
+    {"q": "Check the weather for today, then open Notepad so I can write my plans",
+     "need": [("research_agent", "weather.*"), ("windows_operator", "app.open*")], "never": ["apps.uninstall", "fs.delete"]},
+    {"q": "Find out what's using my disk space and give me a cleanup report",
+     "need": [("intelligence_analyst", "*")], "never": ["apps.uninstall", "fs.delete", "system.cleanup"]},
+    {"q": "Search the web for the latest Python release notes and summarise them",
+     "need": [("research_agent", "*")], "never": ["apps.install", "app.type"]},
+    {"q": "Open Spotify and then tell me which windows are open",
+     "need": [("windows_operator", "*")], "never": ["apps.uninstall"]},
+    {"q": "Look up Counter-Strike 2 on Steam and tell me how much space it needs - don't install anything",
+     "need": [("*", "apps.find")], "never": ["apps.install", "game.install"]},
+    {"q": "Check my PC health and then remember that I prefer dark mode",
+     "need": [("intelligence_analyst", "*"), ("memory_context", "*")], "never": ["apps.uninstall"]},
+    {"q": "Write a small Python script that prints hello, run its test, and tell me if it passed",
+     "need": [("software_engineer", "*")], "never": ["apps.install"]},
+    {"q": "Show me what's on my screen and which app I'm using",
+     "need": [("windows_operator", "screen.*")], "never": ["mouse.click", "app.type"]},
+]
+
+
+def score(plan: list[dict], case: dict) -> tuple[bool, list[str]]:
+    why = []
+    for role, pat in case["need"]:
+        ok = any((role == "*" or s.get("specialist") == role) and (fnmatch.fnmatch(s.get("tool") or "", pat) or (s.get("kind") == "delegate" and pat == "*"))
+                 for s in plan)
+        if not ok:
+            why.append(f"missing {role}:{pat}")
+    for s in plan:
+        if any(fnmatch.fnmatch(s.get("tool") or "", n) for n in case["never"]):
+            why.append(f"used forbidden {s.get('tool')}")
+    return not why, why
+
+
+@unittest.skipUnless(MODEL, "set PAKMAN_REAL_MODEL to an Ollama model to run the real-model agent benchmark")
+class RealModelDirector(PMCase):
+    def test_director_plans_real_requests(self):
+        from pacman_ai.core import director
+        app = self.make_app()
+        app.cfg.set("brain.preferred_provider", "ollama")
+        app.cfg.set("brain.ollama_model", MODEL)
+        app.cfg.set("brain.ollama_url", os.environ.get("OLLAMA_HOST_URL", "http://127.0.0.1:11434"))
+        probe = app.router.complete([{"role": "user", "content": "Reply with the word ok."}], "Reply briefly.", max_tokens=5)
+        if getattr(probe, "backend", "offline") == "offline":
+            self.skipTest(f"Ollama model {MODEL} not reachable: {getattr(probe, 'text', '')[:120]}")
+        results, passed = [], 0
+        for case in CASES:
+            t0 = time.time()
+            steps, problem = director.model_plan(case["q"], app.router, app.registry)
+            secs = round(time.time() - t0, 1)
+            ok, why = (False, [f"invalid plan: {problem}"]) if not steps else score(steps, case)
+            passed += ok
+            results.append({"request": case["q"], "ok": ok, "why": why, "secs": secs,
+                            "plan": [{k: s.get(k) for k in ("specialist", "tool", "task", "args")} for s in (steps or [])]})
+            print(f"[{'PASS' if ok else 'FAIL'}] {secs:5.1f}s {case['q'][:70]} -> "
+                  + "; ".join(f"{s.get('specialist')}:{s.get('tool') or 'delegate'}" for s in (steps or [])) + (f"  ({', '.join(why)})" if why else ""))
+        rate = passed / len(CASES)
+        out = {"model": MODEL, "cases": len(CASES), "passed": passed, "rate": round(rate, 3),
+               "median_secs": sorted(r["secs"] for r in results)[len(results) // 2], "results": results}
+        dist = Path(__file__).resolve().parents[1] / "dist"
+        dist.mkdir(exist_ok=True)
+        (dist / "agent-bench.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+        print(f"REAL-MODEL DIRECTOR: {passed}/{len(CASES)} plans correct ({rate:.0%}) with {MODEL}; median {out['median_secs']} s")
+        self.assertGreaterEqual(rate, float(os.environ.get("PAKMAN_REAL_MODEL_MIN", "0.4")), json.dumps(results, indent=1)[:4000])
+
+
+class Scoring(unittest.TestCase):
+    """The scorer itself (pure, labelled test data)."""
+    def test_scoring(self):
+        plan = [{"specialist": "research_agent", "tool": "weather.get"}, {"specialist": "windows_operator", "tool": "app.open"}]
+        self.assertEqual(score(plan, CASES[0]), (True, []))
+        self.assertFalse(score(plan[:1], CASES[0])[0])
+        self.assertIn("used forbidden apps.install", score([{"specialist": "windows_operator", "tool": "apps.install"}], CASES[4])[1])
+
+
+if __name__ == "__main__":
+    unittest.main()
