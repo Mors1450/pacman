@@ -70,6 +70,25 @@ class ModelPlans(PMCase):
             self.assertIn(want, problem)
 
 
+class PartByPart(PMCase):
+    """Parts the parser understands are fixed steps; only the rest goes to the (scripted - MOCK) model, in order."""
+    def test_known_part_fixed_unknown_part_planned_and_chained(self):
+        app = self.make_app()
+        self.script(app, [json.dumps({"steps": [{"role": "intelligence_analyst", "tool": "disk.usage", "args": {}}]})])
+        steps, how, problem = director.plan("download cs2 and sort out my storage mess", offline.intent, app.registry, app.router,
+                                            split=lambda r: ["download cs2", "sort out my storage mess"])
+        self.assertEqual(problem, "")
+        self.assertEqual(how, "parser+model")
+        self.assertEqual([(s["tool"], s["specialist"], s["depends_on"]) for s in steps],
+                         [("apps.install", "windows_operator", []), ("disk.usage", "intelligence_analyst", [1])])
+
+    def test_signatures_show_exact_argument_names(self):
+        app = self.make_app()
+        self.assertEqual(director.signature(app.registry, "apps.find"), "apps.find(name)")
+        self.assertTrue(director.signature(app.registry, "apps.install").startswith("apps.install*("))
+        self.assertIn("weather.get(", director.roles_brief(app.registry))
+
+
 class RunsWithEachRolesScope(PMCase):
     def setUp(self):
         super().setUp()
