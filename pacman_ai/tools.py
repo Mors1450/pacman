@@ -1172,7 +1172,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     # Steam owns game downloads and removal. Pakman only opens Steam's native confirmation flow.
     T("game.search", "Search the official Steam store for a game and return exact titles and Steam app IDs",
       {"query": "game title", "n?": "number of results (maximum 10)"},
-      lambda query, n=5: "\\n".join(f"{h['name']} (Steam app {h['appid']})" for h in games.search(query, _num(n, 5, int))) or "No matching Steam games found.", 0, untrusted=True)
+      lambda query, n=5: "\n".join(f"{h['name']} (Steam app {h['appid']})" for h in games.search(query, _num(n, 5, int))) or "No matching Steam games found.", 0, untrusted=True)
     T("game.install", "Install a game through Steam: resolves the exact store title and opens Steam's native install confirmation. Steam handles the download; Pakman does not execute downloaded files.",
       {"query": "exact game title, e.g. Counter-Strike 2"},
       lambda query: games.install(query),
