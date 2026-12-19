@@ -213,12 +213,17 @@ class MissionRuntime:
         sp = SP.get(specialist)
         names = [n for n in self.registry.names() if sp.allows(n)][:60]
         try:
-            comp = self.router.complete(
-                [{"role": "user", "content": f"Objective: {objective}\n\nTools you may use:\n{self.registry.describe(names)[:5000]}\n\n"
-                                             f"Write 1 to {min(MAX_STEPS, 8)} small typed steps. JSON only: "
-                                             '{"steps":[{"tool":"x.y","args":{},"idempotent":true,"expect":"what will be true after",'
-                                             '"depends_on":[]}]}. Mark a step idempotent only if running it twice is harmless.'}],
-                "You turn objectives into typed tool steps. Reply with JSON only.", hint="normal", json_mode=True, max_tokens=900)
+            # Planning is Mission Director work, even when the resulting mission is owned by
+            # a specialist. This makes brain.agent_routes["mission_director"] apply here;
+            # delegated execution is separately attributed to each assigned specialist.
+            from .usage import attributed
+            with attributed("mission_director|planning"):
+                comp = self.router.complete(
+                    [{"role": "user", "content": f"Objective: {objective}\\n\\nTools you may use:\\n{self.registry.describe(names)[:5000]}\\n\\n"
+                                                 f"Write 1 to {min(MAX_STEPS, 8)} small typed steps. JSON only: "
+                                                 '{"steps":[{"tool":"x.y","args":{},"idempotent":true,"expect":"what will be true after",'
+                                                 '"depends_on":[]}]}. Mark a step idempotent only if running it twice is harmless.'}],
+                    "You turn objectives into typed tool steps. Reply with JSON only.", hint="normal", json_mode=True, max_tokens=900)
             m = re.search(r"\{.*\}", comp.text or "", re.S) if comp.backend != "offline" else None
             raw = json.loads(m.group(0)).get("steps") if m else None
             specs = self._normalize(raw if isinstance(raw, list) else [], sp.id)
