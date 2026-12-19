@@ -95,7 +95,7 @@ _SCOPES = {
         "SPECIALIST: WINDOWS OPERATOR. Observe first (which window is in front, what the controls are), then do one action at a "
         "time and re-observe after each one. Prefer UI Automation element names over pixel coordinates. Before submitting, "
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
-        ("app.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "fs.list",
+        ("app.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.copy", "fs.move", "fs.mkdir", "system.info", "system.settings", "system.volume",
          "system.brightness", "system.theme", "audio.check", "tools.find", "artifact.*", "review.*"),
         Budget(20, 40, 1200.0)),
