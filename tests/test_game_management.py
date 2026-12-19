@@ -28,7 +28,7 @@ class SteamGameHandoff(unittest.TestCase):
                                open_action=lambda appid, action: calls.append((appid, action)))
         self.assertEqual(calls, [(730, "install")])
         self.assertIn("Steam's install flow", result)
-        self.assertNotIn("installed.", result)
+        self.assertIn("has not claimed the game is installed", result)
 
     def test_ambiguous_match_does_not_open_anything(self):
         calls = []
