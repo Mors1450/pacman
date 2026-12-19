@@ -216,27 +216,27 @@ class MissionRuntime:
             # The Director plans; the requested specialist is only the owner of direct tool steps.
             # Delegated steps can be assigned to any of the other six bounded role contracts.
             from .agent_team import ROLE_MANIFESTS
-            role_catalog = "\\n".join(
+            role_catalog = "\n".join(
                 f"- {role.id}: {role.purpose}" for role in ROLE_MANIFESTS
             )
             tool_catalog = self.registry.describe(names)[:5000] or "No direct tools are available to the selected specialist."
             planner_request = (
-                f"Objective: {objective}\\n\\n"
-                "SPECIALIST ROLES (the Mission Director coordinates; do not delegate to mission_director):\\n"
-                f"{role_catalog}\\n\\n"
-                f"DIRECT TOOLS AVAILABLE TO {sp.id} ONLY:\\n{tool_catalog}\\n\\n"
+                f"Objective: {objective}\n\n"
+                "SPECIALIST ROLES (the Mission Director coordinates; do not delegate to mission_director):\n"
+                f"{role_catalog}\n\n"
+                f"DIRECT TOOLS AVAILABLE TO {sp.id} ONLY:\n{tool_catalog}\n\n"
                 f"Create 1 to {min(MAX_STEPS, 8)} small steps as JSON only. Schema examples: "
                 '{"steps":['
                 '{"kind":"delegate","task":"research the official requirements","specialist":"research_agent","depends_on":[]},'
-                '{"kind":"tool","tool":"app.open","args":{"name":"Notepad"},"idempotent":true,"expect":"Notepad is open","depends_on":[1]}]}\\n\\n'
-                "PLANNING RULES:\\n"
-                "- Use delegate steps for specialist research, analysis, coding, memory-context proposals, Windows operation and independent verification.\\n"
-                "- Use kind=tool only for a listed direct tool; never invent tool names or arguments.\\n"
-                "- Assign each delegated task to the narrowest suitable role and give it one clear deliverable.\\n"
-                "- Put dependencies in depends_on using earlier 1-based step numbers; independent read-only tasks may be parallel.\\n"
-                "- Order mutations after their prerequisites; do not schedule conflicting desktop or file mutations in parallel.\\n"
-                "- Keep the plan minimal. Do not add agents for a trivial one-step request.\\n"
-                "- Mark idempotent true only when repeating the exact step is harmless. Never mark clicks, keypresses, sends, installs or deletes idempotent.\\n"
+                '{"kind":"tool","tool":"app.open","args":{"name":"Notepad"},"idempotent":true,"expect":"Notepad is open","depends_on":[1]}]}\n\n'
+                "PLANNING RULES:\n"
+                "- Use delegate steps for specialist research, analysis, coding, memory-context proposals, Windows operation and independent verification.\n"
+                "- Use kind=tool only for a listed direct tool; never invent tool names or arguments.\n"
+                "- Assign each delegated task to the narrowest suitable role and give it one clear deliverable.\n"
+                "- Put dependencies in depends_on using earlier 1-based step numbers; independent read-only tasks may be parallel.\n"
+                "- Order mutations after their prerequisites; do not schedule conflicting desktop or file mutations in parallel.\n"
+                "- Keep the plan minimal. Do not add agents for a trivial one-step request.\n"
+                "- Mark idempotent true only when repeating the exact step is harmless. Never mark clicks, keypresses, sends, installs or deletes idempotent.\n"
                 "- Output one JSON object and nothing else."
             )
             # Planning is Mission Director work, even when the resulting mission is owned by
