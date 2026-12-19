@@ -24,9 +24,9 @@ class ParserPlans(PMCase):
         self.assertEqual([s["tool"] for s in steps], ["apps.install", "service.go"])
         from pacman_ai.winapp import appmgr
         old = appmgr.plan_install
-        appmgr.plan_install = lambda q, **k: {"ok": True, "source": "steam", "id": "730", "name": "Counter-Strike 2"}   # FAKE lookup
+        appmgr.plan_install = lambda q, **k: self.fail("describing a plan must not look anything up")
         try:
-            self.assertIn("(asks you first)", director.describe(steps, self.app.registry).splitlines()[0])
+            self.assertIn("(may ask you first)", director.describe(steps, self.app.registry).splitlines()[0])
         finally:
             appmgr.plan_install = old
 
@@ -58,6 +58,14 @@ class ModelPlans(PMCase):
         steps, problem = director.model_plan("open notepad and check my disk", self.app.router, self.app.registry)
         self.assertEqual(problem, "")
         self.assertEqual([s["specialist"] for s in steps], ["windows_operator", "intelligence_analyst"])
+
+    def test_signature_copies_are_read_as_meant(self):
+        self.script(self.app, [json.dumps({"steps": [{"role": "weather.get", "args": {"when?": "today"}},
+                                                     {"role": "intelligence_analyst", "tool": "disk.usage", "args": {"path?": "C:\\", "n?": 5}}]})])
+        steps, problem = director.model_plan("weather and disk", self.app.router, self.app.registry)
+        self.assertEqual(problem, "")
+        self.assertEqual([(s["specialist"], s["tool"], s["args"]) for s in steps],
+                         [("research_agent", "weather.get", {"when": "today"}), ("intelligence_analyst", "disk.usage", {"path": "C:\\", "n": 5})])
 
     def test_a_role_using_another_roles_tool_or_a_fake_role_is_refused(self):
         self.script(self.app, [json.dumps({"steps": [{"role": "research_agent", "tool": "op.direct", "args": {"request": "x"}}]}),
