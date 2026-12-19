@@ -358,6 +358,14 @@ class ToolsAskFirst(Fixture):
         self.assertEqual(asked, [])                                                   # not installed: nothing to approve, nothing done
         self.assertIn("can't find an installed app", r.output)
 
+    def test_listing_risks_does_no_lookups(self):
+        """The Capabilities page asks every tool for its risk with no arguments: no store search, no inventory read."""
+        A.plan_install = lambda *a, **k: self.fail("looked something up")
+        A.inventory = lambda *a, **k: self.fail("read the inventory")
+        for name in ("apps.install", "apps.uninstall"):
+            level, why = self.app.registry.get(name).risk({})
+            self.assertEqual(level, 3, why)
+
     def test_installed_listing(self):
         r, _ = self.call("apps.installed", {}, approve=True)
         self.assertIn("Games:", r.output)
