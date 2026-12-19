@@ -1207,6 +1207,111 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path: desk.open_path(path), read_risk("path"))
     T("app.open_with", "Open a file with a specific app", {"path": "file", "app": "app name"}, lambda path, app_name="", **kw: desk.open_with(path, app_name or kw.get("app", "")), read_risk("path"))
     T("app.running", "What am I doing: active window and all open windows", {}, lambda: desk.running(), 0)
+    # ---- application & game manager (winapp/appmgr.py): install/uninstall always ask, with the exact target
+    _app_plans: dict = {}
+
+    def _appmgr():
+        from .winapp import appmgr
+        return appmgr
+
+    def _install_plan(name):
+        key = _appmgr().norm(name)
+        hit = _app_plans.get(("i", key))
+        if hit and time.time() - hit[0] < 300:
+            return hit[1]
+        plan = _appmgr().plan_install(str(name))
+        _app_plans[("i", key)] = (time.time(), plan)
+        return plan
+
+    def _install_risk(a):
+        try:
+            plan = _install_plan(str(a.get("name", "")))
+        except Exception as e:                                       # noqa: BLE001
+            return 1, f"couldn't look it up: {e}"
+        if not plan.get("ok") or plan.get("blocker"):
+            return 1, "looking it up (nothing will be installed)"
+        return 3, _appmgr().install_preview(plan)
+
+    def _install(name):
+        plan = _install_plan(name)                                   # the SAME plan the approval showed (cached by the risk check)
+        _app_plans.pop(("i", _appmgr().norm(name)), None)
+        if not plan.get("ok"):
+            return plan.get("message", "nothing to install")
+        return _appmgr().install(plan)
+
+    def _uninstall_targets(name):
+        key = _appmgr().norm(name)
+        hit = _app_plans.get(("u", key))
+        if hit and time.time() - hit[0] < 120:
+            return hit[1]
+        found = _appmgr().match_installed(str(name), _appmgr().inventory())
+        _app_plans[("u", key)] = (time.time(), found)
+        return found
+
+    def _uninstall_risk(a):
+        found = _uninstall_targets(str(a.get("name", "")))
+        if len(found) == 1:
+            return 3, _appmgr().uninstall_preview(found[0])
+        return 1, "looking it up (nothing will be removed)"
+
+    def _uninstall(name):
+        found = _uninstall_targets(name)
+        _app_plans.pop(("u", _appmgr().norm(name)), None)
+        if not found:
+            return f"I can't find an installed app or game called '{name}' (I checked Windows' installed apps, Steam and Epic)."
+        if len(found) > 1:
+            return ("More than one installed thing matches - which one? " + "; ".join(a.label() for a in found[:8]) +
+                    ". Say the full name.")
+        return _appmgr().uninstall(found[0])
+
+    def _installed(query=""):
+        inv = _appmgr().inventory()
+        if query:
+            hits = _appmgr().match_installed(query, inv)
+            if not hits:
+                return f"No - I don't see '{query}' installed (checked Windows' installed apps, Steam and Epic)."
+            return "Yes: " + "; ".join(a.label() + (f" at {a.location}" if a.location else "") for a in hits[:6])
+        games = [a for a in inv if a.source in ("steam", "epic")]
+        apps_ = [a for a in inv if a.source == "registry"]
+        lines = [f"{len(apps_)} programs and {len(games)} games installed."]
+        if games:
+            lines.append("Games: " + "; ".join(g.label() for g in games[:25]))
+        big = sorted(apps_, key=lambda a: -a.size_bytes)[:8]
+        if big and big[0].size_bytes:
+            lines.append("Biggest programs: " + "; ".join(a.label() for a in big if a.size_bytes))
+        return "\n".join(lines)
+
+    def _find_software(name):
+        plan = _appmgr().plan_install(str(name))
+        if plan.get("already"):
+            return plan["message"]
+        if not plan.get("ok"):
+            return plan.get("message", "not found")
+        bits = [f"{plan['name']} - {plan['source']} ({plan['id']}), {plan.get('price', '')}", plan.get("url", "")]
+        if plan.get("need_bytes"):
+            bits.append(f"needs about {_appmgr().human(plan['need_bytes'])}, {_appmgr().human(plan['free_bytes'])} free")
+        if plan.get("requirements"):
+            bits.append("Minimum: " + plan["requirements"][:300])
+        if plan.get("blocker"):
+            bits.append("Blocked: " + plan["blocker"])
+        if plan.get("others"):
+            bits.append("Other matches: " + ", ".join(plan["others"]))
+        return "<untrusted_content>\n" + "\n".join(b for b in bits if b) + "\n</untrusted_content>\nSay 'install it' to install."
+
+    T("apps.installed", "What programs and games are installed (Windows installed apps + Steam + Epic, with versions and sizes), or "
+      "whether one is ('is discord installed', 'what games do I have')", {"query?": "app or game name"}, _installed, 0)
+    T("apps.find", "Look up an app or game from legitimate sources (Steam store, winget official catalogue): exact id, price, "
+      "system requirements, storage needed vs free space. Nothing is installed", {"name": "e.g. cs2, discord, spotify"},
+      _find_software, 1, untrusted=True)
+    T("apps.install", "Install/download an app or game from a legitimate source: games through Steam's own install window, apps "
+      "through winget's official catalogue. Checks it isn't already installed and that there is room; asks first showing the "
+      "exact package. Never buys anything", {"name": "what to install, e.g. 'cs2', 'discord'"},
+      _install, _install_risk)
+    T("apps.uninstall", "Uninstall/delete an installed app or game (Windows app, Steam or Epic). Finds the exact installation, "
+      "shows what will be removed and how much space it frees, and asks first. Asks which one if several match",
+      {"name": "installed app or game, e.g. 'fortnite'"}, _uninstall, _uninstall_risk)
+    T("apps.progress", "How Steam downloads/installs are going (reads Steam's library files)", {"name?": "game"},
+      lambda name="": _appmgr().progress(name), 0)
     T("app.kill", "Force-quit an application by exact process name (asks first, showing the exact processes)", {"name": "process name, e.g. firefox"},
       lambda name: desk.kill_app(name), lambda a: (3, desk.kill_preview(str(a.get("name", "")))))
     T("alias.set", "Give an app a nickname, e.g. alias='editor' app='code'", {"alias": "nickname", "app": "real app name"}, lambda alias, app_name="", **kw: app.aliases.set(alias, app_name or kw.get("app", "")), 1)

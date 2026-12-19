@@ -89,7 +89,7 @@ _SCOPES = {
         "change anything. " + _COMMON_RULES,
         ("browser.search", "browser.fetch", "browser.google", "browser.read_all", "research.run", "research.notes", "verify.sources",
          "news.headlines", "weather.get", "kb.search", "memory.search", "fs.read", "fs.list", "fs.search", "doc.read", "tools.find",
-         "artifact.*", "review.*"),
+         "apps.find", "apps.installed", "image.find", "artifact.*", "review.*"),
         Budget(12, 25, 900.0)),
     "windows_operator": (
         "SPECIALIST: WINDOWS OPERATOR. Observe first (which window is in front, what the controls are), then do one action at a "
@@ -97,20 +97,20 @@ _SCOPES = {
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
         ("app.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.copy", "fs.move", "fs.mkdir", "system.info", "system.settings", "system.volume",
-         "system.brightness", "system.theme", "audio.check", "tools.find", "artifact.*", "review.*"),
+         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "image.show", "artifact.*", "review.*"),
         Budget(20, 40, 1200.0)),
     "intelligence_analyst": (
         "SPECIALIST: INTELLIGENCE ANALYST. Diagnose the PC from logs, health numbers, processes, disks and security status. Say how "
         "sure you are and what evidence each conclusion rests on. You only read: propose changes, never make them. " + _COMMON_RULES,
         ("system.info", "system.processes", "system.cleanup_report", "disk.usage", "health.*", "hardware.check", "diag.*", "status.overview",
-         "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows",
+         "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed",
          "audit.tail", "backup.list", "tools.find", "artifact.*", "review.*"),
         Budget(14, 30, 1200.0)),
     "verification_agent": (
         "SPECIALIST: VERIFICATION AGENT. Independently check whether the stated outcome is really true, using read-only observations "
         "(files on disk, running apps, windows, visible controls). Report passed / failed / could not verify with the evidence. "
         "Never fix anything yourself. " + _COMMON_RULES,
-        ("fs.read", "fs.list", "fs.info", "fs.search", "app.running", "app.windows", "ui.elements", "screen.context", "screen.observe", "media.now",
+        ("fs.read", "fs.list", "fs.info", "fs.search", "app.running", "app.windows", "apps.installed", "apps.progress", "ui.elements", "screen.context", "screen.observe", "media.now",
          "system.info", "browser.page", "tools.find", "artifact.*", "review.*"),
         Budget(10, 20, 600.0)),
     "memory_context": (

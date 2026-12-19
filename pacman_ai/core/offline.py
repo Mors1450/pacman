@@ -34,6 +34,25 @@ def _text_via(verb: str) -> str:
     return "whatsapp" if "whatsapp" in v else "email" if "email" in v or "mail" in v else "sms" if ("text" in v or "sms" in v) else ""
 
 
+_INSTALLED_CACHE: list = [0.0, []]
+_NOT_APPS = re.compile(r"\b(file|files|folder|reminder|event|task|note|notes|email|mail|message|memory|memories|draft|skill|shortcut|"
+                       r"history|alarm|timer|photo|picture|screenshot|download|downloads|cache|junk|temp|it|this|that|everything)\b", re.I)
+
+
+def _installed_name(name: str) -> bool:
+    """'delete fortnite' is an uninstall only when Fortnite really is installed - 'delete the report' stays a file action."""
+    import time as _t
+    if _NOT_APPS.search(name or ""):
+        return False
+    try:
+        from ..winapp import appmgr
+        if _t.time() - _INSTALLED_CACHE[0] > 60:
+            _INSTALLED_CACHE[:] = [_t.time(), appmgr.inventory()]
+        return bool(appmgr.match_installed(name, _INSTALLED_CACHE[1]))
+    except Exception:                                            # noqa: BLE001 - no inventory: not an uninstall
+        return False
+
+
 def _tool(tool: str, args: dict, say: str = "") -> dict:
     out = {"tool": tool, "args": args}
     if say:
@@ -234,6 +253,21 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:please )?(?:(?:download|install)(?: me)?|get(?: me)?(?= .+ (?:on|from) steam$)) (?:the )?(?:game |app |program )?"
+         r"(?!.*\b(?:skill|skills|file|files|picture|photo|image|video|song|music|voice|model|updates?|progress|https?|www\.)\b)"
+         r"(?!(?:it|this|that|them|one|these|those)$)(?!(?:a|an|some|something|anything|any)\b)([a-z0-9][\w .+:'\-]{0,40}?)(?: (?:on|from|through|via) (?:steam|winget))?"
+         r"(?: (?:for me|on my (?:pc|computer|laptop)|please))?$",
+         lambda m: _tool("apps.install", {"name": m.group(1).strip()})),
+        (r"^(?:please )?uninstall (?!(?:the )?skills?\b)(?:the )?(?:game |app |program )?(.+?)(?: (?:from|off) my (?:pc|computer|laptop))?$",
+         lambda m: _tool("apps.uninstall", {"name": m.group(1).strip()})),
+        (r"^(?:delete|remove|get rid of|uninstall) (?:the )?(?:game |app |program )?([a-z0-9][\w .+:'\-]{1,40}?)(?: (?:from|off) my (?:pc|computer|laptop))?$",
+         lambda m: _tool("apps.uninstall", {"name": m.group(1).strip()}) if _installed_name(m.group(1)) else None),
+        (r"^(?:is|do i have) ([\w .+:'\-]{2,40}?) installed\??$|^(?:have i got|do i have) ([\w .+:'\-]{2,40}?) (?:installed|on (?:my |this )?(?:pc|computer))\??$",
+         lambda m: _tool("apps.installed", {"query": (m.group(1) or m.group(2)).strip()})),
+        (r"^what (?:games|programs|apps|software) (?:do i have|are installed|have i got)(?: installed)?\??$|^(?:list|show)(?: me)? (?:my )?installed (?:games|programs|apps|software)$",
+         lambda m: _tool("apps.installed", {})),
+        (r"^how(?:'s| is) (?:the |my )?(?:download|install|installation|steam download)(?: of (.+?))? going\??$|^(?:download|install) progress(?: (?:of|for) (.+))?$",
+         lambda m: _tool("apps.progress", {"name": (m.group(1) or m.group(2) or "").strip()})),
         (r"^where (?:do|can|should) i (?:click|press|tap|go)(?: (?:to|for|on))?\s+(.+?)\??$|^where(?:'s| is) the (.+?) (?:button|setting|option|menu|tab|link|field)\??$|"
          r"^(?:find|show me) the (.+?) (?:button|setting|option|menu|tab|link|field)(?: here| on (?:my |the )?screen| in this window)?$",
          lambda m: _tool("screen.where", {"goal": next(g for g in m.groups() if g).strip()})),

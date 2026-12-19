@@ -57,6 +57,8 @@ CASES: list[tuple[str, set[str]]] = [
     ("you can read my notifications", {"notifications.allow"}),
     ("review skill github:o/r@0123456789abcdef0123456789abcdef01234567/focus", {"skills.inspect"}), ("run the focus-setup skill", {"skills.run"}),
     ("show my mcp servers", {"mcp.servers"}), ("list the tools on the files mcp server", {"mcp.tools"}),
+    ("download cs2", {"apps.install"}), ("install discord", {"apps.install"}), ("uninstall fortnite", {"apps.uninstall"}),
+    ("is discord installed", {"apps.installed"}), ("what games do i have", {"apps.installed"}), ("how is the download going", {"apps.progress"}),
     ("where do i click to save this", {"screen.where"}), ("where is the settings button", {"screen.where"}),
     ("find the dark mode setting", {"screen.where"}),
     ("what app am i in", {"screen.context"}), ("what window is this", {"screen.context"}),
