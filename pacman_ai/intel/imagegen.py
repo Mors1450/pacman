@@ -135,7 +135,7 @@ class ImageMaker:
             size = f"{best['w']}x{best['h']} " if best["w"] else ""
             out = [f"[[image:{name}]]", f"{query[:1].upper() + query[1:]} - {size}photo from {src} ({page})."]
             if len(loaded) > 1:
-                out.append(f"I compared {len(loaded)} photos and picked the sharpest one that isn't a watermarked stock image.")
+                out.append(f"I compared {len(loaded)} photos and picked the biggest, best-matching one that isn't a watermarked stock image.")
             if desktop is None:
                 desktop = bool(self.cfg.get("images.open_on_desktop", True)) and os.name == "nt"
             if desktop:
