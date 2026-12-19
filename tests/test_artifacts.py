@@ -302,6 +302,40 @@ class Store(PMCase):
         self.assertEqual(got["verification"], "passed")
         self.assertIn(a["sha256"][:16], got["evidence"])                # the verdict names the exact bytes that were read
 
+    def test_concurrent_review_verdicts_only_allow_one_winner(self):
+        a = self.pub(text="draft", name="d.txt")
+        r = self.store.request_review(1, a["id"], "software_engineer", "verification_agent", "check it")
+        self.store.assign_review(r["id"], "2")
+        self.store.consume(a["id"], 1, "2", "verification_agent", self.ws)
+
+        barrier = threading.Barrier(3)
+        winners, rejected = [], []
+
+        def answer(verdict):
+            barrier.wait()
+            try:
+                winners.append(self.store.respond(r["id"], "verification_agent", verdict, verdict,
+                                                  mission_id=1, task_id="2"))
+            except ArtifactError as exc:
+                rejected.append(str(exc))
+
+        threads = [
+            threading.Thread(target=answer, args=("approved",)),
+            threading.Thread(target=answer, args=("changes_requested",)),
+        ]
+        for thread in threads:
+            thread.start()
+        barrier.wait()
+        for thread in threads:
+            thread.join()
+
+        self.assertEqual(len(winners), 1)
+        self.assertEqual(len(rejected), 1)
+        final = self.store.review(r["id"])
+        self.assertIn(final["status"], ("approved", "changes_requested"))
+        artifact = self.store.get(a["id"])
+        self.assertEqual(artifact["verification"], "passed" if final["status"] == "approved" else "failed")
+
     def test_supersede_rules_no_forks_no_strangers(self):
         a1 = self.pub(text="v1", name="a.txt")
         with self.assertRaises(ArtifactError):                          # not the author, not reviewing it
