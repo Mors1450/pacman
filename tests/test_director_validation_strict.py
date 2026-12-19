@@ -46,7 +46,8 @@ class StrictDirectorPlanValidation(PMCase):
     def test_non_object_args_and_missing_or_unknown_arguments_are_rejected(self):
         cases = [
             ({"role": "research_agent", "tool": "weather.get", "args": "today"}, "must be an object"),
-            ({"role": "research_agent", "tool": "weather.get", "args": {"not_a_parameter": "x"}}, "missing arguments"),
+            ({"role": "windows_operator", "tool": "app.open", "args": {}}, "missing arguments"),
+            ({"role": "research_agent", "tool": "weather.get", "args": {"when": "today", "not_a_parameter": "x"}}, "unknown arguments"),
         ]
         for step, expected in cases:
             with self.subTest(expected=expected):
