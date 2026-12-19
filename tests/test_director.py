@@ -52,8 +52,15 @@ class ModelPlans(PMCase):
         self.assertEqual([s["specialist"] for s in steps], ["research_agent", "windows_operator", "software_engineer"])
         self.assertEqual(steps[2]["kind"], "delegate")
 
+    def test_a_tool_given_to_the_wrong_role_goes_to_the_role_that_owns_it(self):
+        self.script(self.app, [json.dumps({"steps": [{"role": "research_agent", "tool": "app.open", "args": {"name": "notepad"}},
+                                                     {"role": "windows_operator", "tool": "disk.usage", "args": {}}]})])
+        steps, problem = director.model_plan("open notepad and check my disk", self.app.router, self.app.registry)
+        self.assertEqual(problem, "")
+        self.assertEqual([s["specialist"] for s in steps], ["windows_operator", "intelligence_analyst"])
+
     def test_a_role_using_another_roles_tool_or_a_fake_role_is_refused(self):
-        self.script(self.app, [json.dumps({"steps": [{"role": "research_agent", "tool": "app.open", "args": {"name": "notepad"}}]}),
+        self.script(self.app, [json.dumps({"steps": [{"role": "research_agent", "tool": "op.direct", "args": {"request": "x"}}]}),
                                json.dumps({"steps": [{"role": "mission_director", "tool": "app.open", "args": {}}]}),
                                json.dumps({"steps": [{"role": "windows_operator", "tool": "rm.everything", "args": {}}]}),
                                "not json at all"])
