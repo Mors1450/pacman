@@ -112,8 +112,10 @@ UI_INPUT_TOOLS = {"mouse.click", "mouse.drag", "mouse.scroll", "mouse.double_cli
 UI_READ_TOOLS = {"screen.observe", "screen.where", "screen.context", "ui.elements", "app.windows", "app.running", "screen.read"}
 _SAME_TWICE_ACTIONS = {"set_value", "focus", "select"}   # setting a field to X, focusing or selecting an item twice ends the same way
 # The control/window was not there yet: these are raised while RESOLVING the target, before any input reaches Windows.
-_NOT_STARTED = re.compile(r"\b(?:NOT_FOUND|NO_WINDOW|NOT_VISIBLE|DISABLED)\b:|no open window titled like|there is no window in front|"
-                          r"no matching control in that window|that window is gone")
+# Anchored at the START of the error (the registry writes "<ExceptionType>: <message>"), so text from a window - a control
+# named "NOT_FOUND: x" quoted inside a NOT VERIFIED message after a real press - can never make a click look "not started".
+_NOT_STARTED = re.compile(r"^(?:RuntimeError: |Problem: |UiaError: )?(?:(?:NOT_FOUND|NO_WINDOW|NOT_VISIBLE|DISABLED): |"
+                          r"no open window titled like |there is no window in front)")
 
 
 def ui_idempotent(tool: str, args: dict | None) -> bool | None:

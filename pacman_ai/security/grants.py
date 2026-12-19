@@ -60,6 +60,16 @@ class GrantStore:
             self.audit.log("approval_grant_used", id=g.id, scope=scope, tool=tool)
         return g
 
+    def refund(self, gid: int, why: str) -> bool:
+        """Give back a grant whose action never reached Windows (its window/control was not there yet), so the SAME exact action
+        can run once when it is. Never un-revokes and never extends the expiry; the action still happens at most once."""
+        with self._lock:
+            ok = self.db.changed("UPDATE approval_grants SET used_at=NULL WHERE id=? AND used_at IS NOT NULL AND revoked=0 AND expires>?",
+                                 (int(gid), self.now())) == 1
+        if ok and self.audit:
+            self.audit.log("approval_grant_refunded", id=int(gid), why=why[:120])
+        return ok
+
     def mismatch(self, tool: str, args: dict | None, scope: str) -> str:
         """Why no grant applies (for an honest message): expired, already used, or approved with different arguments."""
         rows = self.db.query("SELECT * FROM approval_grants WHERE scope=? ORDER BY id DESC LIMIT 5", (scope,))

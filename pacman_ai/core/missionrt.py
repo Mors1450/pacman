@@ -662,6 +662,7 @@ class MissionRuntime:
             # write-ahead checkpoint: recorded as running BEFORE the effect, so a crash can't make it look not-started
             self._set_step(sid, status=SS.RUNNING, attempts=attempt, started=self.now())
             self._journal(mid, sid, "step_started", attempt=attempt, tool=spec.tool, fp=spec.fingerprint[:16], idempotent=spec.idempotent)
+            used_before = len(approver.used)
             res = self._call(mid, spec, approver, scope, cancel)
             if res.ok:
                 self._set_step(sid, status=SS.VERIFYING, result=short(redact(res.output), 4000))
@@ -678,6 +679,8 @@ class MissionRuntime:
                 return
             if spec.kind == "tool" and not_started(spec.tool, res.output) and waits < UI_WAIT_RETRIES and not cancel.is_set():
                 waits += 1                                            # nothing reached Windows: safe to look again, even for a click
+                for gid in approver.used[used_before:]:              # the approved press didn't happen: keep the approval for it
+                    self.grants.refund(gid, f"mission {mid} step {sid}: target not there yet")
                 wait = min(8.0, self.backoff_base * (2 ** (waits - 1)))
                 self._journal(mid, sid, "step_retry", attempt=attempt, wait=wait, why="target not there yet (nothing was done): "
                               + short(res.output, 140))
