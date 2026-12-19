@@ -33,7 +33,7 @@ class SteamGameHandoff(unittest.TestCase):
     def test_ambiguous_match_does_not_open_anything(self):
         calls = []
         with self.assertRaises(games.GameError):
-            games.install("Counter Strike",
+            games.install("Counter Strike game",
                           search_fn=lambda q, n: [
                               {"appid": 730, "name": "Counter-Strike 2"},
                               {"appid": 10, "name": "Counter-Strike"}
