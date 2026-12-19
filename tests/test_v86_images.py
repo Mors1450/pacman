@@ -100,7 +100,7 @@ class FindPhoto(PMCase):
         fetch = lambda url, timeout=12: (url, 200, {}, BING_IMG)     # labelled fake Bing Images page
         from unittest import mock
         with mock.patch("pacman_ai.computer.web.check_url"):         # no DNS in the test sandbox
-            out = app.images.find_photo("donald trump", fetch=fetch, opener=opener)
+            out = app.images.find_photo("donald trump", fetch=fetch, opener=opener, desktop=False)
         self.assertTrue(out.startswith("[[image:img-"))
         self.assertIn("photo from www.example.com", out)              # the webp was skipped, the jpg shown, source named
         name = out.split("[[image:")[1].split("]]")[0]
@@ -114,3 +114,83 @@ class FindPhoto(PMCase):
             out = app.images.find_photo("a capybara", fetch=fetch, opener=lambda *a, **k: _Resp(b""), browser_html=lambda u: "")
         self.assertIn("opened image results", out)
         self.assertTrue(wb.called)
+
+
+def _png(w, h, pad=6000):
+    """A minimal PNG header with the given size (enough for image_size) - labelled test data, not a viewable image."""
+    import struct
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\x08\x02\x00\x00\x00" + b"0" * pad
+
+
+def _jpeg(w, h, pad=6000):
+    """JPEG SOI + APP0 + SOF0 carrying the size - labelled test data."""
+    import struct
+    app0 = b"\xff\xe0" + struct.pack(">H", 16) + b"JFIF\x00" + b"\x01\x01\x00\x00\x01\x00\x01\x00\x00"
+    sof = b"\xff\xc0" + struct.pack(">HBHHB", 17, 8, h, w, 3) + b"\x01\x11\x00\x02\x11\x01\x03\x11\x01"
+    return b"\xff\xd8" + app0 + sof + b"0" * pad
+
+
+class ChoosingAGoodPhoto(PMCase):
+    """Several candidates are compared; the best one wins and is opened on the screen (all hosts here are labelled fakes)."""
+    PAGE = "".join(
+        '<div class="iusc" m="{&quot;murl&quot;:&quot;%s&quot;,&quot;purl&quot;:&quot;%s&quot;,&quot;t&quot;:&quot;%s&quot;}"></div>' % x
+        for x in (("https://www.shutterstock.com/big.jpg", "https://www.shutterstock.com/p", "Lamborghini Aventador"),
+                  ("https://a.example.org/tiny.jpg", "https://a.example.org/p", "Lamborghini Aventador"),
+                  ("https://b.example.org/big.png", "https://cars.example.com/aventador", "Lamborghini Aventador SVJ"),
+                  ("https://c.example.org/medium.jpg", "https://c.example.org/p", "a car")))
+    IMAGES = {"big.jpg": _jpeg(4000, 2600), "tiny.jpg": _jpeg(320, 200), "big.png": _png(2560, 1440), "medium.jpg": _jpeg(1280, 720)}
+
+    def opener(self, req, timeout=15):
+        self.fetched.append(req.full_url)
+        return _Resp(self.IMAGES[req.full_url.rsplit("/", 1)[1]])
+
+    def test_compares_skips_stock_and_small_and_opens_the_winner(self):
+        from unittest import mock
+        app = self.make_app()
+        self.fetched, shown = [], []
+        with mock.patch("pacman_ai.computer.web.check_url"):
+            out = app.images.find_photo("lamborghini aventador", fetch=lambda url, timeout=12: (url, 200, {}, self.PAGE),
+                                        opener=self.opener, desktop=True, show=lambda p: shown.append(p) or "It's on your screen now (fake).")
+        self.assertNotIn("https://www.shutterstock.com/big.jpg", self.fetched)          # watermarked stock: never even downloaded
+        self.assertIn("2560x1440 photo from cars.example.com (https://cars.example.com/aventador)", out)
+        self.assertIn("compared 3 photos", out)
+        self.assertEqual(len(shown), 1)
+        self.assertTrue(str(shown[0]).endswith(".png"))
+        self.assertIn("It's on your screen now", out)
+
+    def test_sizes_and_scores(self):
+        from pacman_ai.intel import imagegen as G
+        self.assertEqual(G.image_size(_png(2560, 1440)), (2560, 1440))
+        self.assertEqual(G.image_size(_jpeg(1280, 720)), (1280, 720))
+        self.assertEqual(G.image_size(b"\xff\xd8" + b"0" * 100), (0, 0))
+        self.assertGreater(G.photo_score(1920, 1080, "x", "car"), G.photo_score(400, 300, "car", "car"))
+        self.assertGreater(G.photo_score(1280, 720, "lamborghini", "lamborghini"), G.photo_score(1280, 720, "boat", "lamborghini"))
+        self.assertTrue(G.stock_site("https://image.shutterstock.com/x.jpg"))
+        self.assertFalse(G.stock_site("https://upload.wikimedia.org/x.jpg"))
+
+    def test_show_on_desktop_checks_a_window_and_falls_back_to_edge(self):
+        from pathlib import Path
+
+        from pacman_ai.intel import imagegen as G
+        p = Path(self.home) / "img-1.png"
+        p.write_bytes(_png(10, 10))
+        wins, edge = [], []
+
+        def no_handler(path):
+            raise OSError("no app associated")
+        out = G.show_on_desktop(p, startfile=no_handler, find=lambda: wins, launch_edge=lambda path: (edge.append(path), wins.append((7, "img-1.png - Edge"))),
+                                maximize=lambda h: None, wait=0.2)
+        self.assertEqual(edge, [p])
+        self.assertIn("Microsoft Edge (window 'img-1.png - Edge')", out)
+        out = G.show_on_desktop(p, startfile=lambda path: None, find=lambda: [], launch_edge=lambda path: None, maximize=lambda h: None, wait=0.1)
+        self.assertIn("couldn't confirm a window", out)                                # never says 'on your screen' without a window
+
+    def test_routing(self):
+        from pacman_ai.core.offline import intent
+        for q, want in (("find me a lamborghini picture", "lamborghini"),
+                        ("Open Chrome, search for Lamborghini Aventador pictures, find a good one and put it on my screen", "Lamborghini Aventador"),
+                        ("put a picture of a lamborghini on my screen", "lamborghini")):
+            self.assertEqual(intent(q)["tool"], "image.show", q)
+            self.assertEqual(intent(q)["args"]["query"], want)
+        for q in ("make a picture of a dragon", "take a screenshot", "open my pictures folder", "find photos i took yesterday"):
+            self.assertNotEqual((intent(q) or {}).get("tool"), "image.show", q)

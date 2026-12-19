@@ -35,7 +35,7 @@ jobs:
         timeout-minutes: 20
         run: |
           Push-Location tests
-          python -X faulthandler -m unittest -v test_uia_act_win test_multiapp_mission_win test_win_acceptance test_filedialog test_voice_british test_appmgr_win 2>&1 | Tee-Object -FilePath ../desktop-acceptance.txt
+          python -X faulthandler -m unittest -v test_uia_act_win test_multiapp_mission_win test_win_acceptance test_filedialog test_voice_british test_appmgr_win test_photo_win 2>&1 | Tee-Object -FilePath ../desktop-acceptance.txt
           $code = $LASTEXITCODE
           Pop-Location
           "## Desktop acceptance on Windows" | Out-File $env:GITHUB_STEP_SUMMARY
