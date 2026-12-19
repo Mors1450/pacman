@@ -1224,6 +1224,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return plan
 
     def _install_risk(a):
+        if not str(a.get("name", "")).strip():
+            return 3, "install an app or game (asks with the exact package first)"   # listing risks (Capabilities page): no lookups
         try:
             plan = _install_plan(str(a.get("name", "")))
         except Exception as e:                                       # noqa: BLE001
@@ -1249,6 +1251,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return found
 
     def _uninstall_risk(a):
+        if not str(a.get("name", "")).strip():
+            return 3, "uninstall an app or game (asks with the exact installation first)"
         found = _uninstall_targets(str(a.get("name", "")))
         if len(found) == 1:
             return 3, _appmgr().uninstall_preview(found[0])

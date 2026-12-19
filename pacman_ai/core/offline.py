@@ -45,11 +45,14 @@ def _photo_request(text: str) -> dict | None:
     """'find me a lamborghini picture', 'open chrome, search for lamborghini aventador pictures, find a good one and put it on
     my screen' -> image.show (find several real photos, pick a good one, open it on the screen). Drawing/making a picture and
     screenshots are other tools."""
-    if _NOT_FIND.search(text):
-        return None
+    if _NOT_FIND.search(text) or re.search(r"\b(?:whatever|what) (?:i see|i'm (?:looking at|seeing)|is on)\b", text, re.I):
+        return None                                           # the screen itself: screenshot tools
     m = _PIC_OF.search(text) or _PIC_BEFORE.search(text)
     if not m:
         return None
+    one = re.search(r"\b(?:a good one|a nice one|the best one|one of them|pick one|on (?:my|the) screen|put it)\b", text, re.I)
+    if re.search(r"\b(?:pictures|photos|images|pics|wallpapers)\b", text, re.I) and not one:
+        return None                                           # 'show me pictures of cats': a results grid (image.pullup)
     q = re.sub(r"^(?:for |me |a |an |some )+", "", m.group(1).strip(), flags=re.I).strip()
     if re.search(r"\b(?:my|our|mine|i took|i've taken|we took|folder)\b", q + " " + text, re.I) and not re.search(r"\bon my screen\b", text, re.I) \
             or re.search(r"\b(?:my|our)\b", q, re.I):
@@ -280,7 +283,7 @@ def _intent(text: str) -> dict | None:
     rules = [
         (r"\b(?:pictures?|photos?|images?|pics?|wallpapers?)\b", lambda m: _photo_request(t)),
         (r"^(?:please )?(?:(?:download|install)(?: me)?|get(?: me)?(?= .+ (?:on|from) steam$)) (?:the )?(?:game |app |program )?"
-         r"(?!.*\b(?:skill|skills|file|files|picture|photo|image|video|song|music|voice|model|updates?|progress|https?|www\.)\b)"
+         r"(?!.*\b(?:skills?|files?|pictures?|photos?|images?|pics?|wallpapers?|videos?|songs?|music|voices?|models?|updates?|progress|https?|www\.)\b)"
          r"(?!(?:it|this|that|them|one|these|those)$)(?!(?:a|an|some|something|anything|any)\b)([a-z0-9][\w .+:'\-]{0,40}?)(?: (?:on|from|through|via) (?:steam|winget))?"
          r"(?: (?:for me|on my (?:pc|computer|laptop)|please))?$",
          lambda m: _tool("apps.install", {"name": m.group(1).strip()})),

@@ -362,6 +362,8 @@ def plan_install(query: str, *, opener=None, runner=None, inv: list[App] | None 
                  free_space=None, want_game: bool | None = None) -> dict:
     """Decide WHAT would be installed and from WHERE, before anything is done. Pure apart from the lookups it is given."""
     q = norm(query)
+    if not q:
+        return {"query": query, "ok": False, "message": "Say which app or game to install."}
     inv = inventory() if inv is None else inv
     have = match_installed(q, inv)
     if have and have[0].state == "installed":
