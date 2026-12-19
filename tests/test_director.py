@@ -82,6 +82,13 @@ class PartByPart(PMCase):
         self.assertEqual([(s["tool"], s["specialist"], s["depends_on"]) for s in steps],
                          [("apps.install", "windows_operator", []), ("disk.usage", "intelligence_analyst", [1])])
 
+    def test_a_tool_written_as_a_call_is_read_only_when_it_is_plain_key_value(self):
+        self.assertEqual(director.split_call("app.open*(name='notepad')"), ("app.open", {"name": "notepad"}))
+        self.assertEqual(director.split_call("app.windows()"), ("app.windows", {}))
+        for junk in ("window.windows().filter(title='x')", "sandbox.run*(`print(1)`, timeout=60)", "rm -rf /"):
+            self.assertEqual(director.split_call(junk)[1], {}, junk)
+            self.assertNotIn(director.split_call(junk)[0], ("window.windows", "sandbox.run"), junk)
+
     def test_signatures_show_exact_argument_names(self):
         app = self.make_app()
         self.assertEqual(director.signature(app.registry, "apps.find"), "apps.find(name)")

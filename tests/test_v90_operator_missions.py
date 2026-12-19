@@ -266,7 +266,7 @@ class OperatorRuntime(PMCase):
              "depends_on": [1]},
             {"tool": "t.once", "args": {"tag": "c"}, "verify": {"kind": "file_exists", "path": target + ".missing"}},
         ], specialist="tester", paths=[project], interactive=False, start=True)
-        self.assertEqual(app.opmissions.wait(mid, 10), "partial")
+        self.assertEqual(app.opmissions.wait(mid, 30), "partial")   # step 3 waits up to 5 s for a file that never appears: busy CI boxes need room
         m = app.opmissions.get(mid)
         self.assertEqual([s["status"] for s in m["steps"]], ["done", "done", "failed"])
         self.assertEqual([s["verification"]["status"] for s in m["steps"]], ["passed", "passed", "failed"])
