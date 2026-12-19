@@ -1,0 +1,74 @@
+import json
+from types import SimpleNamespace
+
+from base import PMCase
+from pacman_ai.core import director
+
+
+class StrictDirectorPlanValidation(PMCase):
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+
+    def validate(self, steps):
+        comp = SimpleNamespace(backend="ollama", text=json.dumps({"steps": steps}))
+        return director._validate(comp, self.app.registry)
+
+    def test_valid_role_scoped_plan_keeps_earlier_dependencies(self):
+        steps, problem = self.validate([
+            {"role": "research_agent", "tool": "weather.get", "args": {"when": "today"}},
+            {"role": "software_engineer", "task": "write a short summary", "depends_on": [1]},
+        ])
+        self.assertEqual(problem, "")
+        self.assertEqual([s["specialist"] for s in steps], ["research_agent", "software_engineer"])
+        self.assertEqual(steps[1]["depends_on"], [1])
+        self.assertEqual(steps[1]["kind"], "delegate")
+
+    def test_forward_and_self_dependencies_are_rejected(self):
+        for dep in (1, 2):
+            with self.subTest(dep=dep):
+                steps, problem = self.validate([
+                    {"role": "research_agent", "tool": "weather.get", "args": {"when": "today"}, "depends_on": [dep]}
+                ])
+                self.assertIsNone(steps)
+                self.assertIn("must refer to an earlier step", problem)
+
+    def test_duplicate_and_malformed_dependencies_are_rejected_not_dropped(self):
+        for deps, expected in (([1, 1], "duplicated"), ("1", "must be a list"), ([True], "positive step numbers"), ([0], "earlier step")):
+            with self.subTest(deps=deps):
+                steps, problem = self.validate([
+                    {"role": "research_agent", "tool": "weather.get", "args": {"when": "today"}},
+                    {"role": "research_agent", "tool": "weather.get", "args": {"when": "tomorrow"}, "depends_on": deps},
+                ])
+                self.assertIsNone(steps)
+                self.assertIn(expected, problem)
+
+    def test_non_object_args_and_missing_or_unknown_arguments_are_rejected(self):
+        cases = [
+            ({"role": "research_agent", "tool": "weather.get", "args": "today"}, "must be an object"),
+            ({"role": "research_agent", "tool": "weather.get", "args": {"not_a_parameter": "x"}}, "missing arguments"),
+        ]
+        for step, expected in cases:
+            with self.subTest(expected=expected):
+                steps, problem = self.validate([step])
+                self.assertIsNone(steps)
+                self.assertIn(expected, problem)
+
+    def test_plans_over_eight_steps_are_rejected_instead_of_truncated(self):
+        steps, problem = self.validate([
+            {"role": "research_agent", "task": f"research item {i}"} for i in range(9)
+        ])
+        self.assertIsNone(steps)
+        self.assertIn("more than 8 steps", problem)
+
+    def test_non_list_dependency_and_invalid_role_are_refused(self):
+        steps, problem = self.validate([
+            {"role": "not_a_role", "task": "do something"}
+        ])
+        self.assertIsNone(steps)
+        self.assertIn("is not a team role", problem)
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()
