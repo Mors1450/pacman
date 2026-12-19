@@ -43,6 +43,26 @@ $f.Controls.AddRange(@($label, $script:count, $off, $check, $text, $pw, $s1, $s2
 [System.Windows.Forms.Application]::Run($f)
 """
 
+# A second window for blueprint 74 (indicators): two tabs (the second selected), a progress bar at 40%, a status bar saying
+# 'Ready to sync', and - after 1.5 s - a Yes/No message box owned by the window.
+INDICATORS = r"""
+param([string]$Title)
+Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object System.Windows.Forms.Form
+$f.Text = $Title; $f.Width = 460; $f.Height = 300; $f.StartPosition = 'Manual'; $f.Left = 120; $f.Top = 120
+$tabs = New-Object System.Windows.Forms.TabControl; $tabs.Name = 'pmTabs'; $tabs.Left = 10; $tabs.Top = 10; $tabs.Width = 300; $tabs.Height = 120
+$t1 = New-Object System.Windows.Forms.TabPage; $t1.Text = 'General'; $t2 = New-Object System.Windows.Forms.TabPage; $t2.Text = 'Advanced'
+$tabs.TabPages.AddRange(@($t1, $t2)); $tabs.SelectedIndex = 1
+$bar = New-Object System.Windows.Forms.ProgressBar; $bar.Name = 'pmProgress'; $bar.Left = 10; $bar.Top = 150; $bar.Width = 300; $bar.Minimum = 0; $bar.Maximum = 200; $bar.Value = 80
+$strip = New-Object System.Windows.Forms.StatusStrip; $strip.Name = 'pmStatus'
+$lbl = New-Object System.Windows.Forms.ToolStripStatusLabel; $lbl.Text = 'Ready to sync'; [void]$strip.Items.Add($lbl)
+$f.Controls.AddRange(@($tabs, $bar, $strip))
+$timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 1500
+$timer.Add_Tick({ $timer.Stop(); [void][System.Windows.Forms.MessageBox]::Show($f, 'Overwrite the old file?', 'Pakman confirm test', 'YesNo') })
+$f.Add_Shown({ $timer.Start() })
+[System.Windows.Forms.Application]::Run($f)
+"""
+
 
 def wait_for(fn, seconds=20.0, step=0.2):
     end = time.time() + seconds
@@ -254,6 +274,34 @@ class ThroughTheTools(PMCase, RealTestWindow):
         self.assertIn("greyed-out button 'Off'", r.output)                # disabled: said honestly, not offered
         r = self.call("screen.where", {"goal": "secret value", "window": title})
         self.assertNotIn("secret-value", r.output)                        # a password box is never read out
+
+    def test_indicators_tabs_progress_status_and_an_open_dialog(self):
+        script = os.path.join(self.dir, "indicators.ps1")
+        with open(script, "w", encoding="utf-8-sig") as f:
+            f.write(INDICATORS)
+        title = f"Pakman indicators {os.getpid()}"
+        p = subprocess.Popen(["powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", script, "-Title", title])
+        self.procs.append(p)
+        hwnd = wait_for(lambda: next((h for h, t in self.d._windows() if t == title), 0), 40)
+        self.assertTrue(hwnd, "indicator window never appeared")
+        snap = {}
+
+        def ready():
+            snap["s"] = self.O.observe(hwnd)
+            text = "\n".join(self.O.overview(snap["s"]))
+            return "message box" in text and "Progress" in text and "Status bar" in text
+        ok = wait_for(ready, 25, 0.5)
+        lines = self.O.overview(snap["s"])
+        self.assertTrue(ok, f"overview: {lines}\nelements: {str(snap['s'].elements)[:1500]}\nwindow: {snap['s'].window}")
+        text = "\n".join(lines)
+        self.assertIn("Open message box: 'Pakman confirm test'", text)
+        self.assertIn("Advanced (selected)", text)
+        self.assertNotIn("General (selected)", text)
+        self.assertIn("Progress", text)
+        self.assertIn(": 40%", text)                                       # 80 of 0..200, read through RangeValuePattern
+        self.assertIn("Ready to sync", text)
+        r = self.call("screen.observe", {"window": title})                 # the same overview reaches the model through the tool
+        self.assertIn("[overview] Open message box", r.output)
 
     def test_a_plain_mouse_click_is_re_observed(self):
         hwnd, title, _p = self.start("M")

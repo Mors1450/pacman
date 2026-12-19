@@ -370,3 +370,31 @@ class WhereDoIClick(unittest.TestCase):
 
     def test_private_window_is_not_read(self):
         self.assertIn("private", O.where_text(O.where(self.snap(ELS, private=True), "save"), "save"))
+
+
+class Overview(unittest.TestCase):
+    """Blueprint 74: grouped kinds of controls from a Snapshot (labelled test data)."""
+    def test_groups_dialogs_tabs_fields_progress_and_status(self):
+        els = ELS + [
+            {"name": "General", "type": "TabItem", "rect": [0, 0, 50, 20], "selected": False},
+            {"name": "Advanced", "type": "TabItem", "rect": [50, 0, 50, 20], "selected": True},
+            {"name": "Copying", "type": "ProgressBar", "rect": [0, 100, 200, 20], "range": [30.0, 0.0, 60.0]},
+            {"name": "", "type": "StatusBar", "rect": [0, 580, 900, 20]},
+            {"name": "3 items", "type": "Text", "rect": [5, 582, 60, 16]},
+            {"name": "Elsewhere", "type": "Text", "rect": [5, 300, 60, 16]},
+            {"name": "Wrap", "type": "CheckBox", "rect": [0, 200, 60, 16], "toggle": "On"}]
+        s = O.Snapshot(ts=1.0, window={"title": "T", "dialogs": [{"title": "Replace file?", "class": "#32770", "message_box": True}]}, elements=els)
+        text = "\n".join(O.overview(s))
+        self.assertIn("Open message box: 'Replace file?'", text)
+        self.assertIn("Tabs: General, Advanced (selected)", text)
+        self.assertIn("Progress 'Copying': 50%", text)
+        self.assertIn("Status bar: '3 items'", text)
+        self.assertNotIn("Elsewhere", text.split("Status bar")[1])
+        self.assertIn("Password (password, not read)", text)
+        self.assertIn("greyed out: Bold", text)
+        self.assertIn("Wrap = On", text)
+        self.assertNotIn("Hidden", text)
+        self.assertIn("[overview] Tabs:", s.to_text())
+
+    def test_private_window_has_no_overview(self):
+        self.assertEqual(O.overview(O.Snapshot(ts=1.0, private=True, elements=ELS)), [])
