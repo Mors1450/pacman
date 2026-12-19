@@ -71,13 +71,7 @@ jobs:
         shell: pwsh
         timeout-minutes: 15
         run: |
-          Invoke-WebRequest https://ollama.com/download/OllamaSetup.exe -OutFile $env:TEMP\OllamaSetup.exe
-          Start-Process $env:TEMP\OllamaSetup.exe -ArgumentList "/VERYSILENT","/NORESTART" -Wait
-          $ol = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
-          Start-Process $ol -ArgumentList "serve" -WindowStyle Hidden
-          Start-Sleep 8
-          & $ol pull qwen2.5:3b
-          & $ol list
+          ./windows/ci-ollama.ps1 -Model qwen2.5:3b
       - name: Mission Director with a real model
         shell: pwsh
         timeout-minutes: 40
@@ -151,15 +145,10 @@ jobs:
         run: ./windows/build.ps1
       - name: Install Ollama and a small model (to test the real AI connection on CPU)
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 12
         continue-on-error: true
         run: |
-          Invoke-WebRequest https://ollama.com/download/OllamaSetup.exe -OutFile $env:TEMP\OllamaSetup.exe
-          Start-Process $env:TEMP\OllamaSetup.exe -ArgumentList "/VERYSILENT","/NORESTART" -Wait
-          $ol = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
-          Start-Process $ol -ArgumentList "serve" -WindowStyle Hidden
-          Start-Sleep 8
-          & $ol pull qwen2.5:0.5b
+          ./windows/ci-ollama.ps1 -Model qwen2.5:0.5b
       - name: Real Windows end-to-end test of the installer
         shell: pwsh
         timeout-minutes: 35
