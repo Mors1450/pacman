@@ -10,7 +10,7 @@ HOW IT WORKS - honestly. Two layers, both on your PC:
      general object recogniser: it can't tell a stranger's mug from a cup it has never seen, and a very different angle can fool it.
   2. A vision model (if you have one, local by default: `ollama pull llava` or `moondream`) for everything else: "what is this?" It is also shown
      your closest taught examples, so it can say "that's your X". Its answer is a guess, labelled as one.
-It is NOT a face recogniser and you shouldn't teach it people. Photos you teach are kept (small thumbnails) under ~/.pacman/objects, private to you;
+It is NOT a face recogniser and you shouldn't teach it people. Photos you teach are kept (small thumbnails) under Pakman's data folder (objects), private to you;
 `forget the object X` deletes them. Nothing leaves your PC unless you set `objects.local_only` to false and ask a cloud model."""
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def _load(path: str, region: str = ""):
     try:
         from PIL import Image
     except ImportError as e:
-        raise ObjectError("reading pictures needs Pillow: sudo apt install python3-pil") from e
+        raise ObjectError("reading pictures needs Pillow, which is missing from this build (reinstall Pakman)") from e
     try:
         img = Image.open(path)
         img.load()
@@ -161,7 +161,7 @@ class Objects:
             return p, False
         if source == "camera":
             if not self.snap:
-                raise ObjectError("no camera available (sudo apt install ffmpeg or fswebcam)")
+                raise ObjectError("no camera available (check Settings > Privacy & security > Camera, and that a camera is plugged in)")
             return self.snap(), True
         if not self.shoot:
             raise ObjectError("I can't take a screenshot here")

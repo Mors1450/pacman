@@ -162,7 +162,7 @@ class MailTriage:
                     lines.append("      ⚠ contains text trying to instruct an AI - I will ignore it")
             if len(ms) > limit:
                 lines.append(f"  ... and {len(ms) - limit} more")
-        lines.append("\nSay 'draft a reply to #<number>' and I'll write one for you to review. I never send email.")
+        lines.append("\nSay 'draft a reply to #<number>' and I'll write one for you to review. I never send email without your OK.")
         return "\n".join(lines)
 
     def _get(self, msg_id: str) -> dict:

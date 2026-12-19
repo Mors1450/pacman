@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 from ..security.approvals import ApprovalRequest, Approver, DenyApprover
 from ..util import redact, short, truncate
+from .companion.policy import REMOTE_SOURCES, adjust as remote_adjust
 
 
 @dataclass
@@ -47,6 +48,7 @@ class CallContext:
     source: str = "user"
     task_id: int | None = None
     tainted: bool = False
+    scope: Any = None                           # core.specialists.Scope: a delegated agent's tool/path/domain/budget limits (narrows only)
 
 
 CORE_TOOLS = ("fs.read", "fs.list", "browser.search", "browser.fetch", "memory.add",
@@ -95,7 +97,13 @@ class ToolRegistry:
     def __init__(self):
         self._tools: dict[str, Tool] = {}
         self._lock = threading.RLock()
+        self._tl = threading.local()                # the CallContext of the tool running on this thread (for nested calls)
         self.guardian = self.audit = self.bus = self.mistakes = self.strategy = None
+
+    def current_context(self) -> "CallContext | None":
+        """The context of the tool call running on this thread, so a tool that runs other tools (a workflow skill) keeps the
+        caller's approver, source and taint instead of quietly getting a different one."""
+        return getattr(self._tl, "ctx", None)
 
     def attach(self, guardian, audit, bus, mistakes=None, strategy=None) -> None:
         self.guardian, self.audit, self.bus, self.mistakes, self.strategy = guardian, audit, bus, mistakes, strategy
@@ -186,6 +194,11 @@ class ToolRegistry:
             return ToolResult(False, f"missing arguments for {name}: {', '.join(missing)}. Expected: {tool.params}")
         clean = {k: v for k, v in args.items() if k in tool.all_args()}
         summary = short(redact(f"{name} {clean}"), 300)
+        if ctx.scope is not None:                      # a specialist/standing agent: its tool set, folders, websites and budget come first
+            why = ctx.scope.admit(name, clean)
+            if why:
+                self.audit.log("tool_out_of_scope", tool=name, args=clean, reason=why, source=ctx.source, task=ctx.task_id)
+                return ToolResult(False, f"REFUSED (outside this agent's scope): {why}. Do not try to work around this.", denied=True)
         if ctx.source == "voice_guest":                # a voice that isn't the owner's: only a short allow-list, whatever the tool's risk
             from ..security.voiceprint import GUEST_TOOLS
             if name not in GUEST_TOOLS:
@@ -193,8 +206,12 @@ class ToolRegistry:
                 return ToolResult(False, "DENIED: that needs your own voice (guests can only ask for the time, volume, music and stop).", denied=True)
 
         decision = self.guardian.check(tool, clean, ctx.tainted)
+        device = str(getattr(ctx.approver, "remote_device", "") or "")
+        dev = {"device": device} if device else {}
+        if device or ctx.source in REMOTE_SOURCES:     # your phone: never a shell/admin/secret, and every change is confirmed there
+            decision = remote_adjust(name, decision, getattr(self.guardian, "cfg", None) or {})
         if decision.verdict == "deny":
-            self.audit.log("tool_denied", tool=name, args=clean, reason=decision.reason, source=ctx.source)
+            self.audit.log("tool_denied", tool=name, args=clean, reason=decision.reason, source=ctx.source, **dev)
             self._mistake(name, clean, f"denied: {decision.reason}", ctx)
             return ToolResult(False, f"DENIED by Guardian: {decision.reason}", denied=True, level=decision.level)
         if decision.verdict == "ask":
@@ -203,7 +220,7 @@ class ToolRegistry:
             if self.bus:
                 self.bus.publish("task_waiting", task_id=ctx.task_id, tool=name)
             if not ctx.approver.request(req):
-                self.audit.log("tool_declined", tool=name, args=clean, reason=decision.reason, source=ctx.source)
+                self.audit.log("tool_declined", tool=name, args=clean, reason=decision.reason, source=ctx.source, **dev)
                 custom = getattr(ctx.approver, "decline_message", None)
                 msg = custom(req) if callable(custom) else ("The user declined (or did not answer) the approval request. "
                                                             "Do not retry the same action; suggest an alternative or ask the user.")
@@ -211,15 +228,19 @@ class ToolRegistry:
         if self.guardian.estopped:
             return ToolResult(False, "EMERGENCY STOP is active", denied=True, level=decision.level)
 
-        self.audit.log("tool_call", tool=name, args=clean, level=decision.level, source=ctx.source, task=ctx.task_id)
+        self.audit.log("tool_call", tool=name, args=clean, level=decision.level, source=ctx.source, task=ctx.task_id, **dev)
         if self.bus:
             self.bus.publish("tool_start", tool=name, summary=summary, task_id=ctx.task_id, level=decision.level, desc=tool.description[:80])
         t0 = time.time()
+        prev_ctx = getattr(self._tl, "ctx", None)
+        self._tl.ctx = ctx
         try:
             out = tool.fn(**clean)
             ok = True
         except Exception as e:  # noqa: BLE001 - tools may fail in any way; report, don't crash the agent
             out, ok = f"{type(e).__name__}: {e}", False
+        finally:
+            self._tl.ctx = prev_ctx
         dt = time.time() - t0
         if isinstance(out, tuple) and len(out) == 2 and isinstance(out[0], bool):
             ok, out = out

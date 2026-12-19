@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from .brain import AnthropicBackend, Backend, OllamaBackend, OpenAICompatibleBackend
+from .brain import AnthropicBackend, Backend, GeminiBackend, OllamaBackend, OpenAIBackend, OpenAICompatibleBackend
 from .offline import OfflineBackend
 
 
@@ -47,7 +47,11 @@ def default_provider_registry() -> ProviderRegistry:
     registry = ProviderRegistry()
     registry.register("ollama", lambda cfg, vault: OllamaBackend(cfg))
     registry.register("openai_compatible", lambda cfg, vault: OpenAICompatibleBackend(cfg, vault))
+    registry.register("openai", lambda cfg, vault: OpenAIBackend(cfg, vault))
+    registry.register("gemini", lambda cfg, vault: GeminiBackend(cfg, vault))
     registry.register("anthropic_fast", lambda cfg, vault: AnthropicBackend(cfg, vault, fast=True))
     registry.register("anthropic", lambda cfg, vault: AnthropicBackend(cfg, vault))
+    from .catalog import register_catalog
+    register_catalog(registry)                            # DeepSeek, xAI Grok, Mistral, OpenRouter, LM Studio (core/catalog.py)
     registry.register("offline", lambda cfg, vault: OfflineBackend())
     return registry

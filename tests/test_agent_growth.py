@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -18,11 +19,11 @@ FIXED = {"files": {"calc.py": "def add(a, b):\n    return a + b\n"}, "notes": "f
 
 class CodeAgentTests(PMCase):
     def test_unspecified_and_relative_projects_go_under_documents(self):
-        home = Path(self.home) / "profile"
+        home = (Path(self.home) / "profile").resolve()
         home.mkdir()
         with mock.patch("pacman_ai.dev.codeagent.Path.home", return_value=home):
-            self.assertEqual(CodeAgent.project_path(""), home / "Documents" / "PakmanProjects" / "new_project")
-            self.assertEqual(CodeAgent.project_path("projects/new_python"), home / "Documents" / "PakmanProjects" / "projects" / "new_python")
+            self.assertEqual(CodeAgent.project_path(""), (home / "Documents" / "PakmanProjects" / "new_project").resolve())
+            self.assertEqual(CodeAgent.project_path("projects/new_python"), (home / "Documents" / "PakmanProjects" / "projects" / "new_python").resolve())
             with self.assertRaises(ValueError):
                 CodeAgent.project_path("../outside")
 
@@ -57,6 +58,65 @@ class CodeAgentTests(PMCase):
         self.assertIn("FAILED", b.seen[1] + out)                    # round two was prompted with the failing output
         self.assertIn("AssertionError", b.seen[1])
         self.assertTrue(app.backups.file_versions(Path(self.home) / "myproj" / "calc.py"))        # overwritten file was backed up
+
+    def test_a_whole_code_job_undoes_in_one_step(self):
+        app = self.make_app()
+        proj = Path(self.home) / "undoproj"
+        (proj / "docs").mkdir(parents=True)
+        (proj / "calc.py").write_text("# my original calc\n", encoding="utf-8")
+        (proj / "docs" / "keep.md").write_text("mine", encoding="utf-8")
+        job = {"files": dict(FIXED["files"], **{"tests/test_calc.py": BUGGY["files"]["tests/test_calc.py"], "pkg/deep/new.py": "x = 1\n"})}
+        self.script(app, [job])
+        out = app.code_agent.run("write add", str(proj))
+        self.assertIn("code.undo id=", out)
+        cs = app.code_changes.recent(1)[0]
+        self.assertEqual({f["path"].replace("\\", "/") for f in cs["files"] if f["new"]}, {"tests/test_calc.py", "pkg/deep/new.py"})
+        self.assertEqual(cs["status"], "tests passed")
+        r = app.registry.call("code.undo", {}, CallContext(approver=AlwaysYes()))
+        self.assertTrue(r.ok, r.output)
+        self.assertEqual((proj / "calc.py").read_text(encoding="utf-8"), "# my original calc\n")     # original back
+        self.assertFalse((proj / "tests" / "test_calc.py").exists())                                 # created files removed
+        self.assertFalse((proj / "pkg").exists())                                                    # and the folders it made
+        self.assertEqual((proj / "docs" / "keep.md").read_text(encoding="utf-8"), "mine")            # untouched file untouched
+        self.assertIn("already undone", app.code_changes.undo(cs["id"]))
+        kept = app.code_changes.store / str(cs["id"]) / "_before-undo"
+        self.assertIn("return a + b", (kept / "calc.py").read_text(encoding="utf-8"))               # undo is itself recoverable
+
+    def test_undo_refuses_paths_that_now_lead_outside_the_project(self):
+        app = self.make_app()
+        proj, outside = Path(self.home) / "jproj", Path(self.home) / "elsewhere"
+        outside.mkdir()
+        (outside / "mod.py").write_text("precious", encoding="utf-8")
+        self.script(app, [{"files": {"pkg/mod.py": "x = 1\n", "tests/test_x.py": "import unittest\nclass T(unittest.TestCase):\n    def test(self):\n        pass\n"}}])
+        app.code_agent.run("x", str(proj))
+        import shutil as sh
+        sh.rmtree(proj / "pkg")
+        try:
+            (proj / "pkg").symlink_to(outside, target_is_directory=True)     # stands in for a junction made by generated code
+        except OSError:
+            self.skipTest("this machine doesn't allow creating the link")
+        out = app.code_changes.undo("last")
+        self.assertIn("outside the project", out)
+        self.assertEqual((outside / "mod.py").read_text(encoding="utf-8"), "precious")
+
+    def test_undo_never_overwrites_a_file_you_edited_afterwards(self):
+        app = self.make_app()
+        proj = Path(self.home) / "editproj"
+        self.script(app, [{"files": FIXED["files"] | {"tests/test_calc.py": BUGGY["files"]["tests/test_calc.py"]}}])
+        app.code_agent.run("write add", str(proj))
+        (proj / "calc.py").write_text("def add(a, b):\n    return a + b  # my tweak\n", encoding="utf-8")
+        out = app.code_changes.undo("last")
+        self.assertIn("NOT touched", out)
+        self.assertIn("my tweak", (proj / "calc.py").read_text(encoding="utf-8"))
+        self.assertFalse((proj / "tests" / "test_calc.py").exists())
+        self.assertEqual(app.code_changes.recent(1)[0]["status"], "partly undone")
+
+    def test_code_change_phrases_route_without_a_model(self):
+        from pacman_ai.core import offline
+        self.assertEqual(offline.intent("undo the last code change")["tool"], "code.undo")
+        self.assertEqual(offline.intent("revert code change #3")["args"], {"id": "3"})
+        self.assertEqual(offline.intent("show the code changes")["tool"], "code.changes")
+        self.assertIn("No code changes", self.make_app().registry.call("code.changes", {}).output)
 
     def test_gives_up_honestly_and_refuses_bad_targets(self):
         app = self.make_app()
@@ -174,6 +234,38 @@ class Growth(PMCase):
         app2 = self.make_app()
         app2.router.backends = {"offline": app2.router.backends["offline"]}
         self.assertEqual(app2.learning.consolidate(app2.traces), [])           # offline / too little data: does nothing
+
+
+class CodeBuildPermissions(unittest.TestCase):
+    def test_managed_workspace_build_is_low_risk_but_external_path_requires_approval(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from pacman_ai.dev.codeagent import CodeAgent
+        from pacman_ai.tools import _code_build_risk
+
+        home = Path(tempfile.mkdtemp(prefix="pakman-build-risk-"))
+        self.addCleanup(__import__("shutil").rmtree, home, True)
+
+        class StubCodeAgent:
+            project_path = staticmethod(CodeAgent.project_path)
+            describe_project_path = staticmethod(CodeAgent.describe_project_path)
+
+        app = SimpleNamespace(code_agent=StubCodeAgent())
+        with patch("pathlib.Path.home", return_value=home):
+            level, _ = _code_build_risk(app, {"path": "projects/python_task_manager"})
+            self.assertEqual(level, 1)
+            level, _ = _code_build_risk(app, {"path": str(home / "Desktop" / "custom_project")})
+            self.assertEqual(level, 3)
+
+
+class AgentRouting(unittest.TestCase):
+    def test_plain_python_requests_select_software_engineer(self):
+        from pacman_ai.core.agents import AgentDirector
+        choice = AgentDirector().select("build me something in python")
+        self.assertEqual(choice.id, "software_engineer")
+        self.assertIn("Inspect existing code", choice.instructions)
+        self.assertEqual(choice.required_tool, "code.build")
+        self.assertTrue(choice.force_model)
 
 
 if __name__ == "__main__":

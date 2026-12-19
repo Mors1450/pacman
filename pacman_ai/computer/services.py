@@ -192,13 +192,10 @@ class Services:
         query = re.sub(r"^(?:some|a few|a bit of)\s+", "", query.strip(), flags=re.I) or query
         if (os.name == "nt" or self.force_windows) and self._spotify_installed_win():
             return self._spotify_win(query)                  # "play drake": Spotify if you have it
-        if self.which("playerctl"):
-            r = self.run(["playerctl", "-l"], capture_output=True, text=True, timeout=5)
-            if r.returncode == 0 and "spotify" in r.stdout.lower():
-                return self._spotify(query, "play")
         if self.which("mpv") and self.which("yt-dlp"):
+            from ..compat import child_flags
             subprocess.Popen(["mpv", "--no-video", "--really-quiet", f"ytdl://ytsearch1:{query}"], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **child_flags())
             return f"playing \"{query}\" (say 'stop music' to end it)"
         return self.opener(search_url(resolve("youtube"), query)) + f" (searching YouTube for \"{query}\"; install mpv + yt-dlp and I can play it directly)"
 
@@ -372,30 +369,4 @@ class Services:
         return f"Opened {label} in Spotify, but it didn't start by itself - press play on it."
 
     def _spotify(self, query: str, action: str) -> str:
-        if os.name == "nt" or self.force_windows:
-            return self._spotify_win(query)
-        spotify_running = False
-        if self.which("playerctl"):
-            r = self.run(["playerctl", "-l"], capture_output=True, text=True, timeout=5)
-            spotify_running = r.returncode == 0 and "spotify" in r.stdout.lower()
-        kind = "playlist" if re.search(r"\bplaylist\b", query, re.I) else "artist" if re.search(r"^(?:some\s+)?(?:music\s+)?by\s", query, re.I) else "track"
-        clean = re.sub(r"\b(?:the\s+)?playlist\b", "", query, flags=re.I).strip() or query
-        hit = self.spotify_find(clean, kind)
-        if hit and self.which("playerctl"):
-            uri, label = hit
-            if not spotify_running and self.which("spotify"):
-                self.launcher("spotify")
-                for _ in range(20):                        # wait up to ~10 s for the app to register with the system
-                    self.sleep(0.5)
-                    r = self.run(["playerctl", "-l"], capture_output=True, text=True, timeout=5)
-                    if r.returncode == 0 and "spotify" in r.stdout.lower():
-                        spotify_running = True
-                        break
-            if spotify_running:
-                r = self.run(["playerctl", "-p", "spotify", "open", uri], capture_output=True, text=True, timeout=10)
-                if r.returncode == 0:
-                    return f"playing {label} on Spotify"
-        if self.which("spotify"):                           # no API keys / no playerctl: open the search inside the app
-            self.run(["xdg-open", "spotify:search:" + urllib.parse.quote(query)], capture_output=True, timeout=10)
-            return f"opened Spotify's search for \"{query}\" - press play on the top result (for hands-free play: pacman-ai vault set spotify_client_id / spotify_client_secret)"
-        return f"{self.opener(search_url(resolve('spotify'), query))} (Spotify web search for \"{query}\"; install the Spotify app + add the free API keys for hands-free play)"
+        return self._spotify_win(query)                     # Windows: spotify: URIs + window-title play state (desktop_win)

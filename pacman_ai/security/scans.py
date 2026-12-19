@@ -1,165 +1,140 @@
-"""Security scans: a fast configuration/hardening audit of the machine, with a fix hint for every finding."""
+"""Security check of this Windows PC: a fast, read-only configuration audit with a plain fix for every finding.
+
+One PowerShell query reads (never changes):
+  * Microsoft Defender: antivirus on, real-time protection, how old the virus definitions are (or another antivirus registered with
+    Windows Security instead),
+  * Windows Firewall on/off for the Domain, Private and Public profiles,
+  * UAC: on, and whether it still asks before admin changes,
+  * Remote Desktop on/off, the built-in Guest account, days since the last Windows update.
+Plus open ports from the network monitor, free space on the Windows drive, and Pakman's own vault/audit-log integrity.
+`findings()` is pure (tested with fake readings); `read_windows_state()` is the only part that talks to Windows."""
 from __future__ import annotations
 
-import glob
-import os
+import json
 import re
+import os
 import shutil
-import stat
 import subprocess
 from pathlib import Path
 
 DANGEROUS_PORTS = {23: "telnet", 21: "ftp", 445: "SMB", 3389: "RDP", 5900: "VNC", 3306: "MySQL", 5432: "PostgreSQL",
                    6379: "Redis", 27017: "MongoDB", 9200: "Elasticsearch", 11211: "memcached", 2375: "Docker API"}
 
+_PS = r"""
+$ErrorActionPreference = 'SilentlyContinue'
+$o = [ordered]@{}
+try { $d = Get-MpComputerStatus; $o.defender = @{ av = [bool]$d.AntivirusEnabled; rtp = [bool]$d.RealTimeProtectionEnabled; sig_days = [int]$d.AntivirusSignatureAge } } catch {}
+try { $o.other_av = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { $_.displayName }) } catch {}
+try { $o.firewall = @(Get-NetFirewallProfile | ForEach-Object { @{ name = [string]$_.Name; on = [bool]$_.Enabled } }) } catch {}
+$p = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+if ($p) { $o.uac = @{ lua = [int]$p.EnableLUA; prompt = [int]$p.ConsentPromptBehaviorAdmin } }
+$t = Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server'
+if ($t) { $o.rdp_on = ([int]$t.fDenyTSConnections -eq 0) }
+try { $g = Get-LocalUser -Name Guest; $o.guest_on = [bool]$g.Enabled } catch {}
+try { $h = Get-HotFix | Where-Object InstalledOn | Sort-Object InstalledOn -Descending | Select-Object -First 1
+      if ($h) { $o.update_days = [int]((Get-Date) - $h.InstalledOn).TotalDays } } catch {}
+$o | ConvertTo-Json -Depth 4 -Compress
+"""
 
-def _read(path: str) -> str:
+
+def read_windows_state(timeout: float = 45) -> dict:
+    """Ask Windows (read-only). Missing pieces are simply absent; never raises."""
+    from ..compat import CREATE_NO_WINDOW
     try:
-        return Path(path).read_text(errors="replace", encoding="utf-8")
-    except OSError:
-        return ""
+        r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", _PS], capture_output=True, text=True,
+                           timeout=timeout, creationflags=CREATE_NO_WINDOW)
+        return json.loads(r.stdout.strip() or "{}")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
 
 
-def _sysctl(key: str) -> str | None:
-    v = _read("/proc/sys/" + key.replace(".", "/")).strip()
-    return v or None
-
-
-def _active(unit: str) -> bool:
-    if not shutil.which("systemctl"):
-        return False
-    try:
-        return subprocess.run(["systemctl", "is-active", "--quiet", unit], timeout=5, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
-
-def quick_audit(network_monitor=None, vault=None, audit=None, sandbox=None) -> list[dict]:
+def findings(state: dict, listeners: list[dict] | None = None, disk: tuple[int, int] | None = None, vault=None, audit=None,
+             sandbox=None, ssh_dir: Path | None = None) -> list[dict]:
+    """Readings -> sorted findings. Pure: everything it needs is passed in."""
     f: list[dict] = []
 
     def add(sev, area, msg, fix=""):
         f.append({"sev": sev, "area": area, "msg": msg, "fix": fix})
 
-    # SSH
-    cfg = _read("/etc/ssh/sshd_config") + "\n" + "\n".join(_read(p) for p in glob.glob("/etc/ssh/sshd_config.d/*.conf"))
-    if cfg.strip():
-        def opt(name):
-            m = re.findall(rf"^\s*{name}\s+(\S+)", cfg, re.I | re.M)
-            return m[0].lower() if m else None
-        ssh_on = _active("ssh") or _active("sshd")
-        if opt("PermitRootLogin") in ("yes", "without-password", "prohibit-password") and opt("PermitRootLogin") == "yes":
-            add("high", "ssh", "SSH allows root login with a password", "Set 'PermitRootLogin no' in /etc/ssh/sshd_config")
-        if opt("PasswordAuthentication") == "yes" and ssh_on:
-            add("medium", "ssh", "SSH password logins are enabled (brute-force target)", "Use keys: set 'PasswordAuthentication no'")
-        if ssh_on:
-            add("info", "ssh", "SSH server is running", "Stop it if you don't need remote access: sudo systemctl disable --now ssh")
-    # accounts
-    passwd = _read("/etc/passwd")
-    uid0 = [l.split(":")[0] for l in passwd.splitlines() if l.count(":") >= 3 and l.split(":")[2] == "0" and not l.startswith("root:")]
-    if uid0:
-        add("high", "accounts", f"extra accounts with UID 0 (root powers): {', '.join(uid0)}", "Remove or change these accounts")
-    shadow = _read("/etc/shadow")
-    empty = [l.split(":")[0] for l in shadow.splitlines() if l.count(":") >= 2 and l.split(":")[1] == ""]
-    if empty:
-        add("high", "accounts", f"accounts with an EMPTY password: {', '.join(empty)}", "Set passwords with passwd, or lock them: passwd -l <user>")
-    # sudo
-    try:
-        mode = stat.S_IMODE(os.stat("/etc/sudoers").st_mode)
-        if mode & 0o022:
-            add("high", "sudo", f"/etc/sudoers is writable by others ({oct(mode)})", "chmod 440 /etc/sudoers")
-    except OSError:
-        pass
-    sudoers = _read("/etc/sudoers") + "".join(_read(p) for p in glob.glob("/etc/sudoers.d/*"))
-    if re.search(r"^\s*[^#\s][^\n]*NOPASSWD:\s*ALL", sudoers, re.M):
-        add("medium", "sudo", "passwordless sudo for ALL commands is configured", "Restrict NOPASSWD to the specific commands needed")
-    # ssh keys
-    sshdir = Path.home() / ".ssh"
-    if sshdir.is_dir():
-        if stat.S_IMODE(sshdir.stat().st_mode) & 0o077:
-            add("medium", "ssh-keys", "~/.ssh is accessible by other users", "chmod 700 ~/.ssh")
-        for key in sshdir.glob("id_*"):
-            if not key.name.endswith(".pub") and stat.S_IMODE(key.stat().st_mode) & 0o077:
-                add("high", "ssh-keys", f"private key {key.name} is readable by others", f"chmod 600 {key}")
-        ak = sshdir / "authorized_keys"
-        if ak.exists():
-            n = len([l for l in ak.read_text(errors="ignore", encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")])
-            if n:
-                add("info", "ssh-keys", f"{n} SSH key(s) can log in as you", "Review ~/.ssh/authorized_keys and remove keys you don't recognise")
-    # exposure
-    if network_monitor is not None:
-        try:
-            for l in network_monitor.listeners():
-                if l.get("exposed"):
-                    port = l["lport"]
-                    if port in DANGEROUS_PORTS:
-                        add("high", "network", f"{DANGEROUS_PORTS[port]} (port {port}) is exposed on all interfaces [{l['process']}]",
-                            "Bind it to 127.0.0.1 or firewall it")
-                    elif port > 1024 or port in (22, 80, 443):
-                        add("low", "network", f"port {port}/{l['proto'][:3]} is open on all interfaces [{l['process']}]",
-                            "Bind to 127.0.0.1 if it's only for local use")
-        except Exception:
-            pass
-    if not any(_active(u) for u in ("ufw", "nftables", "firewalld", "netfilter-persistent")):
-        add("medium", "firewall", "no firewall service appears to be active", "sudo apt install ufw && sudo ufw default deny incoming && sudo ufw enable")
-    # kernel hardening
-    for key, bad, sev, msg, fix in [
-        ("kernel.randomize_va_space", "0", "high", "ASLR is disabled", "sysctl -w kernel.randomize_va_space=2"),
-        ("fs.protected_symlinks", "0", "medium", "symlink protection is off", "sysctl -w fs.protected_symlinks=1"),
-        ("fs.protected_hardlinks", "0", "medium", "hardlink protection is off", "sysctl -w fs.protected_hardlinks=1"),
-        ("kernel.kptr_restrict", "0", "low", "kernel pointers are exposed to users", "sysctl -w kernel.kptr_restrict=2"),
-        ("net.ipv4.conf.all.accept_redirects", "1", "low", "ICMP redirects are accepted", "sysctl -w net.ipv4.conf.all.accept_redirects=0"),
-    ]:
-        if _sysctl(key) == bad:
-            add(sev, "kernel", msg, fix)
-    if _sysctl("net.ipv4.ip_forward") == "1":
-        add("info", "kernel", "IP forwarding is on (normal for routers/VMs/containers)", "Disable if this isn't a router: sysctl -w net.ipv4.ip_forward=0")
-    # cron
-    cron = _read("/etc/crontab") + "".join(_read(p) for p in glob.glob("/etc/cron.d/*"))
-    if shutil.which("crontab"):
-        try:
-            cron += subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=5).stdout
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    for line in cron.splitlines():
-        if re.search(r"(curl|wget)[^#\n]*\|\s*(ba)?sh|/tmp/|/dev/shm/|base64\s+-d", line) and not line.strip().startswith("#"):
-            add("high", "cron", f"suspicious scheduled job: {line.strip()[:100]}", "Inspect and remove it (crontab -e)")
-    # disk
-    du = shutil.disk_usage("/")
-    if du.used / du.total > 0.9:
-        add("medium", "system", f"root filesystem is {100 * du.used / du.total:.0f}% full", "Free space (apt clean, old logs, ~/.cache)")
-    # updates
-    if shutil.which("apt"):
-        try:
-            out = subprocess.run(["apt", "list", "--upgradable"], capture_output=True, text=True, timeout=20).stdout
-            n = max(0, len(out.strip().splitlines()) - 1)
-            if n > 50:
-                add("low", "updates", f"{n} packages can be upgraded", "sudo apt update && sudo apt full-upgrade")
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-    # Pakman itself
-    home = Path(os.environ.get("PACMAN_HOME") or Path.home() / ".pacman")
-    if home.exists() and stat.S_IMODE(home.stat().st_mode) & 0o077:
-        add("medium", "pacman", f"{home} is accessible by other users", f"chmod 700 {home}")
+    d = state.get("defender")
+    others = [a for a in (state.get("other_av") or []) if a and not re.match(r"^(?:windows|microsoft) defender", str(a).strip().lower())]   # Bitdefender counts
+    if d:
+        if not d.get("av") and not others:
+            add("high", "antivirus", "Microsoft Defender antivirus is off and no other antivirus is registered",
+                "Windows Security > Virus & threat protection > turn it on")
+        elif d.get("av") and not d.get("rtp"):
+            add("high", "antivirus", "Defender real-time protection is off", "Windows Security > Virus & threat protection > Manage settings > Real-time protection")
+        if d.get("av") and int(d.get("sig_days") or 0) > 7:
+            add("medium", "antivirus", f"virus definitions are {d['sig_days']} days old", "Windows Security > Virus & threat protection > Check for updates")
+    elif not others and "defender" not in state and state:
+        add("low", "antivirus", "couldn't read the antivirus status", "Open Windows Security and check Virus & threat protection")
+    off = [p["name"] for p in (state.get("firewall") or []) if not p.get("on")]
+    if off:
+        sev = "high" if "Public" in off else "medium"
+        add(sev, "firewall", f"Windows Firewall is OFF for: {', '.join(off)}", "Windows Security > Firewall & network protection > turn it on")
+    uac = state.get("uac")
+    if uac:
+        if uac.get("lua") == 0:
+            add("high", "uac", "UAC is turned off: any program can make admin changes without asking", "Control Panel > User Accounts > Change User Account Control settings")
+        elif uac.get("prompt") == 0:
+            add("medium", "uac", "UAC never asks before admin changes", "Control Panel > User Accounts > Change User Account Control settings > raise the slider")
+    if state.get("rdp_on"):
+        add("info", "remote", "Remote Desktop is ON (others can sign in to this PC remotely)", "Settings > System > Remote Desktop > turn it off if you don't use it")
+    if state.get("guest_on"):
+        add("medium", "accounts", "the built-in Guest account is enabled", "Computer Management > Local Users > Guest > disable (admin)")
+    days = state.get("update_days")
+    if isinstance(days, int) and days > 45:
+        add("medium" if days > 90 else "low", "updates", f"no Windows update installed for {days} days", "Settings > Windows Update > Check for updates")
+    for l in listeners or []:
+        if not l.get("exposed"):
+            continue
+        port = l["lport"]
+        if port in DANGEROUS_PORTS:
+            add("high" if port not in (445, 3389) else "medium", "network", f"{DANGEROUS_PORTS[port]} (port {port}) is open to the network [{l.get('process', '?')}]",
+                "Close the program, or block the port in Windows Firewall")
+        elif port > 1024:
+            add("low", "network", f"port {port}/{l['proto'][:3]} is open to the network [{l.get('process', '?')}]", "Fine if you know the program; otherwise close it")
+    if disk:
+        total, free = disk
+        if total and free / total < 0.1:
+            add("medium", "system", f"the Windows drive is {100 - 100 * free / total:.0f}% full", "Settings > System > Storage > Cleanup recommendations")
+    if ssh_dir is not None and (ssh_dir / "authorized_keys").exists():
+        n = len([x for x in (ssh_dir / "authorized_keys").read_text(errors="ignore", encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")])
+        if n:
+            add("info", "ssh-keys", f"{n} SSH key(s) can sign in as you", "Review %USERPROFILE%\\.ssh\\authorized_keys and remove keys you don't recognise")
     if vault is not None and not vault.exists():
-        add("low", "pacman", "no credential vault created yet", "pacman-ai vault init")
+        add("low", "pacman", "no credential vault created yet", "Settings > Vault > Create vault")
     if audit is not None:
-        ok, n, msg = audit.verify()
+        ok, _n, msg = audit.verify()
         if not ok:
             add("high", "pacman", f"AUDIT TRAIL TAMPERED: {msg}", "Someone edited Pakman's audit log - investigate")
-    if sandbox is not None and sandbox.mode in ("rlimit", "unshare"):
-        add("low", "pacman", f"sandbox is weak ({sandbox.mode})", "sudo apt install bubblewrap")
     order = {"high": 0, "medium": 1, "low": 2, "info": 3}
     f.sort(key=lambda x: order[x["sev"]])
     return f
 
 
-def format_audit(findings: list[dict]) -> str:
-    if not findings:
-        return "Security audit: no issues found."
-    counts = {s: sum(1 for x in findings if x["sev"] == s) for s in ("high", "medium", "low", "info")}
-    lines = ["Security audit: " + ", ".join(f"{n} {s}" for s, n in counts.items() if n), ""]
-    for x in findings:
+def quick_audit(network_monitor=None, vault=None, audit=None, sandbox=None, state: dict | None = None) -> list[dict]:
+    state = read_windows_state() if state is None else state
+    listeners = []
+    if network_monitor is not None:
+        try:
+            listeners = network_monitor.listeners()
+        except Exception:  # noqa: BLE001 - a monitor hiccup must not hide the rest of the audit
+            listeners = []
+    try:
+        du = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")
+        disk = (du.total, du.free)
+    except OSError:
+        disk = None
+    return findings(state, listeners, disk, vault, audit, sandbox, Path.home() / ".ssh")
+
+
+def format_audit(findings_: list[dict]) -> str:
+    if not findings_:
+        return "Security check: no issues found (Defender, firewall, UAC, Remote Desktop, Guest account, updates, open ports)."
+    counts = {s: sum(1 for x in findings_ if x["sev"] == s) for s in ("high", "medium", "low", "info")}
+    lines = ["Security check: " + ", ".join(f"{n} {s}" for s, n in counts.items() if n), ""]
+    for x in findings_:
         lines.append(f"[{x['sev'].upper():6}] {x['area']}: {x['msg']}")
         if x["fix"]:
             lines.append(f"         fix: {x['fix']}")

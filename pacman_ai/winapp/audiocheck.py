@@ -45,21 +45,7 @@ class Hooks:
         if os.name == "nt":
             from . import audio
             return audio.list_devices()
-        import shutil
-        out: dict = {"inputs": [], "outputs": []}
-        if shutil.which("pactl"):
-            for kind, key in (("sources", "inputs"), ("sinks", "outputs")):
-                r = subprocess.run(["pactl", "list", "short", kind], capture_output=True, text=True, timeout=5)
-                for line in r.stdout.splitlines():
-                    parts = line.split("\t")
-                    if len(parts) > 1 and not parts[1].endswith(".monitor"):
-                        out[key].append({"name": parts[1], "virtual": False})
-        elif shutil.which("arecord"):
-            r = subprocess.run(["arecord", "-l"], capture_output=True, text=True, timeout=5)
-            out["inputs"] = [{"name": ln.strip(), "virtual": False} for ln in r.stdout.splitlines() if ln.startswith("card")]
-            r = subprocess.run(["aplay", "-l"], capture_output=True, text=True, timeout=5)
-            out["outputs"] = [{"name": ln.strip(), "virtual": False} for ln in r.stdout.splitlines() if ln.startswith("card")]
-        return out
+        return {"inputs": [], "outputs": []}                  # Pakman's audio check is for the Windows app
 
     def record(self, secs: float) -> tuple[bytes, str]:
         """(raw 16 kHz mono audio, error). Uses Pakman's own recorder command."""
@@ -95,13 +81,7 @@ class Hooks:
                 return r.returncode, json.loads(open(rep, encoding="utf-8").read())
             except (OSError, ValueError):
                 return r.returncode, {}
-        from . import audio
-        player = self.voice()._player(22050)
-        if not player:
-            return 2, {}
-        tone = audio.tone_bytes()
-        r = subprocess.run(player, input=tone, capture_output=True, timeout=30)
-        return r.returncode, {"bytes": len(tone), "seconds": round(len(tone) / 2 / 22050, 2), "device": player[0], "peak": 16000}
+        return 2, {"error": "the audio check runs in the Windows app"}
 
     def speech_audio(self, text: str) -> tuple[str, int, str]:
         """(engine, bytes of speech audio produced, error) - renders speech WITHOUT playing it."""

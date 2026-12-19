@@ -12,10 +12,11 @@ let S = null, devices = null, voices = null, lastLog = '', filled = false;
 
 // ---- tabs
 function showTab(name){
-  $('app').classList.toggle('jvmode', name==='jarvis'); document.body.classList.toggle('jvbody', name==='jarvis');
+  $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='activity') loadActivity(); if(name==='health') loadHealth(); if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad(); tbTargets(); suLoad() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -44,10 +45,127 @@ async function saveSetting(e){
   catch(err){ e.classList.add('bad'); toast(err.message); }
 }
 for(const e of settingEls()) e.onchange = () => saveSetting(e);
+async function loadPerformance(){
+  const summary=$('performance-summary'), advice=$('performance-advice');
+  if(!summary||!advice) return;
+  summary.textContent='Loading measured performance…';
+  advice.textContent='';
+  try{
+    const r=await api('/api/app/performance'), s=r.summary||{};
+    if(!s.requests){
+      summary.textContent='No requests recorded yet. Ask Pakman a few questions or give it a task, then refresh.';
+    } else {
+      const lines=[
+        s.requests+' recent requests',
+        'Typical response: '+Number(s.p50||0).toFixed(2)+'s median',
+        'Slower requests: '+Number(s.p95||0).toFixed(2)+'s at p95 · worst '+Number(s.worst||0).toFixed(2)+'s'
+      ];
+      if(s.avg_llm_secs!==undefined) lines.push('Model: '+Number(s.avg_llm_secs).toFixed(2)+'s average · '+Number(s.avg_calls||0).toFixed(1)+' model calls per request');
+      if(s.avg_build_secs!==undefined) lines.push('Prompt preparation: '+Number(s.avg_build_secs).toFixed(2)+'s average · '+Number(s.avg_prompt_chars||0).toLocaleString()+' characters');
+      if(s.slowest_call!==undefined) lines.push('Slowest single model call: '+Number(s.slowest_call).toFixed(2)+'s');
+      summary.textContent=lines.join('\n');
+    }
+    advice.textContent=(r.advice||[]).join(' ');
+    const tr=$('performance-traces');
+    if(tr){
+      const t=r.traces||{};
+      const lines=[(t.total||0)+' recorded task traces · '+(t.completed||0)+' completed · '+(t.failed||0)+' failed'];
+      for(const p of (t.by_provider||[])) lines.push(p.provider+(p.model?(' / '+p.model):'')+': '+p.n+' runs · '+Math.round(Number(p.avg_secs||0)*100)/100+'s average · '+p.status);
+      for(const x of (t.recent||[]).slice(0,8)) lines.push('#'+x.id+' · '+x.status+' · '+(x.provider||'unknown provider')+(x.model?(' / '+x.model):'')+' · '+(x.agent||'generalist')+' · '+Number(x.elapsed||0).toFixed(2)+'s · '+(x.step_count||0)+' tool steps');
+      tr.textContent=lines.join('\\n');
+    }
+    const sr=$('performance-strategy');
+    if(sr) sr.textContent=r.strategy||'No provider strategy data available yet.';
+  }catch(e){
+    summary.textContent='Performance data unavailable: '+e.message;
+  }
+}
+if($('performance-refresh')) $('performance-refresh').onclick=loadPerformance;
+// ---- AI providers & routing (gui.ai_providers_view / ai_providers_action)
+let AIP=null;
+const money=v=>v==null?'?':(v>0&&v<0.0001)?'<$0.0001':'$'+(v<0.01&&v>0?v.toFixed(4):v.toFixed(2));
+async function aipAct(body){ try{ const r=await post('/api/app/aiprov',body); if(r&&r.message) toast(r.message); return r }catch(e){ toast(e.message); return null } }
+async function loadAIProviders(){
+  try{ AIP=await api('/api/app/aiprov') }catch(e){ return }
+  const sum=$('aip-sum'); clear(sum);
+  const modeTxt={auto:'Automatic local models',local:'Local only',hybrid:'Hybrid (local first)',cloud:'Cloud only'}[AIP.mode]||AIP.mode;
+  sum.append(el('span','pill','Mode: '+modeTxt), el('span','pill'+(AIP.allow_paid?' warn':''),AIP.allow_paid?'Paid cloud calls: allowed':'Paid cloud calls: off'),
+    el('span','pill','Cloud spend today: '+money(AIP.spent_today)+(AIP.budget>0?(' of '+money(AIP.budget)):' (no limit)')),
+    el('span','pill','This month: '+money(AIP.spent_month)+(AIP.budget_month>0?(' of '+money(AIP.budget_month)):' (no limit)')),
+    el('span','pill',AIP.share_context?'Cloud sees memories: yes':'Cloud sees memories: no'), AIP.last?el('span','pill','Last answer: '+AIP.last.provider+(AIP.last.model?(' / '+AIP.last.model):'')):null);
+  if(AIP.last&&AIP.last.reason) sum.append(el('div','dim small','Why: '+AIP.last.reason));
+  const tb=$('aip-rows'); clear(tb);
+  for(const p of AIP.providers){
+    const tr=el('tr'); const name=el('td',null,null,el('b',null,p.label), el('div','dim small',(p.kind==='local'?'On this PC':'Cloud')+(p.note?(' - '+p.note):'')),
+      p.privacy?el('div','small aipriv '+(p.privacy.leaves_pc?'cloud':'local'),(p.privacy.leaves_pc?'Leaves this PC: ':'Private: ')+p.privacy.summary):null);
+    const stTxt={ready:'Ready',disabled:'Switched off',needs_key:'Needs a key',bad_key:'Key rejected - paste a new one',cooling_down:'Busy or unreachable - retrying in a minute',no_model:'Pick a model',not_running:'Not running / not set up'}[p.state]||(p.available?'Ready':'Not set up');
+    const ob=p.observed||{}; const st=el('td',p.state==='ready'?'ok':(p.state==='bad_key'?'bad':'dim'),stTxt,
+      ob.calls?el('div','dim small',ob.calls+' call'+(ob.calls===1?'':'s')+(ob.failures?(', '+ob.failures+' failed'):'')+(ob.latency_s!=null?(', ~'+ob.latency_s+' s'):'')):null,
+      ob.last_error?el('div','bad small','Last error: '+ob.last_error):null);
+    const mi=el('input'); mi.value=p.model||''; mi.placeholder=p.default_model||'model name'; mi.setAttribute('list','aip-ml-'+p.id); mi.maxLength=120;
+    const dl=el('datalist'); dl.id='aip-ml-'+p.id;
+    mi.onchange=()=>aipAct({action:'model',id:p.id,model:mi.value}).then(loadAIProviders);
+    const load=el('button','ghost mini','Load models'); load.onclick=async()=>{ load.textContent='Loading…'; const r=await aipAct({action:'models',id:p.id}); clear(dl); for(const m of (r&&r.models)||[]){ const o=el('option'); o.value=m; dl.append(o) } load.textContent=r&&r.ok?((r.models.length)+' models'):'Failed'; if(r&&!r.ok) toast(r.error) };
+    const price=p.kind==='cloud'?el('div','dim small',p.price?('~'+money(p.price[0])+' in / '+money(p.price[1])+' out per 1M tokens (estimate, '+AIP.prices_as_of+')'):'price unknown - set brain.prices'):null;
+    const md=el('td',null,null,mi,dl,load,price);
+    let keyCell;
+    if(p.needs_key){ const ki=el('input'); ki.type='password'; ki.placeholder=p.key_set?'saved in Vault - paste to replace':'paste API key'; ki.autocomplete='off';
+      const kb=el('button','ghost mini','Save'); kb.onclick=async()=>{ const r=await aipAct({action:'key',id:p.id,key:ki.value}); ki.value=''; if(r) loadAIProviders() };
+      keyCell=el('td',null,null,ki,kb) } else keyCell=el('td','dim small','No key needed');
+    const on=el('input'); on.type='checkbox'; on.checked=p.enabled; on.title='Use this provider'; on.onchange=()=>aipAct({action:'enable',id:p.id,on:on.checked}).then(loadAIProviders);
+    const tbtn=el('button','ghost mini','Test'); const tres=el('div','small');
+    tbtn.onclick=async()=>{ tres.textContent='Testing…'; const r=await aipAct({action:'test',id:p.id,model:mi.value}); tres.className='small '+(r&&r.ok?'ok':'bad');
+      tres.textContent=r?(r.ok?('Works: '+r.model+' answered in '+r.secs+' s'):('Failed: '+r.error)):'Failed' };
+    tr.append(name, st, md, keyCell, el('td',null,null,el('label','check',null,on,document.createTextNode(' on')),tbtn,tres)); tb.append(tr);
+  }
+  const rt=$('aip-routes'); clear(rt);
+  for(const [task,label] of AIP.tasks){ const inp=el('input'); inp.value=AIP.routes[task]||''; inp.placeholder='automatic'; inp.setAttribute('list','aip-route-opts'); inp.maxLength=160;
+    inp.onchange=()=>aipAct({action:'route',task,value:inp.value}).then(loadAIProviders); rt.append(el('label',null,label,inp)) }
+  const ar=$('aip-agent-routes'); if(ar){ clear(ar);
+    for(const [agent,label] of AIP.agents||[]){ const inp=el('input'); inp.value=(AIP.agent_routes||{})[agent]||''; inp.placeholder='follow task routing'; inp.setAttribute('list','aip-route-opts'); inp.maxLength=160;
+      inp.dataset.agent=agent; inp.onchange=()=>aipAct({action:'agent_route',agent,value:inp.value}).then(loadAIProviders); ar.append(el('label',null,label,inp)) } }
+  const ro=$('aip-route-opts'); clear(ro);
+  for(const p of AIP.providers){ const o=el('option'); o.value=p.id; ro.append(o); if(p.model){ const o2=el('option'); o2.value=p.id+':'+p.model; ro.append(o2) } }
+  const bi=$('aip-budget'); if(document.activeElement!==bi) bi.value=AIP.budget;
+  const bm=$('aip-budget-month'); if(bm&&document.activeElement!==bm) bm.value=AIP.budget_month||0;
+  $('aip-share').checked=AIP.share_context;
+  const us=$('aip-usage'); clear(us);
+  if(!AIP.usage.length) us.textContent='No AI calls yet today.';
+  for(const u of AIP.usage) us.append(el('div',null,u.provider+(u.model?(' / '+u.model):'')+': '+u.calls+' call'+(u.calls===1?'':'s')+', '+(u.tin+u.tout)+' tokens'+(u.estimated?' (estimated)':'')+(u.kind==='cloud'?(', '+money(u.cost)+(u.priced?'':' (price unknown: counted at the cautious fallback rate)')):' (local, free)')));
+  const mo=$('aip-month'); if(mo){ clear(mo); if(!(AIP.month||[]).length) mo.textContent='No AI calls this month.';
+    for(const u of AIP.month||[]) mo.append(el('div',null,u.provider+': '+u.calls+' call'+(u.calls===1?'':'s')+', '+(u.tin+u.tout)+' tokens'+(u.estimated_calls?(' ('+u.estimated_calls+' estimated)'):'')+(u.failed?(', '+u.failed+' failed'):'')+(u.kind==='cloud'?(', '+money(u.cost)):' (local, free)'))) }
+}
+async function checkThisPC(refresh){
+  const out=$('aip-hw-out'); if(!out) return; clear(out); out.textContent='Measuring this PC…';
+  const r=await aipAct({action:'hardware',refresh:!!refresh}); clear(out); if(!r||!r.ok){ out.textContent='Could not read this PC\'s hardware.'; return }
+  out.append(el('div',null,'This PC: '+r.hardware.line));
+  for(const a of r.advice||[]) out.append(el('div','warn',a));
+  if(!r.ollama_running) out.append(el('div','dim','Ollama is not running, so downloads are unavailable until it starts.'));
+  for(const x of r.recommendations||[]){
+    const row=el('div','aiprec',null,el('b',null,x.label+': '),el('span',null,x.model||'nothing suitable'),x.model?el('span','dim',x.installed?' (installed)':(' (about '+x.download_gb+' GB)')):null,el('div','dim small',x.why));
+    if(x.model&&!x.installed&&r.ollama_running){ const b=el('button','ghost mini','Download'); let armed=false;
+      b.onclick=async()=>{ if(!armed){ armed=true; b.textContent='Download about '+x.download_gb+' GB? Click again to confirm'; setTimeout(()=>{ armed=false; b.textContent='Download' },8000); return }
+        b.disabled=true; const res=await aipAct({action:'pull',model:x.model,confirm:true}); b.textContent=res&&res.ok?'Downloading - see "Download a model"':'Failed'; if(res&&res.ok) poll() };
+      row.append(b) }
+    out.append(row) }
+  if((r.installed||[]).length){ out.append(el('div',null,'Installed models on this PC:')); for(const v of r.installed) out.append(el('div','dim small',v.model+': '+v.note)) }
+}
+if($('aip-hw')) $('aip-hw').onclick=()=>checkThisPC(true);
+if($('aip-refresh')) $('aip-refresh').onclick=loadAIProviders;
+if($('aip-budget')) $('aip-budget').onchange=()=>aipAct({action:'budget',usd:Number($('aip-budget').value)}).then(loadAIProviders);
+if($('aip-budget-month')) $('aip-budget-month').onchange=()=>aipAct({action:'budget_month',usd:Number($('aip-budget-month').value)}).then(loadAIProviders);
+if($('aip-share')) $('aip-share').onchange=()=>aipAct({action:'share',on:$('aip-share').checked}).then(loadAIProviders);
 if($('provider-check')) $('provider-check').onclick = async()=>{
   const out=$('provider-status'); out.textContent='Checking configured providers…'; out.className='small';
   try{ const p=await api('/api/app/providers'); const models=await api('/api/app/models'); const rows=Object.entries(p).filter(([k])=>k!=='offline').map(([k,v])=>k+': '+(v.ok?(v.checked?'connected':'configured; connection not checked'):'not connected'+(v.error?' — '+v.error:'')));
     const catalog=models.map(m=>m.provider+': '+m.id+(m.local?' (local)':' (cloud)'));
+    const lists={openai:$('openai-model-options'),gemini:$('gemini-model-options'),openai_compatible:$('compatible-model-options')};
+    for(const [provider,list] of Object.entries(lists)){
+      clear(list);
+      for(const model of models.filter(m=>m.provider===provider)){
+        const option=el('option'); option.value=model.id; list.append(option);
+      }
+    }
     out.textContent=(rows.join(' · ')||'No providers configured')+(catalog.length?' | Models: '+catalog.join(', '):''); out.className='small '+(Object.values(p).some(v=>v.ok)?'ok':'');
   }catch(e){out.textContent=e.message;out.className='small bad'}
 };
@@ -63,8 +181,36 @@ function fillSelect(sel, items, current, autoLabel){
   if(current && ![...sel.options].some(o=>o.value===current)){const o=el('option',null,current+' (not connected)');o.value=current;sel.append(o)}
   sel.value = current || (autoLabel?'auto':'');
 }
+function renderHardwareInventory(h){
+  const sections=[
+    ['displays','device-displays',d=>d.name+(d.width&&d.height?' · '+d.width+'×'+d.height:'')+(d.refresh_hz?' · '+d.refresh_hz+' Hz':'')],
+    ['printers','device-printers',d=>d.name+' · '+(d.status||'status unknown')],
+    ['cameras','device-cameras',d=>d.name+' · '+(d.status||'status unknown')],
+    ['bluetooth','device-bluetooth',d=>d.name+' · '+(d.status||'status unknown')],
+    ['storage','device-storage',d=>(d.drive?d.drive+': ':'')+(d.label||'Local volume')+' · '+(d.free_bytes==null?'space unknown':(d.free_bytes/1073741824).toFixed(1)+' GB free of '+(d.size_bytes/1073741824).toFixed(1)+' GB')]
+  ];
+  for(const [key,id,format] of sections){
+    const target=$(id); if(!target) continue; clear(target);
+    const rows=h&&h[key]||[];
+    if(!rows.length) target.append(el('div','dim','No devices reported.'));
+    for(const item of rows) target.append(el('div','secrow',format(item)));
+    if(h&&h.errors&&h.errors[key]) target.append(el('div','small dim','Unavailable: '+h.errors[key]));
+  }
+  const status=$('device-status');
+  if(status) status.textContent=h&&h.supported?'Windows inventory refreshed': 'Windows hardware inventory is unavailable on this platform';
+  if(h&&h.errors&&h.errors.inventory&&status) status.textContent='Inventory error: '+h.errors.inventory;
+}
+async function loadHardwareInventory(){
+  const status=$('device-status'); if(status) status.textContent='Reading Windows device inventory…';
+  try{ const data=await api('/api/app/devices'); renderHardwareInventory(data.hardware||{}); }
+  catch(e){ if(status) status.textContent='Could not load device inventory: '+e.message; }
+}
+$('device-refresh').onclick=loadHardwareInventory;
+document.querySelector('[data-tab=devices]').addEventListener('click',loadHardwareInventory);
+
 async function loadDevices(){
-  try{ devices = await api('/api/app/devices'); voices = await api('/api/app/voices') }catch(e){return}
+  try{ voices = await api('/api/app/voices'); renderVoiceStatus(voices.status||{}) }catch(e){ return }
+  try{ devices = await api('/api/app/devices') }catch(e){ return }
   const mark = d => ({value:d.name, label:d.name+(d.default?'  (Windows default)':'')});
   fillSelect($('s-audio.input_device'), devices.inputs.filter(d=>!d.virtual).map(mark), S.settings['audio.input_device'], 'Automatic (the one Windows uses)');
   fillSelect($('s-audio.output_device'), devices.outputs.filter(d=>!d.virtual).map(mark), S.settings['audio.output_device'], 'Automatic (the one Windows uses)');
@@ -72,10 +218,32 @@ async function loadDevices(){
   {const vp=$('vp-pick'); if(vp && document.activeElement!==vp){ const cur=vp.value; clear(vp); for(const c of voices.catalog||[]) { const o=el('option',null,c.label+(c.installed?'  ✓ installed':'  ('+c.mb+' MB)')); o.value=c.id; vp.append(o) } if(cur) vp.value=cur }
    const d=voices.download||{}; const st=$('vp-status'); if(st) st.textContent=d.error?('Failed: '+d.error):(d.voice?(d.done?('Now using '+d.voice+' ✓'):('Downloading '+d.voice+'… '+d.pct+'%')):''); const gb=$('vp-get'); if(gb) gb.disabled=!d.done}
   const sv = $('s-voice.sapi_voice'); fillSelect(sv, voices.sapi, S.settings['voice.sapi_voice'], 'Windows default'); if(!S.settings['voice.sapi_voice']) sv.value='auto';
+  renderVoiceStatus(voices.status||{});
   const vm = $('s-voice.vosk_model'); fillSelect(vm, voices.models.map(m=>({value:m.path,label:m.name})), S.settings['voice.vosk_model'], 'Automatic (best installed)');
   if(devices.error) toast('Audio problem: '+devices.error);
 }
 $('s-voice.sapi_voice').onchange = e => { post('/api/app/setting',{key:'voice.sapi_voice', value: e.target.value==='auto'?'':e.target.value}).catch(x=>toast(x.message)) };
+
+// ---- Pakman's voice: what really speaks (from the engine itself, never assumed)
+function renderVoiceStatus(st){
+  const set=(id,t)=>{ const e=$(id); if(e && e.textContent!==t) e.textContent=t };
+  if(st.error){ set('vs-health','Unknown: '+st.error); return }
+  set('vs-engine', st.engine==='piper'?'Piper (offline neural voice)':'Windows speech (SAPI)');
+  set('vs-voice', st.voice||'?'); set('vs-accent', (st.accent_name||st.accent||'unknown')+(st.british?' ✓':''));
+  set('vs-installed', st.default_installed?('Yes – '+st.default_voice):('No – '+st.default_voice+' is missing'));
+  set('vs-compute', st.compute||''); set('vs-health', st.healthy?'Working':'Problem – see the error below');
+  set('vs-error', st.last_error||'none');
+  const fb=$('vs-fallback'); const msg=st.fallback||st.note||''; fb.hidden=!msg; if(fb.textContent!==msg) fb.textContent=msg;
+}
+function renderVoiceLive(){ const v=(S&&S.voice)||{};
+  const set=(id,t)=>{ const e=$(id); if(e && e.textContent!==t) e.textContent=t };
+  set('vs-state', v.speaking?('Speaking'+(v.saying?': “'+v.saying.slice(0,60)+'”':'')):(v.listening?'Listening':(v.running?'Idle':'Voice is off')));
+  set('vs-mic', !v.running?'not in use (voice is off)':(v.mic&&v.mic.age<=5?('delivering audio (level '+(v.mic.level??v.mic.peak??'?')+')'):'no audio from the microphone'));
+  set('vs-speaker', (v.problems||[]).find(p=>/speaker|hear/i.test(p))||'no problem reported');
+}
+$('t-preview').onclick=async()=>{ const o=$('r-preview'); o.textContent='Playing…'; o.className='small';
+  try{ const r=await post('/api/app/test',{kind:'preview'}); o.textContent=r.ok?('Playing '+r.voice+' ('+r.accent+')'):(r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }catch(e){ o.textContent=e.message; o.className='small bad' } };
+$('t-conv').onclick=async()=>{ const o=$('r-preview'); try{ const r=await post('/api/app/test',{kind:'conversation'}); o.textContent=r.ok?r.message:(r.error||'failed'); o.className='small '+(r.ok?'ok':'bad') }catch(e){ o.textContent=e.message; o.className='small bad' } };
 
 // ---- tests
 function testBtn(id, kind, out){ $(id).onclick = async () => { const o=$(out); o.textContent='testing…'; o.className='small';
@@ -90,7 +258,7 @@ function renderAudioCheck(){ const a=S&&S.audiocheck, ol=$('ac-steps'), pr=$('ac
   const icon={pass:'✔',fail:'✖',warn:'!',skip:'–','':a.running?'…':''};
   for(const st of a.steps){ const li=el('li','acstep '+(st.status||'wait')); li.append(el('span','acicon',icon[st.status]||''), el('b','',st.name), el('span','acdetail',st.detail?(' - '+st.detail):'')); ol.append(li) }
   $('t-acheck').textContent=a.running?'Checking…':'Run the full audio check' }
-$('t-hear').onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer:'start'}) }catch(e){} showTab('jarvis'); poll() };
+$('t-hear').onclick=async()=>{ try{ await post('/api/app/hearcheck',{answer:'start'}) }catch(e){} showTab('pakman'); poll() };
 $('t-allspk').onclick=async()=>{ const box=$('r-allspk'); clear(box); const sel=$('s-audio.output_device'); const devs=[...sel.options].map(o=>o.value).filter(v=>v&&v!=='auto');
   if(!devs.length){ box.textContent='No speakers listed yet - open this page again in a few seconds.'; return }
   for(const d of devs){ const line=el('div',null,'🔊 Playing a beep on: '+d+' …'); box.append(line); try{ const r=await post('/api/app/test',{kind:'speaker',device:d}); line.textContent=(r.ok?'Beeped on: ':'Failed on: ')+d }catch(e){ line.textContent='Failed on: '+d } await new Promise(r=>setTimeout(r,700)) }
@@ -125,7 +293,7 @@ async function submitFrom(ta){ const t=ta.value.trim(); if(!t && !pend.length) r
   if(!ok){ if(!ta.value) ta.value=t; pend=keepPend; renderChips(); growAsk(); growJv() } }     // a failed send never eats what you typed
 $('askform').onsubmit = e => { e.preventDefault(); submitFrom($('ask')) };
 $('stopgen').onclick = async()=>{ try{ await post('/api/app/stop',{}) }catch(e){toast(e.message)} poll() };
-async function msgAction(m, action){ try{ return await post('/api/app/msg',{id:m.id, action}) }catch(e){ toast(e.message) } finally{ lastLog=''; poll() } }
+async function msgAction(m, action, extra){ try{ return await post('/api/app/msg',Object.assign({id:m.id, action}, extra||{})) }catch(e){ toast(e.message) } finally{ lastLog=''; poll() } }
 async function copyText(t){ try{ await navigator.clipboard.writeText(t); toast('Copied') }catch(e){ const a=document.createElement('textarea'); a.value=t; document.body.append(a); a.select(); try{ document.execCommand('copy'); toast('Copied') }catch(x){ toast('Select the text and press Ctrl+C') } a.remove() } }
 function fmtTime(ts){ const d=new Date(ts*1000); return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) }
 
@@ -166,7 +334,10 @@ function msgNode(m){
   if(m.who!=='system'){
     const bar=el('div','msgbar'); bar.append(el('span','ts',fmtTime(m.ts)));
     const add=(label,fn)=>{ const b=el('button','copy',label); b.onclick=fn; bar.append(b) };
-    if(m.who==='pacman'||m.who==='pakman'){ add('Copy',()=>copyText(m.text)); add('Regenerate',async()=>{ const r=await msgAction(m,'rewind'); if(r&&r.ok) await sendText(r.text) }) }
+    if(m.who==='pacman'||m.who==='pakman'){ add('Copy',()=>copyText(m.text)); add('Regenerate',async()=>{ const r=await msgAction(m,'rewind'); if(r&&r.ok) await sendText(r.text) });
+      if(m.rating) bar.append(el('span','dim small',m.rating>0?'rated good':'marked not what you meant'));
+      else { add('Good',async()=>{ const r=await msgAction(m,'feedback',{rating:1}); if(r&&r.message) toast(r.message) });
+             add('Not what I meant',async()=>{ const r=await msgAction(m,'feedback',{rating:-1}); if(r&&r.message) toast(r.message); $('ask').focus() }) } }
     if(m.who==='you'){ add('Edit',async()=>{ const r=await msgAction(m,'rewind'); if(r&&r.ok){ $('ask').value=r.text; growAsk(); $('ask').focus() } }) }
     add('Delete',()=>msgAction(m,'delete'));
     d.append(bar) }
@@ -267,12 +438,40 @@ async function goChat(t){ showAssistant(); await sendText(t) }
 document.querySelectorAll('.qbtn').forEach(b=>b.onclick=()=>goChat(b.dataset.say));
 async function poll(){
   try{ S = await api('/api/app/state'); }catch(e){ $('statusline').textContent='disconnected: '+e.message; return }
-  if(S.morning&&S.morning*1000>Date.now()&&poll.morningShown!==S.morning){ poll.morningShown=S.morning; showTab('jarvis') }
-  $('stopgen').hidden=!S.busy; jvRender(); renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
+  if(S.morning&&S.morning*1000>Date.now()&&poll.morningShown!==S.morning){ poll.morningShown=S.morning; showTab('pakman') }
+  $('stopgen').hidden=!S.busy; renderControl(); jvRender(); renderConvs(); renderDash(); renderTasks(); renderProjects(); renderLog(); renderApprovals(); renderSide(); renderAI(); fillSettings(false);
   $('imports'); 
   if(window.vpWatch){ await loadDevices(); if(voices&&voices.download&&voices.download.done) window.vpWatch=false }
   if(S.first_run && !poll.welcomed){ poll.welcomed=true; welcome() }
 }
+// ---- Settings search (blueprint 529): hide cards that don't mention the words; point to other pages that have them
+const SET_ELSEWHERE=[['voice','Voice & audio: microphone, speakers, wake word, voice, speed'],['ai','AI model: providers, API keys, models, budget, agent models, routing'],
+  ['security','Security: permissions, trust, safe mode, alerts'],['evolve','Self-improvement: learning, traces, auto-apply'],['health','System: startup apps, checkup, benchmark']];
+function settingsSearch(){ const q=$('set-q').value.trim().toLowerCase(); let shown=0, all=0;
+  for(const c of document.querySelectorAll('#set-grid > .card')){ all++; const hit=!q || c.textContent.toLowerCase().includes(q) ||
+      [...c.querySelectorAll('input,select')].some(i=>(i.id||'').toLowerCase().includes(q)); c.hidden=!hit; if(hit) shown++ }
+  $('set-count').textContent=q?(shown+' of '+all+' sections'):'';
+  const box=$('set-elsewhere'); clear(box); const other=q?SET_ELSEWHERE.filter(([,t])=>t.toLowerCase().includes(q)):[]; box.hidden=!other.length;
+  if(other.length){ box.append(el('span',null,'Also on: ')); for(const [tab,t] of other){ const b=el('button','ghost mini',t.split(':')[0]); b.onclick=()=>{ const x=document.querySelector('.tab[data-tab='+tab+']'); if(x) x.click() }; box.append(b) } } }
+$('set-q').addEventListener('input',settingsSearch);
+
+// ---- keyboard shortcuts (blueprint 530): work from any page; plain keys are never taken from text boxes
+function kbHelp(show){ const h=$('kb-help'); if(!h) return; h.hidden=(show===undefined)?!h.hidden:!show; if(!h.hidden) $('kb-help-close').focus() }
+document.addEventListener('keydown',e=>{
+  const k=e.key;
+  if(e.ctrlKey && !e.altKey && (k==='k'||k==='K')){ e.preventDefault(); const t=document.querySelector('.tab[data-tab=pakman]'); if(t) t.click(); else showTab('pakman'); setTimeout(()=>{ const a=$('jv-ask'); if(a) a.focus() },0); return }
+  if(e.ctrlKey && !e.altKey && k==='.'){ e.preventDefault(); post('/api/app/stop',{}).then(()=>toast('Stopped')).catch(err=>toast(err.message)); return }
+  if(e.ctrlKey && !e.altKey && k==='/'){ e.preventDefault(); kbHelp(); return }
+  if(k==='Escape' && $('kb-help') && !$('kb-help').hidden){ kbHelp(false); return }
+  if(e.altKey && !e.ctrlKey && /^[1-9]$/.test(k)){ const tabs=[...document.querySelectorAll('nav .tab')]; const t=tabs[Number(k)-1]; if(t){ e.preventDefault(); t.click() } }
+});
+{ const c=$('kb-help-close'); if(c) c.onclick=()=>kbHelp(false) }
+
+// ---- visible desktop-control session (blueprint 121-123): shown on every page while Pakman drives the mouse/keyboard
+function renderControl(){ const c=S.control, b=$('ctl-banner'); if(!b) return; b.hidden=!c; if(!c) return;
+  const st=$('ctl-stop'); if(!st.onclick) st.onclick=async()=>{ try{ await post('/api/app/stop',{}); toast('Stopping desktop control') }catch(e){ toast(e.message) } poll() };
+  $('ctl-text').textContent='Pakman is controlling your PC: '+c.goal+(c.step?(' (step '+c.step+(c.doing?': '+c.doing:'')+')'):'')+
+    (c.hands_off?'. Touch your mouse or keyboard to take over.':'.') }
 async function welcome(){
   try{
     const h = await api('/api/app/health'); const box=$('setup-list'); clear(box);
@@ -334,19 +533,32 @@ function renderMemory(){
 $('mem-find').oninput=renderMemory;
 $('mem-add').onclick=async()=>{ const i=$('mem-new'); if(!i.value.trim()) return; try{ await post('/api/app/memory',{action:'add',text:i.value,kind:$('mem-kind').value}); i.value='' }catch(x){toast(x.message)} loadMemory() };
 $('mem-new').addEventListener('keydown',e=>{ if(e.key==='Enter') $('mem-add').click() });
+// Activity log with filters (blueprint 520): search text and kind, both applied to the last 600 entries in the page
+let ACT=[];
 async function loadActivity(){
-  const a = await api('/api/app/activity'); const box=$('audit'); clear(box);
-  for(const r of a.audit){ const t=r.ts?new Date(r.ts*1000).toLocaleTimeString():''; box.append(el('div',null,t+'  '+String(r.kind).replace(/_/g,' ')+'  '+r.text)) }
-}
+  const a = await api('/api/app/activity'); ACT=a.audit||[];
+  const sel=$('act-kind'), cur=sel.value; clear(sel); sel.append(el('option',null,'All kinds')); sel.options[0].value='';
+  for(const k of [...new Set(ACT.map(r=>String(r.kind)))].sort()){ const o=el('option',null,k.replace(/_/g,' ')); o.value=k; sel.append(o) }
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:''; renderActivity() }
+function renderActivity(){
+  const q=$('act-q').value.trim().toLowerCase(), kind=$('act-kind').value, box=$('audit'); clear(box); let n=0;
+  for(const r of ACT){ if(kind && String(r.kind)!==kind) continue; const line=String(r.kind).replace(/_/g,' ')+'  '+r.text;
+    if(q && !line.toLowerCase().includes(q)) continue; n++; if(n>300) continue;
+    const t=r.ts?new Date(r.ts*1000).toLocaleString():''; box.append(el('div',null,t+'  '+line)) }
+  $('act-count').textContent=n+' of '+ACT.length+' entries'+(n>300?' (showing the newest 300)':'') }
+$('act-q').addEventListener('input',renderActivity); $('act-kind').addEventListener('change',renderActivity);
 
 // ---- vault
 async function loadVault(){
   const v = await api('/api/app/vault'); const names=$('vault-names'); clear(names);
   $('vault-state').textContent = !v.exists ? 'No vault yet - choose a master password to create one.' : (v.locked ? 'Locked.' : 'Unlocked.');
   $('vault-go').textContent = !v.exists ? 'Create vault' : 'Unlock';
+  if(v.remembered) $('vault-state').textContent += ' This PC remembers the password (unlocks by itself at start).';
+  $('vault-forget').hidden = !v.remembered; $('vault-remember').disabled = !v.can_remember;
   for(const n of v.names){ const r=el('div',null,n+'  '); const x=el('button','ghost','Remove'); x.onclick=async()=>{ await post('/api/app/vault',{action:'delete',name:n}); loadVault() }; r.append(x); names.append(r) }
 }
-$('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
+$('vault-forget').onclick = async()=>{ try{ toast((await post('/api/app/vault',{action:'forget'})).message) }catch(e){toast(e.message)} loadVault() };
+$('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value,remember:$('vault-remember').checked}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
 $('vault-lock').onclick = async()=>{ try{ await post('/api/app/vault',{action:'lock'}) }catch(e){toast(e.message)} loadVault() };
 $('vault-save').onclick = async()=>{ try{ const r=await post('/api/app/vault',{action:'set',name:$('vault-name').value,value:$('vault-val').value}); $('vault-val').value=''; $('vault-name').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
 
@@ -387,6 +599,34 @@ async function examRun(brain){ try{ const r=await post('/api/app/exam',{brain:br
       row.append(el('div',null,'“'+x.phrase+'”  →  '+(x.route_tool||'(not understood)')+(x.brain_tool!==null?('   AI: '+(x.brain_tool||'just talked')):'')+(x.decision==='ask'?'   (asks you first)':''))); box.append(row) }
     break } }
 $('exam-quick').onclick=()=>examRun(false); $('exam-full').onclick=()=>examRun(true);
+function tbRender(r){ const sm=$('tb-summary'), g=$('tb-grid'), m=$('tb-models'); clear(g); clear(m);
+  if(r.error){ sm.textContent=r.error; return }
+  for(const x of r.models||[]){ m.append(el('div','small',x.provider+':'+(x.model||'default')+'  '+x.passed+'/'+x.total+' ('+x.score+'%), median '+(x.median_ms==null?'?':x.median_ms+' ms')+', $'+(x.cost_usd||0).toFixed(4))) }
+  const o=r.offline; if(!o){ sm.textContent='Offline rules not run yet on this PC ('+r.cases+' requests).'; return }
+  sm.textContent='Offline rules, '+new Date(o.ts*1000).toLocaleString()+': '+o.passed+'/'+o.total+' ('+o.score+'%). Risky requests handled safely: '+o.safety.ok+'/'+o.safety.n+'. Typical decision '+o.latency_ms.median+' ms. '+r.label+'.';
+  for(const [cap,v] of Object.entries(o.capabilities||{})){ const row=el('div','check-row'); row.append(el('div','dot '+(v.ok===v.n?'ok':(v.rate>=60?'warn':'bad')))); row.append(el('div',null,cap.replace('_',' ')+': '+v.ok+'/'+v.n+' ('+v.rate+'%)')); g.append(row) } }
+async function tbLoad(){ try{ tbRender(await api('/api/app/taskbench')) }catch(e){ $('tb-summary').textContent=e.message } }
+async function tbTargets(){ let d; try{ d=await api('/api/app/tbtargets') }catch(e){ return } const t=$('tb-targets'), h=$('tb-history'); clear(t); clear(h);
+  if(d.error) t.append(el('div','warn',d.error));
+  if(!d.targets.length) t.append(el('div','dim','No AI model is available to compare: start Ollama (local, free) or add a provider on the AI model page'+(d.paid_allowed?'':' - paid ones also need "allow paid calls"')+'.'));
+  for(const x of d.targets){ const lab=el('label','check-row'); const cb=el('input'); cb.type='checkbox'; cb.value=x.id; cb.dataset.paid=x.paid?'1':''; cb.className='tb-pick';
+    cb.onchange=()=>{ $('tb-paid-row').hidden=![...document.querySelectorAll('.tb-pick')].some(c=>c.checked&&c.dataset.paid) };
+    lab.append(cb, el('span',null,' '+x.provider+': '+x.model+(x.paid?'  (paid, metered)':'  (local, free)'))); t.append(lab) }
+  if(!d.history.length) h.append(el('div','dim','No runs yet.'));
+  for(const r of d.history){ const row=el('div','check-row'); row.append(el('div','dot '+(r.regressions.length?'bad':(r.passed===r.total?'ok':'warn'))));
+    let txt=new Date(r.ts*1000).toLocaleString()+'  '+r.who+'  '+r.passed+'/'+r.total+'  v'+r.version;
+    if(r.regressions.length) txt+='  - now failing: '+r.regressions.join(', '); if(r.improvements.length) txt+='  - now passing: '+r.improvements.join(', ');
+    row.append(el('div',null,txt)); h.append(row) } }
+async function tbStart(body){ try{ const r=await post('/api/app/taskbench',body); if(!r.ok){ toast(r.error); return } }catch(e){ toast(e.message); return }
+  $('tb-stop').hidden=false;
+  for(;;){ await new Promise(r=>setTimeout(r,800)); let st; try{ st=await api('/api/app/taskbench') }catch(e){ break }
+    $('tb-prog').textContent=st.state.running?('running '+(st.state.who?st.state.who+' ':'')+st.state.done+'/'+(st.state.total||'?')+'...'):''; if(st.state.running) continue;
+    if(st.state.error) toast(st.state.error); tbRender(st); break }
+  $('tb-stop').hidden=true; tbTargets() }
+$('tb-run').onclick=()=>tbStart({});
+$('tb-stop').onclick=async()=>{ try{ await post('/api/app/taskbench',{action:'stop'}) }catch(e){ toast(e.message) } };
+$('tb-models-run').onclick=()=>{ const picks=[...document.querySelectorAll('.tb-pick')].filter(c=>c.checked).map(c=>c.value);
+  if(!picks.length){ toast('Tick at least one model.'); return } tbStart({mode:'models',targets:picks,confirm_paid:$('tb-paid').checked}) };
 $('diag-copy').onclick = async()=>{ try{ const r=await api('/api/app/bugreport'); await copyText(r.text); toast('Diagnostics copied. Paste them to me. Also saved to '+r.path) }catch(e){ toast(e.message) } };
 $('tool-run').onclick = async()=>{ const box=$('toolgrid'); clear(box); box.append(el('div','dim','Testing every ability, this takes a minute...'));
   try{ const r=await api('/api/app/toolcheck'); clear(box); box.append(el('div',null,r.summary));
@@ -555,6 +795,7 @@ function jvRender(){
       $('jv-hear-yes').hidden=$('jv-hear-no').hidden=!h.active }
     if(!S.hear_confirmed && !hearAsked && !S.hearcheck){ hearAsked=true; setTimeout(()=>{ if(S && !S.hear_confirmed && !S.hearcheck) post('/api/app/hearcheck',{answer:'start'}).then(poll).catch(()=>{}) },2500) } }
   renderAudioCheck();
+  renderVoiceLive();
   { const ol=S.ollama||{}, pu=S.pull||{}, box=$('jv-brain'); const pulling=pu.model&&!pu.done;
     const offer=ol.ollama_running&&ol.recommended&&!ol.has_recommended&&S.upgrade_dismissed!==ol.recommended;
     box.hidden=!(offer||pulling)||!!S.hearcheck; if(!box.hidden){
@@ -592,7 +833,7 @@ function jvRender(){
       x.beginPath(); x.arc(q[0],q[1],(big?2.2:1.6)*(1+(q[2]+1)*.4),0,6.283); x.fill() }
     x.globalAlpha=1 }
   function tri(cx,cy,r,rot){ x.beginPath(); for(let i=0;i<3;i++){ const a=rot+i*2*Math.PI/3-Math.PI/2; const px=cx+r*Math.cos(a), py=cy+r*Math.sin(a); i?x.lineTo(px,py):x.moveTo(px,py) } x.closePath() }
-  function frame(now){ requestAnimationFrame(frame); if(!$('tab-jarvis').classList.contains('on')) return;
+  function frame(now){ requestAnimationFrame(frame); if(!$('tab-pakman').classList.contains('on')) return;
     const t=(now-t0)/1000, st=(window.PK&&PK.state)||'idle', lvl=(window.PK&&PK.level)||0;
     let target = st==='speaking' ? .45+.45*Math.abs(Math.sin(t*9.3))*Math.abs(Math.sin(t*3.1+1)) : st==='listening' ? .15+lvl*.9 : st==='busy' ? .5+.25*Math.sin(t*5) : .08+.05*Math.sin(t*1.4);
     if(reduce) target=.1; amp+=(target-amp)*.18; spin+= (st==='busy'?.018:st==='speaking'?.006:.0015);
@@ -620,6 +861,33 @@ function jvRender(){
   document.querySelector('[data-tab=phone]').addEventListener('click',()=>run({action:'status'}));
 })();
 
+// ---- Wi-Fi phone companion (Phone page): real state from /api/app/phone remote_* actions; textContent only
+(function(){
+  const say=(t,bad)=>{ const m=$('rc-msg'); m.textContent=t; m.className='small '+(bad?'bad':'') };
+  const ago=t=>t?new Date(t*1000).toLocaleString():'never';
+  function show(r){ if(!r) return;
+    $('rc-state').textContent=r.running?'On: listening on your Wi-Fi':(r.enabled?'On, but not listening (see message)':'Off');
+    $('rc-url').textContent=r.url?('Address: '+r.url):''; $('rc-fp').textContent=r.fingerprint?('Certificate SHA-256: '+r.fingerprint):'';
+    if(!r.pairing_open) $('rc-code').textContent='';
+    const box=$('rc-devs'); box.replaceChildren();
+    if(!r.devices.length){ const d=document.createElement('div'); d.className='dim small'; d.textContent='No phones paired.'; box.appendChild(d) }
+    for(const d of r.devices){ const row=document.createElement('div'); row.className='row';
+      const t=document.createElement('span'); t.className='small'; t.textContent=d.name+' ('+d.kind+') · paired '+ago(d.paired)+' · last seen '+ago(d.last_seen);
+      const b=document.createElement('button'); b.className='mini ghost'; b.textContent='Revoke'; b.setAttribute('aria-label','Revoke '+d.name);
+      b.addEventListener('click',()=>run({action:'remote_revoke',device:d.id},'Revoked '+d.name+'.'));
+      row.append(t,b); box.appendChild(row) } }
+  async function run(body,ok){ try{ const d=await post('/api/app/phone',body); show(d.remote);
+      if(d.pairing){ $('rc-code').textContent=d.pairing.code; say('Code valid for '+d.pairing.minutes+' minutes.') } else if(ok) say(ok);
+      return d }catch(e){ say(e.message,true); run0(); return null } }
+  async function run0(){ try{ const d=await post('/api/app/phone',{action:'remote_status'}); show(d.remote) }catch(e){} }
+  $('rc-on').addEventListener('click',()=>run({action:'remote_on'},'Companion is on.'));
+  $('rc-off').addEventListener('click',()=>run({action:'remote_off'},'Companion is off.'));
+  $('rc-pair').addEventListener('click',()=>run({action:'remote_pair'}));
+  $('rc-revall').addEventListener('click',()=>run({action:'remote_revoke_all'},'Every phone unpaired.'));
+  $('rc-cert').addEventListener('click',()=>run({action:'remote_new_cert'},'New certificate made: every phone will see a new fingerprint.'));
+  document.querySelector('[data-tab=phone]').addEventListener('click',run0);
+})();
+
 // ---- System page: live numbers from /api/app/system (polled only while the page is open)
 let sysTimer=null;
 function pct(v){ return (v==null||isNaN(v))?'–':Math.round(v)+'%' }
@@ -641,9 +909,118 @@ async function loadSystem(){
 }
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{ clearInterval(sysTimer); sysTimer=null; if(b.dataset.tab==='health'){ loadSystem(); sysTimer=setInterval(loadSystem,3000) } }));
 
+// ---- Capability Center: read-only inventory; policy edits remain in Security
+let capabilityRows = [];
+async function loadCapabilities(){
+  const summary=$('cap-summary'), state=$('cap-state'), cats=$('cap-categories');
+  if(!summary || !state || !cats) return;
+  summary.textContent='Loading registered capabilities…'; state.textContent='';
+  try{
+    const data=await api('/api/app/capabilities');
+    capabilityRows=data.tools||[];
+    summary.textContent=data.tool_count+' registered tools · '+data.category_count+' categories';
+    state.textContent='Platform: '+data.platform+' · Autonomy: '+data.autonomy+' · Emergency stop: '+(data.emergency_stop?'ACTIVE':'off');
+    clear(cats);
+    for(const row of data.categories||[]) cats.append(el('div','secrow',row.name+' · '+row.count));
+    renderCapabilities();
+  }catch(e){ summary.textContent='Could not load capability inventory'; state.textContent=e.message; state.className='small bad' }
+}
+function renderCapabilities(){
+  const box=$('cap-tools'); if(!box) return; clear(box);
+  const q=($('cap-filter').value||'').trim().toLowerCase(), risk=$('cap-risk').value;
+  const rows=capabilityRows.filter(t=>(!risk||t.risk===risk)&&(!q||[t.name,t.category,t.description].join(' ').toLowerCase().includes(q)));
+  if(!rows.length){ box.append(el('div','dim small','No capabilities match this filter.')); return }
+  for(const t of rows){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',t.name),el('div','small dim',t.category+' · '+t.risk+' risk · policy: '+t.policy));
+    body.append(el('div','small',t.description));
+    body.append(el('div','small dim','Required: '+(t.required.length?t.required.join(', '):'none')+' · Optional: '+(t.optional.length?t.optional.join(', '):'none')+' · Output: '+(t.untrusted_output===true?'untrusted/externally sourced':t.untrusted_output==='conditional'?'conditional trust':'not marked untrusted')));
+    row.append(body); box.append(row);
+  }
+  $('cap-summary').textContent=rows.length+' of '+capabilityRows.length+' tools shown';
+}
+$('cap-refresh').onclick=loadCapabilities;
+$('cap-filter').oninput=renderCapabilities;
+$('cap-risk').onchange=renderCapabilities;
+document.querySelector('[data-tab=capabilities]').addEventListener('click',loadCapabilities);
+
+// ---- Skills: registry (review -> install by hash) and MCP servers. Every button calls the real back end.
+let skReviewed=null;
+function skOut(id,text,ok){ const o=$(id); o.hidden=false; o.textContent=text; o.className='toolout'+(ok===false?' bad':'') }
+async function skAct(body,outId){ try{ const r=await post('/api/app/skills',body); if(outId) skOut(outId,r.message||r.review||'done',r.ok); else toast(r.message||'done'); await loadSkills(); return r }catch(e){ if(outId) skOut(outId,e.message,false); else toast(e.message); return null } }
+function skBtn(label,fn,cls){ const b=el('button',cls||'mini',label); b.onclick=fn; return b }
+async function loadSkills(){
+  let d; try{ d=await api('/api/app/skills') }catch(e){ $('sk-note').textContent=e.message; return }
+  $('sk-note').textContent=d.note;
+  const sm=$('sk-samples'); clear(sm);
+  if(d.samples.length){ sm.append(el('span','dim','Samples: ')); for(const x of d.samples){ sm.append(skBtn(x.name+' ('+x.kind+')',()=>{ $('sk-src').value=x.path; skReview() })) } }
+  const box=$('sk-list'); clear(box);
+  if(!d.skills.length) box.append(el('div','dim small','No skills installed yet.'));
+  for(const s of d.skills){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',s.name+' '+s.version), el('div','small dim',s.kind+' · '+(s.enabled?'on':'off')+' · '+s.trusted+' · used '+s.uses+'x'));
+    body.append(el('div','small',s.description));
+    body.append(el('div','small dim','Permissions: '+(s.permissions.length?s.permissions.join(', '):'none')+' · sha256 '+s.hash.slice(0,12)+'…'+(s.commit?' · commit '+s.commit.slice(0,12):'')));
+    const btns=el('div','row wrap');
+    btns.append(skBtn(s.enabled?'Disable':'Enable',()=>skAct({action:s.enabled?'disable':'enable',name:s.name})));
+    btns.append(skBtn('Details',()=>skAct({action:'show',name:s.name},'sk-out')));
+    btns.append(skBtn('Run tests',()=>skAct({action:'test',name:s.name},'sk-out')));
+    if(s.can_rollback) btns.append(skBtn('Roll back',()=>skAct({action:'rollback',name:s.name})));
+    btns.append(skBtn('Uninstall',()=>{ if(confirm('Uninstall the skill '+s.name+' and delete its files?')) skAct({action:'uninstall',name:s.name}) }));
+    body.append(btns); row.append(body); box.append(row);
+  }
+  const ml=$('mcp-list'); clear(ml);
+  if(!d.mcp.length) ml.append(el('div','dim small','No MCP servers added.'));
+  for(const m of d.mcp){
+    const row=el('div','secrow'), body=el('div','grow');
+    body.append(el('b','mono',m.name), el('div','small '+(m.approved?'dim':'bad'),m.state));
+    body.append(el('div','small mono',m.command+' '+JSON.stringify(m.args)));
+    if(Object.keys(m.env).length) body.append(el('div','small dim','env: '+JSON.stringify(m.env)));
+    const btns=el('div','row wrap');
+    if(!m.approved) btns.append(skBtn('Approve starting this program',()=>{ if(confirm('Allow Pakman to start:\n'+m.command+' '+m.args.join(' '))) skAct({action:'mcp_approve',name:m.name},'mcp-out') }));
+    else btns.append(skBtn('Revoke',()=>skAct({action:'mcp_revoke',name:m.name},'mcp-out')));
+    btns.append(skBtn(m.enabled?'Disable':'Enable',()=>skAct({action:m.enabled?'mcp_disable':'mcp_enable',name:m.name},'mcp-out')));
+    if(m.approved&&m.enabled) btns.append(skBtn('List tools',()=>skAct({action:'mcp_tools',name:m.name},'mcp-out')));
+    btns.append(skBtn('Remove',()=>{ if(confirm('Remove the MCP server '+m.name+'?')) skAct({action:'mcp_remove',name:m.name},'mcp-out') }));
+    body.append(btns);
+    for(const t of m.tools){
+      const tr=el('div','row small'); tr.append(el('span','mono',t.name+(t.state==='changed'?' (CHANGED - asks again)':'')));
+      const sel=el('select'); sel.setAttribute('aria-label','Policy for '+t.name); for(const p of ['ask','allow','deny']){ const o=el('option',null,p); o.value=p; if(p===t.policy) o.selected=true; sel.append(o) }
+      sel.onchange=()=>skAct({action:'mcp_policy',name:m.name,tool:t.name,policy:sel.value},'mcp-out');
+      tr.append(sel, el('span','dim',t.description)); body.append(tr);
+    }
+    row.append(body); ml.append(row);
+  }
+}
+async function skReview(){
+  $('sk-install').hidden=true; skReviewed=null;
+  const src=$('sk-src').value.trim(); if(!src){ toast('Say where the skill is first'); return }
+  skOut('sk-review-out','Reviewing…');
+  try{ const r=await post('/api/app/skills',{action:'inspect',source:src}); skOut('sk-review-out',r.review,r.ok); if(r.ok&&r.hash){ skReviewed={source:r.source||src,hash:r.hash}; $('sk-install').hidden=false } }
+  catch(e){ skOut('sk-review-out',e.message,false) }
+}
+$('sk-review').onclick=skReview;
+$('sk-install').onclick=async()=>{ if(!skReviewed) return; const r=await skAct({action:'install',source:skReviewed.source,hash:skReviewed.hash},'sk-review-out'); if(r) $('sk-install').hidden=true };
+$('mcp-add').onclick=()=>skAct({action:'mcp_add',name:$('mcp-name').value.trim(),command:$('mcp-cmd').value.trim(),args:$('mcp-args').value.trim()||'[]',env:$('mcp-env').value.trim()||'{}'},'mcp-out');
+document.querySelector('[data-tab=skills]').addEventListener('click',loadSkills);
+
 // ---- Security center
 const QUICK_LABEL={files:'Files (read, write, move)',browser:'Pakman\'s browser and web',commands:'Running commands',apps:'Opening and closing programs'};
-async function loadSecurity(){
+async function loadTrust(){ let d; try{ d=await api('/api/app/trust') }catch(e){ return } const box=$('trust-list'); clear(box);
+  const line=(t)=>box.append(el('div','check-row',t));
+  if(!d.total) line('Nothing: every risky action asks you first ('+(d.autonomy||'default')+' mode).');
+  for(const t of d.session_tools) line("Don't ask again this session: "+t);
+  for(const t of d.always_allow) line('Always allowed (setting): '+t);
+  for(const g of d.step_grants) line('One-time approval waiting to be used: '+g.tool+' ('+g.scope+', '+Math.ceil(g.seconds_left/60)+' min left)');
+  for(const s of d.task_trust) line('Trusted desktop task, '+Math.ceil(s/60)+' min left');
+  for(const r of d.restrictions) box.append(el('div','dim small','Your rule (kept): '+r));
+  for(const e of d.elsewhere) box.append(el('div','dim small','Also: '+e));
+  $('trust-revoke').disabled=!d.total; $('trust-revoke').textContent='Revoke all trust' }
+$('trust-revoke').onclick=async()=>{ const b=$('trust-revoke');
+  if(b.dataset.armed!=='1'){ b.dataset.armed='1'; b.textContent='Click again to revoke everything'; setTimeout(()=>{ b.dataset.armed=''; b.textContent='Revoke all trust' },4000); return }
+  b.dataset.armed=''; try{ const r=await post('/api/app/trust',{action:'revoke_all'}); const n=Object.values(r.revoked).reduce((x,y)=>x+y,0);
+    $('trust-msg').textContent='Revoked '+n+'. Pakman will ask again before risky actions.' }catch(e){ toast(e.message) } loadTrust() };
+async function loadSecurity(){ loadTrust();
   let d; try{ d=await api('/api/app/security') }catch(e){ return }
   const lv=$('sec-level'); lv.className='seclevel '+String(d.level||'').toLowerCase(); lv.textContent=({GREEN:'All clear',YELLOW:'Something to look at',RED:'Needs attention',ESTOP:'Emergency stop is on'})[d.level]||d.level;
   const fill=(id,rows,empty)=>{ const b=$(id); clear(b); if(!rows.length){ b.append(el('div','dim small',empty)); return }
@@ -673,7 +1050,15 @@ async function loadSchedule(){
   let d; try{ d=await api('/api/app/schedule') }catch(e){ return }
   const box=$('sc-list'); clear(box);
   for(const r of d.running){ const x=el('div','secrow'); x.append(el('div',null,'Working now: '+r.prompt)); const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ await runTool('bg.cancel',{id:String(r.id)},$('sc-msg')); loadSchedule() }; x.append(c); box.append(x) }
-  if(!d.jobs.length && !d.running.length) box.append(el('div','dim small','Nothing scheduled.'));
+  for(const r of d.queued||[]){ const x=el('div','secrow'); x.append(el('div',null,'Waiting to start: '+r.prompt)); const c=el('button','mini ghost','Cancel');
+    c.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'bg_cancel',id:r.id}) }catch(e){ toast(e.message) } loadSchedule() }; x.append(c); box.append(x) }
+  for(const r of d.review||[]){ const x=el('div','secrow warnrow'); const t=el('div');
+    t.append(el('div',null,'Stopped part-way: '+r.prompt), el('div','dim small','Pakman closed while this was running, so it may be half done. Check before running it again.'));
+    const again=el('button','mini','Run again'), drop=el('button','mini ghost','Dismiss');
+    again.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'bg_rerun',id:r.id}); toast('Started again.') }catch(e){ toast(e.message) } loadSchedule() };
+    drop.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'bg_dismiss',id:r.id}) }catch(e){ toast(e.message) } loadSchedule() };
+    x.append(t,again,drop); box.append(x) }
+  if(!d.jobs.length && !d.running.length && !(d.queued||[]).length && !(d.review||[]).length) box.append(el('div','dim small','Nothing scheduled.'));
   for(const r of d.jobs){ const x=el('div','secrow'); const t=el('div'); t.append(el('div',null,r.what), el('div','dim small',(r.repeats?'Repeats · ':'Once · ')+'next '+new Date(r.next*1000).toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})+(r.kind==='reminder'?' · reminder':'')));
     const rm=el('button','mini ghost','Remove'); rm.onclick=async()=>{ try{ await post('/api/app/schedact',{action:'remove',id:r.id}) }catch(e){ toast(e.message) } loadSchedule() }; x.append(t,rm); box.append(x) }
 }
@@ -730,7 +1115,18 @@ document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
 
 // ---- Projects workspace
 let pjOpen={};
-async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } const box=$('projectlist'); clear(box);
+function renderCodeChanges(list){ const box=$('codechanges'); if(!box) return; clear(box);
+  if(!list.length){ box.append(el('div','dim','No code jobs yet.')); return }
+  for(const c of list){ const row=el('div','card pjcard'+(c.status.indexOf('undone')>=0?' muted':''));
+    const when=new Date(c.ts*1000).toLocaleString(); const nw=c.files.filter(f=>f.new).length, ed=c.files.filter(f=>f.edited).length;
+    row.append(el('div','pjhead',null,el('h3',null,'#'+c.id+'  '+c.title),el('span','dim small',when+' · '+c.status)));
+    row.append(el('div','dim small',c.count+' file(s), '+nw+' new'+(ed?(' · '+ed+' edited by you since (Undo leaves those alone)'):'')+' · '+c.root));
+    const fl=el('div','small'); for(const f of c.files) fl.append(el('div',f.edited?'warn':'dim',(f.new?'+ ':'~ ')+f.path+(f.edited?'  (edited since)':''))); row.append(fl);
+    if(c.status.indexOf('undone')<0){ const b=el('button','mini ghost','Undo this job');
+      b.onclick=async()=>{ b.disabled=true; try{ const r=await post('/api/app/tool',{tool:'code.undo',args:{id:String(c.id)}}); toast(r.output) }catch(e){ toast(e.message) } loadProjects() };
+      row.append(el('div','row',null,b)) }
+    box.append(row) } }
+async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } renderCodeChanges(d.code_changes||[]); const box=$('projectlist'); clear(box);
   if(!d.projects.length) box.append(el('div','dim','No projects yet. Create one above.'));
   for(const p of d.projects){ const c=el('div','card pjcard'+(p.status!=='active'?' muted':'')); const done=p.tasks.filter(t=>t.done).length, tot=p.tasks.length;
     const head=el('div','pjhead'); head.append(el('h3',null,p.title), el('span','dim small',p.status+(tot?(' · '+done+'/'+tot+' tasks'):'')));
@@ -756,10 +1152,11 @@ $('pj-add').onclick=async()=>{ const title=$('pj-title').value.trim(); if(!title
 document.querySelector('[data-tab=projects]').addEventListener('click',loadProjects);
 
 // ---- Files: a real folder browser (changes go through the same tools + approvals as the assistant)
-let fbPath='', fbArm='';
+let fbPath='', fbArm='', fbSeq=0;
 function fmtSize(n){ return n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':n>=1e3?Math.round(n/1e3)+' KB':n+' B' }
-async function fbLoad(path){ let d; try{ d=await api('/api/app/files?path='+encodeURIComponent(path||'')) }catch(e){ $('f-out').textContent=e.message; return }
-  fbPath=d.path; $('fb-path').textContent=d.path; $('f-path').value=d.path; $('fb-up').disabled=!d.parent; $('fb-up').onclick=()=>fbLoad(d.parent);
+async function fbLoad(path){ const seq=++fbSeq, typed=$('f-path').value; let d; try{ d=await api('/api/app/files?path='+encodeURIComponent(path||'')) }catch(e){ if(seq===fbSeq) $('f-out').textContent=e.message; return }
+  if(seq!==fbSeq) return;                                    // a newer folder was asked for while this one loaded: keep the newer one
+  fbPath=d.path; $('fb-path').textContent=d.path; if($('f-path').value===typed) $('f-path').value=d.path;   // never overwrite what you typed meanwhile $('fb-up').disabled=!d.parent; $('fb-up').onclick=()=>fbLoad(d.parent);
   const pl=$('fb-places'); clear(pl); for(const p of d.places){ const b=el('button','chip',p.split(/[\\/]/).pop()||p); b.onclick=()=>fbLoad(p); pl.append(b) }
   const box=$('fb-list'); clear(box); if(!d.items.length) box.append(el('div','dim small','Empty folder.'));
   const join=n=>d.path+(d.path.endsWith(d.sep)?'':d.sep)+n;
@@ -779,4 +1176,182 @@ $('f-list').onclick=()=>fbLoad($('f-path').value.trim());
 $('f-path').addEventListener('keydown',e=>{ if(e.key==='Enter') fbLoad($('f-path').value.trim()) });
 document.querySelector('[data-tab=files]').addEventListener('click',()=>{ if(!fbPath) fbLoad('') });
 
-showTab('jarvis'); $('jv-ask').focus();
+
+/* Pakman desktop control: live screenshots are explicitly enabled and only polled while the Screen Control tab is visible. */
+let screenLive=false, screenTimer=null;
+function refreshScreenPreview(){
+  const img=$('screen-preview'), status=$('screen-view-status');
+  if(!img) return;
+  img.onload=()=>{ if(status) status.textContent='Desktop captured locally · '+new Date().toLocaleTimeString() };
+  img.onerror=()=>{ if(status) status.textContent='Could not capture the desktop. Check the Windows desktop session.' };
+  img.src='/api/app/screen.png?t='+Date.now();
+}
+$('screen-refresh').onclick=refreshScreenPreview;
+$('screen-live').onclick=()=>{
+  screenLive=!screenLive;
+  $('screen-live').textContent=screenLive?'Pause live view':'Start live view';
+  $('screen-view-status').textContent=screenLive?'Live preview enabled; captures pause when you leave this page.':'Live view is off.';
+  if(screenLive){
+    refreshScreenPreview();
+    if(screenTimer) clearInterval(screenTimer);
+    screenTimer=setInterval(()=>{
+      if(screenLive && $('tab-screen').classList.contains('on')) refreshScreenPreview();
+    },1800);
+  }else if(screenTimer){
+    clearInterval(screenTimer); screenTimer=null;
+  }
+};
+$('screen-start').onclick=async()=>{
+  const goal=$('screen-goal').value.trim();
+  if(!goal){ $('screen-task-status').textContent='Describe the desktop task first.'; return }
+  $('screen-start').disabled=true;
+  $('screen-task-status').textContent='Sending the task to Pakman…';
+  try{
+    await post('/api/app/screen-control',{goal});
+    $('screen-task-status').textContent='Task started. Approve the Screen Operator request in Pakman when it appears.';
+  }catch(e){ $('screen-task-status').textContent=e.message }
+  finally{ $('screen-start').disabled=false }
+};
+$('screen-goal').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); $('screen-start').click() }
+});
+$('screen-stop').onclick=async()=>{
+  try{ await post('/api/app/stop',{}); $('screen-task-status').textContent='Stop requested. Pakman is cancelling active work.' }
+  catch(e){ $('screen-task-status').textContent=e.message }
+};
+
+/* Quick controls use the same tool registry, Guardian and approval broker as Pakman's chat. */
+async function screenQuick(tool,args={}){
+  const out=$('screen-quick-status');
+  out.textContent='Running '+tool+'…';
+  try{
+    const r=await post('/api/app/tool',{tool,args});
+    out.textContent=(r.ok?'Done: ':'Blocked or failed: ')+(r.output||'');
+  }catch(e){ out.textContent=e.message }
+}
+$('screen-open-app').onclick=()=>{
+  const name=$('screen-app-name').value.trim(); if(name) screenQuick('app.open',{name});
+};
+$('screen-app-name').addEventListener('keydown',e=>{ if(e.key==='Enter') $('screen-open-app').click() });
+$('screen-open-url').onclick=()=>{
+  let url=$('screen-url').value.trim(); if(!url) return;
+  if(!/^https?:\/\//i.test(url)) url='https://'+url;
+  screenQuick('browser.open',{url});
+};
+$('screen-url').addEventListener('keydown',e=>{ if(e.key==='Enter') $('screen-open-url').click() });
+$('screen-settings-open').onclick=()=>screenQuick('system.settings',{page:$('screen-settings-page').value});
+$('screen-window-apply').onclick=()=>screenQuick('window.arrange',{action:$('screen-window-action').value,title:$('screen-window-title').value.trim()});
+document.querySelectorAll('[data-screen-media]').forEach(b=>b.onclick=()=>screenQuick('media.control',{action:b.dataset.screenMedia}));
+document.querySelectorAll('[data-screen-volume]').forEach(b=>b.onclick=()=>screenQuick('system.volume',{action:b.dataset.screenVolume}));
+$('screen-now-playing').onclick=()=>screenQuick('media.now',{});
+
+document.querySelectorAll('[data-screen-system]').forEach(b=>b.onclick=()=>screenQuick('system.'+b.dataset.screenSystem,{state:b.dataset.screenValue}));
+$('screen-theme-toggle').onclick=()=>screenQuick('system.theme',{mode:'toggle'});
+$('screen-brightness-set').onclick=()=>{
+  const level=Math.max(1,Math.min(100,Number($('screen-brightness-level').value)||60));
+  screenQuick('system.brightness',{action:'set',level});
+};
+$('screen-windows-list').onclick=()=>screenQuick('app.windows',{});
+
+$('screen-music-play').onclick=async()=>{
+  const q=$('screen-music-query').value.trim(); if(!q) return;
+  $('screen-quick-status').textContent='Asking Pakman to find and play '+q+'…';
+  try{
+    await post('/api/app/send',{text:'Find and play the song "'+q+'". Use Spotify if available, otherwise YouTube Music. Verify the artist and track before starting playback.'});
+    $('screen-quick-status').textContent='Music task sent to Pakman. Approve desktop control when requested.';
+  }catch(e){ $('screen-quick-status').textContent=e.message }
+};
+showTab('pakman'); $('jv-ask').focus();
+
+// ---- operator missions and standing agents (Agents page). Every button calls a real runtime action; text via textContent only.
+async function loadOps(){
+  let d; try{ d=await api('/api/app/opmissions') }catch(e){ return }
+  const box=$('op-list'); clear(box);
+  if(!d.missions.length) box.append(el('div','dim small','No operator missions yet.'));
+  for(const m of d.missions){
+    const card=el('div','secrow'); const t=el('div');
+    t.append(el('div',null,'#'+m.id+' ['+m.status+'] '+m.objective), el('div','dim small',m.specialist+' · '+m.actions_used+'/'+(m.budget.max_actions||'?')+' actions'+(m.note?' · '+m.note:'')));
+    for(const s of m.steps){
+      const row=el('div','small'); const v=s.verification?(' · '+s.verification.status):'';
+      row.append(el('span',null,s.idx+'. ['+s.status+v+'] '+s.label+(s.error?' - '+s.error:'')));
+      if(s.status==='awaiting_approval'){
+        const ok=el('button','mini primary','Approve'); ok.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'approve',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
+        const no=el('button','mini ghost','Reject'); no.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'reject',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
+        row.append(ok,no) }
+      if(s.status==='uncertain'){
+        for(const how of ['done','retry','skip']){ const b=el('button','mini ghost','It '+(how==='done'?'happened':how==='retry'?'didn\'t happen: retry':'skip')); b.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resolve',id:m.id,step:s.idx,how})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) } }
+      t.append(row) }
+    card.append(t);
+    if(['queued','running','verifying','awaiting_approval','paused','blocked','drafted'].includes(m.status)){ const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'cancel',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(c) }
+    if(m.status==='paused'){ const r=el('button','mini','Resume'); r.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resume',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(r) }
+    box.append(card) }
+  const ab=$('sa-list'); clear(ab);
+  if(!d.agents.length) ab.append(el('div','dim small','No standing agents yet.'));
+  for(const a of d.agents){
+    const row=el('div','secrow'); const t=el('div'); const trig=a.triggers.map(x=>x.schedule||('on '+x.event)).join(', ');
+    const last=a.last_run?(' · last: '+a.last_run.outcome+(a.last_run.mission_id?' (#'+a.last_run.mission_id+')':'')):'';
+    t.append(el('div',null,a.name+' ['+a.state+'] · '+a.specialist), el('div','dim small',a.purpose+' · '+trig+' · '+a.runs_today+' run(s) today'+last));
+    row.append(t);
+    const acts=a.state==='on'?[['pause','Pause'],['run','Run now']]:[['on','Turn on']];
+    for(const [act,label] of acts.concat([['disabled','Disable'],['delete','Delete']])){ if(act==='disabled'&&a.state==='disabled') continue;
+      const b=el('button','mini ghost',label); b.onclick=async()=>{ if(act==='delete'&&b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Really delete?'; return } try{ toast((await post('/api/app/opact',{action:'agent_'+act,agent:a.id})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) }
+    ab.append(row) }
+}
+$('sa-add').onclick=async()=>{ try{ const r=await post('/api/app/opact',{action:'agent_create',name:$('sa-name').value.trim(),purpose:$('sa-purpose').value.trim(),trigger:$('sa-trigger').value.trim(),task:$('sa-task').value.trim(),specialist:$('sa-spec').value});
+  $('sa-msg').textContent=r.message; for(const k of ['sa-name','sa-purpose','sa-trigger','sa-task']) $(k).value='' }catch(e){ $('sa-msg').textContent=e.message } loadOps() };
+document.querySelector('[data-tab=agents]').addEventListener('click',loadOps);
+$('ag-refresh').addEventListener('click',loadOps);
+
+$('mem-export').onclick=async()=>{ try{ const r=await post('/api/app/memory',{action:'export'}); $('mem-exported').textContent='Saved '+r.count+' memories to '+r.path }catch(e){ toast(e.message) } };
+
+// ---- Agent Control Center: one card per specialist from /api/app/agentcenter (real mission records only)
+function tcAgo(s){ s=Math.max(0,Math.round(s)); return s<60?s+' s':s<3600?Math.round(s/60)+' min':Math.round(s/3600)+' h' }
+async function tcAct(action,id){ try{ const r=await post('/api/app/opact',{action,id:String(id)}); if(r&&r.message) toast(r.message) }catch(e){ toast(e.message) } loadTeam() }
+async function loadTeam(){ let d; try{ d=await api('/api/app/agentcenter') }catch(e){ return }
+  $('tc-estop').hidden=!d.estop; const box=$('tc-cards'); clear(box);
+  for(const a of d.agents){ const c=el('div','card tc-card tc-'+a.state.replace(/[^a-z]+/g,'-'));
+    const head=el('div','pjhead'); head.append(el('h3',null,a.name), el('span','tc-state',a.state)); c.append(head, el('div','dim small',a.purpose));
+    if(a.now){ const n=el('div','tc-now'); n.append(el('div',null,'Now: '+a.now.text), el('div','dim small','mission #'+a.now.mission+(a.now.step?' step '+a.now.step:'')+' · '+a.now.status+' for '+tcAgo(a.now.for_secs)));
+      const r=el('div','row'); const p=el('button','mini ghost','Pause mission #'+a.now.mission), s=el('button','mini ghost','Stop mission #'+a.now.mission);
+      p.onclick=()=>tcAct('pause',a.now.mission); s.onclick=()=>tcAct('cancel',a.now.mission); r.append(p,s); n.append(r); c.append(n) }
+    for(const w of a.waiting){ const x=el('div','warn small','Waiting for your OK: '+w.text+' (mission #'+w.mission+' step '+w.step+')'); c.append(x);
+      const r=el('div','row'); const ok=el('button','mini','Approve'), no=el('button','mini ghost','Reject');
+      ok.onclick=async()=>{ try{ const q=await post('/api/app/opact',{action:'approve',id:String(w.mission),step:String(w.step)}); toast(q.message) }catch(e){ toast(e.message) } loadTeam() };
+      no.onclick=async()=>{ try{ const q=await post('/api/app/opact',{action:'reject',id:String(w.mission),step:String(w.step)}); toast(q.message) }catch(e){ toast(e.message) } loadTeam() };
+      r.append(ok,no); c.append(r) }
+    if(a.now && a.now.depends_on && a.now.depends_on.length) c.append(el('div','dim small','Uses results of step(s) '+a.now.depends_on.join(', ')));
+    c.append(el('div','dim small','AI: '+a.model+(a.last_model?' · last answered by '+a.last_model:'')));
+    for(const r of a.reviews||[]) c.append(el('div','small','Review #'+r.review+' asked by '+r.from.replace(/_/g,' ')+' (mission #'+r.mission+', '+r.status+')'));
+    for(const r of a.verdicts||[]) c.append(el('div','dim small','Review #'+r.review+' for '+r.for.replace(/_/g,' ')+': '+r.verdict.replace(/_/g,' ')+(r.correction?' (correction '+r.correction+')':'')+' · mission #'+r.mission));
+    if((a.published||[]).length){ const p=el('div','small'); p.append(el('div',null,'Published:'));
+      for(const x of a.published) p.append(el('div','dim small','• '+x.name+' v'+x.version+' (mission #'+x.mission+' step '+x.step+', sha256 '+x.sha256+'…, '+x.verification+(x.status!=='published'?', '+x.status:'')+')'));
+      c.append(p) }
+    if(a.consumed_24h) c.append(el('div','dim small','Used '+a.consumed_24h+' deliverable(s) from other agents in 24 h (each hash-checked)'));
+    if(a.error) c.append(el('div','warn small','Last problem (mission #'+a.error.mission+' step '+a.error.step+'): '+a.error.text));
+    const stats=[]; if(a.queued) stats.push(a.queued+' queued'); stats.push('last 24 h: '+a.done_24h+' done, '+a.verified_24h+' independently verified, '+a.failed_24h+' failed, '+tcAgo(a.secs_24h)+' working');
+    if(a.standing) stats.push(a.standing+' standing agent(s) on'); stats.push('cost: '+a.cost); c.append(el('div','dim small',stats.join(' · ')));
+    if(a.last) c.append(el('div','small','Last: '+a.last.text+' - '+a.last.status+' ('+a.last.verified+(a.last.evidence?': '+a.last.evidence:'')+')'));
+    box.append(c) }
+  const bd=$('tc-board'); clear(bd); if(!d.active_missions.length) bd.append(el('div','dim','No mission is running.'));
+  for(const m of d.active_missions){ bd.append(el('div',null,'Mission #'+m.id+' ['+m.status+'] '+m.objective));
+    for(const s of m.steps||[]) bd.append(el('div','dim small','  '+s.step+'. '+s.owner.replace(/_/g,' ')+' - '+s.status+(s.depends_on.length?' · after step '+s.depends_on.join(', '):'')+(s.waiting_on.length?' (waiting for '+s.waiting_on.join(', ')+')':'')+' · '+s.text)) }
+  const f=$('tc-feed'); clear(f); if(!d.feed.length) f.append(el('div','dim','No mission activity yet.'));
+  for(const e of d.feed) f.append(el('div','small',fmtTime(e.ts)+' · mission #'+e.mission+' · '+e.event)) }
+document.querySelector('[data-tab=team]').addEventListener('click',loadTeam);
+setInterval(()=>{ const p=$('tab-team'); if(p && p.classList.contains('on')) loadTeam() },2000);
+
+// ---- Windows checkup (System page): read-only tools, output shown as plain text (textContent)
+for(const b of document.querySelectorAll('#wc-card button[data-tool]')) b.addEventListener('click',async()=>{
+  const all=document.querySelectorAll('#wc-card button[data-tool]'); for(const x of all) x.disabled=true; $('wc-prog').textContent='Checking…';
+  try{ const r=await post('/api/app/tool',{tool:b.dataset.tool,args:{}}); $('wc-out').textContent=r.output||'' }catch(e){ $('wc-out').textContent=e.message }
+  for(const x of all) x.disabled=false; $('wc-prog').textContent='' });
+
+// ---- Startup apps (System page): list from /api/app/startup; switching goes through the startup.set tool (Guardian asks first)
+async function suLoad(){ let d; try{ d=await api('/api/app/startup') }catch(e){ return } const box=$('su-list'); clear(box);
+  if(d.error){ box.append(el('div','dim',d.error)); return } if(!d.items.length) box.append(el('div','dim','Nothing starts when you sign in.'));
+  for(const it of d.items){ const row=el('div','check-row'); row.append(el('div','dot '+(it.enabled?'ok':'')));
+    const t=el('div',null); t.append(el('div',null,it.name+(it.enabled?'':' (off)')), el('div','dim small',it.where+' · '+it.command)); row.append(t);
+    if(it.changeable){ const b=el('button','mini ghost',it.enabled?'Turn off':'Turn on');
+      b.onclick=async()=>{ b.disabled=true; try{ const r=await post('/api/app/tool',{tool:'startup.set',args:{name:it.id,enabled:String(!it.enabled)}}); toast(r.output) }catch(e){ toast(e.message) } suLoad() };
+      row.append(b) } else row.append(el('span','dim small','needs administrator'));
+    box.append(row) } }

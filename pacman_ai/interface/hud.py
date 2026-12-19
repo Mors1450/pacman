@@ -2,7 +2,7 @@
 
 Security design (it is a web server, so it is treated as hostile territory):
  * binds to 127.0.0.1 only: nothing on your network can connect
- * a random access token (stored in ~/.pacman/hud_token, mode 0600) is required for everything; it is exchanged once via ?token= for
+ * a random access token (stored in hud_token in Pakman's data folder) is required for everything; it is exchanged once via ?token= for
    an HttpOnly SameSite=Strict cookie and then removed from the URL
  * the Host header must be 127.0.0.1/localhost on our port (blocks DNS-rebinding attacks from web pages you visit)
  * strict Content-Security-Policy, no inline scripts, and the page only ever uses textContent, so text from the web or from files
@@ -33,6 +33,9 @@ PAGE = b"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name
 <main>
 <section><h2>System</h2><pre id="sys"></pre></section>
 <section><h2>Needs your OK</h2><div id="approvals"></div></section>
+<section><h2>Desktop operator</h2><pre id="operator"></pre></section>
+<section><h2>Desktop observation</h2><pre id="desktop"></pre></section>
+<section><h2>Proactive assistant</h2><pre id="suggestion"></pre></section>
 <section><h2>Tasks</h2><div id="tasks"></div></section>
 <section><h2>Alerts</h2><div id="alerts"></div></section>
 <section><h2>PC health</h2><pre id="health"></pre></section>
@@ -64,11 +67,14 @@ async function api(path, body){const o=body===undefined?{}:{method:'POST',header
 async function tick(){try{const s=await api('/api/state');
  $('status').textContent='v'+s.version+' | brain: '+s.brain+' | tools: '+s.tools+' | memories: '+s.memories+(s.estop?' | EMERGENCY STOP ACTIVE':'');
  $('status').className=s.estop?'bad':'';$('sys').textContent=s.system;$('health').textContent=s.health;$('missions').textContent=s.missions;
- $('events').textContent=s.events.join('\\n');$('askbox').hidden=!s.actions;
+ $('events').textContent=s.events.join('\\n');$('operator').textContent=s.operator;$('desktop').textContent=s.desktop;$('suggestion').textContent=s.suggestion;$('askbox').hidden=!s.actions;
  rows($('tasks'),s.tasks,(d,t)=>{d.textContent='#'+t.id+' ['+t.status+'] '+t.title;d.className='row '+(t.status==='done'?'ok':t.status==='failed'?'bad':'')});
  rows($('alerts'),s.alerts,(d,a)=>{d.textContent=a});
- rows($('approvals'),s.approvals,(d,a)=>{d.textContent='L'+a.level+' '+a.summary+' ';if(s.actions){for(const [lab,v] of [['Approve',true],['Deny',false]]){
-  const b=document.createElement('button');b.textContent=lab;b.onclick=async()=>{await api('/api/approve',{id:a.id,approve:v});tick()};d.append(b)}}})
+ rows($('approvals'),s.approvals,(d,a)=>{d.textContent='L'+a.level+' '+a.summary+' ';if(s.actions){
+  let remember=null;
+  if(a.tool==='screen.agent'&&a.level===3){const label=document.createElement('label');label.className='dim';remember=document.createElement('input');remember.type='checkbox';remember.style.width='auto';label.append(remember,document.createTextNode(' Trust this exact desktop task for 30 minutes'));d.append(label)}
+  for(const [lab,v] of [['Approve',true],['Deny',false]]){
+   const b=document.createElement('button');b.textContent=lab;b.onclick=async()=>{await api('/api/approve',{id:a.id,approve:v,remember:!!(v&&remember&&remember.checked)});tick()};d.append(b)}}})
 }catch(e){$('status').textContent='disconnected: '+e.message;$('status').className='bad'}}
 $('estop').onclick=async()=>{await api('/api/estop',{});tick()};
 $('askform').onsubmit=async e=>{e.preventDefault();const t=$('ask').value.trim();if(!t)return;$('askout').textContent='working...';
@@ -128,7 +134,7 @@ class HudServer:
         sysl = []
         if s:
             sysl = [f"CPU {s.get('cpu', 0):.0f}%   RAM {s.get('mem_pct', 0):.0f}%   disk {s.get('disk_pct', 0):.0f}%",
-                    f"load {s.get('load', (0, 0, 0))[0]:.2f}   temp {s.get('temp') or '-'}"]
+                    f"load {'n/a' if not s.get('load') else format(s['load'][0], '.2f')}   temp {s.get('temp') or '-'}"]   # Windows has no load average
             if s.get("battery"):
                 sysl.append(f"battery {s['battery']['percent']}% ({s['battery']['status']})")
         r = lambda x, n=200: redact(short(str(x), n))   # noqa: E731
@@ -138,11 +144,53 @@ class HudServer:
             "system": "\n".join(sysl) or "(waiting for first sample)",
             "tasks": [{"id": t.id, "title": r(t.title, 90), "status": t.status} for t in a.board.recent(12)],
             "alerts": [r(x.get("message") or x.get("title") or x, 160) if isinstance(x, dict) else r(x, 160) for x in a.security.alerts(True, 8)],
-            "approvals": [{"id": p.id, "level": p.level, "summary": r(p.summary, 160)} for p in a.broker.pending()],
+            "approvals": [{"id": p.id, "tool": p.tool, "level": p.level, "summary": r(p.summary, 160)} for p in a.broker.pending()],
+            "operator": self._operator_status(),
+            "desktop": self._desktop_context_status(),
+            "suggestion": self._suggestion_status(),
             "health": redact(a.health.report())[:900],
             "missions": redact(a.missions.status_text())[:600],
             "events": [r(f"{time.strftime('%H:%M:%S', time.localtime(e['ts']))} {e.get('kind')}", 80) for e in a.bus.recent(10)],
         }
+
+    def _suggestion_status(self) -> str:
+        if not self.app.cfg.get("autonomy.suggestions", False):
+            return "OFF — no proactive analysis is running."
+        events = self.app.bus.recent(100, ("autonomy_suggestion",))
+        event = events[-1] if events else None
+        if not event:
+            return "ON — local-only context suggestions enabled; waiting for a useful suggestion."
+        return "ON — latest suggestion for " + redact(short(event.get("app", "desktop"), 40)) + ":\n" + redact(short(event.get("suggestion", ""), 220))
+
+    def _desktop_context_status(self) -> str:
+        activity = self.app.activity
+        if not activity.enabled():
+            return "OFF — no foreground-window observation is running."
+        if activity.paused():
+            return "PAUSED — foreground-window observation is temporarily paused."
+        events = self.app.bus.recent(100, ("desktop_context",))
+        event = events[-1] if events else None
+        if not event:
+            return "ON — waiting for the next foreground-window sample."
+        app = "private app" if event.get("app") == "private" else redact(short(event.get("app", ""), 60))
+        title = redact(short(event.get("title", ""), 120))
+        return f"ON — {app}\n{title}\nOnly app/window title metadata; no screenshots, keys or page contents."
+
+    def _operator_status(self) -> str:
+        events = self.app.bus.recent(100, ("screen_session", "screen_step"))
+        session = next((e for e in reversed(events) if e.get("kind") == "screen_session"), None)
+        if not session or not session.get("active"):
+            if session:
+                return f"IDLE — last task {session.get('state', 'stopped')} ({session.get('elapsed', 0):.1f}s)"
+            return "IDLE — no desktop-control session"
+        step = next((e for e in reversed(events) if e.get("kind") == "screen_step" and e.get("ts", 0) >= session.get("ts", 0)), None)
+        lines = ["ACTIVE — Pakman has desktop control", "Task: " + redact(short(session.get("goal", ""), 180))]
+        if step:
+            lines.append(f"Step {step.get('step', '?')}: {short(step.get('action', ''), 40)} — {short(step.get('label', ''), 100)}")
+            lines.append("Window: " + redact(short(step.get("window", ""), 100)))
+            lines.append("Result: " + ("OK" if step.get("ok") else "failed"))
+        lines.append("Emergency Stop remains available above.")
+        return "\n".join(lines)
 
     # ---- http
     def start(self) -> int:
@@ -283,7 +331,7 @@ class HudServer:
                 elif path in ("/api/approve", "/api/ask") and not hud.actions:
                     self._json(403, {"error": "the HUD is read-only. Set hud.allow_actions to true to allow this."})
                 elif path == "/api/approve":
-                    ok = hud.app.broker.resolve(int(body.get("id", -1)), bool(body.get("approve")))
+                    ok = hud.app.broker.resolve(int(body.get("id", -1)), bool(body.get("approve")), bool(body.get("remember", False)))
                     self._json(200, {"ok": bool(ok)})
                 elif path == "/api/ask":
                     prompt = str(body.get("prompt", ""))[:500].strip()

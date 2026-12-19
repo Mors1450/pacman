@@ -173,12 +173,40 @@ class Calendar:
         self.cfg, self.vault, self.db, self.notifier = cfg, vault, db, notifier
         self._cache: tuple[float, list[dict]] | None = None
         db.script("CREATE TABLE IF NOT EXISTS cal_alerted(key TEXT PRIMARY KEY, ts REAL);")
+        # connected Google/Outlook calendars (set by the app): fetch(lo, hi) -> events, active() -> bool. Cached for 10 minutes
+        # over a [yesterday, +8 days] window, so the 2-minute alert job doesn't call the provider every time.
+        self.remote_fetch = None
+        self.remote_active = lambda: False
+        self._rcache: tuple[float, float, float, list[dict]] | None = None
 
     def sources(self) -> list[dict]:
         return list(self.cfg.get("calendar.sources", []) or [])
 
     def configured(self) -> bool:
-        return bool(self.sources())
+        return bool(self.sources()) or self._remote_on()
+
+    def _remote_on(self) -> bool:
+        try:
+            return bool(self.remote_fetch and self.remote_active())
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _remote(self, lo: float, hi: float, refresh: bool) -> list[dict]:
+        if not self._remote_on():
+            return []
+        now = time.time()
+        c = self._rcache
+        if c and not refresh and now - c[0] < 600 and c[1] <= lo and hi <= c[2]:
+            evs = c[3]
+        else:
+            a, b = (min(lo, now - 86400), max(hi, now + 8 * 86400)) if hi - lo <= 9 * 86400 else (lo, hi)
+            try:
+                evs = self.remote_fetch(a, b)
+            except Exception as e:  # noqa: BLE001 - one broken account must not hide the others
+                self.errors = list(self.errors) + [f"connected calendar: {e}"]
+                return []
+            self._rcache = (now, a, b, evs)
+        return [e for e in evs if e["end"] > lo and e["start"] < hi]
 
     def add_source(self, name: str, url_or_path: str) -> str:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,30}", name):
@@ -224,6 +252,7 @@ class Calendar:
         out = []
         for e in self._cache[1]:
             out += expand(e, lo, hi)
+        out += self._remote(lo, hi, refresh)
         return sorted(out, key=lambda e: e["start"])
 
     errors: list[str] = []

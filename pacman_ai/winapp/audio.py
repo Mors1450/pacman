@@ -198,7 +198,11 @@ def _open_input(sd, wanted: str, rate: int):
     devs = list_devices(sd)
     names = {d["index"]: d["name"] for d in devs["inputs"]}
     selected = bool((wanted or "").strip() and wanted.strip().lower() not in ("auto", "default"))
-    for dev in candidates("in", wanted, devs, strict=selected):
+    # An explicitly selected microphone is a privacy/routing choice, not a hint.
+    # Never silently switch to another room/device; automatic recovery is available
+    # when the user chooses "auto" in audio settings.
+    order = candidates("in", wanted, devs, strict=selected)
+    for dev in order:
         info = None
         try:
             info = sd.query_devices(dev, "input")
@@ -213,7 +217,7 @@ def _open_input(sd, wanted: str, rate: int):
             except Exception as e:  # noqa: BLE001
                 _log(f"input {dev!r} at {sr} Hz x{ch} failed: {e}")
     if selected:
-        raise RuntimeError(f"selected microphone '{wanted}' is unavailable or cannot be opened; choose another mic or set it to Automatic")
+        raise RuntimeError(f"selected microphone '{wanted}' is unavailable; choose another microphone or set input device to auto")
     raise RuntimeError("no working microphone found")
 
 

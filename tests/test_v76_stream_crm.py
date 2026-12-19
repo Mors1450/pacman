@@ -477,13 +477,16 @@ class Business(PMCase):
 class BriefingSpeech(PMCase):
     def test_real_briefing_is_spoken_as_text_not_letters(self):
         """Regression: build() returns ONE string; joining its first items character by character spoke 'G o o d ...'."""
-        from pacman_ai.interface import jarvis
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        from pacman_ai.winapp.morning import Morning
         app = self.make_app()
         app.contacts.add("Dana", email="d@example.com")
         app.crm.add("dana", "Site", "1000", "quoted")
         said = []
-        noon = lambda: time.mktime((2026, 12, 10, 9, 0, 0, 0, 0, -1))        # noqa: E731
-        self.assertTrue(jarvis.todays_briefing(app, said.append, now=noon))
+        app.voice = None
+        app._tts = types.SimpleNamespace(speak=lambda t, follow=True: said.append(t), is_busy=lambda: False, shut_up=lambda: None)   # labelled mock speaker
+        Morning(GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None), idle_fn=lambda: 0).brief("start")
         self.assertRegex(said[0], r"Good (morning|afternoon|evening)")
         self.assertNotIn("G o o d", said[0])
         self.assertIn("open deal", said[0])
@@ -516,14 +519,21 @@ class Weekly(PMCase):
         app.cfg.set("digest.weekly", False)
         self.assertFalse(digest.weekly_due(app.cfg, monday + 7 * 86400))
 
-    def test_jarvis_speaks_it_once(self):
-        from pacman_ai.interface import jarvis
+    def test_the_windows_app_speaks_it_once(self):
+        import types
+        from pacman_ai.winapp.gui import GuiApi
+        from pacman_ai.winapp.morning import Morning
         app = self.make_app()
         monday = time.mktime(time.strptime("2026-12-07 09:00", "%Y-%m-%d %H:%M"))
         said = []
-        self.assertTrue(jarvis.weekly_digest(app, said.append, now=lambda: monday))
-        self.assertFalse(jarvis.weekly_digest(app, said.append, now=lambda: monday))
+        app.voice = None
+        app._tts = types.SimpleNamespace(speak=lambda t, follow=True: said.append(t), is_busy=lambda: False, shut_up=lambda: None)   # labelled mock speaker
+        g = GuiApi(app, types.SimpleNamespace(), on_quit=lambda: None)
+        m = Morning(g, idle_fn=lambda: 0)
+        self.assertTrue(m.weekly(monday))
+        self.assertFalse(m.weekly(monday))
         self.assertEqual(len(said), 1)
+        self.assertTrue(any(x["who"] == "pacman" for x in g.transcript))
 
 
 if __name__ == "__main__":

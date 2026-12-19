@@ -26,9 +26,15 @@ def make_app(prompt_vault: bool = True):
     from .app import PacMan
     from .ext.vault import Vault, VaultError
     pw = os.environ.get("PACMAN_VAULT_PASSWORD")
-    if pw is None and paths.file("vault.enc").exists():           # remembered in the desktop keyring (pacman-ai vault-remember): no typing
+    if pw is None and paths.file("vault.enc").exists():           # remembered on this PC with Windows DPAPI (Settings > Vault): no typing
         from .ext import keyring as _kr
         pw = _kr.fetch()
+        if pw is not None:
+            try:
+                Vault().unlock(pw)
+            except VaultError:                                       # the vault password was changed since: forget the stale one, start locked
+                _kr.clear()
+                pw = None
     if pw is None and prompt_vault and paths.file("vault.enc").exists() and sys.stdin is not None and sys.stdin.isatty():
         for attempt in range(3):
             try:
@@ -62,13 +68,6 @@ def daemon_running() -> bool:
 
 
 # ---------------------------------------------------------------------------- commands
-def cmd_dashboard(args):
-    app = make_app()
-    from .interface.dashboard import Dashboard
-    if app.cfg.get("voice.enabled"):
-        app.start_voice()
-    Dashboard(app).run()
-
 
 def cmd_chat(args):
     app = make_app()
@@ -363,6 +362,39 @@ def cmd_bench(args):
     return 0 if s["score"] >= 50 else 1
 
 
+def cmd_taskbench(args):
+    """The task benchmark: 100+ synthetic Windows requests, routing decision only; stored and diffed against the previous run."""
+    from .core import taskbench as tb
+    app = make_app(prompt_vault=False)
+    try:
+        st = tb.Store(app.db)
+        if args.history:
+            for r in st.runs(20):
+                print(f"#{r['id']:<4} {time.strftime('%Y-%m-%d %H:%M', time.localtime(r['ts']))} {r['mode']:7} {r['provider']}:{r['model'] or '-':<24} "
+                      f"{r['passed']}/{r['total']}  v{r['version']}  {r['label']}")
+            return 0
+        try:
+            cases = tb.select(args.domain.split(",") if args.domain else None, args.complexity.split(",") if args.complexity else None)
+        except ValueError as e:
+            print(e)
+            return 2
+        if args.models:
+            out = tb.run_models(app, [p.strip() for p in args.providers.split(",") if p.strip()] or None, cases=cases,
+                                hints=not args.no_hints, label=args.label, store=not args.no_store,
+                                progress=lambda who, i, n, _r: print(f"  {who} {i}/{n}", end="\r", flush=True))
+            print(" " * 60, end="\r")
+            print(tb.render_models(out))
+            for r in out.get("results", []):
+                print("\n" + tb.render(r, misses=10))
+            regressed = any((r.get("diff") or {}).get("regressions") for r in out.get("results", []))
+            return 1 if regressed else 0
+        res = tb.run_offline(app, cases=cases, label=args.label, store=not args.no_store)
+        print(tb.render(res, misses=60))
+        return 1 if (res.get("diff") or {}).get("regressions") else 0
+    finally:
+        app.stop_services()
+
+
 def cmd_hud(args):
     """Serve the local web dashboard on 127.0.0.1 until Ctrl+C."""
     from .interface.hud import HudServer
@@ -384,61 +416,22 @@ def cmd_hud(args):
     return 0
 
 
-def cmd_setup_all(args):
-    """One command: install the tools, voice, AI model, autostart... (asks before changing anything unless --yes)."""
-    from .config import Config
-    from .core import setup_all
-    return setup_all.run(Config(), args_yes=args.yes, check=args.check, skip=args.skip, keyring=args.keyring, vision=args.vision)
-
 
 def cmd_vault_remember(args):
     from .ext import keyring as kr
     if args.forget:
-        print("  " + ("forgotten - the vault will stay locked unless you set it up again" if kr.clear() else "nothing to forget (or no keyring tool)"))
+        print("  " + ("forgotten - the vault will stay locked unless you set it up again" if kr.clear() else "nothing was remembered"))
         return 0
     ok, msg = kr.remember_interactive()
     print(f"  {GREEN if ok else RED}{msg}{OFF}")
     return 0 if ok else 1
 
 
-def cmd_jarvis(args):
-    """The full-screen, hands-free Pakman: green triangle on black, talks and listens, no typing."""
-    from .interface import jarvis
-    from .dev import service
-    if args.stop:
-        print("  " + jarvis.stop_running())
-        return 0
-    if args.autostart or args.no_autostart:
-        for ln in (service.install_jarvis_autostart() if args.autostart else service.remove_jarvis_autostart()):
-            print("  " + ln)
-        return 0
-    app = make_app(prompt_vault=False)
-    cfg_full = args.windowed is False and bool(app.cfg.get("face.fullscreen", True))
-    return jarvis.run(app, open_mic=args.open_mic, screen=not args.no_screen, fullscreen=cfg_full, say=lambda t: print(t, flush=True))
-
 
 def cmd_window(args):
     """The desktop window (chat, mic button, STOP, tray, hotkey)."""
     from .interface.desktop import run_window
     return run_window(make_app())
-
-
-def cmd_shell_hook(args):
-    """Install/uninstall/print the shell hook that lets Pakman see failed commands."""
-    from .computer import termwatch as tw
-    shell = args.shell or tw.detect_shell()
-    try:
-        if args.uninstall:
-            print("  " + tw.uninstall_hook(shell))
-        elif args.install:
-            print("  " + tw.install_hook(shell))
-            print("  It records the command, its exit code and folder (never the output; secrets masked), privately, on this PC.")
-            print("  Ask 'why did that fail' any time. For automatic notices:  pacman-ai config set termwatch.enabled true")
-        else:
-            print(tw.HOOKS[shell])
-    except ValueError as e:
-        print(f"  {RED}{e}{OFF}")
-        return 1
 
 
 def cmd_run(args):
@@ -465,7 +458,6 @@ def cmd_explain(args):
 
 def cmd_voice_enroll(args):
     """Teach Pakman the sound of your voice (six sentences) so it can ignore other voices."""
-    import shutil
     import subprocess
     from .interface.voice import Voice
     from .security.voiceprint import ENROLL_SENTENCES, VoicePrint, capture_pcm
@@ -483,8 +475,9 @@ def cmd_voice_enroll(args):
             return capture_pcm(lambda: p.stdout.read(3200), max_secs)
         finally:
             p.kill()
-    if not (shutil.which("arecord") or shutil.which("parecord")):
-        print(f"  {RED}no way to record audio:{OFF} sudo apt install alsa-utils")
+    ok, why = v.check()
+    if not ok:
+        print(f"  {RED}voice input unavailable:{OFF} {why}")
         return 1
     if args.test:
         if not vp.enrolled():
@@ -547,16 +540,16 @@ def cmd_audit_self(args):
 
 def cmd_voice_tune(args):
     """Calibrate the microphone: measure the room's noise and your voice, then set how loud counts as speech."""
-    import shutil
     import subprocess
     from .config import Config
     from .interface.voice import Voice
     from .interface.voicetune import CHUNK, chunk_peaks, pauses, recommend, silence_secs_for
-    if not (shutil.which("arecord") or shutil.which("parecord")):
-        print(f"  {RED}no way to record audio:{OFF} sudo apt install alsa-utils")
-        return 1
     cfg = Config()
     v = Voice(cfg, lambda t: None)
+    ok, why = v.check()
+    if not ok:
+        print(f"  {RED}voice input unavailable:{OFF} {why}")
+        return 1
 
     def record(secs):
         p = subprocess.Popen(v._recorder(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -616,7 +609,7 @@ def cmd_think(args):
     from .core import models as M
     from .config import Config
     cfg = Config()
-    text = " ".join(args.text) or "research the best linux distros and compare them step by step"
+    text = " ".join(args.text) or "research the best budget laptops for programming and compare them step by step"
     p = analyze(text)
     print(f"\n  Request : {text[:100]}\n  Analysis: {p.summary()}  (score {p.score})")
     if p.reasons:
@@ -688,7 +681,7 @@ def cmd_say(args):
     v = Voice(Config(), lambda t: None)
     print(f"(voice engine: {v.engine()})")
     if v.engine() == "none":
-        sys.exit("no text-to-speech engine: sudo apt install espeak-ng   (or run: pacman-ai voice-setup)")
+        sys.exit("no text-to-speech engine: reinstall Pakman (it ships the Piper voice; Windows SAPI is the fallback)")
     text = " ".join(args.text) or "Good evening. All systems are online."
     from .interface.voice import clean_for_speech, split_sentences
     for sentence in split_sentences(clean_for_speech(text)):
@@ -716,34 +709,22 @@ def cmd_doctor(args):
     print(f"\nPakman v{__version__} - system check\n")
     py = sys.version_info
     (_ok if py >= (3, 10) else _bad)(f"Python {py.major}.{py.minor}.{py.micro}" + ("" if py >= (3, 10) else " (need 3.10+)"))
-    for mod, hint in (("cryptography", "sudo apt install python3-cryptography  (needed for the vault)"),
-                      ("psutil", "optional: sudo apt install python3-psutil"), ("vosk", "optional, for voice: pip install --user vosk"),
-                      ("tkinter", "optional, for the desktop window: sudo apt install python3-tk"),
-                      ("pystray", "optional, tray icon: pip install --user --break-system-packages pystray pillow"),
-                      ("pynput", "optional, global push-to-talk hotkey: pip install --user --break-system-packages pynput")):
+    for mod, hint in (("cryptography", "reinstall Pakman (needed for the vault)"),
+                      ("psutil", "optional: py -m pip install psutil"), ("vosk", "optional, for voice: py -m pip install vosk"),
+                      ("pystray", "optional, tray icon: py -m pip install pystray pillow"),
+                      ("pynput", "optional, global push-to-talk hotkey: py -m pip install pynput")):
         try:
             __import__(mod)
             _ok(f"python module {mod}")
         except ImportError:
             (_bad if mod == "cryptography" else _warn)(f"python module {mod} missing - {hint}")
-    print("\nSystem tools:")
-    tools = [("bwrap", "sandbox isolation", "sudo apt install bubblewrap", True), ("xdotool", "keyboard/mouse control (X11)", "sudo apt install xdotool", False),
-             ("wmctrl", "window list/focus/close", "sudo apt install wmctrl", False), ("scrot", "screenshots (or grim/maim/gnome-screenshot)", "sudo apt install scrot", False),
-             ("xclip", "clipboard (or wl-clipboard)", "sudo apt install xclip", False), ("notify-send", "desktop notifications", "sudo apt install libnotify-bin", False),
-             ("espeak-ng", "spoken replies", "sudo apt install espeak-ng", False), ("arecord", "microphone for voice", "sudo apt install alsa-utils", False),
-             ("tesseract", "OCR fallback for vision", "sudo apt install tesseract-ocr", False), ("clamscan", "deep malware scans", "sudo apt install clamav", False),
-             ("playerctl", "music control", "sudo apt install playerctl", False), ("git", "git integration", "sudo apt install git", False),
-             ("pactl", "volume control", "sudo apt install pulseaudio-utils", False), ("pdftotext", "search inside PDFs", "sudo apt install poppler-utils", False),
-             ("openscad", "export 3D designs to STL", "sudo apt install openscad", False)]
-    for exe, what, hint, important in tools:
-        if shutil.which(exe) or (exe == "scrot" and any(shutil.which(t) for t in ("grim", "maim", "gnome-screenshot", "spectacle"))) \
-                or (exe == "xclip" and shutil.which("wl-copy")):
-            _ok(f"{exe:12} {what}")
-        else:
-            (_bad if important else _warn)(f"{exe:12} {what} - {hint}")
+    print("\nOptional Windows programs:")
+    for exe, what, hint in (("git", "git integration", "winget install Git.Git"), ("node", "running JavaScript in the sandbox", "winget install OpenJS.NodeJS.LTS"),
+                            ("ffmpeg", "screen recording", "winget install Gyan.FFmpeg"), ("tesseract", "OCR fallback for vision", "winget install UB-Mannheim.TesseractOCR"),
+                            ("openscad", "export 3D designs to STL", "winget install OpenSCAD.OpenSCAD")):
+        (_ok if shutil.which(exe) else _warn)(f"{exe:10} {what}" + ("" if shutil.which(exe) else f" - {hint}"))
     from .dev.sandbox import Sandbox
-    sb = Sandbox()
-    (_ok if sb.mode in ("bwrap", "firejail") else _warn)(f"sandbox mode: {sb.describe()}")
+    _warn(f"sandbox: {Sandbox().describe()}")
     print("\nAI brain:")
     from .config import Config
     cfg = Config()
@@ -762,8 +743,7 @@ def cmd_doctor(args):
         _warn("no API key/vault yet - run `pacman-ai setup` to add one (optional if you use Ollama)")
     print("\nPakman home:")
     home = paths.home()
-    mode = oct(home.stat().st_mode & 0o777)
-    (_ok if (home.stat().st_mode & 0o077) == 0 else _bad)(f"{home} permissions {mode}")
+    _ok(f"data folder: {home}")
     from .security.audit import AuditLog
     ok, n, msg = AuditLog().verify()
     (_ok if ok else _bad)(f"audit trail: {msg} ({n} entries)")
@@ -774,7 +754,7 @@ def cmd_doctor(args):
     (_ok if vok else _warn)("voice input ready" if vok else f"voice input not set up: {why}")
     eng = v.engine()
     (_ok if eng == "piper" else _warn)("voice output: natural Piper voice" if eng == "piper" else
-        f"voice output: {eng} (robotic) - run `pacman-ai voice-setup` for a natural voice" if eng != "none" else "voice output: none (sudo apt install espeak-ng)")
+        f"voice output: {eng} (Windows voice) - the natural Piper voice isn't loading: Voice page > Test voice" if eng != "none" else "voice output: none (reinstall Pakman: it ships the Piper voice; Windows SAPI is the fallback)")
     print()
 
 
@@ -963,7 +943,7 @@ def cmd_tools(args):
 def cmd_service(args):
     from .dev import service
     if args.action == "install":
-        lines = service.install(window=args.window, boot=args.boot)
+        lines = service.install()
     elif args.action == "uninstall":
         lines = service.uninstall()
     else:
@@ -1049,10 +1029,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="pacman-ai", description="Pakman v2 - your private Jarvis-style assistant")
     p.add_argument("--version", action="version", version=f"Pakman {__version__}")
     sub = p.add_subparsers(dest="cmd")
-    sv = sub.add_parser("service", help="start Pakman automatically at login (and restart it if it crashes)")
+    sv = sub.add_parser("service", help="start Pakman when you sign in to Windows (the same switch as Settings > Start with Windows)")
     sv.add_argument("action", choices=["install", "uninstall", "status"], nargs="?", default="status")
-    sv.add_argument("--window", action="store_true", help="also open the Pakman window at login")
-    sv.add_argument("--boot", action="store_true", help="start at boot, before you log in (loginctl linger)")
     sv.set_defaults(fn=cmd_service)
     up = sub.add_parser("update", help="install a new Pakman zip safely (tests it first, rolls back if it breaks)")
     up.add_argument("zip", nargs="?")
@@ -1080,7 +1058,6 @@ def build_parser() -> argparse.ArgumentParser:
     se.add_argument("--offline", action="store_true", help="skip the online vulnerability lookup")
     se.add_argument("--all", action="store_true", help="show passing checks too")
     se.set_defaults(fn=cmd_security)
-    sub.add_parser("dashboard", help="live HUD (default)").set_defaults(fn=cmd_dashboard)
     sub.add_parser("chat", help="plain terminal chat").set_defaults(fn=cmd_chat)
     a = sub.add_parser("ask", help="ask one thing and exit")
     a.add_argument("text", nargs="*")
@@ -1133,33 +1110,23 @@ def build_parser() -> argparse.ArgumentParser:
     bn.add_argument("--compare", nargs=2, metavar=("OLD", "NEW"), help="compare two labelled runs")
     bn.add_argument("--label", default="", help="name for this run (default: date and time)")
     bn.set_defaults(fn=cmd_bench)
+    tbp = sub.add_parser("taskbench", help="score routing on 100+ realistic Windows requests (synthetic; nothing is executed) and diff against the last run")
+    tbp.add_argument("--models", action="store_true", help="run the same requests through each available AI model (paid ones only if allowed)")
+    tbp.add_argument("--providers", default="", help="comma list of providers for --models")
+    tbp.add_argument("--domain", default="", help="comma list of domains, e.g. apps,risky,typos")
+    tbp.add_argument("--complexity", default="", help="comma list: simple,multi_step,noisy,contextual,risky")
+    tbp.add_argument("--no-hints", action="store_true", help="--models without the parser's tool hint (measures the model alone)")
+    tbp.add_argument("--no-store", action="store_true", help="don't save this run")
+    tbp.add_argument("--history", action="store_true", help="list stored runs")
+    tbp.add_argument("--label", default="")
+    tbp.set_defaults(fn=cmd_taskbench)
     hd = sub.add_parser("hud", help="open the local web dashboard (127.0.0.1 only, token protected)")
     hd.add_argument("--port", type=int, default=None)
     hd.set_defaults(fn=cmd_hud)
-    sa = sub.add_parser("setup-all", help="one command: install tools, voice, AI model, autostart (asks before changing anything)")
-    sa.add_argument("--yes", action="store_true", help="don't ask, just do it")
-    sa.add_argument("--check", action="store_true", help="only report what's missing; change nothing")
-    sa.add_argument("--skip", action="append", default=[], choices=["tools", "voice", "brain", "daemon", "autostart", "keyring", "integrity"])
-    sa.add_argument("--keyring", action="store_true", help="also remember the vault password in your desktop keyring (no typing at login)")
-    sa.add_argument("--vision", action="store_true", help="also download a small vision model (screen/object understanding)")
-    sa.set_defaults(fn=cmd_setup_all)
     vr = sub.add_parser("vault-remember", help="remember the vault password in your desktop keyring so it unlocks by itself")
     vr.add_argument("--forget", action="store_true", help="remove it from the keyring")
     vr.set_defaults(fn=cmd_vault_remember)
-    jv = sub.add_parser("jarvis", help="the full-screen hands-free Pakman (no typing): talks, listens, shows the green triangle")
-    jv.add_argument("--open-mic", action="store_true", help="no wake word: always listening (use with only-my-voice)")
-    jv.add_argument("--no-screen", action="store_true", help="voice only, don't open the full-screen face")
-    jv.add_argument("--windowed", action="store_true", help="a normal window instead of full screen")
-    jv.add_argument("--autostart", action="store_true", help="open it automatically when you log in")
-    jv.add_argument("--no-autostart", action="store_true", help="stop opening it at login")
-    jv.add_argument("--stop", action="store_true", help="stop a running Pakman")
-    jv.set_defaults(fn=cmd_jarvis)
     sub.add_parser("window", help="desktop window with mic button, STOP button, tray icon and push-to-talk hotkey").set_defaults(fn=cmd_window)
-    sh = sub.add_parser("shell-hook", help="let Pakman see failed commands in your terminal (bash/zsh/fish)")
-    sh.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish"])
-    sh.add_argument("--install", action="store_true", help="add it to your shell startup file")
-    sh.add_argument("--uninstall", action="store_true", help="remove it")
-    sh.set_defaults(fn=cmd_shell_hook)
     ru = sub.add_parser("run", help="run a command and explain it in plain words if it fails")
     ru.add_argument("command", nargs=argparse.REMAINDER)
     ru.set_defaults(fn=cmd_run)
@@ -1238,17 +1205,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     from . import selftest
-    selftest.install_crash_handlers()                 # unexpected crashes are written to ~/.pacman/crash.log
+    selftest.install_crash_handlers()                 # unexpected crashes are written to crash.log in Pakman's data folder
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not getattr(args, "fn", None):
-        from .interface.jarvis import have_display
-        from .config import Config
-        if have_display() and Config().get("ui.default", "face") == "face":
-            args.stop = args.autostart = args.no_autostart = args.open_mic = args.no_screen = args.windowed = False
-            args.fn = cmd_jarvis                          # just run it: full-screen, hands-free
-        else:
-            args.fn = cmd_dashboard if (sys.stdin.isatty() and sys.stdout.isatty()) else cmd_chat
+    if not getattr(args, "fn", None):                   # no command: open the Windows app, the same as double-clicking Pakman.exe
+        from .winapp.launcher import main as app_main
+        return app_main([]) or 0
     try:
         return args.fn(args) or 0
     except KeyboardInterrupt:

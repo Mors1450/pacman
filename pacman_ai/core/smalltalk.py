@@ -31,6 +31,7 @@ JOKE = _rx(r"(?:tell me (?:a|another|one more) joke|(?:got|know) any jokes|make 
 CAN = _rx(r"(?:what can you do|what do you do|how can you help(?: me)?|what are your (?:abilities|skills|features|capabilities)|help me|help|what can i ask you|what can i say|show me what you can do)")
 SORRY = _rx(r"(?:sorry|my bad|my mistake|apologies|oops)")
 WELCOME = _rx(r"(?:you(?:'re| are) welcome|no problem|no worries|anytime|don'?t mention it)")
+DONE = _rx(r"(?:that'?s (?:all|it|everything)(?: for now)?|that is all|nothing else|no(?:pe)?,? (?:thanks|thank you|that'?s all|i'?m good)|i'?m (?:all )?(?:good|set|done)(?: for now)?|we'?re done|all done)")
 
 JOKES = [
     "I'd tell you a UDP joke, but you might not get it.",
@@ -49,15 +50,16 @@ JOKES = [
 
 
 class SmallTalk:
-    def __init__(self, cfg):
+    def __init__(self, cfg, registry=None):
         self.cfg = cfg
+        self.registry = registry
         self.rng = random.Random()
         self._last: dict[str, int] = {}
         self._jokes: list[int] = []
 
     # ---- helpers
     def _address(self) -> str:
-        return str(self.cfg.get("persona.address") or "sir")
+        return str(self.cfg.get("persona.address") or "")
 
     def _pick(self, key: str, options: list[str]) -> str:
         """A different one each time (never the same twice in a row)."""
@@ -95,49 +97,62 @@ class SmallTalk:
         t = (text or "").strip()
         if not t or len(t) > 60 or not self.cfg.get("brain.smalltalk", True):
             return None
-        a, casual, brief = self._address(), self._formal() <= 2, self._brief()
+        address = self._address()
+        suffix = f", {address}" if address else ""
+        casual, brief = self._formal() <= 4, self._brief()
         m = TIMED.match(t)
         if m:
             part = m.group(1).lower()
-            if part == "night":
-                return None                                      # "good night" gives tomorrow's rundown (briefing.night on the instant path)
-            if part == "morning":
-                return None                                      # "good morning" means "give me my briefing" (handled by the instant command path)
-            return f"Good {part}, {a}." if brief else f"Good {part}, {a}. What can I do for you?"
+            if part in ("night", "morning"):
+                return None                                      # briefing intent is handled by the instant command path
+            return f"Good {part}{suffix}." if brief else f"Good {part}{suffix}. What can I do?"
+
         if GREET.match(t):
             dp = self._daypart(now)
+            hello = "Hey" if casual else "Hello"
             if brief:
-                return self._pick("g1", [f"{'Hey' if casual else 'Hello'}, {a}.", f"At your service, {a}."])
+                return self._pick("g1", [f"{hello}{suffix}.", f"Ready when you are{suffix}."])
             return self._pick("greet", [
-                f"{'Hey' if casual else 'Hello'}, {a}. What do you need?",
-                f"At your service, {a}.",
-                f"{'Hey there' if casual else 'Hello'}, {a}. Good {dp}. What can I do?",
-                f"Here, {a}. What's the plan?",
+                f"{hello}{suffix}. What are we doing?",
+                f"Hey. What can I help with?",
+                f"Ready when you are{suffix}.",
+                f"Hello. Good {dp}. What's on your mind?",
             ])
+
         if HOWARE.match(t):
-            return self._pick("how", [f"Fully operational, {a}. What do you need?", f"All systems normal, {a}. And you?",
-                                      f"Running smoothly, {a}. What can I do for you?"] if not brief else [f"Fully operational, {a}.", f"All good, {a}."])
+            return self._pick("how", [
+                "All systems running smoothly. What's up?",
+                "Running smoothly. What can I do?",
+                "All good here. How are you?",
+            ] if not brief else ["All systems running smoothly.", "All good here."])
+
         if THANKS.match(t):
-            return self._pick("thx", [f"My pleasure, {a}.", f"Anytime, {a}.", "Happy to help.", f"Of course, {a}."] if not casual else ["No problem.", "Anytime.", "Happy to help.", "You got it."])
+            return self._pick("thx", ["Anytime.", "No problem.", "Glad it helped.", "You got it."])
         if PRAISE.match(t):
-            return self._pick("praise", [f"Glad to be of use, {a}.", "Thank you. Always a pleasure.", f"Thank you, {a}. What's next?"])
+            return self._pick("praise", ["Good. What's next?", "Nice. What's next?", "Glad that worked."])
+        if DONE.match(t):
+            return self._pick("done", ["Okay. I'm here if you need me.", "Alright.", f"Sounds good{suffix}."])
         if WELCOME.match(t):
-            return self._pick("wel", ["Good.", f"Right, {a}.", "Understood."])
+            return self._pick("wel", ["No problem.", "Right.", "Anytime."])
         if SORRY.match(t):
-            return self._pick("sorry", [f"No need to apologise, {a}.", "Not a problem at all.", f"Quite all right, {a}."])
+            return self._pick("sorry", ["No worries.", "It's fine. What happened?", "No problem."])
         if BYE.match(t):
-            return self._pick("bye", [f"Goodbye, {a}. I'll be here.", f"Until later, {a}.", "See you soon."])
+            return self._pick("bye", ["See you later.", f"Until next time{suffix}.", "Later."])
         if NIGHT.match(t) and not re.search(r"going to|gonna|off to|good ?night", t, re.I):
-            return self._pick("night2", [f"Good night, {a}.", f"Sleep well, {a}. I'll keep an eye on things."])
+            return self._pick("night2", ["Good night.", "Sleep well."])
         if WHO.match(t):
             name = self.cfg.get("name", "Pakman")
-            return f"I'm {name}, {a} - your personal assistant. I run on this machine and can operate it for you: apps, files, music, messages, reminders, research and more."
+            return (f"I'm {name}, your personal assistant on this PC. I can work with your apps, files, "
+                    "browser, music, research, code and multi-step tasks.")
         if THERE.match(t):
-            return self._pick("there", [f"Right here, {a}.", f"Listening, {a}.", f"Loud and clear, {a}."])
+            return self._pick("there", ["I'm here and listening.", "I'm here. Audio's coming through.", "Ready."])
         if JOKE.match(t):
             return self._joke()
         if CAN.match(t):
-            from .abilities import HIGHLIGHTS
-            return (f"Plenty, {a}. Just say it in your own words:\n" + "\n".join(f"- **{k}**: {v}" for k, v in HIGHLIGHTS)
-                    + "\nSay \"list every ability\" to see all of them.")
+            if self.registry is not None:
+                from .abilities import highlights
+                return highlights(self.registry)
+            return ("I can answer questions and help plan tasks. The actions I can actually perform depend on "
+                    "which tools, models and integrations are installed; ask me about a specific task and I'll "
+                    "tell you honestly whether I can do it.")
         return None

@@ -1,7 +1,7 @@
 """Real browser control for Pakman: drives Microsoft Edge (or Chrome/Chromium) through the DevTools protocol.
 
 No extra packages: it starts the browser that is already on every Windows PC with a private Pakman profile
-(%USERPROFILE%\\.pacman\\profiles\\agent - never your own logged-in profile) and talks to it over a local websocket.
+(%APPDATA%\\PacMan\\profiles\\agent - never your own logged-in profile; sign in there once and it stays signed in) and talks to it over a local websocket.
 
 What it can do: open a page, read its text, list the links and controls on it (numbered), click, type, press Enter,
 go back, take a screenshot. What it will NOT do:
@@ -34,6 +34,28 @@ CONSEQUENTIAL = re.compile(r"\b(submit|buy|purchase|order|pay|checkout|check out
                            r"confirm|sign ?up|register|subscribe|transfer|donate|apply|book|reserve|unsubscribe|log ?out|"
                            r"accept|agree|save changes|update account|close account)\b", re.I)
 SENSITIVE_INPUT = re.compile(r"password|passwd|card|cvv|cvc|ssn|social security|iban|routing|account number|pin\b|otp|one-time", re.I)
+SIGN_IN_URL = re.compile(r"accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com|\.okta\.com|clever\.com/oauth|/(?:sso|saml|oauth2?|login|signin|sign-in|auth)(?:[/?#.]|$)")
+SYNONYMS = {"homework": "assignments assignment classwork coursework todo upcoming due missing", "assignments": "homework classwork todo upcoming due",
+            "grades": "grade marks report card gradebook scores", "orders": "order history purchases your orders", "messages": "inbox message chat dms",
+            "schedule": "calendar timetable agenda", "settings": "account preferences profile", "scores": "score results standings",
+            "deals": "offers sale discounts", "news": "latest headlines"}
+_STOP = {"the", "my", "a", "an", "of", "on", "for", "to", "and", "me", "what", "is", "are", "page", "find", "check", "show", "go"}
+
+
+def _stem(w: str) -> str:
+    return w[:-1] if len(w) > 3 and w.endswith("s") else w
+
+
+def _plain(text: str) -> set[str]:
+    t = str(text).lower().replace("to-do", "todo").replace("to do list", "todo")
+    return {_stem(w) for w in re.findall(r"[a-z0-9]+", t) if w not in _STOP and len(w) > 1}
+
+
+def _terms(text: str) -> list[set[str]]:
+    """One set per word you said: the word plus its everyday synonyms."""
+    return [{w} | _plain(SYNONYMS.get(w, "")) | {_stem(w)} for w in re.findall(r"[a-z0-9]+", str(text).lower()) if w not in _STOP and len(w) > 1]
+
+
 CAPTCHA = re.compile(r"captcha|i'?m not a robot|verify you are human|are you a robot", re.I)
 
 
@@ -115,12 +137,11 @@ def find_browser() -> str | None:
     env = os.environ.get("PACMAN_BROWSER", "")
     if env and os.path.isfile(env):
         return env
-    if sys.platform == "win32":
-        for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
-            for rel in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
-                if base and os.path.isfile(os.path.join(base, rel)):
-                    return os.path.join(base, rel)
-    for n in ("microsoft-edge", "google-chrome", "chromium", "chromium-browser", "chrome"):
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+        for rel in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe"):
+            if base and os.path.isfile(os.path.join(base, rel)):
+                return os.path.join(base, rel)
+    for n in ("msedge", "chrome"):
         p = shutil.which(n)
         if p:
             return p
@@ -129,6 +150,7 @@ def find_browser() -> str | None:
 
 class Session:
     """One Pakman-controlled browser window. Thread-safe enough for one tool call at a time (the registry serialises)."""
+    EXTRA_ARGS: list = []                       # extra start flags (tests only)
 
     def __init__(self, headless: bool = False, profile: str = "agent", allow_private: bool = False, exe: str | None = None):
         self.headless, self.profile, self.allow_private, self.exe = headless, profile, allow_private, exe
@@ -137,6 +159,8 @@ class Session:
         self._id = 0
         self.elements: list[dict] = []          # last numbered list of controls/links on the page
         self.url = ""
+        self.port = 0
+        self.target = ""                        # DevTools id of the tab Pakman is driving
 
     # ---- lifecycle
     def _start(self) -> None:
@@ -157,8 +181,7 @@ class Session:
                 "--no-default-browser-check", "--disable-extensions", "--window-size=1280,900", "about:blank"]
         if self.headless:
             args.insert(1, "--headless=new")
-        if sys.platform != "win32" and hasattr(os, "geteuid") and os.geteuid() == 0:
-            args.insert(1, "--no-sandbox")                     # Linux test containers run as root
+        args[1:1] = self.EXTRA_ARGS
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if self.headless else 0
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
         deadline = time.time() + 20
@@ -178,9 +201,96 @@ class Session:
         page = next((p for p in pages if p.get("type") == "page"), None)
         if not page:
             page = json.loads(urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/json/new?about:blank", method="PUT"), timeout=5).read())
+        self.port = port
+        self._attach(page)
+
+    def _attach(self, page: dict) -> None:
+        if self.ws:
+            self.ws.close()
         self.ws = _WS(page["webSocketDebuggerUrl"])
+        self.target = str(page.get("id") or "")
+        self.elements = []
         self.cmd("Page.enable")
         self.cmd("Runtime.enable")
+
+    # ---- tabs (blueprint 133): only the tabs of Pakman's own browser window, never your normal browser
+    def _http(self, path: str, method: str = "GET"):
+        if not self.alive() or not self.port:
+            raise BrowserError("Pakman's browser isn't open; say 'open <website>' first")
+        req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", method=method)
+        body = urllib.request.urlopen(req, timeout=5).read()
+        try:
+            return json.loads(body)
+        except ValueError:
+            return body.decode("utf-8", "replace")
+
+    def _pages(self) -> list[dict]:
+        """Tabs in a STABLE order (the browser lists most-recently-used first, which would renumber them after every switch)."""
+        pages = [p for p in self._http("/json/list") if p.get("type") == "page"]
+        order = getattr(self, "_order", [])
+        for p in reversed(pages):                       # oldest first the first time we see them
+            if p.get("id") not in order:
+                order.append(p.get("id"))
+        self._order = [i for i in order if any(p.get("id") == i for p in pages)]
+        return sorted(pages, key=lambda p: self._order.index(p.get("id")))
+
+    def tabs(self) -> str:
+        pages = self._pages()
+        if not pages:
+            return "Pakman's browser has no tabs open."
+        out = []
+        for i, p in enumerate(pages, 1):
+            title = " ".join(str(p.get("title") or "").split())[:80] or "(no title)"
+            out.append(f"[{i}] {title} - {str(p.get('url') or '')[:120]}" + ("   <- Pakman is here" if p.get("id") == self.target else ""))
+        return "Tabs in Pakman's browser:\n" + "\n".join(out)
+
+    def _pick(self, which) -> dict:
+        pages = self._pages()
+        w = str(which or "").strip().lower()
+        if w.isdigit() and 1 <= int(w) <= len(pages):
+            return pages[int(w) - 1]
+        hits = [p for p in pages if w and (w in str(p.get("title", "")).lower() or w in str(p.get("url", "")).lower())]
+        if len(hits) == 1:
+            return hits[0]
+        raise BrowserError(f"{'several tabs match' if hits else 'no tab matches'} '{which}'. Say 'list the tabs' and use its number.")
+
+    def switch_tab(self, which) -> str:
+        p = self._pick(which)
+        self._http(f"/json/activate/{p['id']}")
+        self._attach(p)
+        self.url = str(self.js("location.href", 5) or p.get("url") or "")
+        return f"Switched to tab: {' '.join(str(p.get('title') or '').split())[:80] or self.url} (checked: now reading {self.url[:120]})"
+
+    def new_tab(self, url: str) -> str:
+        if not re.match(r"^[a-z][a-z0-9+.-]*://", url, re.I):
+            url = "https://" + url
+        web.check_url(url, allow_private=self.allow_private)
+        if not self.alive():
+            self.ws = None
+            self._start()
+            return self.go(url)
+        p = self._http("/json/new?about:blank", "PUT")
+        self._attach(p)
+        return self.go(url)
+
+    def close_tab(self, which) -> str:
+        p = self._pick(which)
+        if len(self._pages()) <= 1:
+            return self.close()
+        was_current = p.get("id") == self.target
+        self._http(f"/json/close/{p['id']}")
+        if was_current:
+            end = time.time() + 3
+            rest = []
+            while time.time() < end:
+                rest = [q for q in self._pages() if q.get("id") != p.get("id")]
+                if rest:
+                    break
+                time.sleep(0.1)
+            self._attach(rest[0])
+            self.url = str(self.js("location.href", 5) or "")
+        left = len([q for q in self._pages() if q.get("id") != p.get("id")])
+        return f"Closed the tab '{' '.join(str(p.get('title') or '').split())[:60]}'; {left} left."
 
     def close(self) -> str:
         if self.ws:
@@ -195,7 +305,7 @@ class Session:
                 self.proc.wait(3)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-        self.proc, self.elements, self.url = None, [], ""
+        self.proc, self.elements, self.url, self.port, self.target = None, [], "", 0, ""
         return "closed the Pakman browser"
 
     def alive(self) -> bool:
@@ -423,6 +533,108 @@ class Session:
             if res:
                 return res[:n]
         return []
+
+    # ---- scrolling, reading a whole page, links by name, sign-in pages
+    def scroll(self, direction: str = "down", amount: float = 0.85) -> str:
+        """Scroll the page you can see. direction: down | up | top | bottom; amount = fraction of a screen."""
+        self._need_page()
+        d = str(direction or "down").lower().strip()
+        if d not in ("down", "up", "top", "bottom"):
+            raise BrowserError("scroll down, up, to the top or to the bottom")
+        amt = max(0.1, min(float(amount or 0.85), 5.0))
+        expr = {"top": "window.scrollTo({top: 0, behavior: 'smooth'})", "bottom": "window.scrollTo({top: document.documentElement.scrollHeight, behavior: 'smooth'})",
+                "down": f"window.scrollBy({{top: innerHeight * {amt}, behavior: 'smooth'}})", "up": f"window.scrollBy({{top: -innerHeight * {amt}, behavior: 'smooth'}})"}[d]
+        self.js(expr)
+        self._settle()
+        return f"scrolled {d} ({self._where()})"
+
+    def _settle(self, timeout: float = 3.0) -> None:
+        """Wait until a smooth scroll has stopped moving (no fixed sleeps)."""
+        start = last = self.js("scrollY")
+        moved, t0, end = False, time.time(), time.time() + timeout
+        while time.time() < end:
+            time.sleep(0.1)
+            y = self.js("scrollY")
+            moved = moved or y != start
+            if moved and y == last:
+                return
+            if not moved and time.time() - t0 > 0.6:                # nothing to scroll (already there)
+                return
+            last = y
+
+    def _where(self) -> str:
+        p = self.js("(() => { const h = document.documentElement.scrollHeight - innerHeight; return h <= 0 ? 100 : Math.round(scrollY / h * 100) })()")
+        return "the whole page fits on screen" if p == 100 and self.js("document.documentElement.scrollHeight <= innerHeight + 2") else f"{int(p or 0)}% down the page"
+
+    def read_all(self, max_chars: int = 12000, pause: float = 0.6, max_steps: int = 25) -> str:
+        """Scroll from the top to the bottom where you can see it, reading as it goes (pages that load more as you scroll are covered)."""
+        self._need_page()
+        self.js("window.scrollTo({top: 0})")
+        seen, lines = set(), []
+        for _ in range(max(1, max_steps)):
+            for ln in (self.js("document.body ? document.body.innerText : ''") or "").splitlines():
+                ln = ln.strip()
+                if ln and ln not in seen:
+                    seen.add(ln)
+                    lines.append(ln)
+            if self.js("Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 4"):
+                break
+            self.js("window.scrollBy({top: innerHeight * 0.85, behavior: 'smooth'})")
+            self._settle()
+            time.sleep(pause)                               # a moment for pages that load more when you reach the end
+        return "\n".join(lines)[:max_chars]
+
+    def best_link(self, what: str) -> dict | None:
+        """The link/tab on this page whose words best match `what` (with a few everyday synonyms)."""
+        terms = _terms(what)
+        if not terms:
+            return None
+        self.scan()
+        best, score = None, 0.0
+        for e in self.elements:
+            if e["tag"] not in ("a", "button"):
+                continue
+            if self.is_consequential(e["n"]) or self.is_sensitive(e):
+                continue
+            label = _plain(e["label"] + " " + e["href"].rsplit("/", 1)[-1].replace("-", " "))
+            if not label:
+                continue
+            sc = sum(1 for t in terms if t & label) / len(terms) + 0.01 * (e["tag"] == "a")
+            if sc > score:
+                best, score = e, sc
+        return best if score >= 0.34 else None
+
+    def open_link(self, what: str) -> str:
+        """Click the link or tab called something like `what` (never buttons that submit, buy, send or delete)."""
+        self._need_page()
+        e = self.best_link(what)
+        if e is None:
+            raise BrowserError(f"I don't see a link for '{what}' on this page")
+        self.click(e["n"])
+        return f"opened '{e['label'] or e['href']}' ({self.url})"
+
+    def needs_sign_in(self) -> bool:
+        info = self.js("({u: location.href, pw: [...document.querySelectorAll('input[type=password]')].some(e => e.offsetParent !== null)})") or {}
+        u = str(info.get("u", "")).lower()
+        return bool(info.get("pw")) or bool(SIGN_IN_URL.search(u))
+
+    def wait_for_sign_in(self, timeout: float = 180, say=None, poll: float = 2.0) -> bool:
+        """If this is a sign-in page, wait (up to `timeout`) for YOU to sign in in the Pakman window. Never types passwords."""
+        if not self.needs_sign_in():
+            return True
+        if say:
+            say("Please sign in in the Pakman browser window. I'll carry on once you're in. I never type your password.")
+        end = time.time() + timeout
+        while time.time() < end:
+            time.sleep(poll)
+            try:
+                if not self.needs_sign_in():
+                    self._wait_loaded()
+                    self.scan()
+                    return True
+            except BrowserError:
+                pass
+        return False
 
     def _need_page(self) -> None:
         if not self.alive() or not self.url:

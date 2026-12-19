@@ -419,15 +419,13 @@ class Wiring(PMCase):
         self.assertTrue(any(j["kind"] == "lectures" for j in app.scheduler.list()))
         app._on_lectures_job({})
 
-    def test_start_via_phrase_fails_gracefully_without_a_microphone(self):
-        import shutil
-        if shutil.which("arecord") or shutil.which("parecord"):
-            self.skipTest("this machine has a recorder")
+    def test_start_via_phrase_fails_gracefully_when_the_recorder_cannot_start(self):
         app = self.make_app()
-        if __import__("os").name == "nt":
-            self.skipTest("Windows records with Pakman's own helper (test_v87_audio_check.LectureWav)")
+        app.lectures.recorder = lambda path, secs: ["pacman-no-such-recorder.exe"]          # labelled fake: a recorder that can't start
         r = app.ask("record this lecture", approver=AlwaysYes())
-        self.assertIn("alsa-utils", r.answer)
+        self.assertNotIn("Traceback", r.answer)
+        self.assertNotIn("apt", r.answer)                                                   # never a Linux package hint
+        self.assertIsNone(app.lectures.current())
 
     def test_phrases(self):
         self.assertEqual(offline.intent("record this lecture")["tool"], "lecture.start")

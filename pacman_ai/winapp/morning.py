@@ -75,6 +75,23 @@ class Morning:
         self.app.audit.log("morning_briefing", why=why)
         return shown
 
+    def weekly(self, now: float | None = None) -> bool:
+        """The week in review, once on the chosen weekday (default Monday). digest.weekly = false turns it off."""
+        now = time.time() if now is None else now
+        from ..core import digest
+        if not digest.weekly_due(self.app.cfg, now):
+            return False
+        digest.mark_weekly(self.app.cfg, now)                    # first: never twice, even if speaking fails
+        spoken, full = digest.weekly(self.app, now)
+        self.gui.add("pacman", full or spoken)
+        if self.app.cfg.get("voice.speak_replies", True):
+            try:
+                self.app.mouth().speak(spoken, follow=True)
+            except Exception as e:  # noqa: BLE001
+                self.app.audit.log("speak_error", error=str(e)[:150])
+        self.app.audit.log("weekly_digest")
+        return True
+
     def tick(self, now: float | None = None) -> bool:
         now = time.time() if now is None else now
         try:
@@ -102,5 +119,6 @@ class Morning:
         while not self._stop.wait(20):
             try:
                 self.tick()
+                self.weekly()
             except Exception as e:  # noqa: BLE001
                 self.app.audit.log("briefing_error", error=str(e)[:150])

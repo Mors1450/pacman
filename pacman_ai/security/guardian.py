@@ -44,7 +44,7 @@ _OFFENSIVE = {
     "ettercap", "mitmproxy", "crackmapexec", "netexec", "enum4linux", "wpscan", "medusa", "patator", "hping3",
     "arpspoof", "macchanger", "reaver", "bully", "beef-xss", "setoolkit", "evil-winrm", "impacket-secretsdump",
 }
-_PKG = {"apt", "apt-get", "aptitude", "snap", "flatpak", "gem", "cargo", "pipx", "npm", "yarn", "pnpm", "go",
+_PKG = {"winget", "choco", "scoop", "msiexec", "apt", "apt-get", "aptitude", "snap", "flatpak", "gem", "cargo", "pipx", "npm", "yarn", "pnpm", "go",
         "pip", "pip3", "conda", "brew"}
 _PKG_VERBS = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upgrade", "uninstall", "autoremove",
               "update", "add", "-u", "--upgrade"}

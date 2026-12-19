@@ -13,8 +13,21 @@ import time
 
 
 class Verifier:
-    def __init__(self, sleep=time.sleep, run=subprocess.run, which=shutil.which):
+    def __init__(self, sleep=time.sleep, run=subprocess.run, which=shutil.which, sessions=None):
         self.sleep, self.run, self.which = sleep, run, which
+        if sessions is None:
+            def sessions():
+                from ..winapp import desktop_win
+                return desktop_win.media_sessions()
+        self.sessions = sessions
+
+        def titles():
+            try:
+                from ..winapp import desktop_win
+                return [t for _h, t in desktop_win._windows()]
+            except Exception:  # noqa: BLE001
+                return []
+        self.titles = titles
         self.checks = {
             "fs.write": self._file_written, "fs.append": self._file_written, "fs.delete": self._file_gone,
             "app.open": self._app_running, "media.control": self._media, "fs.mkdir": self._dir_made,
@@ -69,29 +82,34 @@ class Verifier:
         return None if not p else (os.path.isdir(p), f"{p} " + ("exists" if os.path.isdir(p) else "wasn't created"))
 
     def _app_running(self, a, out):
+        """Did the app really start? A running program (tasklist) or an open window whose name matches."""
         name = str(a.get("name", "")).strip().lower()
-        if not name or not self.which("pgrep") or not re.fullmatch(r"[\w .+-]{1,40}", name):
+        if not name or not re.fullmatch(r"[\w .+-]{1,40}", name):
             return None
-        word = name.split()[0]
+        word = name.split()[0].removesuffix(".exe")
         for _ in range(6):                                  # apps take a moment to appear
-            r = self.run(["pgrep", "-fi", word], capture_output=True, text=True, timeout=5)
-            lines = [x for x in r.stdout.split() if x.isdigit() and int(x) != os.getpid()]
-            if lines:
+            try:
+                r = self.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=10)
+                images = [ln.split('","')[0].strip('"').lower() for ln in (r.stdout or "").splitlines() if ln.startswith('"')]
+            except (OSError, subprocess.SubprocessError):
+                return None                                 # can't look: don't claim either way
+            if any(word in img.removesuffix(".exe") for img in images) or any(word in t.lower() for t in self.titles()):
                 return True, f"{word} is running"
             self.sleep(0.5)
-        return False, f"I started {word} but no {word} process showed up"
+        return False, f"I started {word} but no {word} process or window showed up"
 
     def _media(self, a, out):
         want = {"play": "Playing", "resume": "Playing", "pause": "Paused", "stop": "Stopped"}.get(str(a.get("action", "")).lower())
-        if not want or not self.which("playerctl"):
+        if not want:
             return None
         self.sleep(0.4)
-        r = self.run(["playerctl", "status"], capture_output=True, text=True, timeout=5)
-        got = r.stdout.strip()
-        if not got:
-            return None
+        sessions = self.sessions()                      # Windows media sessions (any app: Spotify, YouTube in Edge, VLC...)
+        if not sessions:
+            return None                                 # nothing reported: can't verify, so don't claim either way
+        states = {str(x.get("status", "")).lower() for x in sessions}
+        got = "Playing" if "playing" in states else "Paused" if "paused" in states else "Stopped"
         ok = got == want or (want == "Stopped" and got in ("Stopped", "Paused"))
-        return ok, f"player is {got}"
+        return ok, f"player is {got.lower()}"
 
     def _reminder(self, a, out):
         m = re.search(r"Reminder #(\d+)", out)

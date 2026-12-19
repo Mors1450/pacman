@@ -56,8 +56,9 @@ def snapshot(root: Path, limit: int = 12000) -> str:
 
 
 class CodeAgent:
-    def __init__(self, router, sandbox, backups, audit=None, bus=None):
+    def __init__(self, router, sandbox, backups, audit=None, bus=None, changes=None):
         self.router, self.sandbox, self.backups, self.audit, self.bus = router, sandbox, backups, audit, bus
+        self.changes = changes                     # dev.changesets.ChangeSets: one undoable change set per job
 
     @staticmethod
     def project_path(path: str | None = "") -> Path:
@@ -111,18 +112,23 @@ class CodeAgent:
             raise RuntimeError("the model didn't return files in the expected format")
         return data
 
-    def _apply(self, root: Path, files: dict) -> list[str]:
+    def _apply(self, root: Path, files: dict, cs: int | None = None) -> list[str]:
         if len(files) > MAX_FILES:
             raise ValueError(f"too many files ({len(files)})")
-        written = []
-        for rel, content in files.items():
+        checked = []
+        for rel, content in files.items():                 # validate EVERY file before writing any (no half-applied round)
             if not isinstance(content, str) or len(content.encode()) > MAX_BYTES:
                 raise ValueError(f"{rel}: content missing or too large")
-            t = safe_target(root, rel)
+            checked.append((rel, safe_target(root, rel), content))
+        written = []
+        for rel, t, content in checked:
             if t.exists():
-                self.backups.backup_file(t)
-            t.parent.mkdir(parents=True, exist_ok=True)
-            t.write_text(content, encoding="utf-8")
+                self.backups.backup_file(t)                # per-round file history (the change set keeps the job's starting point)
+            if self.changes is not None and cs is not None:
+                self.changes.write(cs, root.resolve(), t, content.encode("utf-8"))
+            else:
+                t.parent.mkdir(parents=True, exist_ok=True)
+                t.write_text(content, encoding="utf-8")
             written.append(rel)
         return written
 
@@ -150,9 +156,21 @@ class CodeAgent:
         rounds = max(1, min(int(rounds), 8))
         system = SYSTEM.format(lang=lang)
         data = self._ask(system, f"REQUEST: {spec}\n\nEXISTING PROJECT FILES (data):\n{snapshot(root)}")
+        cs = self.changes.begin(root.resolve(), spec) if self.changes is not None else None
+        try:
+            return self._rounds(root, spec, test_cmd, rounds, system, timeout, data, cs)
+        finally:
+            if cs is not None:
+                self.changes.close(cs, "stopped")          # only if nothing closed it (an error or a cancel)
+
+    def _undo_note(self, cs: int | None) -> str:
+        return f"\nEvery file it wrote can be put back in one step: code.undo id={cs} (or Projects > Code changes > Undo)." if cs else ""
+
+    def _rounds(self, root, spec, test_cmd, rounds, system, timeout, data, cs) -> str:
         log = []
+        out = ""
         for r in range(1, rounds + 1):
-            written = self._apply(root, data["files"])
+            written = self._apply(root, data["files"], cs)
             passed, out = self._test(root, test_cmd, timeout)
             log.append(f"round {r}: wrote {', '.join(written[:6])}{'...' if len(written) > 6 else ''} -> "
                        + ("tests PASSED" if passed else "no tests" if passed is None else "tests FAILED"))
@@ -161,7 +179,10 @@ class CodeAgent:
             if passed:
                 if self.audit:
                     self.audit.log("code_agent_done", path=str(root), rounds=r, files=len(written))
-                return f"Built it in {r} round(s) at {root}.\n" + "\n".join(log) + f"\n\nNotes: {data.get('notes', '')}\n\nTest output:\n{short(out, 600)}"
+                if cs is not None:
+                    self.changes.close(cs, "tests passed")
+                return (f"Built it in {r} round(s) at {root}.\n" + "\n".join(log) + f"\n\nNotes: {data.get('notes', '')}\n\nTest output:\n{short(out, 600)}"
+                        + self._undo_note(cs))
             if passed is None and r == 1:
                 data = self._ask(system, f"The project has no automated tests yet. REQUEST: {spec}\nAdd tests (tests/test_*.py using unittest) and "
                                          f"any fixes. Current files:\n{snapshot(root)}")
@@ -172,5 +193,7 @@ class CodeAgent:
                                      f"Return the FULL content of every file you change.\n\nTEST OUTPUT:\n{out[-3500:]}\n\nCURRENT FILES:\n{snapshot(root)}")
         if self.audit:
             self.audit.log("code_agent_failed", path=str(root), rounds=rounds)
+        if cs is not None:
+            self.changes.close(cs, "tests failing")
         return (f"I couldn't get all tests passing in {rounds} rounds. The code is at {root}.\n" + "\n".join(log) +
-                f"\n\nLast output:\n{short(out, 1200)}")
+                f"\n\nLast output:\n{short(out, 1200)}" + self._undo_note(cs))

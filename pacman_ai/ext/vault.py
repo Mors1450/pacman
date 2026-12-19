@@ -24,7 +24,7 @@ def _fernet(key: bytes):
     try:
         from cryptography.fernet import Fernet
     except ImportError as e:
-        raise VaultError("the 'cryptography' package is required for the vault (sudo apt install python3-cryptography)") from e
+        raise VaultError("the 'cryptography' package is required for the vault (reinstall Pakman)") from e
     return Fernet(base64.urlsafe_b64encode(key))
 
 

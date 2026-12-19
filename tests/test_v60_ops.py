@@ -22,33 +22,6 @@ def make_zip(path, version="9.9.9", files=None, root="pacman/"):
             z.writestr(root + k, v)
 
 
-class Service(PMCase):
-    def test_unit_is_robust_and_quoted(self):
-        u = service.render_unit(["/home/a b/.local/bin/pacman-ai"], "/opt/x y")
-        self.assertIn("Restart=always", u)
-        self.assertIn('ExecStart="/home/a b/.local/bin/pacman-ai" daemon', u)
-        self.assertIn('WorkingDirectory="/opt/x y"', u)
-        self.assertIn("StartLimitBurst", u)
-        self.assertEqual(service._q("50%"), "50%%")
-
-    def test_install_and_uninstall(self):
-        calls = []
-        run = lambda a: (calls.append(a), (0, ""))[1]
-        home = Path(self.home) / "h"
-        out = service.install("/x/pacman-ai", window=True, boot=True, run=run, home=home)
-        self.assertTrue((home / ".config/systemd/user/pacman-daemon.service").exists())
-        self.assertTrue((home / ".config/autostart/pacman-ai.desktop").exists())
-        self.assertIn(["systemctl", "--user", "enable", "--now", "pacman-daemon.service"], calls)
-        self.assertTrue(any("boot" in o for o in out))
-        service.uninstall(run=run, home=home)
-        self.assertFalse((home / ".config/systemd/user/pacman-daemon.service").exists())
-        self.assertEqual(service.uninstall(run=run, home=home), ["nothing was installed"])
-
-    def test_no_systemd_is_explained(self):
-        out = service.install("/x/p", run=lambda a: (127, "nope"), home=Path(self.home) / "h2")
-        self.assertTrue(any("systemd isn't available" in o for o in out))
-
-
 class Updates(PMCase):
     def setUp(self):
         super().setUp()
@@ -271,13 +244,13 @@ class Friendly(unittest.TestCase):
             "FileNotFoundError: [Errno 2] No such file or directory: 'tesseract'": "missing_program",
             "OSError: [Errno 28] No space left on device": "disk_full",
             "sqlite3.OperationalError: database is locked": "db_locked",
-            "PermissionError: [Errno 13] Permission denied: '/etc/x'": "permission",
+            "PermissionError: [Errno 13] Permission denied: 'C:\\Windows\\x'": "permission",
             "URLError: <urlopen error [Errno -2] Name or service not known>": "offline",
             "HTTP 401 unauthorized invalid x-api-key": "bad_key",
             "HTTP 429 rate limit": "rate_limit",
             "OSError: [Errno 98] Address already in use": "port_busy",
-            "Error: cannot open display": "no_display",
-            "sudo: a password is required": "sudo",
+            "OSError: [WinError 10048] Only one usage of each socket address is normally permitted": "port_busy",
+            "OSError: [WinError 740] The requested operation requires elevation": "admin",
             "DENIED by Guardian: blocked": "guardian",
             "json.decoder.JSONDecodeError: Expecting value": "bad_json",
             "something nobody has seen before": "unknown",
@@ -286,8 +259,12 @@ class Friendly(unittest.TestCase):
             self.assertEqual(friendly.explain(text).kind, kind, text)
 
     def test_offers_are_safe_and_specific(self):
-        self.assertEqual(friendly.explain("No module named 'psutil'").fixes, ["sudo apt install python3-psutil"])
-        self.assertEqual(friendly.explain("xdotool: command not found").offer, "sudo apt install -y xdotool")
+        self.assertEqual(friendly.explain("No module named 'psutil'").fixes, ["py -m pip install psutil"])
+        self.assertEqual(friendly.explain("'tesseract' is not recognized ... not found").offer, "winget install --id UB-Mannheim.TesseractOCR -e")
+        self.assertEqual(friendly.explain("OSError: [WinError 740] The requested operation requires elevation").kind, "admin")
+        self.assertEqual(friendly.explain("[Errno 11001] getaddrinfo failed").kind, "offline")
+        for text in ("No module named 'psutil'", "xdotool: command not found", "Permission denied", "database is locked"):
+            self.assertNotRegex(friendly.explain(text).text(), r"\bapt\b|sudo|systemctl|chown")       # Windows only
         self.assertEqual(friendly.explain("model 'qwen2.5:7b' not found").offer, "ollama pull qwen2.5:7b")
         for text in ("anything", "database is locked", "Permission denied"):
             self.assertNotIn("rm ", friendly.explain(text).text())
@@ -309,7 +286,7 @@ class ToolHints(PMCase):
         r = app.registry.call("zz.boom", {}, CallContext(approver=AlwaysYes()))
         self.assertFalse(r.ok)
         self.assertIn("hint:", r.output)
-        self.assertIn("python3-psutil", r.output)
+        self.assertIn("py -m pip install psutil", r.output)
 
 
 class Hardening(PMCase):

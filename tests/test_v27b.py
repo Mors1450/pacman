@@ -66,6 +66,21 @@ class Ledger(PMCase):
         out = app.money.subscriptions()
         self.assertIn("netflix", out)
         self.assertNotIn("random", out)
+        self.assertIn("next ~Oct 31", out)                    # median gap 30 days after Oct 01
+
+    def test_renewal_nudge(self):
+        import datetime as dt
+        app = self.make_app()
+        today = dt.date.today()
+        for k in (3, 2, 1):                                   # last charged 29 days ago -> due again in about a day
+            app.money.add("10.99", "Spotify Premium", day=(today - dt.timedelta(days=29 + 30 * (k - 1))).isoformat())
+        soon = app.money.renewals_soon(3)
+        self.assertEqual([r["name"] for r in soon], ["spotify premium"])
+        msgs = dict(app.proactive.candidates({}))
+        self.assertIn("renewal:spotify premium", msgs)
+        self.assertIn("Cancel before then", msgs["renewal:spotify premium"])
+        app.nudges.sent("renewal:spotify premium")
+        self.assertIn("repeats every month/year", app.nudges.why())
 
     def test_invoice_flow(self):
         app = self.make_app()

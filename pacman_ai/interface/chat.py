@@ -1,4 +1,4 @@
-"""Plain terminal chat (no curses). Good over SSH, in tmux, or when you just want to type."""
+"""Plain text chat in a PowerShell or Command Prompt window, for when you just want to type."""
 from __future__ import annotations
 
 import readline  # noqa: F401  (enables arrow-key editing and history in input())

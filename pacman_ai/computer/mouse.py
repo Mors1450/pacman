@@ -1,23 +1,18 @@
-"""Mouse and window helpers beyond a simple click (X11 via xdotool): move, double/right click, drag, scroll,
-cursor position, screen size and the active window title."""
+"""Mouse and window helpers (Windows user32): move, double/right click, drag, scroll, cursor position, desktop size across all
+monitors and the active window title. Coordinates are real screen pixels (the process is made DPI-aware once).
+`_u32` is the only door to Windows, so tests can swap in a fake user32."""
 from __future__ import annotations
 
-import re
-import shutil
-import subprocess
-
-from ..compat import IS_WIN
-from .apps import _gui_env, _need
-
-
-# ---- Windows: the same functions through user32 (no xdotool there). Coordinates are real screen pixels, so the process is made DPI-aware once.
 _dpi_done = False
 
 
 def _u32():
     global _dpi_done
     import ctypes
-    u = ctypes.windll.user32
+    try:
+        u = ctypes.windll.user32
+    except AttributeError:
+        raise RuntimeError("mouse control needs Windows") from None
     if not _dpi_done:
         _dpi_done = True
         try:
@@ -30,9 +25,16 @@ def _u32():
     return u
 
 
-def _win_size() -> tuple[int, int]:
+def _win_bounds() -> tuple[int, int, int, int]:
+    """Virtual desktop bounds across all monitors, including monitors left/above the primary."""
     u = _u32()
-    return int(u.GetSystemMetrics(0)), int(u.GetSystemMetrics(1))
+    return (int(u.GetSystemMetrics(76)), int(u.GetSystemMetrics(77)),
+            int(u.GetSystemMetrics(78)), int(u.GetSystemMetrics(79)))
+
+
+def _win_size() -> tuple[int, int]:
+    _, _, w, h = _win_bounds()
+    return w, h
 
 
 def _win_pos() -> tuple[int, int]:
@@ -83,46 +85,32 @@ def _win_active_title() -> str:
     return buf.value
 
 
-def _xdo(*args: str, timeout: int = 15) -> str:
-    if not shutil.which("xdotool"):
-        raise RuntimeError(_need("xdotool") + " (mouse control needs X11; on Wayland switch to an X11/Xorg session)")
-    r = subprocess.run(["xdotool", *args], capture_output=True, text=True, env=_gui_env(), timeout=timeout)
-    if r.returncode:
-        raise RuntimeError(r.stderr.strip() or "xdotool failed")
-    return r.stdout.strip()
-
-
 def _xy(x, y) -> tuple[int, int]:
     x, y = int(float(x)), int(float(y))
-    w, h = screen_size()
-    if not (0 <= x < w and 0 <= y < h):
-        raise ValueError(f"({x},{y}) is off screen (screen is {w}x{h})")
+    left, top, w, h = _win_bounds()
+    if not (left <= x < left + w and top <= y < top + h):
+        raise ValueError(f"({x},{y}) is off screen (desktop bounds: {left},{top} {w}x{h})")
     return x, y
 
 
 def screen_size() -> tuple[int, int]:
-    if IS_WIN:
-        return _win_size()
-    out = _xdo("getdisplaygeometry")
-    w, h = out.split()
-    return int(w), int(h)
+    return _win_size()
+
+
+def screen_origin() -> tuple[int, int]:
+    """Top-left desktop coordinate represented by pixel (0, 0) in a full-desktop screenshot."""
+    left, top, _, _ = _win_bounds()
+    return left, top
 
 
 def position() -> str:
-    if IS_WIN:
-        x, y = _win_pos()
-        return f"mouse at ({x}, {y})"
-    out = _xdo("getmouselocation")
-    m = re.search(r"x:(\d+) y:(\d+)", out)
-    return f"mouse at ({m.group(1)}, {m.group(2)})" if m else out
+    x, y = _win_pos()
+    return f"mouse at ({x}, {y})"
 
 
 def move(x, y) -> str:
     x, y = _xy(x, y)
-    if IS_WIN:
-        _u32().SetCursorPos(x, y)
-        return f"moved mouse to ({x}, {y})"
-    _xdo("mousemove", str(x), str(y))
+    _u32().SetCursorPos(x, y)
     return f"moved mouse to ({x}, {y})"
 
 
@@ -131,20 +119,14 @@ def click(x, y, button: int = 1, double: bool = False) -> str:
     button = int(button)
     if button not in (1, 2, 3):
         raise ValueError("button must be 1 (left), 2 (middle) or 3 (right)")
-    if IS_WIN:
-        _win_click(x, y, button, bool(double))
-        return f"{'double-' if double else ''}clicked {['left', 'middle', 'right'][button - 1]} at ({x}, {y})"
-    _xdo("mousemove", str(x), str(y), "click", *(["--repeat", "2", "--delay", "80"] if double else []), str(button))
+    _win_click(x, y, button, bool(double))
     return f"{'double-' if double else ''}clicked {['left', 'middle', 'right'][button - 1]} at ({x}, {y})"
 
 
 def drag(x1, y1, x2, y2) -> str:
     x1, y1 = _xy(x1, y1)
     x2, y2 = _xy(x2, y2)
-    if IS_WIN:
-        _win_drag(x1, y1, x2, y2)
-        return f"dragged ({x1},{y1}) -> ({x2},{y2})"
-    _xdo("mousemove", str(x1), str(y1), "mousedown", "1", "mousemove", str(x2), str(y2), "mouseup", "1")
+    _win_drag(x1, y1, x2, y2)
     return f"dragged ({x1},{y1}) -> ({x2},{y2})"
 
 
@@ -153,27 +135,20 @@ def scroll(direction: str = "down", amount: int = 3) -> str:
     if direction not in ("up", "down"):
         raise ValueError("direction must be up or down")
     amount = max(1, min(int(amount), 30))
-    if IS_WIN:
-        _win_scroll(direction, amount)
-        return f"scrolled {direction} {amount}"
-    _xdo("click", "--repeat", str(amount), "--delay", "40", "4" if direction == "up" else "5")
+    _win_scroll(direction, amount)
     return f"scrolled {direction} {amount}"
 
 
 def active_window_class() -> str:
-    """The program name of the window in front ('firefox', 'konsole'...). '' if unknown."""
-    if IS_WIN:
-        return _win_active_title().split(" - ")[-1].strip().lower()
+    """The program name of the window in front ('microsoft edge', 'notepad'...), from the title. '' if unknown."""
     try:
-        return _xdo("getactivewindow", "getwindowclassname")
+        return _win_active_title().split(" - ")[-1].strip().lower()
     except RuntimeError:
         return ""
 
 
 def active_window_title() -> str:
-    if IS_WIN:
-        return _win_active_title()
     try:
-        return _xdo("getactivewindow", "getwindowname")
+        return _win_active_title()
     except RuntimeError:
         return ""
