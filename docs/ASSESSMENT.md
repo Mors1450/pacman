@@ -43,6 +43,7 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- 2026-12-18 `screen.where` ("where do I click to save / where is the settings button / find the dark mode setting"): answered from real UI Automation controls, with synonyms, the place in the window, greyed-out and password controls handled honestly, and an optional pointer move with no click. Broad folder grants now work automatically, while other agents' workspaces stay off-limits. CI-Windows 241e971, run 50421089349: full suite 2,175 OK (63 skipped), build/e2e and desktop-acceptance success.
 - Phone companion (docs/COMPANION.md): off-by-default HTTPS page on your Wi-Fi with one-time pairing codes, hashed per-device secrets, HMAC-signed requests (replay + clock-skew checks), lockout, instant revoke/panic. The remote policy never allows shell/sandbox/admin/secret/deferred-job tools from a phone. Approvals are bound to one request id + action digest + expiry. The Telegram bot shares the device list and gets inline Allow/Deny buttons. Evidence: Unit (real TLS on 127.0.0.1); unproven on a real phone/Wi-Fi.
 - Echo cancellation, mic auto-gain, voice doctor, find-my-mic, quiet mode, dictation.
 - Quieter security alerts, Windows masquerade detection, grouped scan results.

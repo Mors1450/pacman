@@ -501,7 +501,9 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 12, PLANNED 3, SAFETY GATE 1.
 > **Sources:** `pacman_ai/computer/screenshot.py`, `pacman_ai/winapp/desktop_win.py` (screenshot), `pacman_ai/intel/screen_agent.py`, `pacman_ai/intel/vision.py`, `pacman_ai/intel/eyes.py`, `pacman_ai/winapp/ocr_win.py`, `pacman_ai/computer/screendiff.py`, `pacman_ai/computer/docs.py`  
 > **Tests:** `test_win_acceptance.py` (RealScreenshot), `test_computer_agent.py`, `test_v51_computer.py` (Diff), `test_v71_eyes.py`, `test_v84_talking_like_people.py` (AttachTests)  
 > **Evidence:** Unit (fake vision router); CI-Windows (real full-desktop PNG at high DPI, path with spaces).  
-> **Limitations:** No unified Observe API that combines UIA, OCR, screenshot and window metadata into one timestamped, source-labelled snapshot. Vision answers depend on a configured vision model (unproven on the user's PC). Screen-change detection is a coarse brightness grid.
+> **Limitations:**
+> - Since 2026-12-18 the Observe API (`core/observe.py`) gives one timestamped, source-labelled snapshot, and `screen.where` answers "where do I click / find the setting for ..." from the window's real UI Automation controls. It matches by name, automation id or synonym, says where in the window the control is, reports greyed-out controls, and skips password boxes and private windows; `point=true` moves the pointer without clicking. CI-Windows on 241e971 (run 50421089349): a real WinForms window, with the pointer landing on the right button.
+> - Still open: notifications and status indicators (74); "what am I looking at?" explained in words needs a vision or text model (75/76, unproven on the user's PC); the coarse brightness-grid change detector remains only as a fallback behind UIA verification.
 
 #### 3.2 Window awareness, UI Automation and monitors
 
