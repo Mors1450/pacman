@@ -107,7 +107,7 @@ def _ask(router, request, brief, registry, used):
 def _validate(comp, registry) -> tuple[list[dict] | None, str]:
     if getattr(comp, "backend", "") == "offline":
         return None, "no model is available to plan this"
-    m = re.search(r"\\{.*\\}", comp.text or "", re.S)
+    m = re.search(r"\{.*\}", comp.text or "", re.S)
     try:
         raw = json.loads(m.group(0)).get("steps") if m else None
     except (ValueError, TypeError):
