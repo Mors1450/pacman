@@ -592,6 +592,15 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 20, PLANNED 4, SAFETY GATE 2.
 > **Tests:** `test_uia_act_win.py` (RealTestWindow, ThroughTheTools: ui.act / ui.invoke on a real window), `test_win_acceptance.py` (OpenFileInApp, RealClipboard), `test_computer_agent.py` (MouseTools), `test_v51_computer.py` (UiTools), `test_v80_windows.py` (DesktopWin)  
 > **Evidence:** Unit (fake user32); CI-Windows (verified UIA actions on a real window - `desktop-acceptance` job, 3b49164, run 50258545092; clipboard round trip with accents/emoji, restored afterwards).  
 > **Limitations:** 96: `ui.act` / `ui.invoke` press, toggle, select, fill and focus controls through UIA patterns inside the target window's own process, refuse ambiguous, hidden, disabled and password targets and only report success when the expected state is read back (CI-Windows). Mouse move/click/drag/scroll are still tested against a fake user32; `ui.click` remains a coordinate click on the element's centre. Clipboard reads have no dedicated privacy approval policy; multi-line/format-aware paste is not verified.
+> **Since 2026-12-19 (owner request: "download CS2 / delete Fortnite / find me a Lamborghini picture and put it on my screen"):**
+> - App and game manager (`winapp/appmgr.py`; `apps.installed/find/install/uninstall/progress`).
+>   - 93: lists installed programs (registry), Steam games (library files, with download %) and Epic games.
+>   - It finds software on the Steam store (requirements, storage vs free space) or in winget's official catalogue.
+>   - Install and uninstall always ask with the exact target. They are verified by a read-back, never by the installer's own message.
+>   - Steam actions go through Steam's own window; Epic games are handed to the Epic launcher, honestly.
+>   - CI-Windows 6b4af91 (run 50520014228): a real inventory of 58 programs. A real Steam lookup for CS2 (app 730, 85 GB needed) was correctly blocked: no Steam on the runner, 26 GB free. A real winget install of jq was read back, uninstalled through Pakman's registry path and read back.
+> - Photos (`image.show`): up to 6 web photos are compared by real pixel size and title match, and watermarked stock sites are skipped. The best one is saved, shown with its source page, and opened on the screen; Pakman only says so when a window showing it is found. CI-Windows 6b4af91: Bing gave 6 photos, a 2560x1920 one from autogespot.com was picked and opened in a real window. Full suite on 4e789ee (run 50524467719): 2,225 OK.
+> - Not yet: Microsoft Store (msstore) installs, app updates through winget, and Steam progress for a real download (no Steam on the CI runner; unproven on the user's PC).
 
 #### 4.3 Layouts, monitors, taskbar and modern menus
 
