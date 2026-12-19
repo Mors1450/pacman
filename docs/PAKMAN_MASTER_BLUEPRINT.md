@@ -185,8 +185,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 
 | Status | Features |
 |---|---|
-| [EXISTS] | 79 |
-| [PARTIAL] | 446 |
+| [EXISTS] | 80 |
+| [PARTIAL] | 445 |
 | [PLANNED] | 67 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
@@ -205,7 +205,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 26 | 1 | 0 | 0 |
 | 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 2 | 33 | 2 | 0 | 1 |
 | 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 6 | 12 | 3 | 0 | 1 |
-| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 11 | 21 | 4 | 0 | 2 |
+| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 20 | 4 | 0 | 2 |
 | 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 26 | 3 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
 | 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 25 | 18 | 0 | 2 |
@@ -230,7 +230,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 9 | 1 | 0 | 1 |
 | 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 |
 
-Features currently audited as **[EXISTS]**: 14, 17, 30, 33, 52, 71, 72, 73, 77, 78, 82, 91, 94, 96, 97, 98, 100, 101, 106, 112, 114, 119, 162, 163, 165, 166, 167, 169, 170, 171, 190, 243, 244, 246, 247, 250, 251, 252, 255, 259, 260, 263, 265, 268, 274, 306, 307, 349, 356, 357, 381, 382, 384, 393, 394, 395, 417, 420, 426, 438, 441, 442, 443, 445, 452, 490, 508, 511, 516, 520, 529, 530, 537, 550, 554, 571, 574, 582, 587.
+Features currently audited as **[EXISTS]**: 14, 17, 30, 33, 52, 71, 72, 73, 77, 78, 82, 91, 94, 96, 97, 98, 100, 101, 106, 112, 113, 114, 119, 162, 163, 165, 166, 167, 169, 170, 171, 190, 243, 244, 246, 247, 250, 251, 252, 255, 259, 260, 263, 265, 268, 274, 306, 307, 349, 356, 357, 381, 382, 384, 393, 394, 395, 417, 420, 426, 438, 441, 442, 443, 445, 452, 490, 508, 511, 516, 520, 529, 530, 537, 550, 554, 571, 574, 582, 587.
 
 ## 8. Capability coverage map
 
@@ -503,7 +503,8 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 12, PLANNED 3, SAFETY GATE 1.
 > **Evidence:** Unit (fake vision router); CI-Windows (real full-desktop PNG at high DPI, path with spaces).  
 > **Limitations:**
 > - Since 2026-12-18 the Observe API (`core/observe.py`) gives one timestamped, source-labelled snapshot, and `screen.where` answers "where do I click / find the setting for ..." from the window's real UI Automation controls. It matches by name, automation id or synonym, says where in the window the control is, reports greyed-out controls, and skips password boxes and private windows; `point=true` moves the pointer without clicking. CI-Windows on 241e971 (run 50421089349): a real WinForms window, with the pointer landing on the right button.
-> - Still open: notifications and status indicators (74); "what am I looking at?" explained in words needs a vision or text model (75/76, unproven on the user's PC); the coarse brightness-grid change detector remains only as a fallback behind UIA verification.
+> - Since 2026-12-18 an `[overview]` in every observation groups open dialogs/message boxes owned by the window, tabs (selected one marked), menus, fields, buttons (greyed out named), options, progress % and status-bar text (CI-Windows f5dbcd6, run 50425806811, a real window with tabs, a progress bar, a status strip and a message box).
+> - Still open: Windows toast notifications are a separate permissioned tool (`notifications.recent`), not part of the window overview (74); "what am I looking at?" explained in words needs a vision or text model (75/76, unproven on the user's PC); the coarse brightness-grid change detector remains only as a fallback behind UIA verification.
 
 #### 3.2 Window awareness, UI Automation and monitors
 
@@ -560,7 +561,7 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 12, PLANNED 3, SAFETY GATE 1.
 
 ### 4. Full Windows desktop control
 
-Features 91-128 (38). Status: EXISTS 11, PARTIAL 21, PLANNED 4, SAFETY GATE 2.
+Features 91-128 (38). Status: EXISTS 12, PARTIAL 20, PLANNED 4, SAFETY GATE 2.
 
 #### 4.1 Verified app launch, focus, typing, shortcuts, window state and native menus
 
@@ -618,15 +619,15 @@ Features 91-128 (38). Status: EXISTS 11, PARTIAL 21, PLANNED 4, SAFETY GATE 2.
 
 - **111.** [PARTIAL] P0 — Detect when focus unexpectedly changes and stop typing.
 - **112.** [EXISTS] P1 — Re-observe after every important desktop action.
-- **113.** [PARTIAL] P1 — Retry UI actions only when they are safe and idempotent.
+- **113.** [EXISTS] P1 — Retry UI actions only when they are safe and idempotent.
 - **114.** [EXISTS] P1 — Recover from a failed click using fresh UI state rather than stale coordinates.
 - **119.** [EXISTS] P1 — Launch and control multiple apps in a single mission.
 - **120.** [PARTIAL] P1 — Complete multi-app workflows from request to verified result.
 
 > **Sources:** `pacman_ai/winapp/desktop_win.py` (type_text focus check, focus_hwnd, menu-loop exit), `pacman_ai/winapp/uia.py` (act: fresh resolution, stale/moved detection, postcondition), `pacman_ai/core/missionrt.py` (settling verification), `pacman_ai/tools.py` (window-bound app.type/app.key), `pacman_ai/intel/screen_agent.py`, `pacman_ai/core/verifyact.py`, `pacman_ai/core/actions.py` (RetryPolicy), `pacman_ai/computer/desk.py` (app.open_many)  
-> **Tests:** `test_multiapp_mission_win.py` (NotepadSaveAsExplorer), `test_uia_act_win.py` (test_stale_element_is_detected_and_the_fresh_control_is_used), `test_observe.py` (VerificationSettles, window-bound typing), `test_takeover.py` (TypingStops), `test_win_acceptance.py`, `test_computer_agent.py` (ScreenAgentLoop, AdvancedScreenAgent), `test_v75_anything.py` (VerifyAct)  
+> **Tests:** `test_multiapp_mission_win.py` (NotepadSaveAsExplorer), `test_uia_act_win.py` (test_stale_element_is_detected_and_the_fresh_control_is_used, test_a_mission_click_waits_for_a_late_window_and_presses_once), `test_ui_retry_safety.py` (Classification, InAMission, GrantRefund), `test_observe.py` (VerificationSettles, window-bound typing), `test_takeover.py` (TypingStops), `test_win_acceptance.py`, `test_computer_agent.py` (ScreenAgentLoop, AdvancedScreenAgent), `test_v75_anything.py` (VerifyAct)  
 > **Evidence:** Unit; CI-Windows (two-app mission and stale-element recovery - `desktop-acceptance` job, 3b49164, run 50258545092; typing stops on Emergency Stop).  
-> **Limitations:** 114: a UIA action re-resolves its target fresh and reports a re-created or moved control instead of using stale coordinates (CI-Windows); coordinate tools (`mouse.click`, `ui.click`) do not recover. 119: a mission opened Notepad, typed (bound to that window), saved through the real Save As dialog and opened File Explorer, whose own UIA list showed the file (CI-Windows), with exact-argument approvals. 120 stays PARTIAL: that mission was a typed plan, not planned from a spoken/written request by a real model. 112: every desktop input re-observes: `ui.act` (control re-read + postcondition), typing and keys (window in front), clicks/drags/scrolls (window controls before/after; a click by name is refused when another control is at that spot now), and the screen agent loop. Model-planned re-observation decisions are not benchmarked. Found and fixed by that mission: typing went to whichever window was in front after an approval pause; an Alt tap on an already-active window swallowed Ctrl+S; window checks ran before the window existed.
+> **Limitations:** 113 (since 2026-12-18, `core/actions.py` ui_idempotent/not_started, `core/missionrt.py`, `security/grants.py` refund): clicks, keys, drags and UIA invoke/toggle are never repeated, even when a plan marks them idempotent. Reads, focus, select and set_value get one retry. A desktop step whose window or control was not there yet (nothing reached Windows; read only from the start of the error) is looked for again up to 3 times, and the approval it used is refunded, so one OK covers one press. A real mission clicked in a window that was still opening and pressed exactly once (CI-Windows 2bfa2bb, run 50429196176). 114: a UIA action re-resolves its target fresh and reports a re-created or moved control instead of using stale coordinates (CI-Windows); coordinate tools (`mouse.click`, `ui.click`) do not recover. 119: a mission opened Notepad, typed (bound to that window), saved through the real Save As dialog and opened File Explorer, whose own UIA list showed the file (CI-Windows), with exact-argument approvals. 120 stays PARTIAL: that mission was a typed plan, not planned from a spoken/written request by a real model. 112: every desktop input re-observes: `ui.act` (control re-read + postcondition), typing and keys (window in front), clicks/drags/scrolls (window controls before/after; a click by name is refused when another control is at that spot now), and the screen agent loop. Model-planned re-observation decisions are not benchmarked. Found and fixed by that mission: typing went to whichever window was in front after an approval pause; an Alt tap on an already-active window swallowed Ctrl+S; window checks ran before the window existed.
 
 #### 4.6 Settings, volume/media/brightness/radios, lock and power
 
@@ -1974,8 +1975,9 @@ Each milestone lists its scope, dependencies, acceptance criteria, required test
     - window-bound typing and keys;
     - settling mission verification;
     - a two-app mission (Notepad → Save As → File Explorer).
-  - Moved to EXISTS: 71, 72, 73, 77, 96, 112, 114 and 119.
-  - Still open: 74-76 (model-based explanation), 120 (planned from a real request by a real model), 124 (per-app permissions; suggested for Codex in the handoff) and voice latency on the user's PC.
+  - Moved to EXISTS: 71, 72, 73, 77, 96, 112, 113, 114 and 119.
+  - Also done: `screen.where` (where do I click) and the window overview (tabs, progress, status bar, open dialogs).
+  - Still open: 74 (toast notifications in the overview), 75-76 (explanation in words by a model), 120 (planned from a real request by a real model), 124 (per-app permissions; suggested for Codex in the handoff) and voice latency on the user's PC.
 - **Scope:**
   - An Observe API: foreground window, process identity, UIA tree, OCR and screenshot, all timestamped and labelled by source.
   - UIA-first clicking with visibility, enabled, ownership and stale-element checks.

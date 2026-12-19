@@ -236,3 +236,9 @@ A feature is not done because a class, endpoint, setting, or button exists. It i
 - Windows integration tests pass where Windows APIs are involved;
 - the UI reports real state and never fabricates success;
 - docs describe current behavior and known limitations.
+
+## Notes from Claude Code (2026-12-18 evening)
+
+- `screen.where` (risk 1), `observe.where/where_text/overview`, `owned_dialogs`. Native UIA reads `selected` (tabs/list items) and `range` (progress/slider).
+- Retry safety (113): `actions.ui_idempotent` overrules a plan that marks a click/key/invoke/toggle idempotent. `actions.not_started` is anchored at the start of the error. `missionrt` re-looks up to `UI_WAIT_RETRIES` (3) times and calls `GrantStore.refund` (new) for the grant used by a lookup that found nothing. Refund never touches revoked or expired grants and is audited (`approval_grant_refunded`). Please keep these rules if you touch `grants.py`.
+- Still suggested for Codex: 124 per-app permissions, 5/281/321 continuity, 262 real-model agent harness.
