@@ -30,7 +30,7 @@ import time
 from ..util import redact, short
 from . import specialists as SP
 from .actions import (ActionSpec, ExecutionResult, MissionState as MS, RetryPolicy, StepState as SS, VerificationResult, can_move,
-                      canonical_args, classify_error)
+                      canonical_args, classify_error, not_started, ui_idempotent)
 
 MAX_STEPS = 25
 REFUSED_PREFIX = "REFUSED (outside this agent's scope)"
@@ -62,6 +62,8 @@ def report_tally(steps: list[dict]) -> str:
              "to do": "still to do"}
     return " · ".join(f"{v} {words[k]}" for k, v in n.items() if v) or "no steps"
 
+
+UI_WAIT_RETRIES = 3                  # how often a desktop step whose window/control was not there yet is looked for again
 
 class MissionRuntime:
     def __init__(self, db, cfg, registry, guardian, orchestrator, board, bus, audit, grants, broker=None, notifier=None,
@@ -147,6 +149,8 @@ class MissionRuntime:
         out = []
         for raw in steps[:MAX_STEPS]:
             spec = ActionSpec.from_dict(raw)
+            if spec.kind == "tool" and not (isinstance(raw, dict) and "idempotent" in raw) and ui_idempotent(spec.tool, spec.args):
+                spec.idempotent, spec.max_retries = True, 1                # reading the screen / setting a field: one safe retry
             if spec.kind == "delegate":
                 spec.specialist = SP.get(spec.specialist or specialist).id      # canonical role id; unknown -> ValueError now, not mid-mission
                 if SP.get(spec.specialist).read_only and not (isinstance(raw, dict) and "idempotent" in raw):
@@ -652,6 +656,7 @@ class MissionRuntime:
         from ..security.grants import BoundApprover
         approver = BoundApprover(self.grants, scope_key, fallback=self.broker if interactive else None, cancelled=cancel.is_set)
         attempt = int(step["attempts"])
+        waits = 0                                                     # retries of a desktop action that never started (target not there yet)
         while True:
             attempt += 1
             # write-ahead checkpoint: recorded as running BEFORE the effect, so a crash can't make it look not-started
@@ -671,6 +676,15 @@ class MissionRuntime:
                                                               "it will NOT be repeated automatically.", error_kind=res.error_kind, ended=self.now())
                 self._journal(mid, sid, "step_uncertain", why=res.error_kind)
                 return
+            if spec.kind == "tool" and not_started(spec.tool, res.output) and waits < UI_WAIT_RETRIES and not cancel.is_set():
+                waits += 1                                            # nothing reached Windows: safe to look again, even for a click
+                wait = min(8.0, self.backoff_base * (2 ** (waits - 1)))
+                self._journal(mid, sid, "step_retry", attempt=attempt, wait=wait, why="target not there yet (nothing was done): "
+                              + short(res.output, 140))
+                if cancel.wait(wait):
+                    self._fail(mid, sid, "cancelled while waiting to retry", "cancelled")
+                    return
+                continue
             policy = RetryPolicy(spec.max_retries + 1, self.backoff_base)
             if policy.should_retry(attempt, res.error_kind, spec.idempotent) and not cancel.is_set():
                 wait = policy.delay(attempt)

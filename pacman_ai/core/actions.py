@@ -105,6 +105,36 @@ def classify_error(output: str, denied: bool = False) -> str:
     return "transient" if _TRANSIENT.search(output or "") else "error"
 
 
+# ---------------------------------------------------------------- UI actions: what is safe to repeat (blueprint 113)
+# Desktop input is NEVER assumed idempotent: a second click/keypress/invoke can add, toggle back, submit twice or type twice.
+UI_INPUT_TOOLS = {"mouse.click", "mouse.drag", "mouse.scroll", "mouse.double_click", "ui.click", "ui.invoke", "app.type", "app.key",
+                  "keyboard.type", "keyboard.key", "keyboard.hotkey", "keyboard.press", "dialog.file"}
+UI_READ_TOOLS = {"screen.observe", "screen.where", "screen.context", "ui.elements", "app.windows", "app.running", "screen.read"}
+_SAME_TWICE_ACTIONS = {"set_value", "focus", "select"}   # setting a field to X, focusing or selecting an item twice ends the same way
+# The control/window was not there yet: these are raised while RESOLVING the target, before any input reaches Windows.
+_NOT_STARTED = re.compile(r"\b(?:NOT_FOUND|NO_WINDOW|NOT_VISIBLE|DISABLED)\b:|no open window titled like|there is no window in front|"
+                          r"no matching control in that window|that window is gone")
+
+
+def ui_idempotent(tool: str, args: dict | None) -> bool | None:
+    """True / False when Pakman KNOWS whether repeating this desktop action is harmless; None = no opinion (the plan decides,
+    default no). A plan that claims a click or invoke is idempotent is overruled."""
+    tool = str(tool or "")
+    if tool in UI_READ_TOOLS:
+        return True
+    if tool in UI_INPUT_TOOLS:
+        return False
+    if tool == "ui.act":
+        return str((args or {}).get("action", "")).strip().lower() in _SAME_TWICE_ACTIONS
+    return None
+
+
+def not_started(tool: str, output: str) -> bool:
+    """A desktop action that failed before acting - its window or control was not there (yet). Nothing happened, so waiting and
+    trying again is safe even for a click. Only for tools whose target is resolved before any input is sent."""
+    return (tool in ("ui.act", "screen.where", "app.type", "app.key", "ui.invoke") or tool in UI_READ_TOOLS) and bool(_NOT_STARTED.search(output or ""))
+
+
 # ---------------------------------------------------------------- retry policy (shared by core/missions.py and core/missionrt.py)
 
 
@@ -211,6 +241,8 @@ class ActionSpec:
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
 
     def __post_init__(self):
+        if self.kind == "tool" and ui_idempotent(self.tool, self.args) is False:
+            self.idempotent = False                                # a plan can't make a click/keypress "safe to repeat"
         if not self.idempotent:
             self.max_retries = 0
         self.max_retries = max(0, min(int(self.max_retries), 5))
