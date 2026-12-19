@@ -1,0 +1,114 @@
+"""Mission Director: one request -> steps owned by different team roles, each run with its OWN role's scope.
+
+Fakes are labelled: `fake_plan_install` (no Steam/network), Scripted model replies (test data, not a real model), and
+`weather.get`/`apps.install` tools replaced by recording fakes. The runtime, registry, Guardian and scopes are real."""
+import json
+import unittest
+
+from base import PMCase, Scripted
+from pacman_ai.core import director, offline
+from pacman_ai.ext.registry import Tool
+
+
+class ParserPlans(PMCase):
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+
+    def test_compound_request_gets_one_role_per_part_in_order(self):
+        steps = director.parser_plan("find me a lamborghini picture and tell me the weather", offline.intent, self.app.registry)
+        self.assertEqual([(s["tool"], s["specialist"]) for s in steps],
+                         [("image.show", "windows_operator"), ("weather.get", "research_agent")])
+        self.assertEqual(steps[1]["depends_on"], [1])
+        steps = director.parser_plan("download cs2 and open discord", offline.intent, self.app.registry)
+        self.assertEqual([s["tool"] for s in steps], ["apps.install", "service.go"])
+        from pacman_ai.winapp import appmgr
+        old = appmgr.plan_install
+        appmgr.plan_install = lambda q, **k: {"ok": True, "source": "steam", "id": "730", "name": "Counter-Strike 2"}   # FAKE lookup
+        try:
+            self.assertIn("(asks you first)", director.describe(steps, self.app.registry).splitlines()[0])
+        finally:
+            appmgr.plan_install = old
+
+    def test_anything_not_understood_is_left_to_a_model(self):
+        self.assertIsNone(director.parser_plan("download cs2 and sort out my life", offline.intent, self.app.registry))
+        self.assertEqual(director.role_for_tool("weather.get"), "research_agent")
+        self.assertIsNone(director.role_for_tool("op.direct"))                  # the Director's own tool belongs to no role
+
+
+class ModelPlans(PMCase):
+    """Scripted replies stand in for a model (MOCK): they prove validation, not planning quality."""
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+
+    def test_valid_multi_role_plan_is_accepted(self):
+        self.script(self.app, [json.dumps({"steps": [
+            {"role": "research_agent", "tool": "weather.get", "args": {"when": "today"}},
+            {"role": "windows_operator", "tool": "app.open", "args": {"name": "notepad"}, "depends_on": [1]},
+            {"role": "software_engineer", "task": "write a hello world script"}]})])
+        steps, problem = director.model_plan("weather, then notepad, then a script", self.app.router, self.app.registry)
+        self.assertEqual(problem, "")
+        self.assertEqual([s["specialist"] for s in steps], ["research_agent", "windows_operator", "software_engineer"])
+        self.assertEqual(steps[2]["kind"], "delegate")
+
+    def test_a_role_using_another_roles_tool_or_a_fake_role_is_refused(self):
+        self.script(self.app, [json.dumps({"steps": [{"role": "research_agent", "tool": "app.open", "args": {"name": "notepad"}}]}),
+                               json.dumps({"steps": [{"role": "mission_director", "tool": "app.open", "args": {}}]}),
+                               json.dumps({"steps": [{"role": "windows_operator", "tool": "rm.everything", "args": {}}]}),
+                               "not json at all"])
+        for want in ("outside the Research Agent's tools", "is not a team role", "there is no tool", "wasn't valid JSON"):
+            steps, problem = director.model_plan("x", self.app.router, self.app.registry)
+            self.assertIsNone(steps)
+            self.assertIn(want, problem)
+
+
+class RunsWithEachRolesScope(PMCase):
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+        self.calls = []
+        self.app.registry.register(Tool("weather.get", "FAKE weather", {"when?": "w"}, lambda when="": self.calls.append(("weather", when)) or "sunny", 0, "test"))
+        self.app.registry.register(Tool("app.windows", "FAKE windows", {}, lambda: self.calls.append(("windows", "")) or "Notepad", 0, "test"))
+
+    def test_steps_run_under_their_own_roles(self):
+        rt = self.app.opmissions
+        mid, steps, how = rt.direct("download cs2 and open discord", intent=lambda p: (      # FAKE parser: part 1 -> weather, part 2 -> windows
+            {"tool": "weather.get", "args": {"when": "today"}} if "cs2" in p else {"tool": "app.windows", "args": {}}),
+            interactive=False, start=True, use_model=False)
+        self.assertEqual(how, "parser")
+        self.assertEqual(rt.wait(mid, 20), "completed")
+        self.assertEqual(self.calls, [("weather", "today"), ("windows", "")])
+        snap = rt.graph(mid).snapshot()
+        self.assertEqual([t["role"] for t in snap["tasks"]], ["research_agent", "windows_operator"])
+        # the Windows Operator's own scope would have refused weather.get: the step really ran as the Research Agent
+        from pacman_ai.core import specialists as SP
+        self.assertFalse(SP.get("windows_operator").allows("weather.get"))
+
+    def test_a_step_given_to_a_role_without_that_tool_is_refused_before_anything_runs(self):
+        with self.assertRaises(ValueError) as e:
+            self.app.opmissions.create("x", [{"tool": "app.open", "args": {"name": "notepad"}, "specialist": "research_agent"}],
+                                       specialist="windows_operator", interactive=False)
+        self.assertIn("outside the Research Agent's tools", str(e.exception))
+
+    def test_nothing_understood_and_no_model_is_an_honest_error(self):
+        with self.assertRaises(ValueError) as e:
+            self.app.opmissions.direct("download cs2 and sort out my life", use_model=False, start=False)
+        self.assertIn("no model", str(e.exception))
+
+
+class ChatRouting(PMCase):
+    def test_a_compound_request_with_an_approval_step_goes_to_the_director(self):
+        app = self.make_app()
+        app.cfg.set("brain.fast_path", True)
+        seen = []
+        app.opmissions.direct = lambda request, **k: (seen.append(request), (42, [{"tool": "apps.install", "args": {"name": "cs2"},
+                                                                                    "specialist": "windows_operator"}], "parser"))[1]
+        r = app.orchestrator.run("download cs2 and open discord", source="user")
+        self.assertEqual(seen, ["download cs2 and open discord"])
+        self.assertIn("Mission #42", r.answer)
+        self.assertIn("Windows Operator", r.answer)
+
+
+if __name__ == "__main__":
+    unittest.main()
