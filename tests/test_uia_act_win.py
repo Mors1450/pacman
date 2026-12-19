@@ -248,7 +248,7 @@ class ThroughTheTools(PMCase, RealTestWindow):
         from pacman_ai.computer import mouse
         x, y = mouse._win_pos()
         under = self.U.element_at(x, y)                                   # the pointer really is on that button
-        self.assertEqual((under or {}).get("name"), "Count", under)
+        self.assertEqual(((under or {}).get("element") or {}).get("name"), "Count", under)
         self.assertEqual(self.label(hwnd), "0")                           # pointing never clicks
         r = self.call("screen.where", {"goal": "off", "window": title})
         self.assertIn("greyed-out button 'Off'", r.output)                # disabled: said honestly, not offered
