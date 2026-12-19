@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 445 |
-| [PLANNED] | 67 |
+| [PARTIAL] | 446 |
+| [PLANNED] | 66 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -209,7 +209,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 26 | 3 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
 | 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 25 | 18 | 0 | 2 |
-| 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 15 | 1 | 0 | 1 |
+| 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 16 | 0 | 0 | 1 |
 | 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 |
 | 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 |
 | 11 | [Model providers, routing and performance](#11-model-providers-routing-and-performance) | 303-324 | 2 | 20 | 0 | 0 | 0 |
@@ -955,7 +955,7 @@ Features 191-235 (45). Status: PARTIAL 25, PLANNED 18, SAFETY GATE 2.
 
 ### 8. Seven specialist agents and collaboration
 
-Features 236-262 (27). Status: EXISTS 10, PARTIAL 15, PLANNED 1, SAFETY GATE 1.
+Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 
 #### 8.1 Seven specialist agents and collaboration
 
@@ -985,12 +985,23 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 15, PLANNED 1, SAFETY GATE 1.
 - **259.** [EXISTS] P2 — Avoid starting all seven agents for trivial requests.
 - **260.** [EXISTS] P0 — Shared cancellation token and Emergency Stop.
 - **261.** [SAFETY GATE] P0 — No agent can grant itself more permissions or expand another agent’s scope.
-- **262.** [PLANNED] P2 — Agent evaluation suite for task success, verification accuracy, safety, latency, and cost.
+- **262.** [PARTIAL] P2 — Agent evaluation suite for task success, verification accuracy, safety, latency, and cost.
 
 > **Sources:** `pacman_ai/core/agent_team.py` (ROLE_MANIFESTS, MissionGraph), `pacman_ai/core/specialists.py` (scopes, budgets, prompts), `pacman_ai/core/missionrt.py` (Director: create/propose/dispatch/route/report), `pacman_ai/core/workspaces.py`, `pacman_ai/core/artifacts.py`, `pacman_ai/core/agentview.py`, `pacman_ai/core/router.py` (`agent_route`), `pacman_ai/tools.py` (op.*, artifact.*, review.*)  
 > **Tests:** `test_seven_agents_workflow.py` (SevenAgents: all seven roles in one real runtime mission), `test_mission_integration_audit.py` (budget, pause, restart mid-verify/mid-review, cancel during review, persona, control center, OnlyTheNeededAgents), `test_agent_handoffs.py`, `test_artifacts.py`, `test_v102_agent_workspaces.py`, `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`, `test_v101_mission_verification_scope.py`, `test_agent_center.py`, `test_v89_providers_catalog.py` (per-agent routes), `test_v87_providers.py`  
 > **Evidence:** Unit (real runtime, real files, scripted per-role model = mock); Browser (Agent Control Center after a real mission); CI-Windows (full suite at fee1e15, 2106 tests OK; the Windows junction attack tests are real); the Windows junction attack test runs on CI-Windows.  
 > **Limitations:** Roles are scoped sub-tasks of one orchestrator in one process: real execution, real tool scopes, real handoffs, but no OS-level sandbox per agent. Planning is one model call with a fallback; no automatic re-planning or reassignment. Role quality with real local/cloud models is not benchmarked (262). Action counts per agent are not shown yet; logs are the mission journal. Integrity rules audited 2026-12-18: the author can never review or approve its own artifact; a verdict needs a hash-checked read in the routed review task; the Verification Agent never verifies its own step and marks only artifacts it read as passed; corrections form one linear version chain; a delegated sub-task keeps the persona the Director assigned (it used to re-pick one from the task wording). The Memory & Context Agent is treated as not read-only (it proposes memory), so it never runs in parallel.
+> **Since 2026-12-19, the Mission Director across roles and real-model measurement (262 -> PARTIAL):**
+> - `core/director.py` plans a request into steps owned by different roles, and `op.direct` runs them.
+>   - Parts the parser understands become fixed steps. Only the rest goes to a model, which sees each role's tools as exact signatures.
+>   - Every model step is validated: a real role, a tool inside that role's scope (a tool given to the wrong role goes to the role that owns it), and known arguments. Invalid plans are refused.
+>   - At run time each tool step gets its own role's Scope (tools and workspace).
+>   - In chat, a multi-part request with an approval step ("download cs2 and open discord") runs as a Director mission without a model.
+> - `test_agent_bench_realmodel.py` and the CI job `real-model-agents` plan 8 natural requests with a REAL Ollama model on the CPU of a Windows runner.
+>   - Scoring is strict: required roles and tools, forbidden tools, no padded plans (more than 5 steps), and no unrequested changes.
+>   - qwen2.5:3b measured 1/8, then 2/8 after the prompt fixes (runs 50539659276, 50542337447, 50543421579; median 63 s -> 31.5 s per plan).
+>   - Failure modes: invented tools, padded plans, a skipped part. This size is too small for cross-role planning, so the parser path carries common requests. A 7B comparison is wired in the same job.
+> - Also found: the build job's Ollama step had been timing out on every run (hidden by continue-on-error). Fixed with `windows/ci-ollama.ps1`; e2e "AI answers a question through Ollama" now passes with a live model.
 
 ### 9. Memory, context, knowledge and personalization
 
