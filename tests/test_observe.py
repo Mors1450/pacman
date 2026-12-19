@@ -341,3 +341,32 @@ class WatchedClicks(PMCase):
         self.assertTrue(r.ok, r.output)
         self.assertEqual(len(drags), 1)
         self.assertIn("Slider 'Volume': value '10' -> '60'", r.output)
+
+
+class WhereDoIClick(unittest.TestCase):
+    """screen.where's pure part: grounded matches from a Snapshot (labelled test data, no real screen)."""
+    def snap(self, els, private=False):
+        return O.Snapshot(ts=1.0, window={"title": "Report.docx - Word", "rect": [0, 0, 900, 600]}, private=private, elements=els)
+
+    def test_finds_by_name_and_synonym_and_places_it(self):
+        s = self.snap(ELS + [{"aid": "opts", "name": "Options", "type": "MenuItem", "rect": [850, 560, 40, 20], "enabled": True}])
+        r = O.where(s, "save this")
+        self.assertEqual(r["matches"][0]["name"], "Save")
+        self.assertEqual(r["matches"][0]["center"], [30, 20])
+        self.assertEqual(r["matches"][0]["area"], "top left")
+        r = O.where(s, "preferences")                                     # synonym -> Options
+        self.assertEqual(r["matches"][0]["name"], "Options")
+        self.assertEqual(r["matches"][0]["area"], "bottom right")
+        self.assertIn("menuitem 'Options'", O.where_text(r, "preferences"))
+
+    def test_disabled_hidden_and_password_controls(self):
+        s = self.snap(ELS)
+        r = O.where(s, "bold")
+        self.assertEqual(r["matches"], [])
+        self.assertIn("greyed-out button 'Bold'", O.where_text(r, "bold"))
+        self.assertEqual(O.where(s, "hidden")["matches"], [])             # offscreen is never offered
+        self.assertEqual(O.where(s, "password")["matches"], [])           # password boxes are skipped entirely
+        self.assertIn("can't find anything", O.where_text(O.where(s, "launch rockets"), "launch rockets"))
+
+    def test_private_window_is_not_read(self):
+        self.assertIn("private", O.where_text(O.where(self.snap(ELS, private=True), "save"), "save"))

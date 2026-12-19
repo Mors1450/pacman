@@ -238,6 +238,23 @@ class ThroughTheTools(PMCase, RealTestWindow):
         self.assertIn("InvokePattern", r.output)
         self.assertTrue(wait_for(lambda: self.label(hwnd) == "1", 5), self.label(hwnd))
 
+    def test_where_do_i_click_finds_the_real_control_and_points_at_it(self):
+        hwnd, title, _p = self.start("W")
+        r = self.call("screen.where", {"goal": "count", "window": title, "point": True})
+        self.assertTrue(r.ok, r.output)
+        self.assertIn("button 'Count'", r.output)
+        self.assertIn("id #pmCount", r.output)
+        self.assertIn("moved the pointer", r.output)
+        from pacman_ai.computer import mouse
+        x, y = mouse._win_pos()
+        under = self.U.element_at(x, y)                                   # the pointer really is on that button
+        self.assertEqual((under or {}).get("name"), "Count", under)
+        self.assertEqual(self.label(hwnd), "0")                           # pointing never clicks
+        r = self.call("screen.where", {"goal": "off", "window": title})
+        self.assertIn("greyed-out button 'Off'", r.output)                # disabled: said honestly, not offered
+        r = self.call("screen.where", {"goal": "secret value", "window": title})
+        self.assertNotIn("secret-value", r.output)                        # a password box is never read out
+
     def test_a_plain_mouse_click_is_re_observed(self):
         hwnd, title, _p = self.start("M")
         self.d.focus_hwnd(hwnd, title, wait=5)
