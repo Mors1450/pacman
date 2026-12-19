@@ -439,8 +439,18 @@ class ArtifactStore:
             c = self.get(correction)
             if not c or c["supersedes"] != r["artifact_id"]:
                 raise ArtifactError("a correction must be published as a new version of the reviewed artifact (supersedes=...)")
-        self.db.run("UPDATE op_reviews SET status=?, verdict_note=?, correction=?, updated=? WHERE id=?",
-                    (verdict, str(note or "")[:1500], correction or "", self.now(), int(rid)))
+        # A reviewer task can race with a duplicate tool call (or a resumed worker).
+        # Make the verdict a compare-and-set: only the exact still-open review row we
+        # validated above may transition. Without this, two concurrent answers could
+        # both appear successful and the last writer would silently replace the verdict.
+        changed = self.db.changed(
+            "UPDATE op_reviews SET status=?, verdict_note=?, correction=?, updated=? "
+            "WHERE id=? AND reviewer=? AND status=? AND task_id=?",
+            (verdict, str(note or "")[:1500], correction or "", self.now(), int(rid),
+             reviewer, r["status"], str(r["task_id"] or "")),
+        )
+        if changed != 1:
+            raise ArtifactError(f"review #{rid} was answered or changed by another operation; reload it before responding")
         a = self.get(r["artifact_id"]) or {}
         self.set_verification(r["artifact_id"], "passed" if verdict == "approved" else "failed",
                               f"review #{rid} by {reviewer} (read sha256 {str(a.get('sha256', ''))[:16]}): {verdict}: {str(note or '')[:300]}")
