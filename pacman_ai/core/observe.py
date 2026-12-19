@@ -166,6 +166,87 @@ def check_ui(window: str, sel: dict, prop: str, expected: str, match: str = "equ
     return ("passed" if ok else "failed"), f"[uia] {sel} {prop} = '{shown}' in '{snap.window.get('title', '')}' at {time.strftime('%H:%M:%S', time.localtime(snap.ts))}"
 
 
+# ------------------------------------------------------------------ "where do I click?" (blueprint 74/76)
+SYNONYMS = {
+    "save": {"save", "save as", "keep", "store"}, "open": {"open", "browse", "load"}, "close": {"close", "exit", "quit", "x", "cancel"},
+    "settings": {"settings", "options", "preferences", "setup", "configure", "properties"}, "search": {"search", "find", "look up"},
+    "delete": {"delete", "remove", "trash", "discard"}, "add": {"add", "new", "create", "plus", "insert"}, "print": {"print"},
+    "send": {"send", "submit", "post"}, "ok": {"ok", "okay", "yes", "confirm", "apply", "done"}, "back": {"back", "previous", "return"},
+    "next": {"next", "continue", "forward"}, "help": {"help", "support", "about"}, "share": {"share", "export"},
+    "undo": {"undo", "revert"}, "refresh": {"refresh", "reload", "update"}, "sign in": {"sign in", "log in", "login"},
+}
+ACTIONABLE = {"Button", "MenuItem", "Hyperlink", "CheckBox", "RadioButton", "TabItem", "ListItem", "SplitButton", "ComboBox", "TreeItem"}
+_STOP = {"the", "a", "an", "to", "for", "on", "in", "of", "my", "this", "that", "do", "i", "where", "click", "button", "find", "is",
+         "how", "can", "me", "it", "here", "setting", "option", "field", "box", "tab", "menu", "link", "please", "want"}
+
+
+def _words(t: str) -> set[str]:
+    import re
+    return {w for w in re.findall(r"[a-z0-9]+", str(t or "").lower()) if w not in _STOP}
+
+
+def where(snap: Snapshot, goal: str, limit: int = 3) -> dict:
+    """Controls in an observed window that match what the owner wants to do, best first. Grounded: only controls UI Automation
+    reported (name, type, id, rectangle) - never guessed from pixels. Pure (works on a Snapshot)."""
+    want = _words(goal)
+    ex = set(want)
+    for key, alts in SYNONYMS.items():                       # 'store the file' also finds 'Save'; 'preferences' finds 'Settings'
+        if want & _words(" ".join(alts)) or key in want:
+            ex |= _words(" ".join(alts)) | {key}
+    field_wanted = bool(_words(goal) & {"type", "enter", "write", "fill", "name", "address", "email", "text"}) or "field" in str(goal).lower()
+    scored, greyed = [], []
+    for e in snap.elements:
+        if e.get("offscreen") or not e.get("rect") or e.get("password"):
+            continue
+        name = str(e.get("name") or "")
+        toks = _words(name) | _words(e.get("aid", ""))
+        if not toks:
+            continue
+        hit = len(want & toks) * 2 + len((ex - want) & toks)
+        if name.lower().strip() and name.lower().strip() in str(goal).lower():
+            hit += 2
+        if not hit:
+            continue
+        t = e.get("type")
+        hit += 1 if (t in ACTIONABLE and not field_wanted) or (t in ("Edit", "ComboBox", "Document") and field_wanted) else 0
+        (scored if e.get("enabled", True) else greyed).append((hit, e))
+    scored.sort(key=lambda h: -h[0])
+    greyed.sort(key=lambda h: -h[0])
+    w = snap.window.get("rect") or [0, 0, 0, 0]
+
+    def place(e):
+        x, y, ww, hh = e["rect"]
+        cx, cy = x + ww // 2, y + hh // 2
+        if w[2] > 0 and w[3] > 0:
+            v = "top" if cy < w[1] + w[3] / 3 else "bottom" if cy > w[1] + 2 * w[3] / 3 else "middle"
+            h = "left" if cx < w[0] + w[2] / 3 else "right" if cx > w[0] + 2 * w[2] / 3 else "centre"
+            area = f"{v} {h}" if (v, h) != ("middle", "centre") else "centre"
+        else:
+            area = "?"
+        return {"type": e.get("type"), "name": e.get("name"), "aid": e.get("aid", ""), "center": [cx, cy], "area": area}
+    return {"window": snap.window.get("title", ""), "matches": [place(e) for _, e in scored[:limit]],
+            "greyed_out": [place(e) for _, e in greyed[:2]], "private": snap.private, "ts": snap.ts}
+
+
+def where_text(res: dict, goal: str) -> str:
+    """One honest answer for the owner (and the model). Pure."""
+    if res.get("private"):
+        return "That window is private, so I don't read it."
+    m, g = res.get("matches") or [], res.get("greyed_out") or []
+    if not m:
+        extra = f" There is a greyed-out {g[0]['type'].lower()} '{g[0]['name']}' ({g[0]['area']}), so it isn't available right now." if g else ""
+        return f"I can't find anything for '{goal}' in '{res.get('window', '')}'.{extra}"
+    first = m[0]
+    out = [f"In '{res.get('window', '')}': the {first['type'].lower()} '{first['name']}' at the {first['area']} of the window "
+           f"(screen point {first['center'][0]}, {first['center'][1]}" + (f", id #{first['aid']}" if first["aid"] else "") + ")."]
+    if len(m) > 1:
+        out.append("Also: " + "; ".join(f"{x['type'].lower()} '{x['name']}' ({x['area']})" for x in m[1:]) + ".")
+    if g:
+        out.append(f"Greyed out right now: {g[0]['type'].lower()} '{g[0]['name']}'.")
+    out.append("Say 'click it' and I'll press it through UI Automation and check what happens.")
+    return " ".join(out)
+
+
 def crop_to_window(path: str, rect, origin=None) -> str:
     """Cut a full-desktop screenshot down to the observed window (privacy: unrelated windows aren't read). Keeps the full image
     only when the window's rectangle is unknown. `origin` = the virtual screen's top-left (multi-monitor); read from Windows."""

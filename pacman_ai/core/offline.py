@@ -234,6 +234,9 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^where (?:do|can|should) i (?:click|press|tap|go)(?: (?:to|for|on))?\s+(.+?)\??$|^where(?:'s| is) the (.+?) (?:button|setting|option|menu|tab|link|field)\??$|"
+         r"^(?:find|show me) the (.+?) (?:button|setting|option|menu|tab|link|field)(?: here| on (?:my |the )?screen| in this window)?$",
+         lambda m: _tool("screen.where", {"goal": next(g for g in m.groups() if g).strip()})),
         (r"^(?:end|stop|exit|leave|turn off|cancel|quit) (?:the )?(movie|film|cinema|game|gaming|work|presentation|meeting|night|bedtime) (?:mode|scene)$", lambda m: _tool("scene.end", {})),
         (r"^(?:(?:turn on|start|enter|switch to|go into|activate|put (?:it|the pc|my pc) (?:in|into)) )?(?:the )?(movie|film|cinema|game|gaming|work|presentation|meeting|night|bedtime) (?:mode|scene)(?: on)?$", lambda m: _tool("scene.start", {"name": m.group(1)})),
         (r"^why (?:did|do) you (?:tell|remind|warn|notify|ping) me (?:that|this|about (?:that|this))|why did you (?:say|bring up|mention) (?:that|this)|why (?:am i getting|did i get) (?:that|this) (?:notification|reminder|suggestion)\??$", lambda m: _tool("nudges.why", {})),

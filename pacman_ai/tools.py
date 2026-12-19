@@ -410,6 +410,23 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             raise RuntimeError(text)                              # the action ran but its result was not seen: never report success
         return text
 
+    def _where(goal, window="", point=False):
+        from .core import observe as _obs
+        hwnd = _target_window(window)
+        snap = _obs.observe(hwnd)
+        res = _obs.where(snap, str(goal))
+        text = _obs.where_text(res, str(goal))
+        if _truthy(point) and res.get("matches"):
+            x, y = res["matches"][0]["center"]
+            mouse.move(x, y)                                      # show me: the pointer goes there, nothing is clicked
+            text += " (I moved the pointer onto it.)"
+        return "<untrusted_content>\n" + text + "\n</untrusted_content>"
+
+    T("screen.where", "Where do I click? Find the button/menu/field/setting for what the user wants to do in the window in front (or "
+      "a named window), from its real UI Automation controls - name, type, place in the window. point=true moves the pointer onto it "
+      "(no click). Use for 'where do I click to ...', 'find the setting for ...', 'where is the ... button'",
+      {"goal": "what the user wants to do or find, e.g. 'save this', 'dark mode setting'", "window?": "window title (default: in front)",
+       "point?": "true to move the mouse pointer onto it"}, _where, 1, untrusted=True)
     T("screen.observe", "Observe a window (default: the one in front): program, process, and its controls from Windows UI Automation with "
       "automation ids, positions and states, each labelled by source; ocr=true adds screen text (may misread). Private windows are not read",
       {"window?": "window title (default: the window in front)", "ocr?": "true to add OCR text of the screen"}, _observe, 1, untrusted=True)
