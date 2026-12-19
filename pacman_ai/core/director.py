@@ -178,6 +178,9 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
             problems.append(f"step {i} isn't an object")
             continue
         role = str(s.get("role") or s.get("specialist") or "").strip()
+        if not s.get("tool") and not s.get("task") and registry.get(split_call(role)[0]) is not None:
+            s = dict(s, tool=role)                              # measured (qwen2.5:7b): the tool written in the role field
+            role = role_for_tool(split_call(role)[0]) or role
         try:
             sp = SP.get(role)
         except ValueError:
@@ -202,6 +205,8 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
         tool_name, inline = split_call(tool_name)              # the model copied the signature: app.running*(query='x')
         if inline and not args:
             args = inline
+        if isinstance(args, dict):                             # measured: 'path?' copied from the signature's optional mark
+            args = {str(k).rstrip("?").strip(): v for k, v in args.items()}
         if not isinstance(args, dict):
             problems.append(f"step {i}: arguments for '{tool_name}' must be an object")
             continue
@@ -279,13 +284,10 @@ def describe(steps: list[dict], registry=None) -> str:
         args = ", ".join(f"{k}={v}" for k, v in (s.get("args") or {}).items())[:120]
         ask = ""
         if registry is not None and registry.get(s["tool"]) is not None:
-            r = registry.get(s["tool"]).risk
-            lvl = r if isinstance(r, int) else 0
-            if not isinstance(r, int):
-                try:
-                    lvl = int(r(s.get("args") or {})[0])
-                except Exception:  # noqa: BLE001
-                    lvl = 0
-            ask = " (asks you first)" if lvl >= 3 else ""
+            r = registry.get(s["tool"]).risk                 # never CALL a dynamic risk here: for apps.install that is a
+            if callable(r):                                  # store lookup over the network just to label a line
+                ask = " (may ask you first)"
+            else:
+                ask = " (asks you first)" if int(r) >= 3 else ""
         out.append(f"{i}. {who}: {s['tool']}({args}){ask}")
     return "\n".join(out)
