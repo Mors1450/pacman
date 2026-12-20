@@ -68,6 +68,8 @@ if ($UseExistingData) {
     $Config | ConvertTo-Json -Depth 40 | Set-Content -Path $ConfigPath -Encoding UTF8
 }
 
+Write-Warning "Close the installed Pakman first. Two running desktop operators can compete for the microphone, hotkeys and screen control."
+
 $env:PACMAN_HOME = $DataHome
 $env:PYTHONPATH = $Root + $(if ($env:PYTHONPATH) { [IO.Path]::PathSeparator + $env:PYTHONPATH } else { "" })
 $env:PACMAN_DEBUG = "1"
