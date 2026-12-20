@@ -30,6 +30,11 @@ class ParserPlans(PMCase):
         finally:
             appmgr.plan_install = old
 
+    def test_natural_pc_health_request_routes_to_analyst(self):
+        steps = director.parser_plan("check my PC health", offline.intent, self.app.registry)
+        self.assertEqual([(s["tool"], s["specialist"]) for s in steps],
+                         [("health.report", "intelligence_analyst")])
+
     def test_anything_not_understood_is_left_to_a_model(self):
         self.assertIsNone(director.parser_plan("download cs2 and sort out my life", offline.intent, self.app.registry))
         self.assertEqual(director.role_for_tool("weather.get"), "research_agent")
