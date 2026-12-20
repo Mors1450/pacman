@@ -62,6 +62,18 @@ def _photo_request(text: str) -> dict | None:
     return _tool("image.show", {"query": q}, "Finding a good photo.")
 
 
+def _role_name(text: str) -> str:
+    """'research', 'windows operator', 'the coder' -> a role id the specialists module understands ('' if none)."""
+    t = re.sub(r"\s+", "_", str(text or "").strip().lower())
+    names = {"research": "research_agent", "researcher": "research_agent", "research_agent": "research_agent",
+             "windows_operator": "windows_operator", "operator": "windows_operator", "windows": "windows_operator",
+             "software_engineer": "software_engineer", "engineer": "software_engineer", "coder": "software_engineer", "coding": "software_engineer",
+             "intelligence_analyst": "intelligence_analyst", "analyst": "intelligence_analyst",
+             "memory": "memory_context", "memory_context": "memory_context",
+             "verification": "verification_agent", "verifier": "verification_agent", "verification_agent": "verification_agent"}
+    return names.get(t, t)
+
+
 def _not_web(found: dict | None) -> dict | None:
     """'find out what's using my disk space' -> the inner question's tool, but never a web search that merely swallowed it."""
     if not found or found.get("tool") in ("browser.search", "browser.pullup", "browser.google", "research.run", "web.search"):
@@ -288,6 +300,12 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:retry|redo|try again|run again)(?: (?:on|with))? (?:the )?mission #?(\d+)(?:,? (?:just |only )?step #?(\d+))?(?:,? (?:with|using|by|and give it to) (?:the )?([a-z_ ]+?)(?: agent)?)?$|"
+         r"^(?:retry|redo|try again on) step #?(\d+) of (?:the )?mission #?(\d+)(?:,? (?:with|using|by) (?:the )?([a-z_ ]+?)(?: agent)?)?$",
+         lambda m: _tool("op.retry", {k: v for k, v in (("id", m.group(1) or m.group(5)), ("step", m.group(2) or m.group(4) or ""),
+                                                        ("agent", _role_name(m.group(3) or m.group(6) or ""))) if v})),
+        (r"^(?:give|hand|pass|move|reassign) step #?(\d+) of (?:the )?mission #?(\d+) to (?:the )?([a-z_ ]+?)(?: agent)?$",
+         lambda m: _tool("op.reassign", {"id": m.group(2), "step": m.group(1), "agent": _role_name(m.group(3))})),
         (r"^(?:(?:please )?(?:check|get|tell me|give me|what'?s|what is|how'?s|how is) )?(?:the )?weather(?: like)?(?: (?:for |like )?(today|tomorrow|now|tonight|this week(?:end)?))?\??$",
          lambda m: _tool("weather.get", {"when": (m.group(1) or "today").replace("now", "today")})),
         (r"^(?:please )?open (?:up )?(?:the )?([a-z0-9][\w .+'\-]{0,30}?) (?:so (?:that )?i can|so i could|for me to|to let me|and let me|because i (?:want|need) to) .+$",

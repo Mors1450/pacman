@@ -506,6 +506,98 @@ class MissionRuntime:
             return self.start(mid)
         return f"Step {s['idx']} of mission #{mid} marked {action}."
 
+    # ------------------------------------------------------------------ retry / reassign (blueprint 257)
+    def reassign(self, mid: int, step: int, role: str) -> str:
+        """Give a step that hasn't started to another role. Only pending or approval-waiting steps of an unfinished mission; a
+        tool step only to a role whose scope has that tool. An approval already given for it is withdrawn (asked again)."""
+        mid = int(mid)
+        m = self._m(mid)
+        if not m:
+            return f"No mission #{mid}."
+        if m["status"] in MS.TERMINAL:
+            return f"Mission #{mid} is {m['status']} - say 'retry mission {mid}' to run its unfinished steps again (optionally with another agent)."
+        try:
+            sp = SP.get(role)
+        except ValueError as e:
+            return str(e)
+        s = next((x for x in self._steps(mid) if x["idx"] == int(step)), None)
+        if not s:
+            return f"Mission #{mid} has no step {step}."
+        if s["status"] not in (SS.PENDING, SS.AWAITING_APPROVAL):
+            return f"Step {s['idx']} is {s['status']} - only a step that hasn't started can change hands."
+        spec = ActionSpec.from_dict(json.loads(s["spec"]))
+        if spec.kind == "tool" and not sp.allows(spec.tool):
+            return f"The {sp.label} can't use {spec.tool}, so it can't take step {s['idx']}."
+        old = spec.specialist or m["specialist"]
+        spec.specialist = sp.id
+        with self._lock:
+            if s["status"] == SS.AWAITING_APPROVAL:
+                self.grants.revoke_scope(f"mission:{mid}:step:{s['id']}")
+            if self.db.changed("UPDATE op_steps SET spec=?, status=? WHERE id=? AND status IN (?,?)",
+                               (json.dumps(spec.to_dict()), SS.PENDING, s["id"], SS.PENDING, SS.AWAITING_APPROVAL)) != 1:
+                return f"Step {s['idx']} just started - too late to change who does it."
+        self._journal(mid, s["id"], "reassigned", frm=old, to=sp.id, by="user")
+        if m["status"] == MS.AWAITING_APPROVAL and not any(x["status"] == SS.AWAITING_APPROVAL for x in self._steps(mid)):
+            self._set_status(mid, MS.QUEUED)
+            self._pump()
+        return f"Step {s['idx']} of mission #{mid} now belongs to the {sp.label}" + (" (its approval will be asked again)." if s["status"] == SS.AWAITING_APPROVAL else ".")
+
+    def retry(self, mid: int, step: int | None = None, role: str | None = None, start: bool = True) -> tuple[int | None, str]:
+        """Run a finished mission's failed/skipped steps again as a NEW mission linked to it - the old record never changes.
+        With `step`, that step plus the steps that were skipped because they depended on it. With `role`, those steps go to that
+        role (a tool step only if the role has the tool). Steps whose outcome is unknown ('uncertain') are never re-run here: the
+        user settles them first. Steps you rejected are left out unless you name them."""
+        mid = int(mid)
+        m = self._m(mid)
+        if not m:
+            return None, f"No mission #{mid}."
+        if m["status"] not in (MS.FAILED, MS.PARTIAL):
+            return None, (f"Mission #{mid} is {m['status']}; only a failed or partly finished mission can be retried"
+                          + (" (cancelled missions are started fresh)." if m["status"] == MS.CANCELLED else "."))
+        steps = self._steps(mid)
+        if any(x["status"] == SS.UNCERTAIN for x in steps):
+            return None, f"Mission #{mid} has a step that may or may not have happened - tell me done, retry or skip for it first."
+        retryable = {x["idx"]: x for x in steps if x["status"] in (SS.FAILED, SS.SKIPPED)}
+        if step is not None:
+            if int(step) not in retryable:
+                return None, f"Step {step} of mission #{mid} didn't fail or get skipped, so there is nothing to retry."
+            pick, changed = {int(step)}, True
+            while changed:                                       # plus whatever was skipped because it waited on those
+                changed = False
+                for idx, x in retryable.items():
+                    deps = set(ActionSpec.from_dict(json.loads(x["spec"])).depends_on)
+                    if idx not in pick and x["error_kind"] == "dependency" and deps & pick:
+                        pick.add(idx)
+                        changed = True
+        else:
+            pick = {i for i, x in retryable.items() if x["error_kind"] != "rejected"}
+        if not pick:
+            return None, f"Nothing in mission #{mid} to retry."
+        order = sorted(pick)
+        new_idx = {old: i for i, old in enumerate(order, 1)}
+        new_steps, dropped = [], []
+        for old in order:
+            d = json.loads(retryable[old]["spec"])
+            deps = [int(x) for x in d.get("depends_on") or []]
+            dropped += [x for x in deps if x not in new_idx]      # already done in the old mission: satisfied
+            d["depends_on"] = [new_idx[x] for x in deps if x in new_idx]
+            if role and (step is None or old == int(step)):
+                d["specialist"] = role
+            new_steps.append(d)
+        sc = json.loads(m["scope"] or "{}")
+        try:
+            new = self.create(f"Retry of #{mid}: {m['objective']}"[:1000], new_steps, specialist=m["specialist"],
+                              constraints=json.loads(m["constraints"] or "{}"), budget=json.loads(m["budget"] or "{}"),
+                              tools=sc.get("tools"), paths=sc.get("paths"), domains=sc.get("domains"),
+                              origin=f"retry:{mid}", interactive=bool(m["interactive"]), start=start)
+        except ValueError as e:
+            return None, f"Can't retry that way: {e}"
+        self._journal(mid, None, "retried_as", mission=new, steps=order, role=role or "", satisfied=sorted(set(dropped)))
+        who = f" by the {SP.get(role).label}" if role else ""
+        return new, (f"Mission #{new} retries step(s) {', '.join(map(str, order))} of #{mid}{who}. "
+                     + ("Steps it depended on that already finished are not repeated. " if dropped else "")
+                     + "Anything risky asks again.")
+
     # ------------------------------------------------------------------ the worker
     def _scope(self, m: dict, sp: SP.Specialist, cancel: threading.Event) -> SP.Scope:
         sc, b = json.loads(m["scope"] or "{}"), json.loads(m["budget"] or "{}")

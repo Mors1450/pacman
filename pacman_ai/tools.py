@@ -639,6 +639,18 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("op.status", "Operator missions: steps, states, verification evidence and what's waiting for approval (no id = recent)", {"id?": "mission number"},
       lambda id="": app.opmissions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
     T("op.cancel", "Cancel an operator mission (queued, running or waiting)", {"id": "mission number"}, lambda id: app.opmissions.cancel(int(id)), 1)
+
+    def _op_retry(id, step="", agent=""):
+        _new, msg = app.opmissions.retry(int(id), int(step) if str(step).strip().isdigit() else None, str(agent).strip() or None)
+        return msg
+
+    T("op.retry", "Retry a failed or partly finished mission's failed/skipped steps as a new linked mission (the old record stays). "
+      "Optionally just one step, and/or give the work to another agent ('retry mission 4 with the research agent')",
+      {"id": "mission number", "step?": "step number", "agent?": "role, e.g. research_agent, windows_operator, software_engineer"},
+      _op_retry, 1)
+    T("op.reassign", "Give a mission step that hasn't started to another agent ('give step 2 of mission 4 to the research agent')",
+      {"id": "mission number", "step": "step number", "agent": "role, e.g. research_agent"},
+      lambda id, step, agent: app.opmissions.reassign(int(id), int(step), str(agent)), 1)
     # ---- agent-to-agent handoffs (core/artifacts.py). Only a specialist working inside a mission can use these: the acting
     #      agent, mission and task come from the registry call context (its Scope), never from the model's arguments.
     def _actor():
