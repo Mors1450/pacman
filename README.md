@@ -11,6 +11,16 @@ Pakman is a Windows 10/11 application. On first launch, connect a local Ollama m
 
 For visual desktop control, configure a vision-capable model in **AI model** settings. A local vision model keeps screenshots on your PC; screenshots sent to a cloud vision provider are received by that provider. Pakman asks before starting a desktop task and requires separate approval for consequential on-screen actions.
 
+## Develop and test from source
+
+To run the editable source build while working on Pakman, open PowerShell in the repository and run:
+
+```powershell
+.\windows\Start-Pakman-Dev.ps1
+```
+
+This uses an isolated development profile and separate HUD port, so your installed Pakman data and Vault are left alone. UI edits can be tested by refreshing the app window; Python/backend edits require a clean restart. See [the development guide](docs/DEVELOPMENT.md) for details.
+
 
 Other commands: `ask "..."`, `chat`, `daemon`, `status`, `doctor`, `estop`, `resume`, `approvals`, `vault`, `config`,
 `perm`, `plugins`, `scan`, `audit verify`, `backup`, `goals`, `mem`, `kb`, `tools`.
