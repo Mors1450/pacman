@@ -92,6 +92,8 @@ class MissionRuntime:
         CREATE INDEX IF NOT EXISTS op_journal_m ON op_journal(mission_id);
         """)
         self._sub_actions: dict = {}                             # step id -> (sub-agent scope, its action count at start)
+        self.takeover = None                                     # winapp/takeover.Guard (the app sets it): you grab the mouse -> pause
+        self._pause_note: dict[int, str] = {}
         from .artifacts import ArtifactStore
         self.artifacts = ArtifactStore(db, journal=self._journal, bus=bus, now=now)
         self.recover()
@@ -695,7 +697,7 @@ class MissionRuntime:
                     cancel.set()
                     break
                 if mid in self._pause:
-                    self._set_status(mid, MS.PAUSED, "paused by you")
+                    self._set_status(mid, MS.PAUSED, self._pause_note.pop(mid, "paused by you"))
                     return
                 if scope.remaining_secs() <= 0:
                     self._set_status(mid, MS.BLOCKED, f"time budget ({int(scope.budget.max_runtime_s)} s) used up")
@@ -821,11 +823,56 @@ class MissionRuntime:
                     self._journal(mid, sid, "step_actions", n=got[0].actions - got[1], role=got[0].specialist.role_id)
             return
         before = scope.actions                                   # tool steps never run in parallel: the delta is this step's
+        guard = self._desktop_guard(spec)
+        if guard is not None:
+            self._desktop_control(m, True, guard)
         try:
             self._run_tool_step(m, step, spec, scope, cancel)
         finally:
             if scope.actions > before:                           # per-agent action counts (blueprint 256) for the Control Center
                 self._journal(mid, sid, "step_actions", n=scope.actions - before, role=scope.specialist.role_id)
+            if guard is not None:
+                taken = guard.taken()
+                self._desktop_control(m, False, guard)
+                if taken:
+                    self._took_over(mid, sid, taken)
+
+    # ---- hands off (blueprint 111/121/122/123): a mission clicking or typing stops when YOU touch the mouse or keyboard
+    def _desktop_guard(self, spec: ActionSpec):
+        if self.takeover is None or not self.cfg.get("screen_agent.pause_on_user_input", True) or spec.kind != "tool":
+            return None
+        from .actions import UI_INPUT_TOOLS
+        acting = spec.tool in UI_INPUT_TOOLS or (spec.tool == "ui.act" and str(spec.args.get("action", "")).lower() not in ("", "read", "find"))
+        return self.takeover if acting else None
+
+    def _desktop_control(self, m: dict, on: bool, guard) -> None:
+        """Arm/disarm the hands-off guard and drive the app's 'Pakman is controlling the desktop' indicator."""
+        try:
+            guard.arm() if on else guard.disarm()
+        except Exception:  # noqa: BLE001 - the guard is a safety extra; the step itself still runs (and stays approval-gated)
+            pass
+        if self.bus is not None:
+            try:
+                if on:
+                    self.bus.publish("screen_session", active=True, goal=short(f"Mission #{m['id']}: {m['objective']}", 240), started=self.now())
+                else:
+                    self.bus.publish("screen_session", active=False, goal=short(f"Mission #{m['id']}", 60), state="step finished")
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _took_over(self, mid: int, sid: int, how: str) -> None:
+        """You took the mouse/keyboard: pause before the next desktop step. Typing cut off half-way may or may not have done
+        what it should, so that step becomes 'uncertain' (you decide) - it is never re-typed blindly."""
+        self._journal(mid, sid, "user_took_over", why=how)
+        if self.audit:
+            self.audit.log("mission_takeover", mission=mid, step=sid, reason=how)
+        s = self.db.one("SELECT status, error FROM op_steps WHERE id=?", (sid,))
+        if s and s["status"] == SS.FAILED and "stopped typing after" in str(s["error"] or ""):
+            self._set_step(sid, status=SS.UNCERTAIN, error_kind="interrupted",
+                           error=short(f"you took over while I was typing ({s['error']}) - say done, retry or skip for this step", 600))
+        with self._lock:
+            self._pause.add(int(mid))
+            self._pause_note[int(mid)] = f"you took over ({how}) - say 'resume mission {mid}' when you're done"
 
     def _run_tool_step(self, m: dict, step: dict, spec: ActionSpec, scope: SP.Scope, cancel: threading.Event) -> None:
         mid, sid = m["id"], step["id"]

@@ -329,6 +329,7 @@ class PacMan:
         from .winapp import takeover as _takeover
         self.takeover = _takeover.Guard(int(self.cfg.get("screen_agent.takeover_move_px", 40) or 40))
         desktop_win.USER_TOOK_OVER = self.takeover.taken             # your own keyboard/mouse also halts key injection mid-way
+        self.opmissions.takeover = self.takeover                    # ...and pauses a mission that is clicking/typing
         self.screen_agent = ScreenAgent(self.cfg, self.router, _shot.capture, _mouse.screen_size, _mouse.active_window_title,
                                         self._screen_exec, lambda: self.guardian.estopped, self.audit, self.bus,
                                         tree=self._ui_tree, layouts=self._layouts(), authorize_action=self._screen_confirm_action,
