@@ -150,6 +150,74 @@ def owned_dialogs(hwnd: int) -> list[dict]:
     return out[:8]
 
 
+TOAST_CLASS = "Windows.UI.Core.CoreWindow"
+TOAST_HOSTS = ("shellexperiencehost.exe", "startmenuexperiencehost.exe", "explorer.exe")
+
+
+def visible_toasts(windows=None, identity=None, uia_elements=None, private_fn=None) -> list[dict]:
+    """Windows notifications showing on screen right now (blueprint 74): shell-hosted CoreWindow pop-ups. Their text is read
+    through UI Automation (no screenshot). A notification whose text names a private app is reported but not read.
+    The callables are injectable; on Windows they default to win32 enumeration, window_identity and UIA."""
+    if windows is None:
+        if not _is_windows():
+            return []
+        windows = _toplevel_classes
+    identity = identity or window_identity
+    if uia_elements is None:
+        from ..winapp import uia as U
+        uia_elements = U.elements
+    if private_fn is None:
+        from ..winapp import awareness
+        private_fn = lambda title, exe: awareness.describe(title, exe)["private"]   # noqa: E731
+    out = []
+    for hwnd, cls, title in windows():
+        if cls != TOAST_CLASS:
+            continue
+        try:
+            who = identity(hwnd)
+        except Exception:  # noqa: BLE001
+            continue
+        if str(who.get("exe", "")).lower().rsplit("\\", 1)[-1] not in TOAST_HOSTS:
+            continue
+        try:
+            els = (uia_elements(hwnd, 40) or {}).get("elements") or []
+        except Exception:  # noqa: BLE001
+            els = []
+        texts = [str(e.get("name") or "").strip() for e in els if e.get("type") in ("Text", "Button", "Pane", "Group", "ListItem")
+                 and str(e.get("name") or "").strip()]
+        texts = [t for i, t in enumerate(texts) if t not in texts[:i] and t.lower() not in ("close", "dismiss", "notification settings")]
+        if not texts:
+            continue
+        joined = " - ".join(texts[:4])[:240]
+        private = bool(private_fn(joined, ""))
+        out.append({"hwnd": int(hwnd), "title": title, "text": "" if private else joined, "private": private})
+    return out[:4]
+
+
+def _is_windows() -> bool:
+    import os
+    return os.name == "nt"
+
+
+def _toplevel_classes():
+    """(hwnd, class, title) for visible top-level windows - class names only, no process lookups (cheap)."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    out = []
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(h, _lp):
+        if u.IsWindowVisible(h):
+            c, t = ctypes.create_unicode_buffer(128), ctypes.create_unicode_buffer(256)
+            u.GetClassNameW(h, c, 128)
+            u.GetWindowTextW(h, t, 256)
+            out.append((int(h), c.value, t.value))
+        return True
+    u.EnumWindows(proto(each), 0)
+    return out
+
+
 def overview(snap: Snapshot) -> list[str]:
     """What kinds of things are in the window, grouped (blueprint 74): open dialogs, tabs (which one is selected), menus, fields,
     buttons, check boxes, progress and status-bar indicators. Pure; only UIA/win32 facts, never guesses."""
@@ -159,6 +227,8 @@ def overview(snap: Snapshot) -> list[str]:
     by = lambda *types: [e for e in shown if e.get("type") in types]   # noqa: E731
     nm = lambda e: str(e.get("name") or e.get("aid") or "(no name)")[:50]   # noqa: E731
     out = []
+    for t in snap.window.get("toasts") or []:
+        out.append("Notification showing: " + (f"'{t['text']}'" if t.get("text") else "from a private app (not read)"))
     for d in snap.window.get("dialogs") or []:
         out.append(f"Open {'message box' if d.get('message_box') else 'dialog'}: '{d.get('title', '')}' - it is waiting for an answer")
     tabs = by("TabItem")
@@ -355,7 +425,7 @@ def foreground_hwnd() -> int:
 
 
 def observe(hwnd: int | None = None, *, uia: bool = True, ocr: bool = False, max_elements: int = 250,
-            identity=None, uia_elements=None, ocr_fn=None, private_fn=None, now=time.time) -> Snapshot:
+            identity=None, uia_elements=None, ocr_fn=None, private_fn=None, now=time.time, toasts=None) -> Snapshot:
     """Observe one window (default: the one in front). The callables are injectable for unit tests; on Windows they default to
     the real win32 / UI Automation / OCR implementations."""
     from ..winapp import awareness
@@ -378,6 +448,10 @@ def observe(hwnd: int | None = None, *, uia: bool = True, ocr: bool = False, max
     if snap.private:
         remember(snap)
         return snap
+    try:                                       # notifications on screen right now (they are not part of the window in front)
+        snap.window["toasts"] = toasts() if toasts is not None else visible_toasts(private_fn=private_fn)
+    except Exception as e:  # noqa: BLE001
+        snap.problems.append(f"notifications: {type(e).__name__}: {e}")
     if uia:
         try:
             res = uia_elements(hwnd, max_elements)
