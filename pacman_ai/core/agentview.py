@@ -25,7 +25,7 @@ def _role_of(specialist: str) -> str:
 
 
 def _step_owner(spec: dict, mission_specialist: str) -> str:
-    if spec.get("kind") == "delegate" and spec.get("specialist"):
+    if spec.get("specialist"):                     # a hand-off, or a Mission Director tool step given to another role
         return _role_of(spec["specialist"])
     return _role_of(mission_specialist)
 
@@ -42,7 +42,7 @@ def control_center(app, now: float | None = None) -> dict:
     now = now or time.time()
     db = app.db
     cards = {r.id: {"id": r.id, "name": r.name, "purpose": r.purpose, "state": "idle", "now": None, "waiting": [], "queued": 0,
-                    "done_24h": 0, "failed_24h": 0, "verified_24h": 0, "secs_24h": 0.0, "last": None, "standing": 0,
+                    "done_24h": 0, "failed_24h": 0, "verified_24h": 0, "secs_24h": 0.0, "actions_24h": 0, "last": None, "standing": 0,
                     "cost": "no AI calls recorded in 24 h", "cost_usd": 0.0, "tokens": 0, "ai_calls": 0,
                     "model": "", "last_model": "", "published": [], "consumed_24h": 0, "reviews": [], "verdicts": [], "error": None}
              for r in ROLE_MANIFESTS}
@@ -121,6 +121,17 @@ def control_center(app, now: float | None = None) -> dict:
             if card is not None and a.get("state") == "on":
                 card["standing"] += 1
     except Exception:  # noqa: BLE001 - the page must render even if standing agents can't be read
+        pass
+    try:                                       # tool calls each agent actually made (missionrt 'step_actions' journal rows)
+        for r in db.query("SELECT data FROM op_journal WHERE event='step_actions' AND ts>?", (now - DAY,)):
+            try:
+                d = json.loads(r["data"] or "{}")
+            except ValueError:
+                continue
+            card = cards.get(str(d.get("role") or ""))
+            if card is not None:
+                card["actions_24h"] += int(d.get("n") or 0)
+    except Exception:  # noqa: BLE001 - counts are a convenience; the page must render
         pass
     try:                                       # AI calls tagged with the agent that made them (core/usage.attributed)
         for r in db.query("SELECT agent, COUNT(*) AS n, COALESCE(SUM(cost),0) AS c, COALESCE(SUM(tin+tout),0) AS t, MAX(estimated) AS est "

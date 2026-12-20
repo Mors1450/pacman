@@ -1328,7 +1328,7 @@ async function loadTeam(){ let d; try{ d=await api('/api/app/agentcenter') }catc
       c.append(p) }
     if(a.consumed_24h) c.append(el('div','dim small','Used '+a.consumed_24h+' deliverable(s) from other agents in 24 h (each hash-checked)'));
     if(a.error) c.append(el('div','warn small','Last problem (mission #'+a.error.mission+' step '+a.error.step+'): '+a.error.text));
-    const stats=[]; if(a.queued) stats.push(a.queued+' queued'); stats.push('last 24 h: '+a.done_24h+' done, '+a.verified_24h+' independently verified, '+a.failed_24h+' failed, '+tcAgo(a.secs_24h)+' working');
+    const stats=[]; if(a.queued) stats.push(a.queued+' queued'); stats.push('last 24 h: '+a.done_24h+' done, '+a.verified_24h+' independently verified, '+a.failed_24h+' failed, '+(a.actions_24h||0)+' action'+((a.actions_24h||0)===1?'':'s')+', '+tcAgo(a.secs_24h)+' working');
     if(a.standing) stats.push(a.standing+' standing agent(s) on'); stats.push('cost: '+a.cost); c.append(el('div','dim small',stats.join(' · ')));
     if(a.last) c.append(el('div','small','Last: '+a.last.text+' - '+a.last.status+' ('+a.last.verified+(a.last.evidence?': '+a.last.evidence:'')+')'));
     box.append(c) }

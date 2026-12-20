@@ -89,6 +89,7 @@ class MissionRuntime:
         CREATE TABLE IF NOT EXISTS op_journal(id INTEGER PRIMARY KEY, mission_id INTEGER, step_id INTEGER, ts REAL, event TEXT, data TEXT);
         CREATE INDEX IF NOT EXISTS op_journal_m ON op_journal(mission_id);
         """)
+        self._sub_actions: dict = {}                             # step id -> (sub-agent scope, its action count at start)
         from .artifacts import ArtifactStore
         self.artifacts = ArtifactStore(db, journal=self._journal, bus=bus, now=now)
         self.recover()
@@ -699,8 +700,22 @@ class MissionRuntime:
             self._verify_and_close(mid, step, spec, step["result"], scope)
             return
         if spec.kind == "delegate":
-            self._run_delegate(m, step, spec, scope, cancel)
+            try:
+                self._run_delegate(m, step, spec, scope, cancel)
+            finally:                                             # the sub-agent's own counter: right even when siblings run in parallel
+                got = self._sub_actions.pop(sid, None)
+                if got and got[0].actions > got[1]:
+                    self._journal(mid, sid, "step_actions", n=got[0].actions - got[1], role=got[0].specialist.role_id)
             return
+        before = scope.actions                                   # tool steps never run in parallel: the delta is this step's
+        try:
+            self._run_tool_step(m, step, spec, scope, cancel)
+        finally:
+            if scope.actions > before:                           # per-agent action counts (blueprint 256) for the Control Center
+                self._journal(mid, sid, "step_actions", n=scope.actions - before, role=scope.specialist.role_id)
+
+    def _run_tool_step(self, m: dict, step: dict, spec: ActionSpec, scope: SP.Scope, cancel: threading.Event) -> None:
+        mid, sid = m["id"], step["id"]
         tool = self.registry.get(spec.tool)
         if tool is None:
             self._fail(mid, sid, f"tool '{spec.tool}' is not installed", "error")
@@ -916,6 +931,7 @@ class MissionRuntime:
                        used_actions=scope.actions, used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now,
                        parent=scope)                             # actions are reserved on the mission scope as they happen
         sub.mission_id, sub.task_id = mid, str(step["idx"])      # who is acting, for artifact/review tools (ext/registry context)
+        self._sub_actions[sid] = (sub, sub.actions)
         from ..security.grants import BoundApprover
         interactive = bool(m["interactive"]) and self.broker is not None
         approver = BoundApprover(self.grants, f"mission:{mid}:step:{sid}", fallback=self.broker if interactive else None, cancelled=cancel.is_set)
