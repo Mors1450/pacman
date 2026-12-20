@@ -132,8 +132,8 @@ class RealModelDirector(PMCase):
 
 class ParserPath(PMCase):
     """The SAME requests with NO model: what the instant parser path plans (that is what runs on a PC without a model).
-    Measured 0/8 before the 2026-12-19 routing work; locked at the current level so it can only improve."""
-    PARSER_MIN = 6
+    Measured 0/8 before the 2026-12-19 routing work, 7/8 after (only "write code" needs a model); locked so it can only improve."""
+    PARSER_MIN = 7
 
     def test_parser_plans_the_benchmark_requests(self):
         from pacman_ai.core import director, offline
