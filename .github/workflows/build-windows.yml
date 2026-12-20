@@ -113,6 +113,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip | Out-Null
           python -m pip install -r windows/requirements.txt
+      - name: Validate source development launcher syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "windows/Start-Pakman-Dev.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List | Out-String | Write-Error; exit 1 }
       - name: Full test suite + Windows desktop acceptance (real Notepad, UIA, PowerShell)
         shell: pwsh
         timeout-minutes: 60
