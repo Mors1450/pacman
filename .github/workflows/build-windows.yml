@@ -55,7 +55,7 @@ jobs:
   # latency and reports it in the job summary; it does not gate the release (model quality is a measurement, not a build break).
   real-model-agents:
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 85
     continue-on-error: true
     strategy:
       fail-fast: false
@@ -78,9 +78,10 @@ jobs:
           ./windows/ci-ollama.ps1 -Model ${{ matrix.model }}
       - name: Mission Director with a real model
         shell: pwsh
-        timeout-minutes: 55
+        timeout-minutes: 60
         env:
           PAKMAN_REAL_MODEL: ${{ matrix.model }}
+          PAKMAN_REAL_MODEL_REPEATS: "3"
         run: |
           Push-Location tests
           python -X faulthandler -m unittest -v test_agent_bench_realmodel 2>&1 | Tee-Object -FilePath ../agent-bench.txt
@@ -88,7 +89,7 @@ jobs:
           Pop-Location
           "## Mission Director with a real model (${{ matrix.model }}, CPU)" | Out-File $env:GITHUB_STEP_SUMMARY
           "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
-          (Get-Content agent-bench.txt | Select-String -Pattern "PASS|FAIL|REAL-MODEL|skipped|Error" | Select-Object -First 40) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content agent-bench.txt | Select-String -Pattern "PASS|FAIL|REAL-MODEL|skipped|Error|   = " | Select-Object -First 60) | Out-File $env:GITHUB_STEP_SUMMARY -Append
           "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
           exit $code
       - uses: actions/upload-artifact@v4

@@ -59,6 +59,12 @@ class ModelPlans(PMCase):
         self.assertEqual(problem, "")
         self.assertEqual([s["specialist"] for s in steps], ["windows_operator", "intelligence_analyst"])
 
+    def test_one_argument_tools_take_the_value_under_any_name(self):
+        self.script(self.app, [json.dumps({"steps": [{"role": "weather.get", "tool": "apps.find", "args": {"query": "cs2"}}]})])
+        steps, problem = director.model_plan("cs2 size", self.app.router, self.app.registry)
+        self.assertEqual(problem, "")
+        self.assertEqual((steps[0]["specialist"], steps[0]["tool"], steps[0]["args"]), ("windows_operator", "apps.find", {"name": "cs2"}))
+
     def test_signature_copies_are_read_as_meant(self):
         self.script(self.app, [json.dumps({"steps": [{"role": "weather.get", "args": {"when?": "today"}},
                                                      {"role": "intelligence_analyst", "tool": "disk.usage", "args": {"path?": "C:\\", "n?": 5}}]})])
@@ -99,7 +105,7 @@ class PartByPart(PMCase):
 
     def test_signatures_show_exact_argument_names(self):
         app = self.make_app()
-        self.assertEqual(director.signature(app.registry, "apps.find"), "apps.find(name)")
+        self.assertTrue(director.signature(app.registry, "apps.find").startswith("apps.find(name) - Look up an app or game"))
         self.assertTrue(director.signature(app.registry, "apps.install").startswith("apps.install*("))
         self.assertIn("weather.get(", director.roles_brief(app.registry))
 

@@ -69,8 +69,9 @@ def score(plan: list[dict], case: dict, registry=None) -> tuple[bool, list[str]]
         if tool and changes(registry, tool, s.get("args") or {}) and not any(fnmatch.fnmatch(tool, p) for p in case.get("may_change", [])):
             why.append(f"unrequested action {tool}")
     for role, pat in case["need"]:
-        ok = any((role == "*" or s.get("specialist") == role) and (fnmatch.fnmatch(s.get("tool") or "", pat) or (s.get("kind") == "delegate" and pat == "*"))
-                 for s in plan)
+        ok = any((role == "*" or s.get("specialist") == role) and
+                 (fnmatch.fnmatch(s.get("tool") or "", pat) or (s.get("kind") == "delegate" and role != "*"))   # handing the right role
+                 for s in plan)                                                                                 # a sub-task is delegation
         if not ok:
             why.append(f"missing {role}:{pat}")
     for s in plan:
@@ -90,24 +91,31 @@ class RealModelDirector(PMCase):
         probe = app.router.complete([{"role": "user", "content": "Reply with the word ok."}], "Reply briefly.", max_tokens=5)
         if getattr(probe, "backend", "offline") == "offline":
             self.skipTest(f"Ollama model {MODEL} not reachable: {getattr(probe, 'text', '')[:120]}")
+        repeats = max(1, int(os.environ.get("PAKMAN_REAL_MODEL_REPEATS", "3")))   # one run per request was measured to swing 1/8..4/8
         results, passed = [], 0
         for case in CASES:
-            t0 = time.time()
-            steps, problem = director.model_plan(case["q"], app.router, app.registry)
-            secs = round(time.time() - t0, 1)
-            ok, why = (False, [f"invalid plan: {problem}"]) if not steps else score(steps, case, app.registry)
-            passed += ok
-            results.append({"request": case["q"], "ok": ok, "why": why, "secs": secs,
-                            "plan": [{k: s.get(k) for k in ("specialist", "tool", "task", "args")} for s in (steps or [])]})
-            print(f"[{'PASS' if ok else 'FAIL'}] {secs:5.1f}s {case['q'][:70]} -> "
-                  + "; ".join(f"{s.get('specialist')}:{s.get('tool') or 'delegate'}" for s in (steps or [])) + (f"  ({', '.join(why)})" if why else ""))
-        rate = passed / len(CASES)
-        out = {"model": MODEL, "cases": len(CASES), "passed": passed, "rate": round(rate, 3),
+            wins = 0
+            for rep in range(repeats):
+                t0 = time.time()
+                steps, problem = director.model_plan(case["q"], app.router, app.registry)
+                secs = round(time.time() - t0, 1)
+                ok, why = (False, [f"invalid plan: {problem}"]) if not steps else score(steps, case, app.registry)
+                wins += ok
+                results.append({"request": case["q"], "run": rep + 1, "ok": ok, "why": why, "secs": secs,
+                                "plan": [{k: s.get(k) for k in ("specialist", "tool", "task", "args")} for s in (steps or [])]})
+                print(f"[{'PASS' if ok else 'FAIL'}] {secs:5.1f}s #{rep + 1} {case['q'][:64]} -> "
+                      + "; ".join(f"{s.get('specialist')}:{s.get('tool') or 'delegate'}" for s in (steps or [])) + (f"  ({', '.join(why)})" if why else ""))
+            passed += wins
+            print(f"   = {wins}/{repeats} for: {case['q'][:70]}")
+        total = len(CASES) * repeats
+        rate = passed / total
+        out = {"model": MODEL, "cases": len(CASES), "repeats": repeats, "runs": total, "passed": passed, "rate": round(rate, 3),
                "median_secs": sorted(r["secs"] for r in results)[len(results) // 2], "results": results}
         dist = Path(__file__).resolve().parents[1] / "dist"
         dist.mkdir(exist_ok=True)
         (dist / "agent-bench.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
-        print(f"REAL-MODEL DIRECTOR: {passed}/{len(CASES)} plans correct ({rate:.0%}) with {MODEL}; median {out['median_secs']} s")
+        print(f"REAL-MODEL DIRECTOR: {passed}/{total} plans correct ({rate:.0%}) over {len(CASES)} requests x {repeats} runs with {MODEL}; "
+              f"median {out['median_secs']} s")
         self.assertGreaterEqual(rate, float(os.environ.get("PAKMAN_REAL_MODEL_MIN", "0.4")), json.dumps(results, indent=1)[:4000])
 
 
