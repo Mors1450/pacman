@@ -139,6 +139,8 @@ class Orchestrator:
         self.traces = None                                   # set by the app (intel.traces.Traces)
         self.bus, self.audit = bus, audit
         self.history: list[dict] = []
+        self.earlier = ""                          # extractive summary of messages that fell out of `history` (core/compaction.py)
+        self.earlier_count = 0
         self._hlock = threading.Lock()
         from .latency import Latency
         from .verifyact import Verifier
@@ -157,6 +159,19 @@ class Orchestrator:
     def reset(self) -> None:
         with self._hlock:
             self.history.clear()
+            self.earlier, self.earlier_count = "", 0
+
+    KEEP = 24                                      # recent messages kept verbatim; older ones are summarised, not forgotten
+
+    def _trim_history(self) -> None:
+        """Caller holds _hlock. Messages beyond the last KEEP are folded into the rolling summary instead of being dropped."""
+        if len(self.history) <= self.KEEP:
+            return
+        from .compaction import fold
+        dropped = self.history[:-self.KEEP]
+        self.earlier = fold(self.earlier, dropped)
+        self.earlier_count += len(dropped)
+        self.history[:] = self.history[-self.KEEP:]
 
     def restore_history(self, messages: list[dict]) -> None:
         """Restore one conversation's short-term context from its locally persisted chat transcript."""
@@ -168,11 +183,14 @@ class Orchestrator:
             if content:
                 limit = 1500 if item["role"] == "assistant" else 4000
                 rows.append({"role": item["role"], "content": content[:limit]})
-        rows = rows[-24:]
+        from .compaction import fold
+        older, rows = rows[:-self.KEEP], rows[-self.KEEP:]
         while rows and rows[0]["role"] != "user":
-            rows.pop(0)
+            older.append(rows.pop(0))
         with self._hlock:
             self.history[:] = rows
+            self.earlier = fold("", older)             # the same saved transcript rebuilds the same summary after a restart
+            self.earlier_count = len(older)
 
     def cancel_all(self) -> None:
         """"Stop" / "wait" / "never mind": abandon every request in flight (the model call is cut off; a tool already running finishes)."""
@@ -275,7 +293,7 @@ class Orchestrator:
         lean = (self.cfg.get("brain.lean_prompt", True) and not agent_choice.force_model and not images and not notes and profile.complexity == "simple"
                 and not profile.needs_tools and not profile.multi_step and not profile.risky)
         profile.lean = lean
-        system, messages = self.context.build(prompt, hist, lean=lean)
+        system, messages = self.context.build(prompt, hist, lean=lean, earlier=(self.earlier, self.earlier_count) if use_history else None)
         system += ("\n\nACTIVE SPECIALIST: " + agent_choice.label + " (" + agent_choice.id + "). "
                    + agent_choice.reason + "\n" + agent_choice.instructions + "\n")
         if team_role is not None:
@@ -522,7 +540,7 @@ class Orchestrator:
             with self._hlock:
                 self.history += [{"role": "user", "content": prompt},
                                  {"role": "assistant", "content": truncate(answer, 1500)}]
-                self.history[:] = self.history[-24:]
+                self._trim_history()
         try:
             task_elapsed = time.time() - t0
             if self.traces:
@@ -589,7 +607,7 @@ class Orchestrator:
         if use_history:
             with self._hlock:
                 self.history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": truncate(answer, 1500)}]
-                self.history[:] = self.history[-24:]
+                self._trim_history()
         total = time.time() - t0
         try:
             if self.traces:
@@ -660,7 +678,7 @@ class Orchestrator:
         if use_history:
             with self._hlock:
                 self.history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": truncate(answer, 1500)}]
-                self.history[:] = self.history[-24:]
+                self._trim_history()
         try:
             if source in LEARNING_SOURCES:
                 self.memory.add_episode(source, prompt, answer, [s_["tool"] for s_ in steps] or [tool], res.ok)

@@ -90,7 +90,7 @@ class ContextEngine:
     def last_skill_ids(self) -> list[int]:
         return list(getattr(self._tl, "skill_ids", []))
 
-    def build(self, user_msg: str, history: list[dict], lean: bool = False) -> tuple[str, list[dict]]:
+    def build(self, user_msg: str, history: list[dict], lean: bool = False, earlier: tuple[str, int] | None = None) -> tuple[str, list[dict]]:
         """lean=True is for plain questions and chat: no memory/knowledge/recipe search and only a handful of tools, so the prompt is a
         fraction of the size (prompt length is what makes a local model slow to start answering)."""
         sections = []
@@ -98,6 +98,10 @@ class ContextEngine:
         prefs = self.learning.always_on_preferences(4)
         if prefs:
             sections.append("USER PREFERENCES:\n" + "\n".join(f"- {p}" for p in prefs))
+        from .compaction import section as _earlier_section
+        summary, folded = earlier or ("", 0)
+        if summary:
+            sections.append(_earlier_section(summary if not lean else summary[-600:], folded))
         mems = [m for m in self.memory.search(user_msg, 3 if lean else 5, expand=not lean) if m["kind"] not in ("preference",)]
         if mems:
             sections.append("RELEVANT MEMORIES:\n" + "\n".join(f"- ({m['kind']}) {m['text']}" for m in mems))
@@ -191,6 +195,14 @@ class ContextEngine:
         kept.reverse()
         while kept and kept[0]["role"] != "user":      # never start mid-exchange
             kept.pop(0)
+        cut = history[:len(history) - len(kept)]
+        if cut:                                        # the budget dropped some recent messages too: summarise them, don't lose them
+            from .compaction import fold, section
+            merged = fold(summary, cut)
+            sections = [x for x in sections if not x.startswith("EARLIER IN THIS CONVERSATION")]
+            sections.insert(1, section(merged, folded + len(cut)))
+            system = render(sections)
+            self.last_private = private_blocks(sections)
         return system, kept + [{"role": "user", "content": user_msg}]
 
     def _lean(self, user_msg: str, history: list[dict], sections: list[str]) -> tuple[str, list[dict]]:
