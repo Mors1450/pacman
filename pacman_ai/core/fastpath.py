@@ -20,7 +20,7 @@ FAST_TOOLS = frozenset({
     "window.show_desktop", "window.arrange", "window.workspace",
     "note.add", "note.list", "reminder.add", "reminder.list", "goal.list", "calendar.today", "calendar.upcoming",
     "focus.start", "focus.stop", "focus.status", "activity.now", "activity.status", "activity.enable", "activity.pause", "voice.speaker_status", "pacman.quit",
-    "disk.usage", "phrases.learn", "phrases.suggest", "phrases.list", "phrases.forget", "backup.auto_run", "backup.auto_status", "crm.followups", "crm.pipeline", "crm.deals", "crm.customer", "digest.weekly", "speed.report", "mode.set", "mode.status", "hardware.check", "audit.self", "briefing.run", "overnight.queue",
+    "disk.usage", "phrases.learn", "phrases.suggest", "phrases.list", "phrases.forget", "backup.auto_run", "backup.auto_status", "crm.followups", "crm.pipeline", "crm.deals", "crm.customer", "digest.weekly", "speed.report", "mode.set", "mode.status", "hardware.check", "audit.self", "briefing.run", "status.report", "overnight.queue",
     "style.set", "style.show", "style.reset", "tone.status", "tone.report", "tone.forget", "tone.enable", "dialog.repeat", "dialog.forget",
     "diag.last", "diag.slow", "diag.recent", "nudges.status", "nudges.unmute", "nudges.why", "presence.status", "wakefree.set",
     "autopilot.start", "autopilot.status", "autopilot.checkpoints", "autopilot.cancel", "mission.status", "evolve.run",

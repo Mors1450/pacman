@@ -2091,6 +2091,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                          for w in app.watchdog.status()) if getattr(app, "watchdog", None) else "The watchdog starts with Pakman's background services.", 0)
     T("status.overview", "Overall Pakman status", {}, lambda: json.dumps(app.status_dict(), indent=1, default=str)[:3500], 0)
 
+    def _sitrep():
+        from .core import sitrep
+        spoken, shown = sitrep.build(app)
+        return shown if shown != spoken else spoken
+    T("status.report", "Status report RIGHT NOW: what's waiting for the user's OK or decision, what didn't finish, what's running, "
+      "downloads, and only the PC/security warnings that need attention ('status report', 'what needs my attention', 'what are "
+      "you working on'). Read-only", {}, _sitrep, 0)
+
     # ============================================================ CONNECTORS + EVENTS (ext/connectors/setup.py, automation/eventrules.py)
     from .ext.connectors.setup import register as _connector_tools
     from .automation.eventrules import register as _event_tools

@@ -300,6 +300,11 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:pakman,? )?(?:give me )?(?:a |the |your )?(?:status report|status update|sitrep|situation report)(?: please)?$|"
+         r"^(?:what|anything) (?:needs|need) my attention\??$|^(?:is there )?anything i (?:should|need to) know(?: about)?\??$|"
+         r"^what(?:'s| is) (?:going on|happening)(?: right now| now)?\??$|^what are you (?:working on|doing)(?: right now| now)?\??$|"
+         r"^(?:pakman )?status$|^how(?:'s| is) everything(?: going)?\??$",
+         lambda m: _tool("status.report", {})),
         (r"^(?:retry|redo|try again|run again)(?: (?:on|with))? (?:the )?mission #?(\d+)(?:,? (?:just |only )?step #?(\d+))?(?:,? (?:with|using|by|and give it to) (?:the )?([a-z_ ]+?)(?: agent)?)?$|"
          r"^(?:retry|redo|try again on) step #?(\d+) of (?:the )?mission #?(\d+)(?:,? (?:with|using|by) (?:the )?([a-z_ ]+?)(?: agent)?)?$",
          lambda m: _tool("op.retry", {k: v for k, v in (("id", m.group(1) or m.group(5)), ("step", m.group(2) or m.group(4) or ""),
@@ -873,7 +878,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:read|open|summari[sz]e)\s+(?:the\s+)?(?:document|doc|pdf|file)\s+(\S+)$", lambda m: _tool("doc.read", {"path": m.group(1)})),
         (r"^(?:read|what(?:'s| is) on)\s+(?:my\s+)?screen$|^what(?:'s| is) on screen", lambda m: _tool("screen.read", {}, "Reading the screen")),
         (r"^(?:where is|show)\s+(?:the\s+|my\s+)?(?:mouse|cursor)", lambda m: _tool("mouse.position", {})),
-        (r"^(?:good\s+(?:morning|evening|afternoon)|morning|brief(?:ing)?(?:\s+me)?|(?:give me )?(?:a |the )?(?:daily )?(?:briefing|status report|rundown)|what(?:'s| is) (?:on )?(?:my day|today|the plan)|catch me up)$", lambda m: _tool("briefing.run", {}, "Pulling your briefing")),
+        (r"^(?:good\s+(?:morning|evening|afternoon)|morning|brief(?:ing)?(?:\s+me)?|(?:give me )?(?:a |the )?(?:daily )?(?:briefing|rundown)|what(?:'s| is) (?:on )?(?:my day|today|the plan)|catch me up)$", lambda m: _tool("briefing.run", {}, "Pulling your briefing")),
         (r"^(?:turn\s+)?(?:the\s+)?volume\s+(up|down)|^(?:turn it |make it )(up|down)|^(louder|quieter)$", lambda m: _tool("system.volume", {"action": {"louder": "up", "quieter": "down"}.get(m.group(3) or "", m.group(1) or m.group(2))})),
         (r"^(mute|unmute)(?:\s+(?:the\s+)?(?:sound|volume|audio|pc|computer))?$", lambda m: _tool("system.volume", {"action": m.group(1)})),
         (r"^(?:set\s+(?:the\s+)?)?volume\s+(?:to\s+)?(\d{1,3})\s*%?$", lambda m: _tool("system.volume", {"action": "set", "level": m.group(1)})),
