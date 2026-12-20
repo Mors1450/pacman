@@ -70,7 +70,11 @@ def signature(registry, name: str) -> str:
     """apps.find(name) / weather.get(when?) / app.open*(name, args?) - the EXACT argument names, '*' = changes things.
     Measured: with descriptions cut off at 6000 characters a 3B model guessed argument names (query vs name) and failed."""
     t = registry.get(name)
-    return f"{name}{'*' if _changes(registry, name) else ''}({', '.join(t.params)})" if t else name
+    if not t:
+        return name
+    gist = re.split(r"(?<=[a-z])[.(;:]\s|\s-\s|, e\.g\.", str(t.description or ""), maxsplit=1)[0].strip()[:45]
+    # measured: from names alone both 3B and 7B models picked a Google search over apps.find - a few words of purpose fixes that
+    return f"{name}{'*' if _changes(registry, name) else ''}({', '.join(t.params)}) - {gist}"
 
 
 def roles_brief(registry, per_role: int = 150) -> str:
@@ -178,9 +182,10 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
             problems.append(f"step {i} isn't an object")
             continue
         role = str(s.get("role") or s.get("specialist") or "").strip()
-        if not s.get("tool") and not s.get("task") and registry.get(split_call(role)[0]) is not None:
-            s = dict(s, tool=role)                              # measured (qwen2.5:7b): the tool written in the role field
-            role = role_for_tool(split_call(role)[0]) or role
+        if registry.get(split_call(role)[0]) is not None:      # measured (qwen2.5:7b): a tool name in the role field
+            if not s.get("tool") and not s.get("task"):
+                s = dict(s, tool=role)
+            role = role_for_tool(split_call(str(s.get("tool") or role))[0]) or role
         try:
             sp = SP.get(role)
         except ValueError:
@@ -220,8 +225,11 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
                 problems.append(f"step {i}: '{tool_name}' is outside the {sp.label}'s tools")
                 continue
             sp = SP.get(owner)
+        params = tool.all_args()
+        if len(params) == 1 and len(args) == 1 and next(iter(args)) not in params:
+            args = {params[0]: next(iter(args.values()))}      # a one-argument tool: the model's single value under another name
         missing = [key for key in tool.required() if key not in args]
-        unknown = [key for key in args if key not in tool.all_args()]
+        unknown = [key for key in args if key not in params]
         if missing:
             problems.append(f"step {i}: '{tool_name}' is missing arguments: {', '.join(missing)}")
             continue
