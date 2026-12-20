@@ -504,7 +504,8 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 12, PLANNED 3, SAFETY GATE 1.
 > **Limitations:**
 > - Since 2026-12-18 the Observe API (`core/observe.py`) gives one timestamped, source-labelled snapshot, and `screen.where` answers "where do I click / find the setting for ..." from the window's real UI Automation controls. It matches by name, automation id or synonym, says where in the window the control is, reports greyed-out controls, and skips password boxes and private windows; `point=true` moves the pointer without clicking. CI-Windows on 241e971 (run 50421089349): a real WinForms window, with the pointer landing on the right button.
 > - Since 2026-12-18 an `[overview]` in every observation groups open dialogs/message boxes owned by the window, tabs (selected one marked), menus, fields, buttons (greyed out named), options, progress % and status-bar text (CI-Windows f5dbcd6, run 50425806811, a real window with tabs, a progress bar, a status strip and a message box).
-> - Still open: Windows toast notifications are a separate permissioned tool (`notifications.recent`), not part of the window overview (74); "what am I looking at?" explained in words needs a vision or text model (75/76, unproven on the user's PC); the coarse brightness-grid change detector remains only as a fallback behind UIA verification.
+> - Since 2026-12-20, Windows notifications showing on screen are read through UI Automation (shell-hosted CoreWindow pop-ups) and listed first in the overview; a private app's notification is mentioned, not read (`observe.visible_toasts`, `test_observe.Notifications`). The real-toast test skips on CI because the Windows Server runner shows no toasts, so this is **unproven on the user's PC** (74).
+> - Still open: "what am I looking at?" explained in words needs a vision or text model (75/76, unproven on the user's PC); the coarse brightness-grid change detector remains only as a fallback behind UIA verification.
 
 #### 3.2 Window awareness, UI Automation and monitors
 
@@ -662,6 +663,11 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 20, PLANNED 4, SAFETY GATE 2.
 > **Tests:** `test_takeover.py` (DetectorLogic, ScreenSessionHandsBack, RealHooks), `test_control_banner.py` (ControlState, ControlBannerPage)  
 > **Evidence:** Unit; Browser (banner + Stop); CI-Windows (low-level hooks install, injected input ignored). Physical takeover: Unproven on the user's PC.  
 > **Limitations:** No per-app permission list or approved-target-window allowlist (124).
+> **Since 2026-12-20, hands off during missions (111/121/122/123):**
+> - A mission step that clicks, types, drags or invokes arms the takeover guard (`winapp/takeover.py`) and drives the "controlling the desktop" indicator.
+> - If you touch the mouse or keyboard, the mission pauses before its next step with "you took over (...)".
+> - Typing cut off half-way becomes "uncertain" and is never re-typed blindly.
+> - Tests: `test_mission_takeover.py` uses a FAKE guard. The real low-level hooks need a person at a real PC, so this is unproven on the user's PC.
 
 #### 4.8 Consequential actions, OS security boundaries and replay
 
@@ -1012,7 +1018,7 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 >   - Failure modes: invented tools, padded plans, a skipped part. This size is too small for cross-role planning, so the parser path carries common requests. A 7B comparison is wired in the same job.
 >   - With 3 runs per request (3791289, run 50559524479): qwen2.5:3b 9/24 (38%), qwen2.5:7b 14/24 (58%), median 13-14 s per plan on CPU.
 >   - Parser path with NO model on the same requests: 6/8 (it was 0/8 before the routing fixes), locked by `ParserPath`.
->   - With each tool's purpose in the prompt, across two runs (50579115737, 50581481388): qwen2.5:7b 15-18/24 (62-75%), median 10-11 s; qwen2.5:3b 9-11/24 (38-46%).
+>   - With each tool's purpose in the prompt, across two runs (50579115737, 50581481388): qwen2.5:7b 15-18/24 (62-75%), median 10-11 s; qwen2.5:3b 9-11/24 (38-46%). Four runs to 2026-12-20: 7B 12-18/24 (50-75%) - one run is not enough to compare prompts.
 >   - Latest CI run #510 (50584754281), three repeats per request: qwen2.5:7b 16/24 (67%), median 11.0 s; qwen2.5:3b 13/24 (54%), median 12.8 s. This is a useful improvement, but still leaves multi-step cases inconsistent (especially mixed health + memory and code + test requests).
 > - Also found: the build job's Ollama step had been timing out on every run (hidden by continue-on-error). Fixed with `windows/ci-ollama.ps1`; e2e "AI answers a question through Ollama" now passes with a live model.
 

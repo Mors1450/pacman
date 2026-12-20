@@ -263,4 +263,10 @@ Proposal: make `game.install/uninstall` thin aliases of `apps.install/uninstall`
 - Parser path on the 8 benchmark requests (no model): 0/8 -> 6/8. `test_agent_bench_realmodel.ParserPath` keeps it at >= 6.
 - `registry.preview_only()` / `PREVIEW_ONLY`: "would it run or ask?" checks (the routing exam, capability lists) must not do network or disk lookups. `apps.install/uninstall` risk functions honour it and still return level 3. Please use it for any new dynamic risk that looks things up.
 - `director.describe()` never calls a dynamic risk; those steps show "(may ask you first)".
-- Open question (owner asked): `memory_context` is read-only by design ("never write memory"), so "... and remember X" cannot be a Memory Agent step and needs the chat path. Allowing memory.add there ONLY for parser-planned steps (the user's own words, never model- or web-derived) would close it. Not changed - waiting for the owner's answer.
+- Owner answered yes (2026-12-20): the Memory Agent may save what the USER said. All four locks are needed:
+  - `director.parser_plan` marks `user_words`;
+  - `orchestrator.user_said` requires the user's exact newest message;
+  - `missionrt.create(user_words=...)` is the only place the flag is set (a key inside a plan is ignored);
+  - `Specialist.user_words_tool` is the single-step exception to GLOBAL_DENY.
+
+  Please keep all four if you touch this.
