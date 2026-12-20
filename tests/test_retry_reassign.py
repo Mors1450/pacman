@@ -1,0 +1,84 @@
+"""Blueprint 257: retry and reassign. Retry = a NEW linked mission for the failed/skipped steps (the finished record never
+changes); reassign = a not-yet-started step changes hands, only to a role that has the tool. Tools are recording FAKES; the
+runtime, scopes, Guardian and grants are real."""
+import json
+
+from base import PMCase
+from pacman_ai.ext.registry import Tool
+
+
+class RetryAndReassign(PMCase):
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+        self.calls, self.fail_first = [], {"weather.get": 1}
+        self.app.opmissions.backoff_base = 0.01
+
+        def weather(when=""):
+            self.calls.append("weather")
+            if self.fail_first.get("weather.get", 0) > 0:
+                self.fail_first["weather.get"] -= 1
+                raise RuntimeError("FAKE: the forecast service said no")
+            return "sunny"
+        self.app.registry.register(Tool("weather.get", "FAKE weather", {"when?": "w"}, weather, 0, "test"))
+        self.app.registry.register(Tool("app.windows", "FAKE windows", {}, lambda: self.calls.append("windows") or "Notepad", 0, "test"))
+        self.rt = self.app.opmissions
+
+    def mission(self, start=True):
+        return self.rt.create("weather then windows", [
+            {"tool": "weather.get", "args": {}, "specialist": "research_agent"},
+            {"tool": "app.windows", "args": {}, "specialist": "windows_operator", "depends_on": [1]}],
+            specialist="windows_operator", interactive=False, start=start)
+
+    def test_retry_runs_only_the_failed_and_skipped_steps_as_a_new_mission(self):
+        mid = self.mission()
+        self.assertIn(self.rt.wait(mid, 20), ("failed", "partial"))
+        before = [(s["idx"], s["status"]) for s in self.rt._steps(mid)]
+        self.assertEqual(before, [(1, "failed"), (2, "skipped")])
+        new, msg = self.rt.retry(mid)
+        self.assertIsNotNone(new, msg)
+        self.assertEqual(self.rt.wait(new, 20), "completed")
+        self.assertEqual(self.calls, ["weather", "weather", "windows"])
+        self.assertEqual([(s["idx"], s["status"]) for s in self.rt._steps(mid)], before)   # the old record never changed
+        self.assertEqual(self.rt._m(new)["origin"], f"retry:{mid}")
+        self.assertIn("retried_as", [j["event"] for j in self.rt.journal(mid)])
+
+    def test_retry_with_another_role_is_checked_against_that_roles_tools(self):
+        mid = self.mission()
+        self.rt.wait(mid, 20)
+        new, msg = self.rt.retry(mid, step=1, role="windows_operator")       # the Operator has no weather tool
+        self.assertIsNone(new)
+        self.assertIn("outside the Windows Operator's tools", msg)
+        new, msg = self.rt.retry(mid, step=1, role="research_agent")
+        self.assertIsNotNone(new, msg)
+        self.assertEqual([json.loads(s["spec"])["specialist"] for s in self.rt._steps(new)], ["research_agent", "windows_operator"])
+
+    def test_unknown_outcomes_and_unfinished_missions_are_not_retried(self):
+        mid = self.mission(start=False)
+        _n, msg = self.rt.retry(mid)
+        self.assertIn("only a failed or partly finished mission", msg)
+        self.rt.start(mid)
+        self.rt.wait(mid, 20)
+        step1 = self.rt._steps(mid)[0]
+        self.app.db.run("UPDATE op_steps SET status='uncertain' WHERE id=?", (step1["id"],))   # as if interrupted mid-flight
+        _n, msg = self.rt.retry(mid)
+        self.assertIn("may or may not have happened", msg)
+
+    def test_reassign_only_before_a_step_starts_and_only_to_a_role_with_the_tool(self):
+        mid = self.mission(start=False)
+        self.assertIn("can't use app.windows", self.rt.reassign(mid, 2, "research_agent"))
+        self.assertIn("now belongs to the Intelligence Analyst", self.rt.reassign(mid, 2, "intelligence_analyst"))
+        self.assertEqual(json.loads(self.rt._steps(mid)[1]["spec"])["specialist"], "intelligence_analyst")
+        self.assertIn("reassigned", [j["event"] for j in self.rt.journal(mid)])
+        self.fail_first["weather.get"] = 0
+        self.rt.start(mid)
+        self.assertEqual(self.rt.wait(mid, 20), "completed")
+        self.assertIn("retry mission", self.rt.reassign(mid, 1, "research_agent"))   # finished: points to retry instead
+        other = self.mission(start=False)
+        self.app.db.run("UPDATE op_steps SET status='done' WHERE mission_id=? AND idx=1", (other,))
+        self.assertIn("only a step that hasn't started", self.rt.reassign(other, 1, "research_agent"))
+
+    def test_tools_route(self):
+        from pacman_ai.core.offline import intent
+        self.assertEqual(intent("retry mission 4 with the research agent"), {"tool": "op.retry", "args": {"id": "4", "agent": "research_agent"}})
+        self.assertEqual(intent("give step 2 of mission 4 to the analyst")["args"], {"id": "4", "step": "2", "agent": "intelligence_analyst"})
