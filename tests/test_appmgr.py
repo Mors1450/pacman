@@ -366,6 +366,16 @@ class ToolsAskFirst(Fixture):
             level, why = self.app.registry.get(name).risk({})
             self.assertEqual(level, 3, why)
 
+    def test_preview_only_checks_do_no_lookups_but_still_ask(self):
+        from pacman_ai.ext.registry import preview_only
+        A.plan_install = lambda *a, **k: self.fail("looked something up")
+        A.inventory = lambda *a, **k: self.fail("read the inventory")
+        with preview_only():
+            for name in ("apps.install", "apps.uninstall"):
+                level, why = self.app.registry.get(name).risk({"name": "cs2"})
+                self.assertEqual(level, 3, why)
+                self.assertIn("cs2", why)
+
     def test_installed_listing(self):
         r, _ = self.call("apps.installed", {}, approve=True)
         self.assertIn("Games:", r.output)

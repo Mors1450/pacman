@@ -130,6 +130,24 @@ class RealModelDirector(PMCase):
         self.assertGreaterEqual(rate, float(os.environ.get("PAKMAN_REAL_MODEL_MIN", "0.4")), json.dumps(results, indent=1)[:4000])
 
 
+class ParserPath(PMCase):
+    """The SAME requests with NO model: what the instant parser path plans (that is what runs on a PC without a model).
+    Measured 0/8 before the 2026-12-19 routing work; locked at the current level so it can only improve."""
+    PARSER_MIN = 6
+
+    def test_parser_plans_the_benchmark_requests(self):
+        from pacman_ai.core import director, offline
+        app = self.make_app()
+        passed, lines = 0, []
+        for case in CASES:
+            steps = director.parser_plan(case["q"], offline.intent, app.registry)
+            ok, why = (False, ["needs a model"]) if not steps else score(steps, case, app.registry)
+            passed += ok
+            lines.append(f"[{'PASS' if ok else 'FAIL'}] {case['q'][:60]} -> " + "; ".join(f"{s['specialist']}:{s['tool']}" for s in steps or []) + (f" ({', '.join(why)})" if why else ""))
+        print("\n".join(lines) + f"\nPARSER PATH (no model): {passed}/{len(CASES)}")
+        self.assertGreaterEqual(passed, self.PARSER_MIN, "\n".join(lines))
+
+
 class Scoring(unittest.TestCase):
     """The scorer itself (pure, labelled test data)."""
 
