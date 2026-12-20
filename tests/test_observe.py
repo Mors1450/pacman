@@ -398,3 +398,30 @@ class Overview(unittest.TestCase):
 
     def test_private_window_has_no_overview(self):
         self.assertEqual(O.overview(O.Snapshot(ts=1.0, private=True, elements=ELS)), [])
+
+
+class Notifications(unittest.TestCase):
+    """Blueprint 74: notifications on screen (window list, identity and UIA are labelled FAKES; real ones on CI-Windows)."""
+    WINDOWS = [(11, "Windows.UI.Core.CoreWindow", "New notification"), (12, "Notepad", "notes - Notepad"),
+               (13, "Windows.UI.Core.CoreWindow", "Calculator")]
+
+    def ident(self, h):
+        return {11: {"exe": r"C:\Windows\SystemApps\ShellExperienceHost.exe"}, 13: {"exe": r"C:\Program Files\WindowsApps\Calc.exe"}}[h]
+
+    def els(self, h, n):
+        return {"elements": [{"type": "Text", "name": "Outlook"}, {"type": "Text", "name": "Meeting in 5 minutes"},
+                             {"type": "Button", "name": "Dismiss"}, {"type": "Text", "name": "Outlook"}]}
+
+    def test_shell_notifications_are_read_and_others_ignored(self):
+        got = O.visible_toasts(windows=lambda: self.WINDOWS, identity=self.ident, uia_elements=self.els, private_fn=lambda t, e: False)
+        self.assertEqual([(t["hwnd"], t["text"]) for t in got], [(11, "Outlook - Meeting in 5 minutes")])
+
+    def test_private_notifications_are_mentioned_not_read(self):
+        got = O.visible_toasts(windows=lambda: self.WINDOWS, identity=self.ident, uia_elements=self.els, private_fn=lambda t, e: True)
+        self.assertEqual((got[0]["text"], got[0]["private"]), ("", True))
+        s = O.Snapshot(ts=1.0, window={"title": "x", "toasts": got}, elements=[])
+        self.assertIn("Notification showing: from a private app (not read)", O.overview(s))
+
+    def test_overview_line(self):
+        s = O.Snapshot(ts=1.0, window={"title": "x", "toasts": [{"text": "Outlook - Meeting in 5 minutes"}]}, elements=[])
+        self.assertEqual(O.overview(s)[0], "Notification showing: 'Outlook - Meeting in 5 minutes'")

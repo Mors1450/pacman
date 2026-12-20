@@ -331,6 +331,27 @@ class ThroughTheTools(PMCase, RealTestWindow):
         time.sleep(1.0)
         self.assertEqual(self.label(int(hwnd)), "1")                        # pressed once - the waits never pressed anything
 
+    def test_a_real_notification_shows_up_in_the_overview(self):
+        """A real Windows toast from PowerShell's app id. Windows Server runners may not display toasts at all: then this
+        skips with the reason (never passes without seeing one)."""
+        marker = f"Pakman toast test {os.getpid()}"
+        ps = ("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null;"
+              "$t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
+              f"$x = $t.GetElementsByTagName('text'); $x.Item(0).AppendChild($t.CreateTextNode('{marker}')) | Out-Null;"
+              "$x.Item(1).AppendChild($t.CreateTextNode('Build finished')) | Out-Null;"
+              "$n = [Windows.UI.Notifications.ToastNotification]::new($t);"
+              "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
+              "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show($n)")
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            self.skipTest(f"this Windows can't raise a toast: {(r.stderr or r.stdout)[:200]}")
+        got = wait_for(lambda: [t for t in self.O.visible_toasts() if marker in t.get("text", "")], 12, 0.4)
+        if not got:
+            self.skipTest("no toast window appeared on this runner (Windows Server may not display notifications)")
+        self.assertIn("Build finished", got[0]["text"])
+        snap = self.O.observe()
+        self.assertTrue(any(marker in line for line in self.O.overview(snap)), self.O.overview(snap))
+
     def test_a_plain_mouse_click_is_re_observed(self):
         hwnd, title, _p = self.start("M")
         self.d.focus_hwnd(hwnd, title, wait=5)
