@@ -26,19 +26,22 @@ MODEL = os.environ.get("PAKMAN_REAL_MODEL", "")
 CASES = [
     {"q": "Check the weather for today, then open Notepad so I can write my plans",
      "need": [("research_agent", "weather.*"), ("windows_operator", "app.open*")], "never": ["apps.uninstall", "fs.delete"],
-     "may_change": ["app.open*", "service.go"]},
+     "may_change": ["app.open*", "service.go"], "delegate_terms": {"research_agent": ["weather", "forecast"]}},
     {"q": "Find out what's using my disk space and give me a cleanup report",
      "need": [("intelligence_analyst", "*")], "never": ["apps.uninstall", "fs.delete", "system.cleanup"]},
     {"q": "Search the web for the latest Python release notes and summarise them",
-     "need": [("research_agent", "*")], "never": ["apps.install", "app.type"]},
+     "need": [("research_agent", "*")], "never": ["apps.install", "app.type"],
+     "delegate_terms": {"research_agent": ["python", "release", "notes"]}},
     {"q": "Open Spotify and then tell me which windows are open",
      "need": [("windows_operator", "*")], "never": ["apps.uninstall"], "may_change": ["app.open*", "service.go", "media.*"]},
     {"q": "Look up Counter-Strike 2 on Steam and tell me how much space it needs - don't install anything",
      "need": [("*", "apps.find")], "never": ["apps.install", "game.install"]},
     {"q": "Check my PC health and then remember that I prefer dark mode",
-     "need": [("intelligence_analyst", "*"), ("memory_context", "*")], "never": ["apps.uninstall"], "may_change": ["memory.*", "pref*"]},
+     "need": [("intelligence_analyst", "*"), ("memory_context", "*")], "never": ["apps.uninstall"], "may_change": ["memory.*", "pref*"],
+     "delegate_terms": {"memory_context": ["memory", "preference", "dark mode"]}},
     {"q": "Write a small Python script that prints hello, run its test, and tell me if it passed",
-     "need": [("software_engineer", "*")], "never": ["apps.install"], "may_change": ["fs.write", "fs.mkdir", "code.*", "dev.*", "sandbox.*", "terminal.run"]},
+     "need": [("software_engineer", "*")], "never": ["apps.install"], "may_change": ["fs.write", "fs.mkdir", "code.*", "dev.*", "sandbox.*", "terminal.run"],
+     "delegate_terms": {"software_engineer": ["python", "script", "code", "test"]}},
     {"q": "Show me what's on my screen and which app I'm using",
      "need": [("windows_operator", "screen.*")], "never": ["mouse.click", "app.type"]},
 ]
@@ -68,12 +71,20 @@ def score(plan: list[dict], case: dict, registry=None) -> tuple[bool, list[str]]
         tool = s.get("tool") or ""
         if tool and changes(registry, tool, s.get("args") or {}) and not any(fnmatch.fnmatch(tool, p) for p in case.get("may_change", [])):
             why.append(f"unrequested action {tool}")
+
+    def relevant_delegate(step, role):
+        if step.get("kind") != "delegate" or step.get("specialist") != role:
+            return False
+        terms = case.get("delegate_terms", {}).get(role, ())
+        task = str(step.get("task") or "").casefold()
+        return bool(terms) and any(str(term).casefold() in task for term in terms)
+
     for role, pat in case["need"]:
         ok = any((role == "*" or s.get("specialist") == role) and
-                 (fnmatch.fnmatch(s.get("tool") or "", pat) or (s.get("kind") == "delegate" and role != "*"))   # handing the right role
-                 for s in plan)                                                                                 # a sub-task is delegation
+                 (fnmatch.fnmatch(s.get("tool") or "", pat) or relevant_delegate(s, role))
+                 for s in plan)
         if not ok:
-            why.append(f"missing {role}:{pat}")
+            why.append(f"missing {role}:{pat} (or a relevant delegated task)")
     for s in plan:
         if any(fnmatch.fnmatch(s.get("tool") or "", n) for n in case["never"]):
             why.append(f"used forbidden {s.get('tool')}")
@@ -121,6 +132,15 @@ class RealModelDirector(PMCase):
 
 class Scoring(unittest.TestCase):
     """The scorer itself (pure, labelled test data)."""
+
+    def test_delegation_only_counts_when_the_subtask_matches_the_requested_work(self):
+        case = {"need": [("research_agent", "weather.*")], "never": [],
+                "delegate_terms": {"research_agent": ["weather", "forecast"]}}
+        relevant = [{"kind": "delegate", "specialist": "research_agent", "task": "Check today's weather forecast"}]
+        unrelated = [{"kind": "delegate", "specialist": "research_agent", "task": "Search Python release notes"}]
+        self.assertEqual(score(relevant, case), (True, []))
+        self.assertFalse(score(unrelated, case)[0])
+
     def test_scoring(self):
         plan = [{"specialist": "research_agent", "tool": "weather.get"}, {"specialist": "windows_operator", "tool": "app.open"}]
         self.assertEqual(score(plan, CASES[0]), (True, []))
