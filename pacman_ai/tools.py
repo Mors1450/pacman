@@ -607,7 +607,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _op_direct(request):
         from .core import director as _dir
-        mid, steps, how = app.opmissions.direct(str(request))
+        from .core.orchestrator import user_said
+        mid, steps, how = app.opmissions.direct(str(request), from_user=user_said(str(request)))
         who = "my parser" if how == "parser" else "the AI model"
         return (f"Mission #{mid}: the Mission Director split it into {len(steps)} step(s) (planned by {who}) and gave each to an agent:\n"
                 + _dir.describe(steps, app.registry) + "\nEach agent can only use its own tools; anything that needs your OK will ask. "

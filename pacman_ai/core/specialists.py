@@ -60,12 +60,16 @@ class Specialist:
     budget: Budget = field(default_factory=Budget)
     read_only: bool = False        # role max_risk == "read": its delegated sub-tasks have no side effects, so they are retry-safe
     role: str = ""                 # canonical agent_team role id (defaults to id)
+    user_words_tool: str = ""      # ONE step's exception to GLOBAL_DENY: the Memory Agent saving what the user literally said
+                                   # (set only by core/missionrt._step_scope for a runtime-flagged user_words step)
 
     @property
     def role_id(self) -> str:
         return self.role or self.id
 
     def allows(self, tool: str) -> bool:
+        if self.user_words_tool and tool == self.user_words_tool:
+            return True
         if any(fnmatch.fnmatch(tool, p) for p in GLOBAL_DENY):
             return False
         return any(fnmatch.fnmatch(tool, p) for p in self.tools)

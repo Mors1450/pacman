@@ -13,6 +13,25 @@ from ..security.approvals import Approver, DenyApprover
 from ..util import short, truncate
 
 
+_TURN_LOCK = threading.Lock()
+_TURN = ["", "", 0.0]          # the newest turn: (what was said, source, when). Tools may run on other threads, so not a contextvar.
+
+
+def _set_turn(text: str, source: str) -> None:
+    with _TURN_LOCK:
+        _TURN[:] = [str(text or "").strip(), str(source), time.time()]
+
+
+def user_said(text: str, window: float = 120.0) -> bool:
+    """True only when `text` is exactly what the user typed or spoke in the NEWEST turn (within 2 minutes) from a user-facing
+    source. A model calling a tool with its own words (or words from a web page) never matches. A newer background turn
+    overwrites it, which can only make this stricter."""
+    from ..ext.registry import MEMORY_WRITE_SOURCES
+    with _TURN_LOCK:
+        said, source, when = _TURN
+    return bool(said) and source in MEMORY_WRITE_SOURCES and time.time() - when < window and str(text or "").strip() == said
+
+
 @dataclass
 class RunResult:
     answer: str
@@ -202,6 +221,7 @@ class Orchestrator:
     def run(self, prompt: str, *a, **kw) -> RunResult:
         with self._hlock:
             self._active += 1
+        _set_turn(prompt, kw.get("source", a[1] if len(a) > 1 else "user"))   # what was literally said in the newest turn
         try:
             return self._run(prompt, *a, **kw)
         finally:

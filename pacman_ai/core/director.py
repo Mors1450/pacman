@@ -39,6 +39,12 @@ PURPOSE = {
 ANALYST_FIRST = ("health.", "system.info", "system.cleanup", "disk.", "storage.", "security.", "perf.", "battery.", "network.status")
 
 
+# The Memory Agent is read-only for everything it decides itself. It may SAVE only what the user literally said ("...and
+# remember I prefer dark mode"): steps the parser built from the user's own words, flagged `user_words` by the runtime
+# itself (owner decision 2026-12-20). Model-written plans and delegated runs can never carry that flag.
+USER_WORDS_TOOLS = ("memory.add", "note.add")
+
+
 def role_for_tool(tool: str) -> str | None:
     order = (("intelligence_analyst",) + ROLE_ORDER) if str(tool).startswith(ANALYST_FIRST) else ROLE_ORDER
     for rid in order:
@@ -70,10 +76,13 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
         role = role_for_tool(it["tool"])
+        said = role is None and it["tool"] in USER_WORDS_TOOLS
+        if said:
+            role = "memory_context"
         if role is None:
             return None
         steps.append({"tool": it["tool"], "args": dict(it.get("args") or {}), "specialist": role,
-                      "depends_on": [i - 1] if i > 1 else [], "expect": part.strip()[:200]})
+                      "depends_on": [i - 1] if i > 1 else [], "expect": part.strip()[:200], **({"user_words": True} if said else {})})
     return steps
 
 

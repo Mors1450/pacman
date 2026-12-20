@@ -63,6 +63,8 @@ def report_tally(steps: list[dict]) -> str:
     return " · ".join(f"{v} {words[k]}" for k, v in n.items() if v) or "no steps"
 
 
+from .director import USER_WORDS_TOOLS  # noqa: E402 - the Memory Agent may save only what the user said
+
 UI_WAIT_RETRIES = 3                  # how often a desktop step whose window/control was not there yet is looked for again
 
 class MissionRuntime:
@@ -163,7 +165,9 @@ class MissionRuntime:
 
     def create(self, objective: str, steps: list, specialist: str = "operator", constraints: dict | None = None,
                budget: dict | None = None, tools: list | None = None, paths: list | None = None, domains: list | None = None,
-               origin: str = "user", interactive: bool = True, start: bool = False) -> int:
+               origin: str = "user", interactive: bool = True, start: bool = False, user_words: set | None = None) -> int:
+        """user_words: 1-based step numbers that save what the USER said (only direct() passes it, for parser steps). A
+        'user_words' key inside a step dict from anywhere else is ignored - it cannot be smuggled in by a plan."""
         objective = (objective or "").strip()
         if not objective:
             raise ValueError("what's the objective?")
@@ -172,8 +176,12 @@ class MissionRuntime:
         spec_obj = SP.get(specialist)
         specs = self._normalize(list(steps), spec_obj.id)
         probs = [p for i, s in enumerate(specs, 1) for p in s.validate(self.registry, i)]
+        said = {int(i) for i in (user_words or ()) if 1 <= int(i) <= len(specs)}
+        said = {i for i in said if specs[i - 1].kind == "tool" and specs[i - 1].tool in USER_WORDS_TOOLS
+                and SP.get(specs[i - 1].specialist or spec_obj.id).id == "memory_context"}
         probs += [f"step {i}: '{s.tool}' is outside the {SP.get(s.specialist or spec_obj.id).label}'s tools" for i, s in enumerate(specs, 1)
-                  if s.kind == "tool" and self.registry.get(s.tool) is not None and not SP.get(s.specialist or spec_obj.id).allows(s.tool)]
+                  if s.kind == "tool" and self.registry.get(s.tool) is not None and not SP.get(s.specialist or spec_obj.id).allows(s.tool)
+                  and i not in said]
         if probs:
             raise ValueError("; ".join(probs[:6]))
         from .agent_team import MissionGraph
@@ -194,7 +202,10 @@ class MissionRuntime:
         scope["workspace"] = str(workspace_root)
         self.db.run("UPDATE op_missions SET scope=? WHERE id=?", (json.dumps(scope), mid))
         for i, s in enumerate(specs, 1):
-            self.db.run("INSERT INTO op_steps(mission_id,idx,spec) VALUES(?,?,?)", (mid, i, json.dumps(s.to_dict())))
+            d = s.to_dict()
+            if i in said:
+                d["user_words"] = True                                   # set HERE only; from_dict drops it from any input
+            self.db.run("INSERT INTO op_steps(mission_id,idx,spec) VALUES(?,?,?)", (mid, i, json.dumps(d)))
         self._journal(mid, None, "created", objective=short(objective, 200), steps=len(specs), specialist=spec_obj.id, origin=origin)
         if start:
             self.start(mid)
@@ -620,9 +631,17 @@ class MissionRuntime:
         """A tool step the Mission Director gave to another role runs with THAT role's scope (tools, workspace), sharing the
         mission's action and time budget."""
         try:
-            spec = ActionSpec.from_dict(json.loads(step["spec"]))
+            raw = json.loads(step["spec"])
+            spec = ActionSpec.from_dict(raw)
         except Exception:  # noqa: BLE001
             return scope
+        if spec.kind == "tool" and raw.get("user_words") is True and spec.tool in USER_WORDS_TOOLS \
+                and SP.get(spec.specialist or m["specialist"]).id == "memory_context":
+            import dataclasses                                       # the Memory Agent saving what the user said: that one tool,
+            sp = SP.get("memory_context")                           # for this one step - its own scope stays read-only
+            own = self._scope(m, dataclasses.replace(sp, user_words_tool=spec.tool), cancel)
+            own.actions, own.deadline = scope.actions, scope.deadline
+            return own
         if spec.kind != "tool" or not spec.specialist or SP.get(spec.specialist).id == scope.specialist.id:
             return scope
         own = self._scope(m, SP.get(spec.specialist), cancel)
@@ -630,7 +649,8 @@ class MissionRuntime:
         return own
 
     # ------------------------------------------------------------------ the Mission Director: one request -> several roles
-    def direct(self, request: str, intent=None, interactive: bool = True, start: bool = True, use_model: bool = True) -> tuple[int, list, str]:
+    def direct(self, request: str, intent=None, interactive: bool = True, start: bool = True, use_model: bool = True,
+               from_user: bool = False) -> tuple[int, list, str]:
         """Plan a request across the team (core/director.py) and start it as ONE mission whose steps are owned by different
         roles. Returns (mission id, steps, how). Raises ValueError with the honest reason when it can't be planned."""
         from . import director
@@ -640,7 +660,8 @@ class MissionRuntime:
         if not steps:
             raise ValueError(problem or "I couldn't split that into steps for the team")
         lead = steps[0].get("specialist") or "windows_operator"
-        mid = self.create(request, steps, specialist=lead, interactive=interactive, start=start, origin="director")
+        said = {i for i, s in enumerate(steps, 1) if s.get("user_words")} if from_user else set()   # parser steps of the user's own message
+        mid = self.create(request, steps, specialist=lead, interactive=interactive, start=start, origin="director", user_words=said)
         self._journal(mid, None, "directed", how=how, roles=[s.get("specialist") for s in steps])
         return mid, steps, how
 
@@ -872,6 +893,8 @@ class MissionRuntime:
         from ..ext.registry import CallContext
         box: dict = {}
         ctx = CallContext(approver=approver, source="mission", scope=scope)
+        if spec.tool in USER_WORDS_TOOLS and getattr(scope.specialist, "user_words_tool", "") == spec.tool:
+            ctx.source = "chat"                                       # a user_words step (see _step_scope): the user's own words
         t0 = time.time()
 
         def go():
