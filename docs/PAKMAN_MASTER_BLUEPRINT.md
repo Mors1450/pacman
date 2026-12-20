@@ -1013,6 +1013,7 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 >   - With 3 runs per request (3791289, run 50559524479): qwen2.5:3b 9/24 (38%), qwen2.5:7b 14/24 (58%), median 13-14 s per plan on CPU.
 >   - Parser path with NO model on the same requests: 6/8 (it was 0/8 before the routing fixes), locked by `ParserPath`.
 >   - With each tool's purpose in the prompt, across two runs (50579115737, 50581481388): qwen2.5:7b 15-18/24 (62-75%), median 10-11 s; qwen2.5:3b 9-11/24 (38-46%).
+>   - Latest CI run #510 (50584754281), three repeats per request: qwen2.5:7b 16/24 (67%), median 11.0 s; qwen2.5:3b 13/24 (54%), median 12.8 s. This is a useful improvement, but still leaves multi-step cases inconsistent (especially mixed health + memory and code + test requests).
 > - Also found: the build job's Ollama step had been timing out on every run (hidden by continue-on-error). Fixed with `windows/ci-ollama.ps1`; e2e "AI answers a question through Ollama" now passes with a live model.
 
 ### 9. Memory, context, knowledge and personalization
