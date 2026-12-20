@@ -791,7 +791,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:in parallel|at the same time|simultaneously)[:,]?\s+(.+;.+)$", lambda m: _tool("mission.start", {"goal": m.group(1), "parts": m.group(1)}, "Starting a parallel mission")),
         (r"^(?:mission|missions)(?: status| progress)?(?:\s+#?(\d+))?$|^how(?:'s| is) (?:the |my )?mission(?:\s+#?(\d+))? going$", lambda m: _tool("mission.status", {"id": m.group(1) or m.group(2) or ""})),
         (r"^(?:cancel|stop) mission\s+#?(\d+)$", lambda m: _tool("mission.cancel", {"id": m.group(1)})),
-        (r"^(?:pc |computer |system )?health(?: report| forecast| check)?$|^(?:when will|will) my disk (?:fill|be full|run out)(?: up)?$|^(?:any|is there a?) memory leaks?$|^how(?:'s| is) my battery (?:health|wear)$", lambda m: _tool("health.report", {}, "Checking your PC's health trends")),
+        (r"^(?:pc |computer |system )?health(?: report| forecast| check)?$|^(?:check|show me|give me) (?:my )?(?:pc|computer|system) health$|^(?:when will|will) my disk (?:fill|be full|run out)(?: up)?$|^(?:any|is there a?) memory leaks?$|^how(?:'s| is) my battery (?:health|wear)$", lambda m: _tool("health.report", {}, "Checking your PC's health trends")),
         (r"^(?:what are |show |list )?(?:my )?routines?$|^what (?:habits|routines) have you (?:noticed|learned)$|^what do i usually do$", lambda m: _tool("routines.list", {})),
         (r"^forget (?:the )?routine (?:for |about )?(.+)$", lambda m: _tool("routines.forget", {"name": m.group(1)})),
         (r"^(?:convert\s+|what(?:'s| is)\s+|how many\s+)?(\d[\d.,]*\s*[a-zA-Z°/²³]+(?:\s[a-zA-Z]+)?\s+(?:to|in|into)\s+[a-zA-Z°/²³]+)$", lambda m: _tool("math.convert", {"text": m.group(1)})),
