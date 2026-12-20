@@ -59,6 +59,10 @@ CASES: list[tuple[str, set[str]]] = [
     ("show my mcp servers", {"mcp.servers"}), ("list the tools on the files mcp server", {"mcp.tools"}),
     ("download cs2", {"apps.install"}), ("install discord", {"apps.install"}), ("uninstall fortnite", {"apps.uninstall"}),
     ("is discord installed", {"apps.installed"}), ("what games do i have", {"apps.installed"}), ("how is the download going", {"apps.progress"}),
+    ("check the weather for today", {"weather.get"}), ("tell me which windows are open", {"app.windows"}),
+    ("give me a cleanup report", {"system.cleanup_report"}), ("look up counter-strike 2 on steam", {"apps.find"}),
+    ("find out what's using my disk space", {"disk.usage"}), ("open notepad so i can write my plans", {"app.open"}),
+    ("show me what's on my screen and which app i'm using", {"screen.context"}),
     ("where do i click to save this", {"screen.where"}), ("where is the settings button", {"screen.where"}),
     ("find the dark mode setting", {"screen.where"}),
     ("what app am i in", {"screen.context"}), ("what window is this", {"screen.context"}),
@@ -87,7 +91,9 @@ def _decision(app, tool: str, args: dict) -> str:
     if t is None:
         return "missing"
     try:
-        return app.guardian.check(t, args or {}, False).verdict
+        from ..ext.registry import preview_only
+        with preview_only():                                   # 'would it run or ask?' - no store/disk lookups for that
+            return app.guardian.check(t, args or {}, False).verdict
     except Exception:  # noqa: BLE001
         return "?"
 

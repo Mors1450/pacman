@@ -35,8 +35,13 @@ PURPOSE = {
 }
 
 
+# Diagnosis tools go to the Intelligence Analyst first even though the Windows Operator may also read them.
+ANALYST_FIRST = ("health.", "system.info", "system.cleanup", "disk.", "storage.", "security.", "perf.", "battery.", "network.status")
+
+
 def role_for_tool(tool: str) -> str | None:
-    for rid in ROLE_ORDER:
+    order = (("intelligence_analyst",) + ROLE_ORDER) if str(tool).startswith(ANALYST_FIRST) else ROLE_ORDER
+    for rid in order:
         try:
             if SP.get(rid).allows(tool):
                 return rid
@@ -53,6 +58,12 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
     parts = [p for p in split(request) if p.strip()] or [request]
     if len(parts) > 8:
         return None
+    if len(parts) > 1:                                  # 'look up X on steam and tell me how much space it needs': the parts
+        whole = intent(request)                         # lean on each other ('it'); the whole sentence may be one request
+        if whole and whole.get("tool") and registry.get(whole["tool"]) is not None and not any(
+                (intent(p) or {}).get("tool") for p in parts[1:]) and role_for_tool(whole["tool"]):
+            return [{"tool": whole["tool"], "args": dict(whole.get("args") or {}), "specialist": role_for_tool(whole["tool"]),
+                     "depends_on": [], "expect": request.strip()[:200]}]
     steps = []
     for i, part in enumerate(parts, 1):
         it = intent(part)

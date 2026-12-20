@@ -1237,6 +1237,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return plan
 
     def _install_risk(a):
+        from .ext.registry import PREVIEW_ONLY
+        if PREVIEW_ONLY.get() and str(a.get("name", "")).strip():
+            return 3, f"install '{a.get('name')}' (the exact package is looked up and shown before it runs)"
         if not str(a.get("name", "")).strip():
             return 3, "install an app or game (asks with the exact package first)"   # listing risks (Capabilities page): no lookups
         try:
@@ -1264,6 +1267,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return found
 
     def _uninstall_risk(a):
+        from .ext.registry import PREVIEW_ONLY
+        if PREVIEW_ONLY.get() and str(a.get("name", "")).strip():
+            return 3, f"uninstall '{a.get('name')}' (the exact installation is shown before it runs)"
         if not str(a.get("name", "")).strip():
             return 3, "uninstall an app or game (asks with the exact installation first)"
         found = _uninstall_targets(str(a.get("name", "")))

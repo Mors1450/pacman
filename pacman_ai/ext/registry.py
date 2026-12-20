@@ -14,6 +14,23 @@ from ..util import redact, short, truncate
 from .companion.policy import REMOTE_SOURCES, adjust as remote_adjust
 
 
+import contextlib as _contextlib
+import contextvars as _contextvars
+
+# "What WOULD happen?" checks (the routing exam, capability listings) set this: risk functions must then decide without
+# network or disk lookups. The decision level stays honest (an install still 'asks'); only the preview text is shorter.
+PREVIEW_ONLY = _contextvars.ContextVar("pakman_preview_only", default=False)
+
+
+@_contextlib.contextmanager
+def preview_only():
+    token = PREVIEW_ONLY.set(True)
+    try:
+        yield
+    finally:
+        PREVIEW_ONLY.reset(token)
+
+
 @dataclass
 class Tool:
     name: str

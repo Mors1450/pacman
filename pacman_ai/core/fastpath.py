@@ -66,7 +66,9 @@ def plan(prompt: str, intent, have=None) -> dict | None:
 # "a photo of salt and pepper" or "play rock and roll" stay one request.
 _VERB = (r"(?:open|close|quit|play|pause|stop|skip|resume|pull up|bring up|show(?: me)?|turn|set|mute|unmute|remind me|what'?s|what is|"
          r"what are|tell me|give me|take a|lock|search|google|look up|find|make|generate|draw|read|put on|start|launch|go to|check|"
-         r"switch|minimi[sz]e|maximi[sz]e|volume|next|previous|how(?:'s| is| much| many)|directions|navigate|translate|send|note|add)\b")
+         r"switch|minimi[sz]e|maximi[sz]e|volume|next|previous|how(?:'s| is| much| many)|directions|navigate|translate|send|note|add|"
+         r"remember|forget|install|uninstall|download|delete|remove|run|write|clean|organi[sz]e|copy|move|rename|save|type|"
+         r"list|summari[sz]e|let me know|find out|which windows|what windows)\b")
 _SPLIT = re.compile(r"\s*(?:,\s*(?:and\s+)?(?:then\s+)?|;\s*|\s+and\s+then\s+|\s+then\s+|\s+and\s+(?:also\s+)?|\s+also\s+)(?=" + _VERB + ")", re.I)
 MAX_PARTS = 4
 

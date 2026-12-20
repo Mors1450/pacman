@@ -62,6 +62,13 @@ def _photo_request(text: str) -> dict | None:
     return _tool("image.show", {"query": q}, "Finding a good photo.")
 
 
+def _not_web(found: dict | None) -> dict | None:
+    """'find out what's using my disk space' -> the inner question's tool, but never a web search that merely swallowed it."""
+    if not found or found.get("tool") in ("browser.search", "browser.pullup", "browser.google", "research.run", "web.search"):
+        return None
+    return found
+
+
 _INSTALLED_CACHE: list = [0.0, []]
 _NOT_APPS = re.compile(r"\b(file|files|folder|reminder|event|task|note|notes|email|mail|message|memory|memories|draft|skill|shortcut|"
                        r"history|alarm|timer|photo|picture|screenshot|download|downloads|cache|junk|temp|it|this|that|everything)\b", re.I)
@@ -281,6 +288,23 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:(?:please )?(?:check|get|tell me|give me|what'?s|what is|how'?s|how is) )?(?:the )?weather(?: like)?(?: (?:for |like )?(today|tomorrow|now|tonight|this week(?:end)?))?\??$",
+         lambda m: _tool("weather.get", {"when": (m.group(1) or "today").replace("now", "today")})),
+        (r"^(?:please )?open (?:up )?(?:the )?([a-z0-9][\w .+'\-]{0,30}?) (?:so (?:that )?i can|so i could|for me to|to let me|and let me|because i (?:want|need) to) .+$",
+         lambda m: intent(f"open {m.group(1)}")),
+        (r"^(?:can you |please )?(?:find out|figure out|tell me|let me know|i want to know|i'd like to know)(?: for me)? ((?:what|which|how|whether|if|who|where|when)\b.+)$",
+         lambda m: _not_web(intent(m.group(1)))),
+        (r"^(?:which|what) (?:windows|apps|programs) (?:are|do i have) open(?: right now| now)?\??$|^(?:list|show)(?: me)? (?:my |all )?(?:the )?open windows$",
+         lambda m: _tool("app.windows", {})),
+        (r"^(?:give me |show me |make |run |do )?(?:a |the )?clean ?-?up report$|^what can i clean up\??$",
+         lambda m: _tool("system.cleanup_report", {})),
+        (r"^(?:search (?:the web|online|the internet) for|research|look into) (.+?),? and (?:summari[sz]e|sum up|give me a summary of) (?:it|them|that|those|the results?)$",
+         lambda m: _tool("research.run", {"topic": m.group(1).strip()}, "Researching - this takes a minute")),
+        (r"^(?:look up|find|check|search(?: for)?) (?:the game |the app )?(.+?) on (?:the )?steam(?: store)?(?:,? and (?:tell me |check |see )?(?:how much (?:space|storage)|how big|the size|what it costs|the price|if it'?s free)\b.*)?$|^how (?:much (?:space|storage)|big) (?:does|is) (.+?) (?:need|take|use)?\??$",
+         lambda m: _tool("apps.find", {"name": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:show me |tell me )?(?:what'?s|what is) on my screen,? and (?:which|what) (?:app|program|window) (?:i'?m|am i) (?:using|in|on)\??$|"
+         r"^(?:which|what) (?:app|program|window) (?:am i|i'?m) (?:using|in|on),? and what'?s on (?:my|the) screen\??$",
+         lambda m: _tool("screen.context", {})),
         (r"\b(?:pictures?|photos?|images?|pics?|wallpapers?)\b", lambda m: _photo_request(t)),
         (r"^(?:please )?(?:(?:download|install)(?: me)?|get(?: me)?(?= .+ (?:on|from) steam$)) (?:the )?(?:game |app |program )?"
          r"(?!.*\b(?:skills?|files?|pictures?|photos?|images?|pics?|wallpapers?|videos?|songs?|music|voices?|models?|updates?|progress|https?|www\.)\b)"
