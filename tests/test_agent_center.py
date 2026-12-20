@@ -134,3 +134,26 @@ class AgentCenter(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ActionCounts(PMCase):
+    """Blueprint 256: per-agent action counts come from what the runtime recorded ('step_actions'), owned by the role that ran
+    the step - including Mission Director tool steps given to another role. Tools are recording FAKES; the runtime is real."""
+    def test_each_role_is_credited_with_its_own_actions(self):
+        from pacman_ai.core.agentview import control_center
+        from pacman_ai.ext.registry import Tool
+        app = self.make_app()
+        app.registry.register(Tool("weather.get", "FAKE weather", {"when?": "w"}, lambda when="": "sunny", 0, "test"))
+        app.registry.register(Tool("app.windows", "FAKE windows", {}, lambda: "Notepad", 0, "test"))
+        rt = app.opmissions
+        mid, steps, how = rt.direct("download cs2 and open discord", intent=lambda p: (     # FAKE parser: part 1 weather, part 2 windows
+            {"tool": "weather.get", "args": {}} if "cs2" in p else {"tool": "app.windows", "args": {}}),
+            interactive=False, start=True, use_model=False)
+        self.assertEqual(rt.wait(mid, 20), "completed")
+        cards = {c["id"]: c for c in control_center(app)["agents"]}
+        self.assertEqual(cards["research_agent"]["actions_24h"], 1)
+        self.assertEqual(cards["windows_operator"]["actions_24h"], 1)
+        self.assertEqual(cards["research_agent"]["done_24h"], 1)          # the step is the Research Agent's, not the lead's
+        self.assertEqual(cards["software_engineer"]["actions_24h"], 0)
+        rows = app.db.query("SELECT data FROM op_journal WHERE mission_id=? AND event='step_actions'", (mid,))
+        self.assertEqual(sorted(json.loads(r["data"])["role"] for r in rows), ["research_agent", "windows_operator"])
