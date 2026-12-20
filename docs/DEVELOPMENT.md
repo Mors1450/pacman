@@ -41,4 +41,4 @@ Use the same Python environment as the running app. Do not run destructive tests
 
 This is source-driven development, not unrestricted hot-reload. It does not monkey-patch live Python modules or restart Pakman automatically. UI edits can be refreshed while the app is open; backend edits require a controlled restart. Guardian, the approval broker, audit log and Emergency Stop are not disabled in development mode.
 
-The isolated development profile may need its own Ollama/provider configuration and model selection. It does not automatically copy secrets from the normal Vault.
+Close the installed Pakman before starting the dev copy. Even with separate data folders, two desktop operators can compete for the microphone, global hotkeys and screen control. The isolated development profile may need its own Ollama/provider configuration and model selection. It does not automatically copy secrets from the normal Vault.
