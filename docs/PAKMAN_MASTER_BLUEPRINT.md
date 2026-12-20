@@ -991,6 +991,15 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 > **Tests:** `test_seven_agents_workflow.py` (SevenAgents: all seven roles in one real runtime mission), `test_mission_integration_audit.py` (budget, pause, restart mid-verify/mid-review, cancel during review, persona, control center, OnlyTheNeededAgents), `test_agent_handoffs.py`, `test_artifacts.py`, `test_v102_agent_workspaces.py`, `test_v90_operator_missions.py`, `test_v97_seven_role_runtime.py`, `test_v101_mission_verification_scope.py`, `test_agent_center.py`, `test_v89_providers_catalog.py` (per-agent routes), `test_v87_providers.py`  
 > **Evidence:** Unit (real runtime, real files, scripted per-role model = mock); Browser (Agent Control Center after a real mission); CI-Windows (full suite at fee1e15, 2106 tests OK; the Windows junction attack tests are real); the Windows junction attack test runs on CI-Windows.  
 > **Limitations:** Roles are scoped sub-tasks of one orchestrator in one process: real execution, real tool scopes, real handoffs, but no OS-level sandbox per agent. Planning is one model call with a fallback; no automatic re-planning or reassignment. Role quality with real local/cloud models is not benchmarked (262). Action counts per agent are not shown yet; logs are the mission journal. Integrity rules audited 2026-12-18: the author can never review or approve its own artifact; a verdict needs a hash-checked read in the routed review task; the Verification Agent never verifies its own step and marks only artifacts it read as passed; corrections form one linear version chain; a delegated sub-task keeps the persona the Director assigned (it used to re-pick one from the task wording). The Memory & Context Agent is treated as not read-only (it proposes memory), so it never runs in parallel.
+> **Since 2026-12-19:**
+> - `op.retry` runs a failed or partial mission's failed and skipped steps as a NEW linked mission. The old record never changes, uncertain steps block a retry until they are settled, and another role can take them only if it has the tool.
+> - `op.reassign` hands a step that hasn't started to another role that has the tool; an approval already given is withdrawn and asked for again.
+> - `test_retry_reassign.py`.
+> - Automatic (unasked) re-planning is still open.
+> **Since 2026-12-19:**
+> - Per-agent action counts: each mission step journals its tool calls and the role that made them (`step_actions`; a delegate's own counter, so it stays correct with parallel siblings).
+> - The Agent Control Center shows `actions_24h` per card, and Mission Director tool steps count for the role that ran them.
+> - `test_agent_center.ActionCounts`.
 > **Since 2026-12-19, the Mission Director across roles and real-model measurement (262 -> PARTIAL):**
 > - `core/director.py` plans a request into steps owned by different roles, and `op.direct` runs them.
 >   - Parts the parser understands become fixed steps. Only the rest goes to a model, which sees each role's tools as exact signatures.
@@ -1003,6 +1012,7 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 >   - Failure modes: invented tools, padded plans, a skipped part. This size is too small for cross-role planning, so the parser path carries common requests. A 7B comparison is wired in the same job.
 >   - With 3 runs per request (3791289, run 50559524479): qwen2.5:3b 9/24 (38%), qwen2.5:7b 14/24 (58%), median 13-14 s per plan on CPU.
 >   - Parser path with NO model on the same requests: 6/8 (it was 0/8 before the routing fixes), locked by `ParserPath`.
+>   - With each tool's purpose in the prompt, across two runs (50579115737, 50581481388): qwen2.5:7b 15-18/24 (62-75%), median 10-11 s; qwen2.5:3b 9-11/24 (38-46%).
 > - Also found: the build job's Ollama step had been timing out on every run (hidden by continue-on-error). Fixed with `windows/ci-ollama.ps1`; e2e "AI answers a question through Ollama" now passes with a live model.
 
 ### 9. Memory, context, knowledge and personalization
@@ -1166,6 +1176,11 @@ Features 303-324 (22). Status: EXISTS 2, PARTIAL 20.
 > **Tests:** `test_v74_speed.py`, `test_v79_speed_audit.py`, `test_v41_brain.py` (ContextBudget), `test_v90_engine.py` (TokenCounts, HealthAndPrivacy)  
 > **Evidence:** Unit.  
 > **Limitations:** Median/p95 are measured from recent requests on the user's PC; no standing performance budget in CI. Context budgeting trims; it does not summarise.
+> **Since 2026-12-19 (`core/compaction.py`):** messages that fall out of the 24-message window, or that the prompt budget cuts, are summarised into "EARLIER IN THIS CONVERSATION" instead of being dropped.
+> - The summary is extractive and deterministic, with no model: what was asked, the first line of each answer, and lines with concrete facts. Secrets are redacted and it is capped at 1600 characters.
+> - After a restart the same saved transcript rebuilds the same summary (5, 281).
+> - CI-Windows 6bf413e (run 50579115737): full suite 2,261 OK.
+> - Still open: a model-written summary (better for long technical threads), and project-level summaries beyond one conversation.
 
 ### 12. Productivity, calendar, email and communication
 
