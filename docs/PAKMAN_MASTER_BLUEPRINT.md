@@ -1001,6 +1001,8 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 >   - Scoring is strict: required roles and tools, forbidden tools, no padded plans (more than 5 steps), and no unrequested changes.
 >   - qwen2.5:3b measured 1/8, then 2/8 after the prompt fixes (runs 50539659276, 50542337447, 50543421579; median 63 s -> 31.5 s per plan).
 >   - Failure modes: invented tools, padded plans, a skipped part. This size is too small for cross-role planning, so the parser path carries common requests. A 7B comparison is wired in the same job.
+>   - With 3 runs per request (3791289, run 50559524479): qwen2.5:3b 9/24 (38%), qwen2.5:7b 14/24 (58%), median 13-14 s per plan on CPU.
+>   - Parser path with NO model on the same requests: 6/8 (it was 0/8 before the routing fixes), locked by `ParserPath`.
 > - Also found: the build job's Ollama step had been timing out on every run (hidden by continue-on-error). Fixed with `windows/ci-ollama.ps1`; e2e "AI answers a question through Ollama" now passes with a live model.
 
 ### 9. Memory, context, knowledge and personalization

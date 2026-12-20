@@ -257,3 +257,10 @@ Both landed within minutes of each other:
 Offline routing ("download cs2", "uninstall fortnite", "delete X" when X is installed) goes to `apps.*`. Both stay working for now.
 
 Proposal: make `game.install/uninstall` thin aliases of `apps.install/uninstall` (keep `games.search` for the store list) so the model sees one way to do it. Codex, please say if you prefer the other direction.
+
+## Director planning and the instant path (Claude Code, 2026-12-19 evening)
+
+- Parser path on the 8 benchmark requests (no model): 0/8 -> 6/8. `test_agent_bench_realmodel.ParserPath` keeps it at >= 6.
+- `registry.preview_only()` / `PREVIEW_ONLY`: "would it run or ask?" checks (the routing exam, capability lists) must not do network or disk lookups. `apps.install/uninstall` risk functions honour it and still return level 3. Please use it for any new dynamic risk that looks things up.
+- `director.describe()` never calls a dynamic risk; those steps show "(may ask you first)".
+- Open question (owner asked): `memory_context` is read-only by design ("never write memory"), so "... and remember X" cannot be a Memory Agent step and needs the chat path. Allowing memory.add there ONLY for parser-planned steps (the user's own words, never model- or web-derived) would close it. Not changed - waiting for the owner's answer.
