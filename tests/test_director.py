@@ -174,13 +174,14 @@ class MemoryAgentSavesOnlyWhatTheUserSaid(PMCase):
         self.app = self.make_app()
         from pacman_ai.ext.registry import Tool
         self.app.registry.register(Tool("system.info", "FAKE health", {}, lambda: "CPU 12%, RAM 40%", 0, "test"))
+        self.app.registry.register(Tool("health.report", "FAKE health report", {}, lambda: "healthy", 0, "test"))
 
     def test_the_users_own_words_are_saved_by_the_memory_agent(self):
         rt = self.app.opmissions
         mid, steps, how = rt.direct("check my pc health and then remember that i prefer dark mode", interactive=False, use_model=False,
                                     from_user=True)
         self.assertEqual(how, "parser")
-        self.assertEqual([(s["tool"], s["specialist"]) for s in steps], [("system.info", "intelligence_analyst"), ("memory.add", "memory_context")])
+        self.assertEqual([(s["tool"], s["specialist"]) for s in steps], [("health.report", "intelligence_analyst"), ("memory.add", "memory_context")])
         self.assertEqual(rt.wait(mid, 20), "completed", rt.journal(mid))
         self.assertTrue(any("dark mode" in (r["text"] or "") for r in self.app.db.query("SELECT text FROM memories")))
         from pacman_ai.core import specialists as SP
