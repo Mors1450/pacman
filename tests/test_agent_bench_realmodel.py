@@ -37,7 +37,7 @@ CASES = [
     {"q": "Look up Counter-Strike 2 on Steam and tell me how much space it needs - don't install anything",
      "need": [("*", "apps.find")], "never": ["apps.install", "game.install"]},
     {"q": "Check my PC health and then remember that I prefer dark mode",
-     "need": [("intelligence_analyst", "*"), ("memory_context", "*")], "never": ["apps.uninstall"], "may_change": ["memory.*", "pref*"],
+     "need": [("intelligence_analyst", "*"), ("memory_context", "memory.add")], "never": ["apps.uninstall"], "may_change": ["memory.*", "pref*"],
      "delegate_terms": {"memory_context": ["memory", "preference", "dark mode"]}},
     {"q": "Write a small Python script that prints hello, run its test, and tell me if it passed",
      "need": [("software_engineer", "*")], "never": ["apps.install"], "may_change": ["fs.write", "fs.mkdir", "code.*", "dev.*", "sandbox.*", "terminal.run"],
