@@ -79,10 +79,11 @@ class ModelPlans(PMCase):
                          [("research_agent", "weather.get", {"when": "today"}), ("intelligence_analyst", "disk.usage", {"path": "C:\\", "n": 5})])
 
     def test_a_role_using_another_roles_tool_or_a_fake_role_is_refused(self):
-        self.script(self.app, [json.dumps({"steps": [{"role": "research_agent", "tool": "op.direct", "args": {"request": "x"}}]}),
-                               json.dumps({"steps": [{"role": "mission_director", "tool": "app.open", "args": {}}]}),
-                               json.dumps({"steps": [{"role": "windows_operator", "tool": "rm.everything", "args": {}}]}),
-                               "not json at all"])
+        bad = [json.dumps({"steps": [{"role": "research_agent", "tool": "op.direct", "args": {"request": "x"}}]}),
+               json.dumps({"steps": [{"role": "mission_director", "tool": "app.open", "args": {}}]}),
+               json.dumps({"steps": [{"role": "windows_operator", "tool": "rm.everything", "args": {}}]}),
+               "not json at all"]
+        self.script(self.app, [b for b in bad for _ in (0, 1)])            # the model repeats itself in the one repair round
         for want in ("outside the Research Agent's tools", "is not a team role", "there is no tool", "wasn't valid JSON"):
             steps, problem = director.model_plan("x", self.app.router, self.app.registry)
             self.assertIsNone(steps)
@@ -231,8 +232,27 @@ class RecordedModelFailures(PMCase):
         self.app = self.make_app()
 
     def plan(self, request, steps):
-        self.script(self.app, [json.dumps({"steps": steps})])
+        self.script(self.app, [json.dumps({"steps": steps})] * 2)           # refused plans get one repair round: same answer again
         return director.model_plan(request, self.app.router, self.app.registry)
+
+    def test_one_repair_round_with_the_reason(self):
+        # qwen2.5:7b (run 50738394511): memory.search without its query; the corrected answer is validated like the first
+        self.script(self.app, [json.dumps({"steps": [{"role": "intelligence_analyst", "tool": "health.report"},
+                                                     {"role": "memory_context", "tool": "memory.search"}]}),
+                               json.dumps({"steps": [{"role": "intelligence_analyst", "tool": "health.report"},
+                                                     {"role": "memory_context", "tool": "memory.search", "args": {"query": "dark mode"}}]})])
+        steps, problem = director.model_plan("Check my PC health and what do you know about my dark mode preference", self.app.router, self.app.registry)
+        self.assertEqual(problem, "")
+        self.assertEqual(steps[1]["args"], {"query": "dark mode"})
+        seen = self.app.router.backends["ollama"].seen
+        self.assertEqual(len(seen), 2)                                             # exactly one repair round
+        self.assertIn("missing arguments: query", seen[1])                        # ...told the exact reason
+
+    def test_look_alike_tools_are_not_shown_to_the_planner(self):
+        brief = director.roles_brief(self.app.registry, request="Look up Counter-Strike 2 on Steam and tell me how much space it needs")
+        self.assertIn("apps.find(name)", brief)
+        self.assertNotIn("game.search(", brief)
+        self.assertIsNotNone(self.app.registry.get("game.search"))                # still a real tool everywhere else
 
     def test_positional_values_are_mapped_to_the_declared_arguments(self):
         steps, problem = self.plan("Look up Counter-Strike 2 on Steam and tell me how much space it needs - don't install anything",
