@@ -52,7 +52,7 @@ class ModelPlans(PMCase):
             {"role": "research_agent", "tool": "weather.get", "args": {"when": "today"}},
             {"role": "windows_operator", "tool": "app.open", "args": {"name": "notepad"}, "depends_on": [1]},
             {"role": "software_engineer", "task": "write a hello world script"}]})])
-        steps, problem = director.model_plan("weather, then notepad, then a script", self.app.router, self.app.registry)
+        steps, problem = director.model_plan("check the weather, then open notepad, then write a script", self.app.router, self.app.registry)
         self.assertEqual(problem, "")
         self.assertEqual([s["specialist"] for s in steps], ["research_agent", "windows_operator", "software_engineer"])
         self.assertEqual(steps[2]["kind"], "delegate")
@@ -220,3 +220,66 @@ class MemoryAgentSavesOnlyWhatTheUserSaid(PMCase):
         state = rt.wait(mid, 20)
         self.assertNotEqual(state, "completed")
         self.assertFalse(any("hunter2" in (r["text"] or "") for r in self.app.db.query("SELECT text FROM memories")))
+
+
+class RecordedModelFailures(PMCase):
+    """Every plan below is what a REAL model wrote on CI (qwen2.5:3b / 7b, runs 50581481388-50662857704), replayed through a
+    scripted router (the replay is a MOCK; the outputs are real). Each was refused before; the fix makes the validator read
+    what the model clearly meant - or refuse it with the right reason. Nothing here widens what any role may do."""
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+
+    def plan(self, request, steps):
+        self.script(self.app, [json.dumps({"steps": steps})])
+        return director.model_plan(request, self.app.router, self.app.registry)
+
+    def test_positional_values_are_mapped_to_the_declared_arguments(self):
+        steps, problem = self.plan("Look up Counter-Strike 2 on Steam and tell me how much space it needs - don't install anything",
+                                   [{"role": "windows_operator", "tool": "apps.find('Counter-Strike 2')"}])
+        self.assertEqual(problem, "")
+        self.assertEqual((steps[0]["tool"], steps[0]["args"]), ("apps.find", {"name": "Counter-Strike 2"}))
+        steps, problem = self.plan("Check the weather for today, then open Notepad so I can write my plans",
+                                   [{"role": "research_agent", "tool": "weather.get"}, {"role": "windows_operator", "tool": "app.open('Notepad', {})"}])
+        self.assertEqual(problem, "")
+        self.assertEqual(steps[1]["args"], {"name": "Notepad"})
+
+    def test_one_letter_typos_name_the_one_real_tool(self):
+        steps, problem = self.plan("Open Spotify and then tell me which windows are open",
+                                   [{"role": "windows_operator", "tool": "app.open", "args": {"name": "Spotify"}},
+                                    {"role": "windows_operator", "tool": "apps.running"}])
+        self.assertEqual(problem, "")
+        self.assertEqual(steps[1]["tool"], "app.running")
+
+    def test_expressions_and_invented_tools_stay_refused(self):
+        for tool in ("fs.info(path=apps.find(name='Counter-Strike 2').path)", "app.windows().find('Spotify')",
+                     "app.open('python', ['-c', 'print(1)'])", "code.test", "window.show_desktop(window)"):
+            steps, problem = self.plan("Open Spotify and then tell me which windows are open", [{"role": "windows_operator", "tool": tool}])
+            self.assertIsNone(steps, tool)
+            self.assertTrue("there is no tool" in problem or "outside" in problem or "argument" in problem, (tool, problem))
+
+    def test_remember_is_never_turned_into_changing_a_setting(self):
+        # qwen2.5:7b: 'remember that I prefer dark mode' -> system.theme (it would have switched the Windows theme)
+        steps, problem = self.plan("Check my PC health and then remember that I prefer dark mode",
+                                   [{"role": "windows_operator", "tool": "system.theme", "args": {"mode": "dark"}},
+                                    {"role": "intelligence_analyst", "tool": "health.report"}])
+        self.assertIsNone(steps)
+        self.assertIn("doesn't ask to change anything", problem)
+        self.assertIn("system.theme", problem)
+        steps, problem = self.plan("Turn on dark mode", [{"role": "windows_operator", "tool": "system.theme", "args": {"mode": "dark"}}])
+        self.assertEqual(problem, "")                                              # asked for: allowed (Guardian still decides)
+
+    def test_lookups_stay_lookups(self):
+        steps, problem = self.plan("Look up Counter-Strike 2 on Steam and tell me how much space it needs - don't install anything",
+                                   [{"role": "windows_operator", "tool": "app.open", "args": {"name": "Steam"}},
+                                    {"role": "windows_operator", "tool": "app.type", "args": {"text": "Counter-Strike 2"}}])
+        self.assertIsNone(steps)
+        self.assertIn("doesn't ask to change anything", problem)
+
+    def test_the_prompt_shows_the_relevant_tools_not_all_of_them(self):
+        full = director.roles_brief(self.app.registry)
+        q = "Look up Counter-Strike 2 on Steam and tell me how much space it needs"
+        short = director.roles_brief(self.app.registry, request=q)
+        self.assertLess(len(short), len(full) * 0.45)                              # measured: 11.7k -> ~3k characters
+        self.assertIn("apps.find(name)", short)
+        self.assertIn("system.theme*(mode)", director.roles_brief(self.app.registry, request="turn on dark mode"))

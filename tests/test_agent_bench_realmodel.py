@@ -120,7 +120,26 @@ class RealModelDirector(PMCase):
             print(f"   = {wins}/{repeats} for: {case['q'][:70]}")
         total = len(CASES) * repeats
         rate = passed / total
+        # End to end, as the user gets it: the Director's parser first, the model only for what the parser can't read.
+        from pacman_ai.core import offline
+        calls = {"n": 0}
+        real_complete = app.router.complete
+
+        def counting(*a, **k):
+            calls["n"] += 1
+            return real_complete(*a, **k)
+        app.router.complete = counting
+        e2e = 0
+        for case in CASES:
+            steps, how, problem = director.plan(case["q"], offline.intent, app.registry, app.router)
+            ok, why = (False, [f"invalid plan: {problem}"]) if not steps else score(steps, case, app.registry)
+            e2e += ok
+            print(f"[E2E {'PASS' if ok else 'FAIL'}] ({how or 'none'}) {case['q'][:64]} -> "
+                  + "; ".join(f"{s.get('specialist')}:{s.get('tool') or 'delegate'}" for s in (steps or [])) + (f"  ({', '.join(why)})" if why else ""))
+        app.router.complete = real_complete
+        print(f"DIRECTOR END-TO-END (parser first): {e2e}/{len(CASES)} correct with {calls['n']} model call(s) for {len(CASES)} requests")
         out = {"model": MODEL, "cases": len(CASES), "repeats": repeats, "runs": total, "passed": passed, "rate": round(rate, 3),
+               "end_to_end": e2e, "end_to_end_model_calls": calls["n"],
                "median_secs": sorted(r["secs"] for r in results)[len(results) // 2], "results": results}
         dist = Path(__file__).resolve().parents[1] / "dist"
         dist.mkdir(exist_ok=True)
