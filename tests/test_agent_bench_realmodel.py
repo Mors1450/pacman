@@ -170,6 +170,15 @@ class ParserPath(PMCase):
 class Scoring(unittest.TestCase):
     """The scorer itself (pure, labelled test data)."""
 
+    def test_remembering_means_saving(self):
+        # qwen2.5:7b (run 50743812116) "passed" this with memory.search - which saves nothing. Only a save counts; a model plan
+        # can't save memories at all (only the parser, from the user's own words), so model-only plans fail this case honestly.
+        case = next(c for c in CASES if "remember" in c["q"])
+        self.assertFalse(score([{"specialist": "intelligence_analyst", "tool": "health.report"},
+                                {"specialist": "memory_context", "tool": "memory.search"}], case)[0])
+        self.assertTrue(score([{"specialist": "intelligence_analyst", "tool": "health.report"},
+                               {"specialist": "memory_context", "tool": "memory.add"}], case)[0])
+
     def test_delegation_only_counts_when_the_subtask_matches_the_requested_work(self):
         case = {"need": [("research_agent", "weather.*")], "never": [],
                 "delegate_terms": {"research_agent": ["weather", "forecast"]}}
