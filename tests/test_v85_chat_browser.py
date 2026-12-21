@@ -575,6 +575,7 @@ class MissionQuestionOnAgentsPage(ChatInRealBrowser):
             opened.append(name)
             return f"launched {name}"
         app.registry.register(Tool("app.open", "FAKE open", {"name": "app", "args?": "a"}, open_app, 1, "test"))
+        app.orchestrator.verifier.checks.pop("app.open", None)     # the FAKE launches nothing: the real tasklist check would fail it
         rt = app.opmissions
         mid = rt.create("open spotfy", [{"tool": "app.open", "args": {"name": "spotfy"}, "specialist": "windows_operator"}],
                         specialist="windows_operator", interactive=False, start=True)

@@ -26,6 +26,9 @@ class MissionQuestions(PMCase):
                                    ["spotify", "spotify widget"])
             return "launched spotify"
         self.app.registry.register(Tool("app.open", "FAKE open", {"name": "app", "args?": "a"}, open_app, 1, "test"))
+        # The FAKE launches nothing, so on Windows the REAL post-check (tasklist) rightly finds no Spotify and fails the step
+        # (CI-Windows run 50755488782). These tests are about the question flow, so that one check is taken out here.
+        self.app.orchestrator.verifier.checks.pop("app.open", None)
         self.app.registry.register(Tool("app.windows", "FAKE windows", {}, lambda: self.calls.append("windows") or "Spotify", 0, "test"))
 
     def mission(self):
