@@ -55,6 +55,14 @@ class StrictDirectorPlanValidation(PMCase):
                 self.assertIsNone(steps)
                 self.assertIn(expected, problem)
 
+    def test_a_step_cannot_silently_discard_a_tool_or_delegated_task(self):
+        steps, problem = self.validate([
+            {"role": "research_agent", "tool": "weather.get", "args": {"when": "today"},
+             "task": "also search for Python release notes"}
+        ])
+        self.assertIsNone(steps)
+        self.assertIn("choose either a tool or a delegated task, not both", problem)
+
     def test_plans_over_eight_steps_are_rejected_instead_of_truncated(self):
         steps, problem = self.validate([
             {"role": "research_agent", "task": f"research item {i}"} for i in range(9)

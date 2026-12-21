@@ -217,6 +217,9 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
             continue
         task = s.get("task")
         tool_name = s.get("tool")
+        if task is not None and tool_name:
+            problems.append(f"step {i}: choose either a tool or a delegated task, not both")
+            continue
         if task is not None and not tool_name:
             if not isinstance(task, str) or not task.strip():
                 problems.append(f"step {i}: delegated task must be non-empty text")
