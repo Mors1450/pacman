@@ -256,6 +256,15 @@ def asks_for_change(request: str) -> bool:
     return bool(CHANGE_WORDS.search(text))
 
 
+_GENERIC = set("that this with from then tell about what which them your user task have make sure please into their there would "
+               "could should also some more most like just only each step steps result results then when need want".split())
+
+
+def _content(text: str) -> set[str]:
+    """Meaningful word stems (first 5 letters, so summarise/summarize and window/windows meet)."""
+    return {w[:5] for w in re.findall(r"[a-z]{4,}", str(text).lower()) if w not in _GENERIC}
+
+
 def _near(name: str, names: list[str]) -> str | None:
     """The ONE real tool a misspelt name could mean (edit distance 1, e.g. apps.running -> app.running), else None."""
     def d1(a: str, b: str) -> bool:
@@ -353,6 +362,8 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
             problems.append(f"step {i} isn't an object")
             continue
         role = str(s.get("role") or s.get("specialist") or "").strip()
+        if not role and isinstance(s.get("tool"), str):         # measured (qwen2.5:3b): a real tool with no role. Every tool has
+            role = role_for_tool(split_call(s["tool"])[0]) or ""   # exactly one owner, so code fills it in - no model guess
         if registry.get(split_call(role)[0]) is not None:      # measured (qwen2.5:7b): a tool name in the role field
             if not s.get("tool") and not s.get("task"):
                 s = dict(s, tool=role)
@@ -374,6 +385,11 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
         if task is not None and not tool_name:
             if not isinstance(task, str) or not task.strip():
                 problems.append(f"step {i}: delegated task must be non-empty text")
+                continue
+            if request and not (_content(task) & _content(request)):
+                # measured (qwen2.5:3b, CI run 50761081790): "open Spotify and tell me which windows are open" grew 5 invented
+                # delegations. Work that shares no word with the request wasn't asked for.
+                problems.append(f"step {i}: the delegated task '{task.strip()[:80]}' isn't part of what was asked")
                 continue
             steps.append({"kind": "delegate", "task": task.strip()[:1000], "specialist": sp.id, "depends_on": deps})
             continue
