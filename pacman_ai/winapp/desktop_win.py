@@ -466,6 +466,11 @@ def screenshot(out: str) -> str:
         ok = False
     if r.returncode or not ok:
         raise RuntimeError(r.stderr.strip()[:160] or "screenshot failed (no PNG was written)")
+    try:                                   # what must be blacked out if this picture ever goes to a cloud model (blueprint 88)
+        from ..computer import screenshare
+        screenshare.note_capture(out)
+    except Exception:  # noqa: BLE001 - note_capture records its own errors; a failure here only means no cloud sharing
+        pass
     return out
 
 

@@ -139,6 +139,7 @@ class PacMan:
         from .core.usage import Usage
         self.usage = Usage(self.db, self.cfg)
         self.router = ModelRouter(self.cfg, backends, self.strategy, self.audit, usage=self.usage)
+        self.router.bus = self.bus                                  # cloud_share events: what a cloud model was shown
         self._embed_cache: OrderedDict = OrderedDict()
         self.learning.router = self.router
         self.board = TaskBoard(self.bus)

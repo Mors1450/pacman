@@ -177,7 +177,9 @@ class Eyes:
             return None
         if comp.backend == "offline" or not (comp.text or "").strip():
             return None
-        return comp.text.strip(), comp.backend
+        b = getattr(self.router, "backends", {}).get(comp.backend)
+        share = getattr(self.router, "last_share", "") if with_image and getattr(b, "kind", "") == "cloud" else ""
+        return comp.text.strip() + (f"\n({share})" if share else ""), comp.backend   # say what a cloud model was shown
 
     def _explain(self, ctx: dict, question: str, lookup: bool) -> str:
         if not (ctx["image"] or ctx["selection"]):

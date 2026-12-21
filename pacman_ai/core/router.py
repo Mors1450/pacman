@@ -40,6 +40,8 @@ class ModelRouter:
         self.last: Completion | None = None
         self.last_profile: TaskProfile | None = None
         self.last_privacy = 0                               # private blocks held back from the last cloud call
+        self.last_share = ""                                # what the last cloud call with images was shown (computer/screenshare.py)
+        self.bus = None                                     # the app sets it: cloud_share events for the screen
         self.stats: dict[str, dict] = {}                    # per provider: calls, failures, last success/error, latency (health view)
         self.last_errors: list[str] = []
 
@@ -109,6 +111,8 @@ class ModelRouter:
         complexity = hint if hint in ("simple", "normal", "hard") else profile.complexity
         if profile is not None:
             self.last_profile = profile
+        if images:
+            self.last_share = ""                            # set again only if THIS call shares a picture with a cloud model
         domain = profile.domain if profile else "general"
         order = self.arms(complexity, need_vision=bool(images) or bool(profile and profile.needs_vision and images),
                           local_only=local_only, domain=domain)
@@ -132,11 +136,26 @@ class ModelRouter:
             kw = {"tools": tools} if (tools and getattr(b, "native_tools", False)) else {}
             if stream is not None and getattr(b, "streams", False):
                 kw["stream"] = stream
-            sys_used, msgs_used = system, messages
+            sys_used, msgs_used, imgs_used = system, messages, images
             if b.kind == "cloud":                           # privacy: memories, documents and PC details stay home (core/privacy.py)
                 from .privacy import for_cloud, messages_for_cloud
                 sys_used, self.last_privacy = for_cloud(system, self.private_blocks(), self.cfg)
                 msgs_used = messages_for_cloud(messages)
+                if images:                                  # screenshots: private windows and password boxes blacked out first
+                    try:
+                        from ..computer import screenshare
+                        imgs_used, note = screenshare.prepare(list(images), arm)
+                    except Exception as e:  # noqa: BLE001 - fail closed: this picture does not go to this cloud provider
+                        errors.append(f"{arm}: screenshot not sent - couldn't hide its private parts ({type(e).__name__}: {e})")
+                        continue
+                    self.last_share = note
+                    if self.audit:
+                        self.audit.log("cloud_image_share", provider=arm, note=note[:400])
+                    if getattr(self, "bus", None) is not None:
+                        try:
+                            self.bus.publish("cloud_share", provider=arm, note=note[:400])
+                        except Exception:  # noqa: BLE001
+                            pass
             had = getattr(b, "override_model", None)
             if arm == route_arm and route_model and had is not None:
                 b.override_model = route_model
@@ -144,7 +163,7 @@ class ModelRouter:
                 text = b.complete(msgs_used, sys_used,
                                   max_tokens or int(self.cfg.get("brain.max_tokens", 2048)),
                                   temperature if temperature is not None else float(self.cfg.get("brain.temperature", 0.3)),
-                                  images, json_mode, **kw)
+                                  imgs_used, json_mode, **kw)
             except Cancelled:
                 raise                                       # Stop / "never mind": not a provider failure, never fall back to another AI
             except Exception as e:  # noqa: BLE001 - isolate a faulty provider and preserve fallback to the next AI
