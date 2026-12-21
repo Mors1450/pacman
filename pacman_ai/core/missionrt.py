@@ -1128,10 +1128,18 @@ class MissionRuntime:
                 problem = verifier.admit(vs.tool, dict(vs.args))
                 if problem:
                     return VerificationResult("unverified", f"verification tool refused: {problem}")
-                r = self.registry.call(vs.tool, dict(vs.args), CallContext(approver=DenyApprover(), source="mission_verify", scope=verifier))
-                if not r.ok:
-                    return VerificationResult("failed", f"check {vs.tool} failed: {short(r.output, 200)}")
-                ok = bool(re.search(vs.expect, r.output or "")) if vs.expect else True
+                # A window or file can appear a moment AFTER the action returns (measured: Explorer on CI-Windows, run 50872171878).
+                # So an expected result is re-observed for up to VERIFY_SETTLE_S with the same read-only tool; it still fails if
+                # it never shows up. Cancellation stops the wait.
+                deadline = time.monotonic() + (self.VERIFY_SETTLE_S if vs.expect else 0)
+                while True:
+                    r = self.registry.call(vs.tool, dict(vs.args), CallContext(approver=DenyApprover(), source="mission_verify", scope=verifier))
+                    if not r.ok:
+                        return VerificationResult("failed", f"check {vs.tool} failed: {short(r.output, 200)}")
+                    ok = bool(re.search(vs.expect, r.output or "")) if vs.expect else True
+                    if ok or time.monotonic() >= deadline or (scope is not None and scope.cancel is not None and scope.cancel.is_set()):
+                        break
+                    time.sleep(0.5)
                 return VerificationResult("passed" if ok else "failed",
                                           f"{vs.tool} {'shows' if ok else 'does not show'} '{vs.expect}'" if vs.expect else f"{vs.tool} ran")
         except Exception as e:  # noqa: BLE001 - a broken check is 'unverified', never a pass
@@ -1444,6 +1452,7 @@ class MissionRuntime:
     DECIDE = re.compile(r"(?i)^(?:please )?(approve|reject|cancel|resume)\s+(?:step\s+(\d+)\s+(?:of|in)\s+)?(?:operator\s+)?mission\s+#?(\d+)\s*$")
 
     ANSWER_WINDOW_S = 600.0
+    VERIFY_SETTLE_S = 5.0
 
     def _answer_words(self, text: str) -> str | None:
         """A short reply ('the second one', '2', 'the BudgetTracker one') to the ONE question a mission asked in the last 10 minutes.
