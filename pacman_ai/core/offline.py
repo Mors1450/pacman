@@ -300,6 +300,18 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:find|show me|where(?:'s| is)|open)? ?(?:the |my )?(?:latest |newest |last )?(file|pdf|document|picture|photo|video|installer|zip|thing)s? "
+         r"(?:that )?i (?:just )?(downloaded|saved|got)(?: (yesterday|today|this morning|last night|this week|recently|earlier))?$|"
+         r"^what (?:did i|have i) (?:download|save)(?:ed)?(?: (yesterday|today|this week|recently))?\??$",
+         lambda m: _tool("files.recent", {"folder": "documents" if "saved" in (m.group(2) or m.group(0)) and "download" not in m.group(0) else "downloads",
+                                          "days": {"yesterday": 2, "today": 1, "this morning": 1, "last night": 2, "this week": 7}.get(m.group(3) or m.group(4) or "", 3),
+                                          **({"kind": m.group(1)} if m.group(1) and m.group(1) not in ("file", "thing") else {})})),
+        (r"^(?:check|show|tell me)(?: me)? (?:my |the )?(?:disk(?: space)?|storage|drive space|free space)$|^how much (?:disk |storage |free )?space (?:do i have|is left|have i got)(?: left)?\??$",
+         lambda m: _tool("disk.usage", {})),
+        (r"^(?:tell me|what'?s|what is) the time(?: now| right now)?\??$|^tell me what time it is$",
+         lambda m: _tool("system.time", {})),
+        (r"^(?:tell me |show me )?what(?:'s| is) using (?:the most |all (?:my|the) |so much |most )?(memory|ram|cpu|processor)(?: right now)?\??$",
+         lambda m: _tool("system.processes", {"sort": "mem" if m.group(1) in ("memory", "ram") else "cpu"})),
         (r"^(?:pakman,? )?(?:give me )?(?:a |the |your )?(?:status report|status update|sitrep|situation report)(?: please)?$|"
          r"^(?:what|anything) (?:needs|need) my attention\??$|^(?:is there )?anything i (?:should|need to) know(?: about)?\??$|"
          r"^what(?:'s| is) (?:going on|happening)(?: right now| now)?\??$|^what are you (?:working on|doing)(?: right now| now)?\??$|"

@@ -64,9 +64,10 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
     parts = [p for p in split(request) if p.strip()] or [request]
     if len(parts) > 8:
         return None
-    if len(parts) > 1:                                  # 'look up X on steam and tell me how much space it needs': the parts
-        whole = intent(request)                         # lean on each other ('it'); the whole sentence may be one request
-        if whole and whole.get("tool") and registry.get(whole["tool"]) is not None and not any(
+    leans = re.compile(r"\b(?:it|its|it's|them|they|their|that|those|this one)\b", re.I)
+    if len(parts) > 1 and any(leans.search(p) for p in parts[1:]):   # '...and tell me how much space IT needs': the later part
+        whole = intent(request)                         # leans on the first; the whole sentence may be one request. Only then -
+        if whole and whole.get("tool") and registry.get(whole["tool"]) is not None and not any(   # otherwise it would DROP a part
                 (intent(p) or {}).get("tool") for p in parts[1:]) and role_for_tool(whole["tool"]):
             return [{"tool": whole["tool"], "args": dict(whole.get("args") or {}), "specialist": role_for_tool(whole["tool"]),
                      "depends_on": [], "expect": request.strip()[:200]}]
@@ -75,6 +76,14 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
         it = intent(part)
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
+        it = dict(it, args=dict(it.get("args") or {}))
+        for k, v in list(it["args"].items()):          # 'install discord and open IT' -> open discord (measured: it opened "it")
+            if isinstance(v, str) and v.strip().lower() in ("it", "them", "that", "this", "that one", "this one"):
+                prev = steps[-1]["args"] if steps else {}
+                obj = next((prev[x] for x in ("name", "title", "query", "service", "path", "topic") if isinstance(prev.get(x), str) and prev.get(x).strip()), "")
+                if not obj or re.search(r"\b(?:file|files|folder|thing|stuff)\b", obj, re.I):
+                    return None                         # can't tell what 'it' is: leave it to the model / ask
+                it["args"][k] = obj
         role = role_for_tool(it["tool"])
         said = role is None and it["tool"] in USER_WORDS_TOOLS
         if said:

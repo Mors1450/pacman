@@ -101,13 +101,13 @@ _SCOPES = {
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
         ("app.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.copy", "fs.move", "fs.mkdir", "system.info", "system.settings", "system.volume",
-         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "artifact.*", "review.*"),
+         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "artifact.*", "review.*"),
         Budget(20, 40, 1200.0)),
     "intelligence_analyst": (
         "SPECIALIST: INTELLIGENCE ANALYST. Diagnose the PC from logs, health numbers, processes, disks and security status. Say how "
         "sure you are and what evidence each conclusion rests on. You only read: propose changes, never make them. " + _COMMON_RULES,
         ("system.info", "system.processes", "system.cleanup_report", "disk.usage", "health.*", "hardware.check", "diag.*", "status.overview",
-         "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed",
+         "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "system.updates", "system.processes",
          "audit.tail", "backup.list", "tools.find", "artifact.*", "review.*"),
         Budget(14, 30, 1200.0)),
     "verification_agent": (

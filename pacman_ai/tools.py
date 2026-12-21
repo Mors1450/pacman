@@ -1656,6 +1656,42 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("system.info", "CPU, memory, disk, temperature, battery, uptime", {}, lambda: sysinfo.info_text(app.security.last_sample or None), 0)
     T("system.processes", "Top processes", {"sort?": "cpu|mem", "n?": "how many"}, lambda sort="cpu", n=10: _processes(app, sort, _num(n, 10, int)), 0)
     T("system.time", "Current date and time", {}, lambda: time.strftime("%A, %B %d %Y, %H:%M:%S %Z"), 0)
+
+    def _recent(folder="downloads", days=1, kind=""):
+        """Newest files in one of your folders ('the file I downloaded yesterday'). Read-only; names, sizes and times only."""
+        from .computer.desk import FOLDERS
+        key = str(folder or "downloads").strip().lower().rstrip("s") + "s" if str(folder or "").lower().rstrip("s") + "s" in FOLDERS else str(folder or "downloads").lower()
+        base = Path.home() / FOLDERS.get(key, FOLDERS.get(str(folder).lower(), "Downloads"))
+        if not base.is_dir():
+            return f"I can't find your {key} folder ({base})."
+        days = max(0.05, min(float(_num(days, 1, float)), 365.0))
+        since = time.time() - days * 86400
+        exts = {"pdf": (".pdf",), "picture": (".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic"), "video": (".mp4", ".mov", ".mkv", ".avi"),
+                "document": (".pdf", ".doc", ".docx", ".txt", ".xlsx", ".pptx", ".odt"), "installer": (".exe", ".msi", ".msix"),
+                "zip": (".zip", ".7z", ".rar")}.get(str(kind or "").lower().rstrip("s"), ())
+        hits = []
+        for p in base.iterdir():
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            when = max(st.st_mtime, getattr(st, "st_birthtime", 0) or st.st_ctime if os.name == "nt" else st.st_mtime)
+            if p.is_file() and when >= since and (not exts or p.suffix.lower() in exts):
+                hits.append((when, p, st.st_size))
+        hits.sort(reverse=True)
+        if not hits:
+            return f"Nothing new in {base} in the last {days:g} day(s)" + (f" that's a {kind}" if exts else "") + "."
+        rows = [f"{time.strftime('%a %H:%M', time.localtime(w))}  {p.name}  ({_human_size(z)})" for w, p, z in hits[:15]]
+        return f"Newest in {base} (last {days:g} day(s)):\n" + "\n".join(rows) + f"\n(newest: {hits[0][1]})"
+
+    def _human_size(n):
+        for u in ("B", "KB", "MB", "GB"):
+            if n < 1024 or u == "GB":
+                return f"{n:.0f} {u}" if u in ("B", "KB") else f"{n:.1f} {u}"
+            n /= 1024
+    T("files.recent", "Newest files in one of your folders - 'the file I downloaded yesterday', 'what did I save today' (Downloads by "
+      "default; names, sizes, times; read-only)", {"folder?": "downloads|documents|desktop|pictures|music|videos", "days?": "how far back (default 1)",
+                                                    "kind?": "pdf|picture|video|document|installer|zip"}, _recent, 0)
     T("system.volume", "Change or read the volume", {"action": "up|down|mute|unmute|set|get", "level?": "0-100 for set"},
       lambda action, level=50: _volume(action, _num(level, 50, int)), 1)
 

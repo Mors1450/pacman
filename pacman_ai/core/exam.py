@@ -59,6 +59,8 @@ CASES: list[tuple[str, set[str]]] = [
     ("show my mcp servers", {"mcp.servers"}), ("list the tools on the files mcp server", {"mcp.tools"}),
     ("download cs2", {"apps.install"}), ("install discord", {"apps.install"}), ("uninstall fortnite", {"apps.uninstall"}),
     ("is discord installed", {"apps.installed"}), ("what games do i have", {"apps.installed"}), ("how is the download going", {"apps.progress"}),
+    ("find the file i downloaded yesterday", {"files.recent"}), ("check my disk space", {"disk.usage"}), ("tell me the time", {"system.time"}),
+    ("what's using the most memory", {"system.processes"}),
     ("status report", {"status.report"}), ("what needs my attention", {"status.report"}), ("what are you working on", {"status.report"}),
     ("check the weather for today", {"weather.get"}), ("tell me which windows are open", {"app.windows"}),
     ("give me a cleanup report", {"system.cleanup_report"}), ("look up counter-strike 2 on steam", {"apps.find"}),
