@@ -218,11 +218,20 @@ class _Com:
                 "foreground": bool(fg) and int(fg) == int(hwnd), "framework": self.bstr(root, 40)}
 
     def find(self, root, sel: dict, root_pid: int) -> list:
+        hits = self._find(root, sel, root_pid, exact=True)
+        if not hits and sel.get("name") and not sel.get("aid"):
+            # People say "the name field" for a control labelled "Name:". Only when NOTHING matches exactly, compare names
+            # ignoring case and a trailing ':' or '*'. Still equality (never 'contains'), and 2+ hits are refused as ambiguous.
+            hits = self._find(root, sel, root_pid, exact=False)
+        return hits
+
+    def _find(self, root, sel: dict, root_pid: int, exact: bool) -> list:
         hits = []
+        want = sel.get("name") if exact else same_name_key(sel.get("name"))
         for el in self.descendants(root):
             if sel.get("aid") and self.aid(el) != sel["aid"]:
                 continue
-            if sel.get("name") and self.name(el) != sel["name"]:
+            if sel.get("name") and (self.name(el) if exact else same_name_key(self.name(el))) != want:
                 continue
             if sel.get("type") and self.type_(el) != sel["type"]:
                 continue
@@ -230,6 +239,11 @@ class _Com:
                 continue
             hits.append(el)
         return hits
+
+
+def same_name_key(name) -> str:
+    """'Name:' / 'name' / 'NAME *' compare equal; 'Username' and 'Name' do not. Pure."""
+    return str(name or "").strip().rstrip(":*").strip().casefold()
 
 
 class Problem(Exception):

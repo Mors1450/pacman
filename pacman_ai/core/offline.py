@@ -69,6 +69,12 @@ _TEST_TOO = r"(?:,? (?:and |then )*(?:test it|run (?:its|the) tests?|make sure i
 _NO_SECOND_JOB = r"(?!.*\b(?:and|then)\s+(?:e-?mail|send|post|upload|deploy|publish|share|message|text|tweet|install|delete|remove|commit|push)\b)"
 
 
+def _fill(field: str, value: str) -> dict:
+    """ui.act set_value on the field named `field`, verified by reading the same value back."""
+    return _tool("ui.act", {"action": "set_value", "name": field.strip(), "role": "edit", "value": value,
+                            "expect_prop": "value", "expect_equals": value})
+
+
 def _build_path(kind: str, what: str) -> str:
     """A project folder named after what was asked ("prints hello" -> projects/prints-hello), not one shared new_python folder."""
     slug = re.sub(r"[^a-z0-9]+", "-", str(what or "").lower()).strip("-")[:40].strip("-")
@@ -923,6 +929,15 @@ def _intent(text: str) -> dict | None:
         (r"^(?:(?:(?:can you |could you )?(?:please )?(?:tell|show|give) me |what(?:'s| is) |how(?:'s| is) )?(?:the )?)weather(?:\s+(?:like\s+)?(?:in|for|at)\s+(.+))?$|^(?:what(?:'s| is)|how(?:'s| is)) it(?: like)? (?:outside|out there)(?: in (.+))?$", lambda m: _tool("browser.fetch", {"url": "https://wttr.in/" + re.sub(r"[^A-Za-z0-9+,.-]", "", ((m.group(1) or m.lastindex and m.group(m.lastindex) or "")).strip().replace(" ", "+")) + "?format=4"}, "Checking the weather")),
         (r"^(?:(?:can|could) you |please )?(?:speak|talk|read|go) (faster|quicker|slower|more slowly)(?: please)?$|^(?:speed up|slow down)(?: your (?:voice|speech|talking))?$|^(?:you(?:'re| are) )?(?:talking|speaking) (?:too )?(slow|fast)(?:ly)?$", lambda m: _tool("voice.pace", {"change": (m.group(1) or {"slow": "faster", "fast": "slower"}.get(m.group(2) or "", "") or ("faster" if "speed" in m.group(0) else "slower"))})),
         (r"^(?:what(?:'s| is) )?(?:my )?(?:battery|ram|memory|cpu|disk|storage)(?: (?:level|usage|left|percentage|status))?$|^how much (?:ram|memory|cpu|disk|storage|battery)(?: (?:am i using|is (?:being )?used|do i have|is left))?(?: left)?$|^how(?:'s| is) (?:my )?(?:battery|ram|memory|cpu)$", lambda m: _tool("system.info", {})),
+        # A named field: fill THAT control through UI Automation and read the value back (ui.act refuses password fields,
+        # hidden/disabled or ambiguous controls). Before the plain "type ..." rule, which would type the whole sentence.
+        (r"^(?:type|enter|put|write)\s+[\"']?(.+?)[\"']?\s+(?:in|into)\s+the\s+([\w .-]{1,40}?)\s+(?:box|field|bar|text box|search box)$",
+         lambda m: _fill(m.group(2), m.group(1))),
+        (r"^fill (?:in |out )?the\s+([\w .-]{1,40}?)\s+(?:field|box)\s+with\s+[\"']?(.+?)[\"']?$", lambda m: _fill(m.group(1), m.group(2))),
+        (r"^set the\s+([\w .-]{1,40}?)\s+(?:field|box)\s+to\s+[\"']?(.+?)[\"']?$", lambda m: _fill(m.group(1), m.group(2))),
+        (r"^(?:press|hit|tap|click on|push)\s+the\s+([\w .&'-]{1,40}?)\s+(button|link|tab|check ?box|menu item)$",
+         lambda m: _tool("ui.act", {"action": "toggle" if "check" in m.group(2) else "invoke", "name": m.group(1).strip(),
+                                    "role": m.group(2).replace("checkbox", "check box")})),
         (r"^(?:type|write out)\s+(.+)$", lambda m: _tool("app.type", {"text": m.group(1)})),
         (r"^(?:press|hit)\s+(.+)$", lambda m: _tool("app.key", {"combo": m.group(1).replace(" ", "+").replace("control", "ctrl")})),
         (r"^(?:switch to|focus|go to)\s+(?:the\s+)?(.+?)(?:\s+window)?$", lambda m: _tool("app.focus", {"title": m.group(1)})),

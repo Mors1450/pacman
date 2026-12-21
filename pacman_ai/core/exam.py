@@ -59,6 +59,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("show my mcp servers", {"mcp.servers"}), ("list the tools on the files mcp server", {"mcp.tools"}),
     ("download cs2", {"apps.install"}), ("install discord", {"apps.install"}), ("uninstall fortnite", {"apps.uninstall"}),
     ("is discord installed", {"apps.installed"}), ("what games do i have", {"apps.installed"}), ("how is the download going", {"apps.progress"}),
+    ("press the ok button", {"ui.act"}), ("fill in the name field with john", {"ui.act"}), ("type hello into the search box", {"ui.act"}),
     ("open my website project in vs code", {"project.open"}), ("open vs code and open my website project", {"project.open"}),
     ("where is my budget project", {"project.find"}), ("write a small python script that prints hello", {"code.build"}),
     ("build a calculator app in python and test it", {"code.build"}),
