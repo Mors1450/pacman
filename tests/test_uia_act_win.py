@@ -26,7 +26,7 @@ $script:count = B 'pmCount' 'Count' 10 40
 $script:count.Add_Click({ $label.Text = [string]([int]$label.Text + 1) })
 $off = B 'pmOff' 'Off' 110 40; $off.Enabled = $false
 $check = New-Object System.Windows.Forms.CheckBox; $check.Name = 'pmCheck'; $check.Text = 'Option'; $check.Left = 10; $check.Top = 75
-$text = New-Object System.Windows.Forms.TextBox; $text.Name = 'pmText'; $text.Left = 10; $text.Top = 105; $text.Width = 220
+$text = New-Object System.Windows.Forms.TextBox; $text.Name = 'pmText'; $text.AccessibleName = 'Full name:'; $text.Left = 10; $text.Top = 105; $text.Width = 220
 $pw = New-Object System.Windows.Forms.TextBox; $pw.Name = 'pmPw'; $pw.UseSystemPasswordChar = $true; $pw.Text = 'secret-value'; $pw.Left = 240; $pw.Top = 105
 $s1 = B 'pmSame1' 'Same' 10 140; $s1.Add_Click({ $label.Text = 'same1' })
 $s2 = B 'pmSame2' 'Same' 110 140; $s2.Add_Click({ $label.Text = 'same2' })
@@ -180,6 +180,21 @@ class RealTestWindow(unittest.TestCase):
         with self.assertRaises(self.U.UiaError) as e:
             self.U.act("set_value", {"aid": "pmPw"}, hwnd, value="typed")
         self.assertEqual(e.exception.code, "PASSWORD_FIELD")
+
+    def test_names_as_people_say_them(self):
+        # "fill in the full name field with Ada" -> name 'full name'; the control is labelled 'Full name:'. Exact names still win,
+        # and the loose match is equality only: 'same' still finds TWO buttons and is refused.
+        hwnd, _t, _p = self.start("N")
+        res = self.U.act("set_value", {"name": "full name", "type": "Edit"}, hwnd, value="Ada",
+                         expect={"name": "full name", "type": "Edit", "prop": "value", "equals": "Ada"})
+        self.assertTrue(res["expect"]["met"], res)
+        res = self.U.act("invoke", {"name": "count"}, hwnd, expect={"aid": "pmLabel", "prop": "name", "equals": "1"})
+        self.assertTrue(res["expect"]["met"], res)
+        with self.assertRaises(self.U.UiaError) as e:
+            self.U.act("invoke", {"name": "same"}, hwnd)
+        self.assertEqual(e.exception.code, "AMBIGUOUS")
+        with self.assertRaises(self.U.UiaError):
+            self.U.act("invoke", {"name": "coun"}, hwnd)                   # never 'contains'
 
     def test_set_value_and_toggle_read_back(self):
         hwnd, _t, _p = self.start("A")
