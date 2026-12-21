@@ -1018,6 +1018,12 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 >   - Failure modes: invented tools, padded plans, a skipped part. This size is too small for cross-role planning, so the parser path carries common requests. A 7B comparison is wired in the same job.
 >   - With 3 runs per request (3791289, run 50559524479): qwen2.5:3b 9/24 (38%), qwen2.5:7b 14/24 (58%), median 13-14 s per plan on CPU.
 >   - Parser path with NO model on the same requests: 6/8 (it was 0/8 before the routing fixes), locked by `ParserPath`.
+>   - 2026-12-21, from an analysis of all 107 failed real-model plans:
+>     - Fixes: relevant-tool prompts (11.7k -> ~3k characters; 7B no longer times out), positional values mapped to declared arguments, unique edit-distance-1 tool names, unrequested changes refused in code, look-alike tools hidden from the planner, and one repair round given the validator's exact reason.
+>     - Run 50743812116: 3B 18/24 (75%); 7B 20/24 (83%) after correcting three lenient "remember" passes that used memory.search (it saves nothing).
+>     - End-to-end Director (parser first, model only for the rest): 8/8 with 2 model calls for 8 requests, on both models.
+>     - Everyday compound requests with no model: 22/26 (`test_director_common_requests.py`).
+>     - Every fixed failure is replayed from the real CI outputs in `test_director.RecordedModelFailures`.
 >   - With each tool's purpose in the prompt, across two runs (50579115737, 50581481388): qwen2.5:7b 15-18/24 (62-75%), median 10-11 s; qwen2.5:3b 9-11/24 (38-46%). Four runs to 2026-12-20: 7B 12-18/24 (50-75%) - one run is not enough to compare prompts.
 >   - Latest CI run #510 (50584754281), three repeats per request: qwen2.5:7b 16/24 (67%), median 11.0 s; qwen2.5:3b 13/24 (54%), median 12.8 s. This is a useful improvement, but still leaves multi-step cases inconsistent (especially mixed health + memory and code + test requests).
 > - Also found: the build job's Ollama step had been timing out on every run (hidden by continue-on-error). Fixed with `windows/ci-ollama.ps1`; e2e "AI answers a question through Ollama" now passes with a live model.
