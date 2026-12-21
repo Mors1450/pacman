@@ -31,7 +31,11 @@ class Verifier:
         self.checks = {
             "fs.write": self._file_written, "fs.append": self._file_written, "fs.delete": self._file_gone,
             "app.open": self._app_running, "media.control": self._media, "fs.mkdir": self._dir_made,
+            "system.volume": self._volume, "system.theme": self._theme, "app.close": self._app_closed,
         }
+        # Windows state readers for the read-back checks (injectable: unit tests pass labelled fakes; None = Windows default)
+        self.volume_state = None         # callable() -> (level 0-100, muted bool)
+        self.theme_state = None          # callable() -> "dark" | "light"
         self.reminders = None            # set by the app: callable() -> text of reminder.list
         self.notes = None                # set by the app: callable(text) -> bool
 
@@ -110,6 +114,47 @@ class Verifier:
         got = "Playing" if "playing" in states else "Paused" if "paused" in states else "Stopped"
         ok = got == want or (want == "Stopped" and got in ("Stopped", "Paused"))
         return ok, f"player is {got.lower()}"
+
+    def _volume(self, a, out):
+        """Read the master volume back from Windows: 'set 30' is true only if Windows says 30 (+-2), mute only if muted."""
+        action = str(a.get("action", "")).lower()
+        if action not in ("set", "mute", "unmute"):
+            return None                                     # up/down/get: no fixed target to compare with
+        read = self.volume_state
+        if read is None:
+            if os.name != "nt":
+                return None
+            from ..winapp import control_win
+            read = lambda: (control_win.get_volume(), control_win.is_muted())   # noqa: E731
+        level, muted = read()
+        if action == "set":
+            want = int(float(a.get("level", 50)))
+            return abs(level - want) <= 2, f"Windows says the volume is {level}%"
+        return (muted is (action == "mute")), "Windows says it's " + ("muted" if muted else "not muted")
+
+    def _theme(self, a, out):
+        mode = str(a.get("mode", "")).lower()
+        if mode not in ("dark", "light"):
+            return None                                     # toggle/status: no fixed target
+        read = self.theme_state
+        if read is None:
+            if os.name != "nt":
+                return None
+            from ..winapp import control_win
+            read = lambda: "light" if "light" in control_win.theme("status") else "dark"   # noqa: E731
+        got = read()
+        return got == mode, f"Windows is in {got} mode"
+
+    def _app_closed(self, a, out):
+        """Closed means no window with that name is left (it may take a moment)."""
+        name = str(a.get("title") or a.get("name") or "").strip().lower()
+        if not name or len(name) > 60:
+            return None
+        for _ in range(6):
+            if not any(name in t.lower() for t in self.titles()):
+                return True, f"no {name} window is open"
+            self.sleep(0.5)
+        return False, f"a {name} window is still open"
 
     def _reminder(self, a, out):
         m = re.search(r"Reminder #(\d+)", out)
