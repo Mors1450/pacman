@@ -549,3 +549,59 @@ class AIProvidersPage(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+class MissionQuestionOnAgentsPage(ChatInRealBrowser):
+    """A mission that needs your answer shows one real button per option; clicking one runs the step with that choice.
+    Real server, runtime and page; the app.open tool is a labelled FAKE that only knows two app names."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_clicking_an_option_answers_and_the_mission_finishes(self):
+        import os
+        import tempfile
+        from pacman_ai.core.actions import needs_choice
+        from pacman_ai.ext.registry import Tool
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        opened = []
+
+        def open_app(name, args=""):                                   # FAKE app.open
+            if name not in ("spotify", "spotify widget"):
+                raise needs_choice(FileNotFoundError, f"couldn't find an app called '{name}'. Did you mean one of these?", "name",
+                                   ["spotify", "spotify widget"])
+            opened.append(name)
+            return f"launched {name}"
+        app.registry.register(Tool("app.open", "FAKE open", {"name": "app", "args?": "a"}, open_app, 1, "test"))
+        rt = app.opmissions
+        mid = rt.create("open spotfy", [{"tool": "app.open", "args": {"name": "spotfy"}, "specialist": "windows_operator"}],
+                        specialist="windows_operator", interactive=False, start=True)
+        self.assertEqual(rt.wait(mid, 20), "blocked")
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('agents')")
+                p.click("[data-tab=agents]")
+                btn = p.locator("#op-list button", has_text="Use spotify widget")
+                btn.wait_for(timeout=15000)
+                self.assertIn("needs_answer", p.inner_text("#op-list"))
+                p.locator("#op-list").screenshot(path=os.path.join(tempfile.gettempdir(), "pakman_mission_question.png"))
+                btn.click()
+                self.until(lambda: rt._m(mid)["status"] == "completed")
+                self.assertEqual(opened, ["spotify widget"])
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
