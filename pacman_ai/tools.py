@@ -1675,7 +1675,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 st = p.stat()
             except OSError:
                 continue
-            when = max(st.st_mtime, getattr(st, "st_birthtime", 0) or st.st_ctime if os.name == "nt" else st.st_mtime)
+            # On Windows st_ctime is when the file ARRIVED (download/copy); its modified time may be years older (zips and copies
+            # keep it). 'Downloaded yesterday' means arrived yesterday, so the later of the two counts.
+            when = max(st.st_mtime, (getattr(st, "st_birthtime", 0) or st.st_ctime) if os.name == "nt" else st.st_mtime)
             if p.is_file() and when >= since and (not exts or p.suffix.lower() in exts):
                 hits.append((when, p, st.st_size))
         hits.sort(reverse=True)

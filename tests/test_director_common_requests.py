@@ -64,7 +64,18 @@ class CommonRequests(PMCase):
         old = os.path.join(home, "Downloads", "old.zip")
         open(new, "wb").write(b"x" * 2048)
         open(old, "wb").write(b"y")
-        os.utime(old, (time.time() - 30 * 86400, time.time() - 30 * 86400))
+        when = time.time() - 30 * 86400
+        os.utime(old, (when, when))
+        if os.name == "nt":                                   # Windows also keeps when the file ARRIVED (creation time): age that too
+            import ctypes
+            from ctypes import wintypes
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.CreateFileW.restype = wintypes.HANDLE
+            h = k.CreateFileW(old, 0x100, 0, None, 3, 0x80, None)          # FILE_WRITE_ATTRIBUTES, OPEN_EXISTING
+            ft = int((when + 11644473600) * 10_000_000)
+            t = wintypes.FILETIME(ft & 0xFFFFFFFF, ft >> 32)
+            self.assertTrue(k.SetFileTime(h, ctypes.byref(t), None, None))
+            k.CloseHandle(h)
         from unittest import mock
         with mock.patch("pathlib.Path.home", return_value=__import__("pathlib").Path(home)):
             out = self.app.registry.call("files.recent", {"days": 2}).output
