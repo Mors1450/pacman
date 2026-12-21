@@ -265,6 +265,14 @@ class RecordedModelFailures(PMCase):
         self.assertIsNone(steps)
         self.assertIn("isn't part of what was asked", problem)
 
+    def test_a_tool_name_in_the_task_field_is_read_as_that_tool(self):
+        # qwen2.5:3b (run 50875043769): {"role": "research_agent", "task": "news.headlines"}
+        steps, problem = self.plan("Check my PC health and tell me today's news", [
+            {"role": "intelligence_analyst", "tool": "health.report"},
+            {"role": "research_agent", "task": "news.headlines"}])
+        self.assertEqual(problem, "")
+        self.assertEqual([(s.get("kind", "tool"), s.get("tool")) for s in steps][1], ("tool", "news.headlines"))
+
     def test_a_delegation_about_the_request_is_kept(self):
         steps, problem = self.plan("Search the web for the latest Python release notes and summarise them", [
             {"role": "research_agent", "task": "Summarize the latest Python release notes from the web"}])
