@@ -183,6 +183,35 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, "dictionaries"):
             graph.handoff("research", inputs=["not-a-mapping"])
 
+    def test_checkpoint_restore_rejects_malformed_collections_instead_of_dropping_state(self):
+        graph = MissionGraph([
+            AgentTask("research", "research_agent", "Gather evidence",
+                      inputs=({"source": "local", "summary": "checked"},),
+                      evidence=("source:local",), warnings=("one caveat",)),
+        ])
+        cases = [
+            ("depends_on", "not-a-list", "depends_on must be a list"),
+            ("evidence", "not-a-list", "evidence must be a list"),
+            ("warnings", "not-a-list", "warnings must be a list"),
+            ("inputs", [{"source": "ok"}, "silently discarded before"], "inputs must be a list of objects"),
+            ("attempts", True, "attempts must be an integer"),
+            ("max_attempts", 0, "max_attempts must be an integer"),
+            ("confidence", float("nan"), "confidence must be between 0 and 1"),
+        ]
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                snapshot = graph.snapshot()
+                snapshot["tasks"][0][field] = value
+                with self.assertRaisesRegex(ValueError, expected):
+                    MissionGraph.from_snapshot(snapshot)
+
+    def test_checkpoint_restore_rejects_non_integer_concurrency(self):
+        graph = MissionGraph([AgentTask("research", "research_agent", "Gather evidence")])
+        snapshot = graph.snapshot()
+        snapshot["max_concurrency"] = "3"
+        with self.assertRaisesRegex(ValueError, "max_concurrency must be an integer"):
+            MissionGraph.from_snapshot(snapshot)
+
 
     def test_verification_consumes_a_concurrency_slot_until_it_finishes(self):
         graph = MissionGraph([
