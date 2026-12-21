@@ -130,6 +130,11 @@ CORE = {"windows_operator": ("app.open", "app.windows", "screen.observe"), "rese
         "memory_context": ("memory.search",), "verification_agent": ("app.windows", "fs.read")}
 
 
+# Look-alike tools: the planner is shown ONE way to do each thing. Measured (run 50738394511): with both listed, 3B and 7B
+# chose game.search (titles only) for "how much space does CS2 need" in 6/6 runs. The aliases still work everywhere else.
+SHADOWED = {"game.search": "apps.find", "game.install": "apps.install", "game.uninstall": "apps.uninstall"}
+
+
 def relevant(request: str, names: list[str], registry, per_role: int) -> list[str]:
     want = [hint for rx, hints in TOPICS if re.search(rx, request or "", re.I) for hint in hints]
     words = {w for w in re.findall(r"[a-z]{4,}", (request or "").lower())}
@@ -149,6 +154,7 @@ def roles_brief(registry, per_role: int = 150, request: str | None = None) -> st
     for rid in ROLE_ORDER:
         sp = SP.get(rid)
         allowed = [n for n in names if sp.allows(n) and not n.startswith(("artifact.", "review."))]
+        allowed = [n for n in allowed if not (n in SHADOWED and SHADOWED[n] in allowed)]
         if request is not None:
             pick = relevant(request, allowed, registry, min(per_role, 10))
             pick += [c for c in CORE.get(rid, ()) if c in allowed and c not in pick]
@@ -253,12 +259,23 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
         from .usage import attributed                         # planning is Mission Director work: brain.agent_routes["mission_director"] applies
         with attributed("mission_director|planning"):
             comp = _ask(router, request, brief, registry, used)
+            steps, problem = _validate(comp, registry, request)
+            if steps is None and getattr(comp, "backend", "") != "offline" and problem:
+                # ONE repair round with the validator's exact reason (measured: missing arguments, a step that isn't an object,
+                # broken JSON). The second answer is validated exactly like the first; nothing is patched by guessing.
+                comp = _ask(router, request, brief, registry, used,
+                            feedback=f"Your previous plan was refused: {problem}. Return a corrected plan as JSON only.",
+                            previous=str(getattr(comp, "text", "") or "")[:2000])
+                steps, problem = _validate(comp, registry, request)
+                if steps is None:
+                    problem = f"{problem} (after one correction)"
     except Exception as e:  # noqa: BLE001
         return None, f"the model couldn't plan it: {type(e).__name__}: {e}"
-    return _validate(comp, registry, request)
+    return steps, problem
 
 
-def _ask(router, request, brief, registry, used):
+def _ask(router, request, brief, registry, used, feedback: str = "", previous: str = ""):
+    extra = ([{"role": "assistant", "content": previous}, {"role": "user", "content": feedback}] if feedback else [])
     return router.complete(
         [{"role": "user", "content": f"Request: {request}\n\nTeam roles and the ONLY tools each may use, with their EXACT argument "
                                      f"names (? = optional):\n{brief}\n\n"
@@ -271,7 +288,7 @@ def _ask(router, request, brief, registry, used):
                                      "tools. JSON only: {\"steps\":[{\"role\":\"windows_operator\",\"tool\":\"x.y\","
                                      "\"args\":{},\"depends_on\":[],\"expect\":\"what will be true after\"}]}. depends_on lists earlier step "
                                      "numbers (1-based) a step needs. A step may instead be {\"role\":\"research_agent\",\"task\":\"...\"} to "
-                                     "hand that role a sub-task it plans itself."}],
+                                     "hand that role a sub-task it plans itself."}] + extra,
         "You are the Mission Director of a desktop assistant. You split requests into steps and give each to one specialist. "
         "Reply with JSON only.", hint="normal", json_mode=True, max_tokens=1200)
 
