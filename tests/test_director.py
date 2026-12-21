@@ -248,6 +248,29 @@ class RecordedModelFailures(PMCase):
         self.assertEqual(len(seen), 2)                                             # exactly one repair round
         self.assertIn("missing arguments: query", seen[1])                        # ...told the exact reason
 
+    def test_a_tool_without_a_role_gets_its_owner(self):
+        # qwen2.5:3b (run 50761081790): "'' is not a team role" - the tool was real, only the role was left out
+        steps, problem = self.plan("Look up Counter-Strike 2 on Steam and tell me how much space it needs",
+                                   [{"tool": "apps.find", "args": {"name": "Counter-Strike 2"}}])
+        self.assertEqual(problem, "")
+        self.assertEqual((steps[0]["specialist"], steps[0]["tool"]), ("windows_operator", "apps.find"))
+
+    def test_invented_delegations_are_refused(self):
+        # qwen2.5:3b (run 50761081790): 7 steps for a 2-part request, padded with delegations nobody asked for
+        steps, problem = self.plan("Open Spotify and then tell me which windows are open", [
+            {"role": "windows_operator", "tool": "app.open", "args": {"name": "spotify"}},
+            {"role": "windows_operator", "tool": "app.windows"},
+            {"role": "memory_context", "task": "Store the user's preferences for later"},
+            {"role": "research_agent", "task": "Research best practices for productivity"}])
+        self.assertIsNone(steps)
+        self.assertIn("isn't part of what was asked", problem)
+
+    def test_a_delegation_about_the_request_is_kept(self):
+        steps, problem = self.plan("Search the web for the latest Python release notes and summarise them", [
+            {"role": "research_agent", "task": "Summarize the latest Python release notes from the web"}])
+        self.assertEqual(problem, "")
+        self.assertEqual(steps[0]["kind"], "delegate")
+
     def test_look_alike_tools_are_not_shown_to_the_planner(self):
         brief = director.roles_brief(self.app.registry, request="Look up Counter-Strike 2 on Steam and tell me how much space it needs")
         self.assertIn("apps.find(name)", brief)
