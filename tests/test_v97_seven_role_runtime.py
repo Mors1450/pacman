@@ -212,6 +212,13 @@ class SevenRoleRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "max_concurrency must be an integer"):
             MissionGraph.from_snapshot(snapshot)
 
+    def test_mission_graph_rejects_coerced_concurrency_limits(self):
+        for value in (True, False, 2.5, "2"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "max_concurrency must be an integer"):
+                    MissionGraph([], max_concurrency=value)
+
+
 
     def test_verification_consumes_a_concurrency_slot_until_it_finishes(self):
         graph = MissionGraph([
