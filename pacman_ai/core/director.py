@@ -366,6 +366,11 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
             problems.append(f"step {i} isn't an object")
             continue
         role = str(s.get("role") or s.get("specialist") or "").strip()
+        if (not s.get("tool") and isinstance(s.get("task"), str) and " " not in s["task"].strip()
+                and registry.get(split_call(s["task"].strip())[0]) is not None):
+            # measured (qwen2.5:3b, CI run 50875043769): a tool name in the task field ("note.create", "browser.google").
+            # Read it as that tool; it then passes the same scope and argument checks as any tool step.
+            s = {k: v for k, v in s.items() if k != "task"} | {"tool": s["task"].strip()}
         if not role and isinstance(s.get("tool"), str):         # measured (qwen2.5:3b): a real tool with no role. Every tool has
             role = role_for_tool(split_call(s["tool"])[0]) or ""   # exactly one owner, so code fills it in - no model guess
         if registry.get(split_call(role)[0]) is not None:      # measured (qwen2.5:7b): a tool name in the role field
