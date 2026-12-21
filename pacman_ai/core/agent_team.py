@@ -301,37 +301,71 @@ class MissionGraph:
 
     @classmethod
     def from_snapshot(cls, snapshot: dict) -> "MissionGraph":
-        """Restore a checkpoint; running work becomes interrupted, never silently re-executed."""
+        """Restore a checkpoint; running work becomes interrupted, never silently re-executed.
+
+        Checkpoints are internal state, not model output. Refuse malformed collection and
+        counter fields rather than quietly dropping dependencies or handoff evidence.
+        """
         if not isinstance(snapshot, dict) or not isinstance(snapshot.get("tasks"), list):
             raise ValueError("invalid mission graph snapshot")
+        concurrency = snapshot.get("max_concurrency", 3)
+        if isinstance(concurrency, bool) or not isinstance(concurrency, int):
+            raise ValueError("invalid mission graph snapshot: max_concurrency must be an integer")
         restored = []
-        for item in snapshot["tasks"]:
+        for index, item in enumerate(snapshot["tasks"], 1):
             if not isinstance(item, dict):
-                raise ValueError("invalid task checkpoint")
-            status = str(item.get("status", "queued"))
+                raise ValueError(f"invalid task checkpoint {index}: expected an object")
+
+            for field in ("id", "role", "objective", "status", "result", "error",
+                          "parent_task_id", "correlation_id", "expected_output"):
+                if field in item and not isinstance(item[field], str):
+                    raise ValueError(f"invalid task checkpoint {index}: {field} must be text")
+
+            for field in ("depends_on", "evidence", "warnings"):
+                values = item.get(field, [])
+                if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
+                    raise ValueError(f"invalid task checkpoint {index}: {field} must be a list of text values")
+
+            inputs = item.get("inputs", [])
+            if not isinstance(inputs, list) or any(not isinstance(value, dict) for value in inputs):
+                raise ValueError(f"invalid task checkpoint {index}: inputs must be a list of objects")
+
+            for field, default, minimum in (("attempts", 0, 0), ("max_attempts", 1, 1)):
+                value = item.get(field, default)
+                if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+                    raise ValueError(f"invalid task checkpoint {index}: {field} must be an integer >= {minimum}")
+
+            confidence = item.get("confidence")
+            if confidence is not None and (
+                isinstance(confidence, bool) or not isinstance(confidence, (int, float))
+                or not 0 <= confidence <= 1
+            ):
+                raise ValueError(f"invalid task checkpoint {index}: confidence must be between 0 and 1")
+
+            status = item.get("status", "queued")
             if status == "running":
                 status = "interrupted"
             restored.append(AgentTask(
-                id=str(item.get("id", "")),
-                role=str(item.get("role", "")),
-                objective=str(item.get("objective", "")),
-                depends_on=tuple(str(value) for value in item.get("depends_on", [])),
+                id=item.get("id", ""),
+                role=item.get("role", ""),
+                objective=item.get("objective", ""),
+                depends_on=tuple(item.get("depends_on", [])),
                 status=status,
-                attempts=int(item.get("attempts", 0)),
-                max_attempts=int(item.get("max_attempts", 1)),
-                result=str(item.get("result", "")),
-                evidence=tuple(str(value) for value in item.get("evidence", [])),
-                error=str(item.get("error", "")),
+                attempts=item.get("attempts", 0),
+                max_attempts=item.get("max_attempts", 1),
+                result=item.get("result", ""),
+                evidence=tuple(item.get("evidence", [])),
+                error=item.get("error", ""),
                 retry_safe=item.get("retry_safe") is True,
-                parent_task_id=str(item.get("parent_task_id", "")),
-                correlation_id=str(item.get("correlation_id", "")),
-                inputs=tuple(dict(value) for value in item.get("inputs", []) if isinstance(value, dict)),
-                expected_output=str(item.get("expected_output", "text")),
+                parent_task_id=item.get("parent_task_id", ""),
+                correlation_id=item.get("correlation_id", ""),
+                inputs=tuple(dict(value) for value in inputs),
+                expected_output=item.get("expected_output", "text"),
                 warnings=tuple(str(value)[:500] for value in item.get("warnings", [])[:20]),
-                confidence=(float(item["confidence"]) if isinstance(item.get("confidence"), (int, float)) and 0 <= float(item["confidence"]) <= 1 else None),
+                confidence=float(confidence) if confidence is not None else None,
                 requires_verification=item.get("requires_verification") is True,
             ))
-        return cls(restored, max_concurrency=int(snapshot.get("max_concurrency", 3)))
+        return cls(restored, max_concurrency=concurrency)
 
     def _get(self, task_id: str) -> AgentTask:
         try:
