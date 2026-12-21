@@ -1,0 +1,74 @@
+"""Common multi-step requests are planned by the Director's parser with NO model call (owner priority 2026-12-21).
+Each case was checked by hand; the earlier wrong plans are pinned as refusals or corrected plans:
+- 'install discord and open it' used to open an app called "it";
+- '...and tell me what's using the most memory' used to be dropped (only the first part was kept);
+- 'find the file I downloaded yesterday' used to be a WEB search.
+Real parser, registry and scopes; nothing runs (planning only)."""
+import os
+import time
+
+from base import PMCase
+from pacman_ai.core import director, offline
+
+PLANS = {
+    "check my battery and tell me the weather": [("intelligence_analyst", "battery.check"), ("research_agent", "weather.get")],
+    "mute the volume and lock my pc": [("windows_operator", "system.volume"), ("windows_operator", "system.lock")],
+    "take a screenshot and tell me what's on my screen": [("windows_operator", "screen.capture"), ("windows_operator", "eyes.explain")],
+    "what's the time and what's the weather tomorrow": [("windows_operator", "system.time"), ("research_agent", "weather.get")],
+    "install discord and open it": [("windows_operator", "apps.install"), ("windows_operator", "app.open")],
+    "check my disk space and clean up my downloads folder": [("intelligence_analyst", "disk.usage"), ("windows_operator", "cleanup.run")],
+    "check my pc health and tell me what's using the most memory": [("intelligence_analyst", "health.report"), ("intelligence_analyst", "system.processes")],
+    "pause the music and tell me the time": [("windows_operator", "media.control"), ("windows_operator", "system.time")],
+    "check for windows updates and tell me my storage": [("intelligence_analyst", "system.updates"), ("intelligence_analyst", "disk.usage")],
+    "open steam and download cs2": [("windows_operator", "app.open"), ("windows_operator", "apps.install")],
+    "what apps are running and close chrome": [("windows_operator", "app.running"), ("windows_operator", "app.close")],
+    "remind me in 10 minutes to stretch and open spotify": [("windows_operator", "reminder.add"), ("windows_operator", "service.go")],
+    "search the web for rtx 5090 reviews and summarise them": [("research_agent", "research.run")],
+}
+
+
+class CommonRequests(PMCase):
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+
+    def plan(self, q):
+        return director.parser_plan(q, offline.intent, self.app.registry)
+
+    def test_planned_by_the_parser_with_the_right_owners(self):
+        for q, want in PLANS.items():
+            steps = self.plan(q)
+            self.assertIsNotNone(steps, q)
+            self.assertEqual([(s["specialist"], s["tool"]) for s in steps], want, q)
+            self.assertEqual([s["depends_on"] for s in steps], [[]] + [[i] for i in range(1, len(steps))], q)   # in order
+
+    def test_it_takes_the_name_from_the_step_before(self):
+        steps = self.plan("install discord and open it")
+        self.assertEqual(steps[1]["args"], {"name": "discord"})
+
+    def test_an_unclear_it_is_refused_not_guessed(self):
+        self.assertIsNone(self.plan("find the file i downloaded yesterday and open it"))
+
+    def test_no_part_is_dropped(self):
+        steps = self.plan("check my pc health and tell me what's using the most memory")
+        self.assertEqual(len(steps), 2)
+
+    def test_downloaded_files_are_looked_for_on_the_pc_not_the_web(self):
+        self.assertEqual(offline.intent("find the file i downloaded yesterday"), {"tool": "files.recent", "args": {"folder": "downloads", "days": 2}})
+        self.assertEqual(offline.intent("find the pdf i downloaded")["args"]["kind"], "pdf")
+
+    def test_files_recent_reads_the_real_folder(self):
+        home = os.path.join(self.home, "fakehome")
+        os.makedirs(os.path.join(home, "Downloads"))
+        new = os.path.join(home, "Downloads", "invoice.pdf")
+        old = os.path.join(home, "Downloads", "old.zip")
+        open(new, "wb").write(b"x" * 2048)
+        open(old, "wb").write(b"y")
+        os.utime(old, (time.time() - 30 * 86400, time.time() - 30 * 86400))
+        from unittest import mock
+        with mock.patch("pathlib.Path.home", return_value=__import__("pathlib").Path(home)):
+            out = self.app.registry.call("files.recent", {"days": 2}).output
+            pdfs = self.app.registry.call("files.recent", {"days": 2, "kind": "pdf"}).output
+        self.assertIn("invoice.pdf", out)
+        self.assertNotIn("old.zip", out)
+        self.assertIn("invoice.pdf", pdfs)
