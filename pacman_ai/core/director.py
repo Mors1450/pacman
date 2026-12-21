@@ -97,21 +97,86 @@ def signature(registry, name: str) -> str:
     return f"{name}{'*' if _changes(registry, name) else ''}({', '.join(t.params)}) - {gist}"
 
 
-def roles_brief(registry, per_role: int = 150) -> str:
+# What words in a request point at which tools. Measured (CI runs 50656196745..50662857704): with ALL ~250 tools in the
+# prompt, qwen2.5:7b on a CPU runner needed 120-147 s and the call timed out, and both models picked look-alike tools. The
+# Director now shows each role only the tools relevant to the request (plus a few core ones), so prompts are a fraction of
+# the size. The validator still accepts ANY tool inside the role's scope - this only decides what the model is shown.
+TOPICS = (
+    (r"\b(?:remember|note|prefer|preference|forget|recall)\b", ("memory", "note")),
+    (r"\b(?:screen|showing|looking at|in front|which app|what app)\b", ("screen", "window")),
+    (r"\bwindows?\b|\bapps? (?:are|is) open\b|\bopen (?:apps|programs)\b", ("app.windows", "app.running", "window")),
+    (r"\b(?:steam|game|games|install|uninstall|download|how much space|size)\b", ("apps", "game")),
+    (r"\b(?:disk|storage|space|clean ?up|cleanup|junk|large files?)\b", ("disk", "storage", "cleanup")),
+    (r"\b(?:health|slow|cpu|ram|performance|battery|temperature)\b", ("health", "system.info", "perf", "battery")),
+    (r"\b(?:weather|forecast|rain|temperature outside)\b", ("weather",)),
+    (r"\b(?:web|search|google|latest|news|release notes?|research|look up|find out|compare|summari[sz]e)\b", ("research", "browser", "web", "news")),
+    (r"\b(?:script|code|python|program|test|tests|bug|build|repo|function|compile)\b", ("code", "dev", "sandbox", "project", "test")),
+    (r"\b(?:file|files|folder|document|docs?|pdf)\b", ("fs", "doc", "files")),
+    (r"\b(?:open|launch|start|run)\b", ("app.open", "service.go")),
+    (r"\b(?:play|music|song|spotify|pause|volume)\b", ("media", "service", "audio")),
+    (r"\b(?:type|write|click|press|fill)\b", ("app.type", "ui.act", "mouse.click", "app.key")),
+)
+CORE = {"windows_operator": ("app.open", "app.windows", "screen.observe"), "research_agent": ("research.run", "browser.search"),
+        "software_engineer": ("code.run", "fs.read", "fs.write"), "intelligence_analyst": ("health.report", "disk.usage"),
+        "memory_context": ("memory.search",), "verification_agent": ("app.windows", "fs.read")}
+
+
+def relevant(request: str, names: list[str], registry, per_role: int) -> list[str]:
+    want = [hint for rx, hints in TOPICS if re.search(rx, request or "", re.I) for hint in hints]
+    words = {w for w in re.findall(r"[a-z]{4,}", (request or "").lower())}
+
+    def score(n: str) -> float:
+        s = sum(2.0 for h in want if n.startswith(h) or ("." + h) in n or h in n.split(".")[0])
+        desc = str(getattr(registry.get(n), "description", "") or "").lower()
+        return s + 0.25 * sum(1 for w in words if w in desc)
+    ranked = sorted((n for n in names if score(n) > 0), key=lambda n: -score(n))
+    return ranked[:per_role]
+
+
+def roles_brief(registry, per_role: int = 150, request: str | None = None) -> str:
+    """Each role, its purpose and tools as exact signatures. With `request`: only the tools relevant to it (plus core ones)."""
     names = registry.names()
     lines = []
     for rid in ROLE_ORDER:
         sp = SP.get(rid)
-        allowed = [n for n in names if sp.allows(n) and not n.startswith(("artifact.", "review."))][:per_role]
-        lines.append(f"- {rid} ({sp.label}): {PURPOSE[rid]}. Tools: {'; '.join(signature(registry, n) for n in allowed)}")
+        allowed = [n for n in names if sp.allows(n) and not n.startswith(("artifact.", "review."))]
+        if request is not None:
+            pick = relevant(request, allowed, registry, min(per_role, 10))
+            pick += [c for c in CORE.get(rid, ()) if c in allowed and c not in pick]
+            allowed = pick
+        lines.append(f"- {rid} ({sp.label}): {PURPOSE[rid]}. Tools: {'; '.join(signature(registry, n) for n in allowed[:per_role])}")
     return "\n".join(lines)
 
 
-def _changes(registry, name: str) -> bool:
-    """Does this tool change something (static risk >= 2, or a dynamic risk)? Shown to the model as '*'."""
+CHANGE_NAME = re.compile(r"(?:^|[._])(?:open|close|kill|end|set|theme|volume|brightness|mute|unmute|play|pause|resume|skip|next|previous|"
+                         r"type|key|keys|hotkey|click|scroll|drag|press|install|uninstall|delete|remove|move|rename|write|copy|save|"
+                         r"send|create|add|start|stop|run|launch|lock|restart|shutdown|sleep|snap|maximi[sz]e|minimi[sz]e|wifi|"
+                         r"bluetooth|power|empty|clean|cleanup|fill|submit|go|act|focus|resize|layout|toggle|enable|disable)(?:$|[._])")
+
+
+def _changes(registry, name: str, args: dict | None = None) -> bool:
+    """Does this tool change something? Shown to the model as '*', and used to refuse unrequested changes.
+    Measured: by risk alone, system.theme (risk 1) looked read-only and qwen2.5:7b used it for 'remember I prefer dark mode';
+    and dynamic risks were all treated as changes (disk.usage). Now: a changing NAME, or a risk >= 2 for these arguments
+    (dynamic risks evaluated in preview-only mode: no lookups)."""
+    if name.startswith(("memory.", "note.")):
+        return False                                           # saving what the user said is the Memory Agent's own path
+    if name.startswith(("research.", "news.", "weather.", "web.")) or name.endswith(("_report", ".report")):
+        t = registry.get(name)                                 # reading the web / reports: a change only if its risk says so
+        r = getattr(t, "risk", 0)
+        return isinstance(r, int) and r >= 2
+    if CHANGE_NAME.search(name.split(".", 1)[-1]) or CHANGE_NAME.search(name.split(".", 1)[0] + "."):
+        return not name.endswith((".status", ".list", ".find", ".search", ".read", ".info", ".installed", ".progress"))
     t = registry.get(name)
     r = getattr(t, "risk", 0)
-    return callable(r) or (isinstance(r, int) and r >= 2)
+    if not callable(r):
+        return isinstance(r, int) and r >= 2
+    from ..ext.registry import preview_only
+    try:
+        with preview_only():
+            return int(r(dict(args or {}))[0]) >= 2
+    except Exception:  # noqa: BLE001 - can't tell: treat as a change (stricter)
+        return True
 
 
 def split_call(text: str) -> tuple[str, dict]:
@@ -122,20 +187,56 @@ def split_call(text: str) -> tuple[str, dict]:
     if not m:
         return text, {}
     args: dict = {}
-    kv = r"""([a-z_]+)\s*=\s*('[^']*'|"[^"]*"|-?\d+(?:\.\d+)?|true|false)"""
+    lit = r"""'[^']*'|"[^"]*"|-?\d+(?:\.\d+)?|true|false"""
+    kv = rf"""([a-z_]+)\s*=\s*({lit})"""
     inner = (m.group(2) or "").strip()
+    inner = re.sub(r",?\s*\{\s*\}\s*$", "", inner)            # a trailing empty {} (measured: app.open('Notepad', {}))
+
+    def val(v):
+        return v[1:-1] if v[:1] in "'\"" else (v.lower() == "true" if v.lower() in ("true", "false") else (float(v) if "." in v else int(v)))
+    if inner and re.fullmatch(rf"\s*(?:{lit})(?:\s*,\s*(?:{lit}))*\s*", inner, re.I):
+        # plain positional values (measured: qwen2.5:3b writes apps.find('Counter-Strike 2')): mapped to the tool's declared
+        # argument order by _validate, which has the registry
+        return m.group(1), {"__positional__": [val(v) for v in re.findall(lit, inner, re.I)]}
     if inner and not re.fullmatch(rf"\s*{kv}(?:\s*,\s*{kv})*\s*", inner, re.I):
-        return text, {}                                      # anything but a plain key=value list: refused as an unknown tool
+        return text, {}                                      # calls, chains, lists, expressions: refused as an unknown tool
     for k, v in re.findall(kv, inner, re.I):
-        args[k] = v[1:-1] if v[:1] in "'\"" else (v.lower() == "true" if v.lower() in ("true", "false") else (float(v) if "." in v else int(v)))
+        args[k] = val(v)
     return m.group(1), args
+
+
+CHANGE_WORDS = re.compile(r"\b(?:open|close|quit|install|uninstall|delete|remove|type|write|click|press|play|pause|stop|set|change|switch|"
+                          r"turn|move|rename|copy|save|send|create|make|run|start|launch|download|clean|organi[sz]e|kill|end|restart|"
+                          r"shut ?down|lock|mute|unmute|volume|scroll|drag|fill|submit|empty|format|reply|post|book|buy|order|schedule|"
+                          r"remind|add|edit|fix|update|upgrade|enable|disable|connect|disconnect|maximi[sz]e|minimi[sz]e|snap|resize)\b", re.I)
+
+
+def asks_for_change(request: str) -> bool:
+    """Does the request ask Pakman to CHANGE anything? 'check / find / show / tell / remember / look up' do not. Used to refuse
+    plans that would change things nobody asked to change (measured: qwen2.5:7b turned 'remember that I prefer dark mode' into
+    system.theme - changing the Windows theme)."""
+    text = re.sub(r"\b(?:don'?t|do not|never|without|no need to|not)\s+(?:\w+\s+){0,1}\w+", " ", request or "", flags=re.I)  # "don't install anything"
+    return bool(CHANGE_WORDS.search(text))
+
+
+def _near(name: str, names: list[str]) -> str | None:
+    """The ONE real tool a misspelt name could mean (edit distance 1, e.g. apps.running -> app.running), else None."""
+    def d1(a: str, b: str) -> bool:
+        if a == b or abs(len(a) - len(b)) > 1:
+            return False
+        if len(a) == len(b):
+            return sum(x != y for x, y in zip(a, b)) == 1
+        s, t = (a, b) if len(a) < len(b) else (b, a)
+        return any(t[:i] + t[i + 1:] == s for i in range(len(t)))
+    hits = [n for n in names if d1(name, n)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
     """(steps, problem). The model chooses roles and tools; nothing it says is trusted until validated."""
     if router is None:
         return None, "no model is available to plan this"
-    brief = roles_brief(registry)
+    brief = roles_brief(registry, request=request)
     used: list[str] = []
     # Measured on CI with qwen2.5:3b (run 50534929498): small models pad plans to the maximum and add actions nobody asked for,
     # so the prompt now asks for the fewest steps and marks tools that change things.
@@ -145,7 +246,7 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
             comp = _ask(router, request, brief, registry, used)
     except Exception as e:  # noqa: BLE001
         return None, f"the model couldn't plan it: {type(e).__name__}: {e}"
-    return _validate(comp, registry)
+    return _validate(comp, registry, request)
 
 
 def _ask(router, request, brief, registry, used):
@@ -153,6 +254,8 @@ def _ask(router, request, brief, registry, used):
         [{"role": "user", "content": f"Request: {request}\n\nTeam roles and the ONLY tools each may use, with their EXACT argument "
                                      f"names (? = optional):\n{brief}\n\n"
                                      "Write the FEWEST steps that do exactly what was asked - most requests need 1 to 3, never more than 8. "
+                                     "Put the tool name alone in \"tool\" and its arguments by name in \"args\". 'Remember' or 'note' "
+                                     "something is the memory_context role's job - never change a setting to satisfy it. "
                                      "Do NOT add anything the user didn't ask for: tools marked * change things (open, click, type, install, "
                                      "delete...) and may only be used when the request asks for that change; a request to check, find, show "
                                      "or tell uses only unmarked tools. Give each step to the role whose job it is and use only that role's "
@@ -164,7 +267,7 @@ def _ask(router, request, brief, registry, used):
         "Reply with JSON only.", hint="normal", json_mode=True, max_tokens=1200)
 
 
-def _validate(comp, registry) -> tuple[list[dict] | None, str]:
+def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str]:
     if getattr(comp, "backend", "") == "offline":
         return None, "no model is available to plan this"
     m = re.search(r"\{.*\}", comp.text or "", re.S)
@@ -240,8 +343,18 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
             continue
         tool = registry.get(tool_name)
         if tool is None:
-            problems.append(f"step {i}: there is no tool '{tool_name}'")
-            continue
+            near = _near(tool_name, registry.names()) if re.fullmatch(r"[a-z_]+\.[a-z_]+", tool_name) else None
+            if near is None:
+                problems.append(f"step {i}: there is no tool '{tool_name}'")
+                continue
+            tool_name, tool = near, registry.get(near)          # measured: apps.running -> app.running (one real tool that close)
+        positional = args.pop("__positional__", None) if isinstance(args, dict) else None
+        if positional is not None:
+            names_ = tool.all_args()
+            if len(positional) > len(names_):
+                problems.append(f"step {i}: '{tool_name}' takes {len(names_)} argument(s), the plan gave {len(positional)}")
+                continue
+            args = dict(zip(names_, positional))               # in the tool's declared order, as its signature shows
         if not sp.allows(tool_name):
             owner = role_for_tool(tool_name)                # the model named the wrong owner: give the step to the role that OWNS
             if owner is None:                               # that tool (its own scope is what runs it) - never a role without it
@@ -261,6 +374,10 @@ def _validate(comp, registry) -> tuple[list[dict] | None, str]:
             continue
         steps.append({"tool": tool_name, "args": dict(args), "specialist": sp.id,
                       "depends_on": deps, "expect": str(s.get("expect") or "")[:200]})
+    if not problems and request and not asks_for_change(request):
+        changing = [s["tool"] for s in steps if s.get("tool") and _changes(registry, s["tool"], s.get("args"))]
+        if changing:                                           # nobody asked for a change: never ship one (blueprint 189)
+            problems.append(f"the request doesn't ask to change anything, but the plan would use {', '.join(changing[:3])}")
     if problems:
         return None, "; ".join(problems[:5])
     return steps, ""
