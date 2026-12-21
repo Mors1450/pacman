@@ -567,9 +567,11 @@ class GuiApi:
         a, act = self.app, str(b.get("action") or "")
         rt, st = a.opmissions, a.standing
         step = int(b["step"]) if str(b.get("step") or "").isdigit() else None
-        if act in ("approve", "reject", "cancel", "resume", "resolve", "pause"):
+        if act in ("approve", "reject", "cancel", "resume", "resolve", "pause", "answer"):
             mid = int(b.get("id"))
-            if act == "pause":
+            if act == "answer":
+                msg = rt.answer(mid, step or 0, str(b.get("choice") or ""), by="user (Agents page)")
+            elif act == "pause":
                 msg = rt.pause(mid)
             elif act == "approve":
                 msg = rt.approve(mid, step, by="user (Agents page)")

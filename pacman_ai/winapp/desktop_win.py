@@ -77,9 +77,17 @@ def open_app(name: str, args: str = "") -> str:
     if r is None:
         apps = start_menu_apps()
         close = difflib.get_close_matches(name.lower(), list(apps), n=3, cutoff=0.5)
-        raise FileNotFoundError(f"couldn't find an app called '{name}'." + (f" Did you mean: {', '.join(close)}?" if close else ""))
+        if close:                                             # a mission asks which one (core/actions.needs_choice) instead of failing
+            from ..core.actions import needs_choice
+            raise needs_choice(FileNotFoundError, f"couldn't find an app called '{name}'. Did you mean one of these?", "name", close)
+        raise FileNotFoundError(f"couldn't find an app called '{name}'.")
     kind, target = r
     argv = split_args(args)
+    if argv and str(target).lower().endswith((".cmd", ".bat")) and any(re.search(r'[&|<>^%!"\r\n]', a) for a in argv):
+        # .cmd/.bat launchers (VS Code's code.cmd) run through cmd.exe, which re-parses the arguments: a folder named "R&D" would
+        # become a second command. Refuse instead of guessing an escape.
+        raise ValueError(f"'{name}' starts through a Windows batch launcher, and that path has a character (& | < > ^ % ! \") "
+                         "that cmd.exe would treat as a command. Rename the folder or open it from the app.")
     if kind == "exe" and argv:
         subprocess.Popen([target] + argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif argv and kind == "lnk":                              # a Start Menu shortcut: the file/argument must reach the app too

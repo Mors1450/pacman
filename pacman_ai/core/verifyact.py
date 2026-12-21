@@ -32,6 +32,7 @@ class Verifier:
             "fs.write": self._file_written, "fs.append": self._file_written, "fs.delete": self._file_gone,
             "app.open": self._app_running, "media.control": self._media, "fs.mkdir": self._dir_made,
             "system.volume": self._volume, "system.theme": self._theme, "app.close": self._app_closed,
+            "project.open": self._project_window,
         }
         # Windows state readers for the read-back checks (injectable: unit tests pass labelled fakes; None = Windows default)
         self.volume_state = None         # callable() -> (level 0-100, muted bool)
@@ -155,6 +156,21 @@ class Verifier:
                 return True, f"no {name} window is open"
             self.sleep(0.5)
         return False, f"a {name} window is still open"
+
+    def _project_window(self, a, out):
+        """Opened means a window showing the project folder's name appeared (VS Code and Explorer both put it in the title).
+        Editors can take several seconds on a cold start, so this waits up to 8 s."""
+        m = re.search(r"\(((?:[A-Za-z]:)?[\\/][^()\n]*)\)", out)
+        if not m:
+            return None
+        folder = re.split(r"[\\/]", m.group(1).rstrip("\\/"))[-1].lower()
+        if not folder:
+            return None
+        for _ in range(16):
+            if any(folder in t.lower() for t in self.titles()):
+                return True, f"a window for {folder} is open"
+            self.sleep(0.5)
+        return False, f"I asked Windows to open {folder}, but no window showing it appeared"
 
     def _reminder(self, a, out):
         m = re.search(r"Reminder #(\d+)", out)

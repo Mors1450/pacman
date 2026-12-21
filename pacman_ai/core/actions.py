@@ -77,6 +77,7 @@ class StepState:
     SKIPPED = "skipped"
     CANCELLED = "cancelled"
     UNCERTAIN = "uncertain"     # a non-idempotent step was interrupted mid-flight: it may or may not have happened. Never re-run automatically.
+    NEEDS_ANSWER = "needs_answer"   # the tool can't go on without the user choosing one option (which project? did you mean...?)
 
     FINISHED = frozenset({DONE, FAILED, SKIPPED, CANCELLED})
 
@@ -96,6 +97,17 @@ def fingerprint(tool: str, args: dict | None) -> str:
 _TRANSIENT = re.compile(r"(?i)\b(?:timed? ?out|timeout|temporar(?:y|ily)|try again|connection (?:reset|refused|aborted)|"
                         r"unreachable|rate.?limit|too many requests|\b429\b|\b502\b|\b503\b|\b504\b|busy|unavailable|"
                         r"WinError 10054|WinError 10060|WinError 32)\b")
+
+
+def needs_choice(exc_type, question: str, arg: str, options, labels=None) -> Exception:
+    """An exception that says 'I need the user to pick ONE of these', for the mission runtime to ask instead of failing.
+    `arg` is the tool argument the answer replaces; `options` are the exact values it may take (labels are what the user sees).
+    Any exception type works (FileNotFoundError stays catchable as before): the choice rides on a `choice` attribute."""
+    options = [str(o) for o in options][:10]
+    labels = [str(x) for x in (labels or options)][:10]
+    e = exc_type(question + "\n" + "\n".join(f"  {i}. {lab}" for i, lab in enumerate(labels, 1)))
+    e.choice = {"kind": "choice", "question": str(question)[:300], "arg": str(arg), "options": options, "labels": labels}
+    return e
 
 
 def classify_error(output: str, denied: bool = False) -> str:
@@ -352,9 +364,10 @@ class ApprovalGrant:
 class ExecutionResult:
     ok: bool
     output: str = ""
-    error_kind: str = ""          # '' | denied | needs_approval | transient | error | timeout | cancelled | out_of_scope
+    error_kind: str = ""          # '' | denied | needs_approval | needs_choice | transient | error | timeout | cancelled | out_of_scope
     attempts: int = 0
     secs: float = 0.0
+    data: dict | None = None      # needs_choice: {question, arg, options, labels} from actions.needs_choice
 
     def to_dict(self) -> dict:
         return asdict(self)

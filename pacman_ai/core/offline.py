@@ -62,6 +62,19 @@ def _photo_request(text: str) -> dict | None:
     return _tool("image.show", {"query": q}, "Finding a good photo.")
 
 
+_EDITOR = r"(vs ?code|visual studio code|visual studio|pycharm|intellij|sublime(?: text)?|notepad\+\+|cursor|my editor|file explorer|explorer)"
+_TEST_TOO = r"(?:,? (?:and |then )*(?:test it|run (?:its|the) tests?|make sure it works))?"
+# "...and email it to my teacher" is a second job, not part of what to build: a build rule must not swallow it into the spec
+# (the emailing would silently never happen). Such requests go to the Director's planner instead.
+_NO_SECOND_JOB = r"(?!.*\b(?:and|then)\s+(?:e-?mail|send|post|upload|deploy|publish|share|message|text|tweet|install|delete|remove|commit|push)\b)"
+
+
+def _build_path(kind: str, what: str) -> str:
+    """A project folder named after what was asked ("prints hello" -> projects/prints-hello), not one shared new_python folder."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(what or "").lower()).strip("-")[:40].strip("-")
+    return "projects/" + (slug or "new_" + kind)
+
+
 def _role_name(text: str) -> str:
     """'research', 'windows operator', 'the coder' -> a role id the specialists module understands ('' if none)."""
     t = re.sub(r"\s+", "_", str(text or "").strip().lower())
@@ -300,6 +313,14 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # Your own projects by name (computer/projects.py: Projects page folders + the usual Windows code folders). "my"/"the" is
+        # required so "open project settings" stays an app; the editor phrase becomes the app to open it in.
+        (rf"^(?:open|launch|start)(?: up)? {_EDITOR},? (?:and |then |and then )?(?:open |load )(?:up )?(?:my |the )([\w .'-]+?) (?:project|repo|repository)(?: folder)?(?: in it)?$",
+         lambda m: _tool("project.open", {"name": m.group(2).strip(), "app": m.group(1)}, "Opening your project")),
+        (rf"^(?:open|load|pull up|bring up)(?: up)? (?:my |the )(?!new\b|a\b)([\w .'-]+?) (?:project|repo|repository)(?: folder)?(?: (?:in|with|using) {_EDITOR})?$",
+         lambda m: _tool("project.open", {"name": m.group(1).strip(), **({"app": m.group(2)} if m.group(2) else {})}, "Opening your project")),
+        (r"^(?:where(?:'s| is)|find|locate) (?:my |the )([\w .'-]+?) (?:project|repo|repository)(?: folder)?\??$",
+         lambda m: _tool("project.find", {"name": m.group(1).strip()})),
         (r"^(?:find|show me|where(?:'s| is)|open)? ?(?:the |my )?(?:latest |newest |last )?(file|pdf|document|picture|photo|video|installer|zip|thing)s? "
          r"(?:that )?i (?:just )?(downloaded|saved|got)(?: (yesterday|today|this morning|last night|this week|recently|earlier))?$|"
          r"^what (?:did i|have i) (?:download|save)(?:ed)?(?: (yesterday|today|this week|recently))?\??$",
@@ -605,7 +626,11 @@ def _intent(text: str) -> dict | None:
         (r"^(?:create|write|make|prepare|give me)(?: me)? (?:a |an )?(?:detailed |full )?(?:report|write-?up|summary) (?:about|on|of) (.+)$", lambda m: _tool("research.run", {"topic": m.group(1).strip(), "depth": "normal"})),
         (r"^(?:inspect|analy[sz]e) (?:my |this |the )?(?:project|codebase)(?: and (?:find|look for|check for|report) (?:any )?(?:bugs|problems|issues|errors))?$|^find (?:the )?bugs in (?:my |this |the )?(?:project|code|repo)$", lambda m: _tool("dev.scan_project", {"path": "."})),
         (r"^fix (?:the |all )?(?:errors|bugs|failures|failing tests?) and (?:re-?)?run (?:the )?tests?$|^(?:run|rerun) (?:the |my )?tests?(?: and fix (?:them|the errors|failures))?$", lambda m: _tool("dev.test", {"path": "."})),
-        (r"^(?:create|make|start|build|write)(?: me)? (?:a |an )?(?:new )?(python|node|javascript|web|flask|cli) (?:app|application|project|program|script)(?: (?:for|that|to) (.+))?$", lambda m: _tool("code.build", {"spec": (m.group(2) or "a small starter " + m.group(1) + " application with tests").strip(), "path": "projects/new_" + m.group(1)})),
+        (rf"^{_NO_SECOND_JOB}(?:create|make|start|build|write)(?: me)? (?:a |an )?(?:(?:new|small|simple|quick|tiny|basic|little) )*(python|node|javascript|web|flask|cli) (app|application|project|program|script|tool)(?: (for|that|to|which) (.+?))?{_TEST_TOO}$",
+         lambda m: _tool("code.build", {"spec": (f"a {m.group(1)} {m.group(2)} {m.group(3).lower()} {m.group(4)}" if m.group(4) else "a small starter " + m.group(1) + " application with tests").strip(),
+                                        "path": _build_path(m.group(1).lower(), m.group(4)), **({"lang": m.group(1).lower()} if m.group(1).lower() in ("python", "node", "javascript") else {})})),
+        (rf"^{_NO_SECOND_JOB}(?:create|make|build|write)(?: me)? (?:a |an )(?:(?:new|small|simple|quick|tiny|basic|little) )*([a-z][\w -]{{1,40}}?) (app|application|program|script|tool|game) in (python|node|javascript){_TEST_TOO}$",
+         lambda m: _tool("code.build", {"spec": f"a {m.group(1)} {m.group(2)} in {m.group(3)}", "path": _build_path(m.group(3).lower(), m.group(1)), "lang": m.group(3).lower()})),
         (r"^(?:build|make|create|write)(?: me)? (?:something|anything|a small app|a small project) in (python|node|javascript)$", lambda m: _tool("code.build", {"spec": "Build a polished, practical " + m.group(1) + " command-line task manager with add, list, complete and delete commands, clear help, persistent local storage, and a unittest suite.", "path": "", "lang": m.group(1)})),
         (r"^(?:explain|describe|summari[sz]e|walk me through) (?:this |the |my )?(?:repo|repository|project|codebase)$", lambda m: _tool("dev.scan_project", {"path": "."})),
         (r"^what(?:'s| do i have| have i got| is) (?:planned|on|scheduled)(?: for)? (?:today|my calendar)\??$|^what do i have (?:planned|on|scheduled)(?: today)?\??$|^what(?:'s| is) (?:on )?my (?:day|schedule)(?: today)?\??$", lambda m: _tool("calendar.today", {})),

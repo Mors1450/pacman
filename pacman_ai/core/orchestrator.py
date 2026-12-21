@@ -32,6 +32,31 @@ def user_said(text: str, window: float = 120.0) -> bool:
     return bool(said) and source in MEMORY_WRITE_SOURCES and time.time() - when < window and str(text or "").strip() == said
 
 
+def user_turn(window: float = 120.0) -> str:
+    """The user's own newest words (typed or spoken in the last 2 minutes, user-facing source), or '' - never a model's text."""
+    from ..ext.registry import MEMORY_WRITE_SOURCES
+    with _TURN_LOCK:
+        said, source, when = _TURN
+    return said if said and source in MEMORY_WRITE_SOURCES and time.time() - when < window else ""
+
+
+def pick_from_words(said: str, labels: list[str]) -> int | None:
+    """Which option (0-based) the user's words name: 'the second one', '2', or a word only one option has. None if unclear."""
+    low = f" {str(said or '').lower()} "
+    n = len(labels)
+    ordinals = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "fifth": 5, "5th": 5, "last": n}
+    hits = {v - 1 for k, v in ordinals.items() if re.search(rf"\b{k}\b", low) and 1 <= v <= n}
+    hits |= {int(d) - 1 for d in re.findall(r"(?<![\w.#])(\d{1,2})(?![\w.])", low) if 1 <= int(d) <= n}
+    if len(hits) == 1:
+        return hits.pop()
+    if hits:
+        return None
+    words = [set(re.findall(r"[a-z0-9]{3,}", str(lab).split(" - ")[0].lower())) for lab in labels]
+    said_words = set(re.findall(r"[a-z0-9]{3,}", low))
+    own = [i for i, w in enumerate(words) if w - set().union(*(x for j, x in enumerate(words) if j != i)) & said_words]
+    return own[0] if len(own) == 1 else None
+
+
 @dataclass
 class RunResult:
     answer: str

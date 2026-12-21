@@ -38,7 +38,7 @@ REFUSED_PREFIX = "REFUSED (outside this agent's scope)"
 
 def report_tally(steps: list[dict]) -> str:
     """One line: verified / done-but-unchecked / failed / waiting for you / may have half-happened / not run."""
-    n = {"verified": 0, "unchecked": 0, "failed": 0, "waiting": 0, "uncertain": 0, "not run": 0, "to do": 0}
+    n = {"verified": 0, "unchecked": 0, "failed": 0, "waiting": 0, "question": 0, "uncertain": 0, "not run": 0, "to do": 0}
     for s in steps:
         st = s["status"]
         try:
@@ -53,12 +53,14 @@ def report_tally(steps: list[dict]) -> str:
             n["waiting"] += 1
         elif st == SS.UNCERTAIN:
             n["uncertain"] += 1
+        elif st == SS.NEEDS_ANSWER:
+            n["question"] += 1
         elif st in (SS.SKIPPED, SS.CANCELLED):
             n["not run"] += 1
         else:
             n["to do"] += 1
     words = {"verified": "done and independently verified", "unchecked": "done (not independently checked)", "failed": "failed",
-             "waiting": "waiting for your OK", "uncertain": "may have half-happened (check before re-running)", "not run": "not run",
+             "waiting": "waiting for your OK", "question": "waiting for your answer", "uncertain": "may have half-happened (check before re-running)", "not run": "not run",
              "to do": "still to do"}
     return " · ".join(f"{v} {words[k]}" for k, v in n.items() if v) or "no steps"
 
@@ -105,7 +107,7 @@ class MissionRuntime:
         self.db.run("INSERT INTO op_journal(mission_id,step_id,ts,event,data) VALUES(?,?,?,?,?)",
                     (mid, sid, self.now(), event, redact(json.dumps(data, default=str))[:2000]))
         if self.bus is not None and event in ("step_started", "step_done", "step_failed", "step_retry", "awaiting_approval", "parallel",
-                                              "skipped", "step_uncertain", "agent_verified", "review_routed", "fix_routed"):
+                                              "skipped", "step_uncertain", "agent_verified", "review_routed", "fix_routed", "needs_answer", "answered"):
             try:                                     # real-time progress for the Agent Control Center and anything else listening
                 self.bus.publish("op_progress", mission=mid, step=sid, event=event)
             except Exception:  # noqa: BLE001
@@ -277,7 +279,8 @@ class MissionRuntime:
     # ------------------------------------------------------------------ restart recovery
     # ------------------------------------------------------------------ the seven-role graph (core/agent_team.py)
     _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "awaiting_approval", SS.RUNNING: "running", SS.VERIFYING: "verifying",
-                     SS.DONE: "done", SS.FAILED: "failed", SS.SKIPPED: "failed", SS.CANCELLED: "cancelled", SS.UNCERTAIN: "interrupted"}
+                     SS.DONE: "done", SS.FAILED: "failed", SS.SKIPPED: "failed", SS.CANCELLED: "cancelled", SS.UNCERTAIN: "interrupted",
+                     SS.NEEDS_ANSWER: "blocked"}
 
     def _graph_tasks(self, m: dict, rows: list[dict] | None = None, specs: list[ActionSpec] | None = None) -> list:
         """The mission's steps as agent_team.AgentTask values: each step owned by a canonical role, with its dependencies,
@@ -367,6 +370,9 @@ class MissionRuntime:
             return f"Mission #{mid} is already {m['status']}."
         if m["status"] == MS.BLOCKED and any(s["status"] == SS.UNCERTAIN for s in self._steps(mid)):
             return f"Mission #{mid} is blocked: a step needs your check first (mark it done, retry or skip)."
+        q = next((s for s in self._steps(mid) if s["status"] == SS.NEEDS_ANSWER), None) if m["status"] == MS.BLOCKED else None
+        if q is not None:
+            return f"Mission #{mid} is waiting for your answer on step {q['idx']}: {short(q['error'], 200)}"
         if m["status"] == MS.AWAITING_APPROVAL and any(s["status"] == SS.AWAITING_APPROVAL for s in self._steps(mid)):
             return f"Mission #{mid} is waiting for your approval."
         with self._lock:
@@ -781,6 +787,11 @@ class MissionRuntime:
             self._notify(mid, "Mission blocked")
             self._report(mid)
             return
+        if SS.NEEDS_ANSWER in st:
+            self._set_status(mid, MS.BLOCKED, "a step needs your answer")
+            self._notify(mid, "Pakman has a question")
+            self._report(mid)
+            return
         done = st.count(SS.DONE)
         new = MS.COMPLETED if done == len(st) else (MS.FAILED if done == 0 else MS.PARTIAL)
         self._set_status(mid, new)
@@ -909,6 +920,9 @@ class MissionRuntime:
             if res.error_kind == "needs_approval" and approver.needed:
                 self._park(mid, sid, spec, decision, "needs your approval")
                 return
+            if res.error_kind == "needs_choice" and res.data:
+                self._ask(mid, sid, res.data)                         # nothing was done: the tool stopped to ask which one
+                return
             if res.error_kind in ("timeout", "cancelled") and not spec.idempotent:
                 self._set_step(sid, status=SS.UNCERTAIN, error=f"{res.error_kind}: {short(res.output, 300)}. It may or may not have happened; "
                                                               "it will NOT be repeated automatically.", error_kind=res.error_kind, ended=self.now())
@@ -971,6 +985,8 @@ class MissionRuntime:
             return ExecutionResult(False, str(r.output), "out_of_scope", 1, secs)
         if r.denied and getattr(approver, "needed", None):
             return ExecutionResult(False, str(r.output), "needs_approval", 1, secs)
+        if isinstance(getattr(r, "data", None), dict) and r.data.get("kind") == "choice":
+            return ExecutionResult(False, str(r.output), "needs_choice", 1, secs, data=r.data)
         return ExecutionResult(False, str(r.output), classify_error(str(r.output), r.denied), 1, secs)
 
     def _park(self, mid: int, sid: int, spec: ActionSpec, decision, why: str) -> None:
@@ -980,6 +996,48 @@ class MissionRuntime:
         self._journal(mid, sid, "awaiting_approval", tool=spec.tool, level=int(decision.level), why=why)
         if self.bus:
             self.bus.publish("op_approval_needed", id=mid, step=sid, tool=spec.tool, level=int(decision.level))
+
+    def _ask(self, mid: int, sid: int, choice: dict) -> None:
+        """Park a step that needs the user to pick one option. Its dependents wait; the mission ends 'blocked', not 'failed'."""
+        q = {"question": short(redact(str(choice.get("question", ""))), 300), "arg": str(choice.get("arg", "")),
+             "options": [str(o)[:500] for o in choice.get("options") or []][:10],
+             "labels": [short(redact(str(x)), 200) for x in (choice.get("labels") or choice.get("options") or [])][:10]}
+        self._set_step(sid, status=SS.NEEDS_ANSWER, approval=json.dumps({"choice": q}), error=q["question"], error_kind="needs_choice",
+                       ended=self.now())
+        self._journal(mid, sid, "needs_answer", arg=q["arg"], options=len(q["options"]))
+        if self.bus:
+            self.bus.publish("op_question", id=mid, step=sid, question=q["question"], labels=q["labels"])
+
+    def answer(self, mid: int, step: int, choice, by: str = "user") -> str:
+        """The user's pick for a 'needs your answer' step: an option number (1-based) or its exact text. Only THAT argument changes;
+        the step then runs again from the start, so the Guardian checks the new target and any approval must match the new
+        arguments (an old approval can't carry over: it is bound to the exact arguments)."""
+        mid = int(mid)
+        s = next((x for x in self._steps(mid) if x["status"] == SS.NEEDS_ANSWER and (x["idx"] == int(step) or x["id"] == int(step))), None)
+        if not s:
+            return f"Mission #{mid} step {step} isn't waiting for an answer."
+        q = (json.loads(s["approval"] or "{}") or {}).get("choice") or {}
+        opts, labels = q.get("options") or [], q.get("labels") or []
+        c = str(choice if choice is not None else "").strip()
+        pick = None
+        if c.isdigit() and 1 <= int(c) <= len(opts):
+            pick = int(c) - 1
+        else:
+            low = c.lower()
+            hits = [i for i, (o, lab) in enumerate(zip(opts, labels + opts[len(labels):])) if low and low in (o.lower(), lab.lower())]
+            pick = hits[0] if len(hits) == 1 else None
+        if pick is None:
+            return "Pick one of: " + "; ".join(f"{i}. {lab}" for i, lab in enumerate(labels or opts, 1))
+        spec = ActionSpec.from_dict(json.loads(s["spec"]))
+        args = dict(spec.args)
+        args[q.get("arg")] = opts[pick]
+        spec.args = args
+        self._set_step(s["id"], status=SS.PENDING, spec=json.dumps(spec.to_dict()), error="", error_kind="", approval="")
+        self._journal(mid, s["id"], "answered", option=pick + 1, by=short(by, 60))
+        m = self._m(mid)
+        if m and m["status"] == MS.BLOCKED and not any(x["status"] in (SS.UNCERTAIN, SS.NEEDS_ANSWER) for x in self._steps(mid)):
+            return f"Step {s['idx']}: {labels[pick] if pick < len(labels) else opts[pick]}. " + self.start(mid)
+        return f"Step {s['idx']} of mission #{mid} will use {labels[pick] if pick < len(labels) else opts[pick]}."
 
     def _fail(self, mid: int, sid: int, why: str, kind: str) -> None:
         self._set_step(sid, status=SS.FAILED, error=short(redact(str(why)), 600), error_kind=kind or "error", ended=self.now())
@@ -1349,7 +1407,8 @@ class MissionRuntime:
             steps.append({"id": s["id"], "idx": s["idx"], "status": s["status"], "label": short(redact(spec.label()), 160), "owner": owner,
                           "kind": spec.kind, "idempotent": spec.idempotent, "attempts": s["attempts"], "error": short(s["error"], 300),
                           "verification": json.loads(s["verification"]) if s["verification"] else None,
-                          "approval": json.loads(s["approval"]) if s["approval"] and s["status"] == SS.AWAITING_APPROVAL else None})
+                          "approval": json.loads(s["approval"]) if s["approval"] and s["status"] == SS.AWAITING_APPROVAL else None,
+                          "question": ((json.loads(s["approval"] or "{}") or {}).get("choice") if s["status"] == SS.NEEDS_ANSWER else None)})
         b = json.loads(m["budget"] or "{}")
         return {"id": m["id"], "objective": m["objective"], "status": m["status"], "specialist": m["specialist"], "origin": m["origin"],
                 "note": m["note"], "actions_used": m["actions_used"], "secs_used": round(float(m["secs_used"] or 0), 1), "budget": b,
@@ -1384,11 +1443,30 @@ class MissionRuntime:
 
     DECIDE = re.compile(r"(?i)^(?:please )?(approve|reject|cancel|resume)\s+(?:step\s+(\d+)\s+(?:of|in)\s+)?(?:operator\s+)?mission\s+#?(\d+)\s*$")
 
+    ANSWER_WINDOW_S = 600.0
+
+    def _answer_words(self, text: str) -> str | None:
+        """A short reply ('the second one', '2', 'the BudgetTracker one') to the ONE question a mission asked in the last 10 minutes.
+        Anything longer, or with no single recent question, or naming no single option, is ordinary chat (returns None)."""
+        t = re.sub(r"^(?:ok(?:ay)?|yeah|yes|uh|um)[, ]+", "", (text or "").strip().rstrip(".!").lower())
+        if not t or len(t.split()) > 5 or not re.match(r"^(?:the |use |it'?s |go with |pick |choose |number |option |open )?[\w .'-]+$", t):
+            return None
+        rows = self.db.query("SELECT s.* FROM op_steps s JOIN op_missions m ON m.id = s.mission_id WHERE s.status=? AND m.status=? AND s.ended>?",
+                             (SS.NEEDS_ANSWER, MS.BLOCKED, self.now() - self.ANSWER_WINDOW_S))
+        if len(rows) != 1:
+            return None
+        q = (json.loads(rows[0]["approval"] or "{}") or {}).get("choice") or {}
+        from .orchestrator import pick_from_words
+        pick = pick_from_words(t, q.get("labels") or q.get("options") or [])
+        if pick is None:
+            return None
+        return self.answer(rows[0]["mission_id"], rows[0]["idx"], pick + 1, by="you (chat)")
+
     def command(self, text: str) -> str | None:
         """The user's own words only: 'approve step 2 of mission 5', 'reject mission 5', 'cancel mission 5', 'resume mission 5'."""
         m = self.DECIDE.match((text or "").strip().rstrip(".!"))
         if not m or not self._m(int(m.group(3))):
-            return None
+            return self._answer_words(text)
         verb, step, mid = m.group(1).lower(), m.group(2), int(m.group(3))
         if verb == "approve":
             return self.approve(mid, int(step) if step else None)

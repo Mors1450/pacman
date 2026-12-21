@@ -1278,6 +1278,8 @@ async function loadOps(){
         const ok=el('button','mini primary','Approve'); ok.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'approve',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
         const no=el('button','mini ghost','Reject'); no.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'reject',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
         row.append(ok,no) }
+      if(s.status==='needs_answer' && s.question){
+        (s.question.labels||[]).forEach((lab,i)=>{ const b=el('button','mini','Use '+lab); b.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'answer',id:m.id,step:s.idx,choice:String(i+1)})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) }) }
       if(s.status==='uncertain'){
         for(const how of ['done','retry','skip']){ const b=el('button','mini ghost','It '+(how==='done'?'happened':how==='retry'?'didn\'t happen: retry':'skip')); b.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resolve',id:m.id,step:s.idx,how})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) } }
       t.append(row) }

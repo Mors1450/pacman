@@ -44,6 +44,17 @@ ANALYST_FIRST = ("health.", "system.info", "system.cleanup", "disk.", "storage."
 # itself (owner decision 2026-12-20). Model-written plans and delegated runs can never carry that flag.
 USER_WORDS_TOOLS = ("memory.add", "note.add")
 
+# Follow-on parts a tool ALREADY does, so they are folded into its step instead of becoming a step of their own (or a reason to
+# call a model). code.build runs the project's tests in the sandbox, fixes failures and reports "tests PASSED/FAILED" itself
+# (dev/codeagent.py), so "...run its test and tell me if it passed" is that one step. Measured: both qwen2.5 models failed this
+# request 6/6 (CI run 50748352805) by inventing steps for the testing half.
+ABSORBED = {
+    "code.build": re.compile(r"^(?:and |then |also )*(?:(?:run|check) (?:its|the|their|my) tests?|test it|make sure it works|"
+                             r"tell me (?:if|whether) (?:it|they|the tests?) (?:passed|passes|worked|works|pass)|"
+                             r"(?:and )?fix (?:it|any (?:failures|errors|bugs))(?: if (?:it|they) fails?)?)\.?$", re.I),
+}
+ABSORBED["site.build"] = ABSORBED["code.build"]
+
 
 def role_for_tool(tool: str) -> str | None:
     order = (("intelligence_analyst",) + ROLE_ORDER) if str(tool).startswith(ANALYST_FIRST) else ROLE_ORDER
@@ -72,7 +83,10 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
             return [{"tool": whole["tool"], "args": dict(whole.get("args") or {}), "specialist": role_for_tool(whole["tool"]),
                      "depends_on": [], "expect": request.strip()[:200]}]
     steps = []
-    for i, part in enumerate(parts, 1):
+    for part in parts:
+        if steps and steps[-1]["tool"] in ABSORBED and ABSORBED[steps[-1]["tool"]].match(part.strip()):
+            steps[-1]["expect"] = f"{steps[-1]['expect']}; {part.strip()}"[:200]
+            continue
         it = intent(part)
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
@@ -90,8 +104,16 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
             role = "memory_context"
         if role is None:
             return None
+        prev = steps[-1] if steps else None
+        if (prev and prev["tool"] == "app.open" and it["tool"] == "project.open" and not it["args"].get("app")
+                and not prev["args"].get("args")):
+            # "open VS Code and open my website project" is ONE action: the project opened IN that app (otherwise VS Code opens
+            # twice, the second time without the project). Only a plain app.open with no arguments of its own is folded in.
+            prev.update(tool="project.open", args=dict(it["args"], app=prev["args"].get("name", "")), specialist=role,
+                        expect=f"{prev['expect']}; {part.strip()}"[:200])
+            continue
         steps.append({"tool": it["tool"], "args": dict(it.get("args") or {}), "specialist": role,
-                      "depends_on": [i - 1] if i > 1 else [], "expect": part.strip()[:200], **({"user_words": True} if said else {})})
+                      "depends_on": [len(steps)] if steps else [], "expect": part.strip()[:200], **({"user_words": True} if said else {})})
     return steps
 
 

@@ -569,6 +569,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         try:
             out = apps.open_app(resolved, args)
         except (FileNotFoundError, OSError) as e:
+            if getattr(e, "choice", None):                  # "did you mean ...?": keep the options so a mission can ask you
+                raise
             base = str(resolved).lower().removesuffix(".exe").strip()
             if base in ("firefox", "chrome", "google chrome", "edge", "microsoft edge", "browser", "web browser", "opera", "brave"):
                 browser.open_url("https://www.google.com")          # the browser they named isn't installed: use the default one
@@ -640,6 +642,27 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("op.status", "Operator missions: steps, states, verification evidence and what's waiting for approval (no id = recent)", {"id?": "mission number"},
       lambda id="": app.opmissions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
     T("op.cancel", "Cancel an operator mission (queued, running or waiting)", {"id": "mission number"}, lambda id: app.opmissions.cancel(int(id)), 1)
+
+    def _op_answer(id, step=""):
+        # The PICK comes from your own newest words, never from the model: it only finds which mission is asking.
+        from .core.orchestrator import pick_from_words, user_turn
+        said = user_turn()
+        if not said:
+            return "I can only take that answer from your own words. Tell me which one, or pick it on the Agents page."
+        m = app.opmissions.get(int(id))
+        if not m:
+            return f"No mission #{id}."
+        waiting = [s for s in m["steps"] if s["status"] == "needs_answer" and (not str(step).strip() or str(s["idx"]) == str(step).strip())]
+        if len(waiting) != 1:
+            return f"Mission #{id} has {len(waiting) or 'no'} question(s) waiting" + (" - say which step." if waiting else ".")
+        q = waiting[0]["question"] or {}
+        pick = pick_from_words(said, q.get("labels") or q.get("options") or [])
+        if pick is None:
+            return q.get("question", "Which one?") + "\n" + "\n".join(f"  {i}. {lab}" for i, lab in enumerate(q.get("labels") or [], 1))
+        return app.opmissions.answer(int(id), waiting[0]["idx"], pick + 1, by="you (chat)")
+
+    T("op.answer", "Give a mission the answer to its question ('which project?', 'did you mean...?') - the choice is taken from the "
+      "user's own words in this message", {"id": "mission number", "step?": "step number"}, _op_answer, 1)
 
     def _op_retry(id, step="", agent=""):
         _new, msg = app.opmissions.retry(int(id), int(step) if str(step).strip().isdigit() else None, str(agent).strip() or None)
@@ -1233,6 +1256,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("app.open_path", "Open a file or folder with its default app; folder words: downloads, documents, desktop, pictures, music, videos, home", {"path": "file/folder"},
       lambda path: desk.open_path(path), read_risk("path"))
     T("app.open_with", "Open a file with a specific app", {"path": "file", "app": "app name"}, lambda path, app_name="", **kw: desk.open_with(path, app_name or kw.get("app", "")), read_risk("path"))
+    from .computer import projects as _projects
+    T("project.find", "Find one of YOUR projects by name (Projects page folders, Documents\\GitHub, source\\repos, PakmanProjects) and show its folder",
+      {"name": "project name, e.g. website"}, lambda name: (lambda f: (f"Found {len(f)} project(s) matching '{name}':\n" + _projects.describe(f)) if f
+                                                            else f"No project called '{name}'.")(_projects.find(name, app.db)), 0)
+    T("project.open", "Open one of YOUR projects by name in an editor (e.g. VS Code) or File Explorer; asks which one if two match",
+      {"name": "project name, e.g. website", "app?": "editor to open it in, e.g. vs code (default: File Explorer)"},
+      lambda name, app_name="", **kw: _projects.open_project(
+          name, (lambda a: app.aliases.resolve(a) if a else "")(str(app_name or kw.get("app", "")).strip()), app.db), 1)
     T("app.running", "What am I doing: active window and all open windows", {}, lambda: desk.running(), 0)
     # ---- application & game manager (winapp/appmgr.py): install/uninstall always ask, with the exact target
     _app_plans: dict = {}

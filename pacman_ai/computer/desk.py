@@ -73,7 +73,9 @@ def open_with(path: str, app: str) -> str:
     p = Path(os.path.expanduser(path))
     if not p.exists():
         raise FileNotFoundError(f"{p} doesn't exist")
-    return open_app(app, str(p) if " " not in str(p) else f"'{p}'")
+    # An existing path is passed as ONE argument even with spaces (desktop_win.split_args keeps it whole). It used to be wrapped
+    # in 'single quotes', which Windows doesn't treat as quoting: "C:\Users\Jo Smith\site" arrived as three broken arguments.
+    return open_app(app, str(p))
 
 
 def running() -> str:

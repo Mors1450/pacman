@@ -251,11 +251,15 @@ class ToolRegistry:
         t0 = time.time()
         prev_ctx = getattr(self._tl, "ctx", None)
         self._tl.ctx = ctx
+        choice = None
         try:
             out = tool.fn(**clean)
             ok = True
         except Exception as e:  # noqa: BLE001 - tools may fail in any way; report, don't crash the agent
             out, ok = f"{type(e).__name__}: {e}", False
+            c = getattr(e, "choice", None)                 # core/actions.needs_choice: the user must pick one option
+            if isinstance(c, dict) and c.get("kind") == "choice" and c.get("arg") in tool.all_args() and c.get("options"):
+                choice = c
         finally:
             self._tl.ctx = prev_ctx
         dt = time.time() - t0
@@ -281,7 +285,7 @@ class ToolRegistry:
                     text += f"\n(hint: {h})"
             except Exception:  # noqa: BLE001 - a hint is a bonus, never a new failure
                 pass
-        return ToolResult(ok, text, untrusted=is_untrusted, level=decision.level)
+        return ToolResult(ok, text, untrusted=is_untrusted, level=decision.level, data=choice if not ok and choice else None)
 
     def _mistake(self, name, args, error, ctx):
         if self.mistakes:
