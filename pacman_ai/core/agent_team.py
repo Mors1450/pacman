@@ -97,9 +97,11 @@ class MissionGraph:
 
     def __init__(self, tasks: Iterable[AgentTask], max_concurrency: int = 3):
         self._lock = threading.RLock()
-        if not 1 <= int(max_concurrency) <= 5:
+        if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int):
+            raise ValueError("max_concurrency must be an integer")
+        if not 1 <= max_concurrency <= 5:
             raise ValueError("max_concurrency must be between 1 and 5")
-        self.max_concurrency = int(max_concurrency)
+        self.max_concurrency = max_concurrency
         self.tasks: dict[str, AgentTask] = {}
         for task in tasks:
             if not isinstance(task, AgentTask):
