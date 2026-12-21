@@ -88,6 +88,10 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
             steps[-1]["expect"] = f"{steps[-1]['expect']}; {part.strip()}"[:200]
             continue
         it = intent(part)
+        if (steps and steps[-1]["tool"] == "app.key" and str(steps[-1]["args"].get("combo", "")).lower() == "ctrl+a"
+                and re.fullmatch(r"(?:and |then )*copy (?:it|that|them)\.?", part.strip(), re.I)):
+            # "select all and copy it": 'it' is the selection, not Pakman's last answer (which plain "copy that" means)
+            it = {"tool": "app.key", "args": {"combo": "ctrl+c"}}
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
         it = dict(it, args=dict(it.get("args") or {}))
