@@ -337,6 +337,9 @@ def _intent(text: str) -> dict | None:
         (r"^what(?:'s| is) my (?:graphics card|gpu|video card)\??$|^what (?:graphics card|gpu) do i have\??$", lambda m: _tool("hardware.check", {})),
         (r"^what (?:speakers?|headphones?|microphones?|mics?|audio devices?) (?:am i using|do i have|are (?:connected|plugged in))\??$",
          lambda m: _tool("audio.devices", {})),
+        (r"^(?:start|begin|turn on|resume) listening$|^(?:turn on|switch on) (?:the |your )?(?:mic|microphone)$", lambda m: _tool("voice.listen", {"on": "true"})),
+        (r"^(?:stop|quit) listening(?: to me)?$|^(?:turn off|switch off|mute) (?:the |your )?(?:mic|microphone)$", lambda m: _tool("voice.listen", {"on": "false"})),
+        (r"^(?:mute yourself|don'?t talk|stop speaking (?:out loud|aloud)|text only|answer (?:on screen|in text) only)$", lambda m: _tool("voice.quiet", {"on": "true"})),
         # Browser basics as keys to the window in front (works in any browser). Before "close X" / "open X" can take them.
         (r"^(?:open|new|start)(?: up)? (?:a )?(?:new )?tab$", lambda m: _tool("app.key", {"combo": "ctrl+t"})),
         (r"^close (?:this|the|current|that) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),

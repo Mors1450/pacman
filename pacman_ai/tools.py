@@ -1850,6 +1850,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         app.cfg.set("voice.speak_replies", not on)
         return "Quiet mode on: I'll answer on screen only and keep listening." if on else "Quiet mode off: I'll speak my answers again."
     T("voice.quiet", "Quiet mode: answer on screen only, no speech (on) / speak again (off)", {"on?": "true to be quiet, false to speak again"}, _quiet, 1)
+
+    def _listen(on=True):
+        on = str(on).lower() not in ("false", "0", "no", "off")
+        if not on:                                                  # turning the microphone OFF is always allowed
+            v = getattr(app, "voice", None)
+            if v is None:
+                return "The microphone isn't on."
+            v.stop()
+            return "Microphone off - I'm not listening. Say or type 'start listening' to turn it back on."
+        # ON only from your own words this turn: a model can't switch the microphone on by itself
+        from .core.orchestrator import user_turn
+        if "listen" not in user_turn().lower():
+            return "I only turn the microphone on when you ask me to yourself (say or type 'start listening', or press the mic button)."
+        return app.start_voice()
+    T("voice.listen", "Microphone on (only when the user asks) or off", {"on?": "true = start listening, false = stop listening"}, _listen, 1)
     from .computer import extras
     def _scenes():
         if getattr(app, "scenes", None) is None:
