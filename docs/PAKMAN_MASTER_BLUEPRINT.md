@@ -987,7 +987,7 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 - **254.** [PARTIAL] P2 — Evidence-based handoffs with files, diffs, citations, and test output.
 - **255.** [EXISTS] P2 — Agent status cards with actual live state, not fake activity.
 - **256.** [PARTIAL] P2 — Per-agent logs, cost, model, token, duration, and action counts.
-- **257.** [PARTIAL] P2 — Pause, cancel, retry, and reassign tasks.
+- **257.** [PARTIAL] P2 — Pause, cancel, retry, and reassign tasks. The Agents page now exposes a user-triggered retry for failed/partial missions; runtime still guards uncertain outcomes and creates a new linked mission. Reassignment and richer per-step recovery controls remain partial.
 - **258.** [PARTIAL] P2 — Role selection based on task requirements and risk.
 - **259.** [EXISTS] P2 — Avoid starting all seven agents for trivial requests.
 - **260.** [EXISTS] P0 — Shared cancellation token and Emergency Stop.
