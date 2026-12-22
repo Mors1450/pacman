@@ -328,6 +328,15 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # "run a virus scan" used to go to the TERMINAL as the command "a virus scan". Pakman's own file scan (not Defender's).
+        (r"^(?:run|do|start)(?: a)? (?:virus|malware) scan$|^scan (?:my |the )?(?:pc|computer|laptop|files)(?: for (?:viruses|malware))?$|^(?:virus|malware) scan$",
+         lambda m: _tool("security.scan_files", {}, "Scanning your folders for suspicious files (Pakman's own check - Windows Defender runs separately)")),
+        (r"^(?:turn|put|change) (?:the )?volume (?:to|at) (\d{1,3})(?:%| percent)?$", lambda m: _tool("system.volume", {"action": "set", "level": m.group(1)})),
+        (r"^what (?:programs|apps|applications) (?:start|run|open|launch) (?:with windows|at (?:start ?up|login|boot))\??$|^(?:show|list)(?: me)? (?:my )?start ?up (?:apps|programs)$",
+         lambda m: _tool("startup.list", {})),
+        (r"^what(?:'s| is) my (?:graphics card|gpu|video card)\??$|^what (?:graphics card|gpu) do i have\??$", lambda m: _tool("hardware.check", {})),
+        (r"^what (?:speakers?|headphones?|microphones?|mics?|audio devices?) (?:am i using|do i have|are (?:connected|plugged in))\??$",
+         lambda m: _tool("audio.devices", {})),
         # Browser basics as keys to the window in front (works in any browser). Before "close X" / "open X" can take them.
         (r"^(?:open|new|start)(?: up)? (?:a )?(?:new )?tab$", lambda m: _tool("app.key", {"combo": "ctrl+t"})),
         (r"^close (?:this|the|current|that) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),
