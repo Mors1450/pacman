@@ -30,7 +30,7 @@ import time
 from ..util import redact, short
 from . import specialists as SP
 from .actions import (ActionSpec, ExecutionResult, MissionState as MS, RetryPolicy, StepState as SS, VerificationResult, can_move,
-                      canonical_args, classify_error, not_started, ui_idempotent)
+                      canonical_args, classify_error, not_started, ui_idempotent, unreached)
 
 MAX_STEPS = 25
 REFUSED_PREFIX = "REFUSED (outside this agent's scope)"
@@ -38,7 +38,7 @@ REFUSED_PREFIX = "REFUSED (outside this agent's scope)"
 
 def report_tally(steps: list[dict]) -> str:
     """One line: verified / done-but-unchecked / failed / waiting for you / may have half-happened / not run."""
-    n = {"verified": 0, "unchecked": 0, "failed": 0, "waiting": 0, "question": 0, "uncertain": 0, "not run": 0, "to do": 0}
+    n = {"verified": 0, "unchecked": 0, "failed": 0, "waiting": 0, "question": 0, "outage": 0, "uncertain": 0, "not run": 0, "to do": 0}
     for s in steps:
         st = s["status"]
         try:
@@ -55,12 +55,14 @@ def report_tally(steps: list[dict]) -> str:
             n["uncertain"] += 1
         elif st == SS.NEEDS_ANSWER:
             n["question"] += 1
+        elif st == SS.WAITING_SERVICE:
+            n["outage"] += 1
         elif st in (SS.SKIPPED, SS.CANCELLED):
             n["not run"] += 1
         else:
             n["to do"] += 1
     words = {"verified": "done and independently verified", "unchecked": "done (not independently checked)", "failed": "failed",
-             "waiting": "waiting for your OK", "question": "waiting for your answer", "uncertain": "may have half-happened (check before re-running)", "not run": "not run",
+             "waiting": "waiting for your OK", "question": "waiting for your answer", "outage": "waiting for a service to come back", "uncertain": "may have half-happened (check before re-running)", "not run": "not run",
              "to do": "still to do"}
     return " · ".join(f"{v} {words[k]}" for k, v in n.items() if v) or "no steps"
 
@@ -280,7 +282,7 @@ class MissionRuntime:
     # ------------------------------------------------------------------ the seven-role graph (core/agent_team.py)
     _GRAPH_STATUS = {SS.PENDING: "queued", SS.AWAITING_APPROVAL: "awaiting_approval", SS.RUNNING: "running", SS.VERIFYING: "verifying",
                      SS.DONE: "done", SS.FAILED: "failed", SS.SKIPPED: "failed", SS.CANCELLED: "cancelled", SS.UNCERTAIN: "interrupted",
-                     SS.NEEDS_ANSWER: "blocked"}
+                     SS.NEEDS_ANSWER: "blocked", SS.WAITING_SERVICE: "blocked"}
 
     def _graph_tasks(self, m: dict, rows: list[dict] | None = None, specs: list[ActionSpec] | None = None) -> list:
         """The mission's steps as agent_team.AgentTask values: each step owned by a canonical role, with its dependencies,
@@ -346,6 +348,8 @@ class MissionRuntime:
                         (new, self.now(), "interrupted by a restart" + ("; a step needs your check" if uncertain else ""), m["id"]))
             self._journal(m["id"], None, "state", frm=m["status"], to=new, note="restart")
             n += 1
+        if self.db.one("SELECT 1 AS x FROM op_steps WHERE status=? LIMIT 1", (SS.WAITING_SERVICE,)):
+            self._watch_outages()                              # missions waiting for a service carry on after a restart too
         return n
 
     def resume_interrupted(self) -> list[int]:
@@ -370,6 +374,11 @@ class MissionRuntime:
             return f"Mission #{mid} is already {m['status']}."
         if m["status"] == MS.BLOCKED and any(s["status"] == SS.UNCERTAIN for s in self._steps(mid)):
             return f"Mission #{mid} is blocked: a step needs your check first (mark it done, retry or skip)."
+        if m["status"] == MS.BLOCKED:                             # "resume" while waiting for a service = try again now
+            for s in self._steps(mid):
+                if s["status"] == SS.WAITING_SERVICE:
+                    self._set_step(s["id"], status=SS.PENDING)
+                    self._journal(mid, s["id"], "service_retry", by="resume")
         q = next((s for s in self._steps(mid) if s["status"] == SS.NEEDS_ANSWER), None) if m["status"] == MS.BLOCKED else None
         if q is not None:
             return f"Mission #{mid} is waiting for your answer on step {q['idx']}: {short(q['error'], 200)}"
@@ -430,15 +439,16 @@ class MissionRuntime:
         return f"Mission #{mid} cancelled."
 
     def _finish_cancelled(self, mid: int, reason: str) -> None:
-        self.db.run("UPDATE op_steps SET status=?, error=CASE WHEN error='' THEN ? ELSE error END WHERE mission_id=? AND status IN (?,?)",
-                    (SS.CANCELLED, reason, mid, SS.PENDING, SS.AWAITING_APPROVAL))
+        self.db.run("UPDATE op_steps SET status=?, error=CASE WHEN error='' THEN ? ELSE error END WHERE mission_id=? AND status IN (?,?,?,?)",
+                    (SS.CANCELLED, reason, mid, SS.PENDING, SS.AWAITING_APPROVAL, SS.NEEDS_ANSWER, SS.WAITING_SERVICE))
         if self._set_status(mid, MS.CANCELLED, reason):
             self._report(mid)
 
     def cancel_all(self, reason: str = "emergency stop") -> int:
         """Emergency Stop: cancel every queued, running, verifying and approval-waiting mission; revoke unused grants."""
-        rows = self.db.query("SELECT id FROM op_missions WHERE status IN (?,?,?,?,?)",
-                             (MS.DRAFTED, MS.QUEUED, MS.RUNNING, MS.VERIFYING, MS.AWAITING_APPROVAL))
+        # BLOCKED too: a mission waiting for a service would otherwise carry on by itself after an Emergency Stop
+        rows = self.db.query("SELECT id FROM op_missions WHERE status IN (?,?,?,?,?,?)",
+                             (MS.DRAFTED, MS.QUEUED, MS.RUNNING, MS.VERIFYING, MS.AWAITING_APPROVAL, MS.BLOCKED))
         for r in rows:
             self.cancel(r["id"], reason)
         self.grants.revoke_all(reason)
@@ -787,6 +797,12 @@ class MissionRuntime:
             self._notify(mid, "Mission blocked")
             self._report(mid)
             return
+        if SS.WAITING_SERVICE in st and SS.NEEDS_ANSWER not in st:
+            self._set_status(mid, MS.BLOCKED, "waiting for the network or AI provider; I'll carry on by myself when it's back")
+            self._notify(mid, "Mission waiting for a connection")
+            self._report(mid)
+            self._watch_outages()
+            return
         if SS.NEEDS_ANSWER in st:
             self._set_status(mid, MS.BLOCKED, "a step needs your answer")
             self._notify(mid, "Pakman has a question")
@@ -947,6 +963,8 @@ class MissionRuntime:
                     self._fail(mid, sid, "cancelled while waiting to retry", "cancelled")
                     return
                 continue
+            if res.error_kind in ("transient", "error") and unreached(res.output) and self._wait_service(mid, sid, res.output):
+                return
             self._fail(mid, sid, res.output, res.error_kind)
             return
 
@@ -996,6 +1014,76 @@ class MissionRuntime:
         self._journal(mid, sid, "awaiting_approval", tool=spec.tool, level=int(decision.level), why=why)
         if self.bus:
             self.bus.publish("op_approval_needed", id=mid, step=sid, tool=spec.tool, level=int(decision.level))
+
+    OUTAGE_WAIT_S = 1800.0        # give up after 30 min (missions.outage_wait_minutes)
+    OUTAGE_STEPS = (30.0, 60.0, 120.0, 300.0)
+
+    def _wait_service(self, mid: int, sid: int, why: str) -> bool:
+        """Park a step whose service was unreachable before anything happened; the watcher tries it again later.
+        False (fail as before) once the waiting time is used up."""
+        row = self.db.one("SELECT approval FROM op_steps WHERE id=?", (sid,))
+        prev = {}
+        try:
+            prev = (json.loads(row["approval"] or "{}") or {}).get("outage") or {} if row else {}
+        except ValueError:
+            prev = {}
+        now = self.now()
+        limit = float(self.cfg.get("missions.outage_wait_minutes", self.OUTAGE_WAIT_S / 60) if self.cfg else self.OUTAGE_WAIT_S / 60) * 60
+        since = float(prev.get("since") or now)
+        tries = int(prev.get("tries") or 0)
+        if now - since >= limit:
+            return False
+        nxt = now + self.OUTAGE_STEPS[min(tries, len(self.OUTAGE_STEPS) - 1)]
+        info = {"since": since, "until": since + limit, "next": nxt, "tries": tries + 1}
+        self._set_step(sid, status=SS.WAITING_SERVICE, approval=json.dumps({"outage": info}),
+                       error=short(redact(f"unreachable, trying again by itself: {why}"), 600), error_kind="unreached", ended=now)
+        self._journal(mid, sid, "waiting_service", tries=tries + 1, retry_in=round(nxt - now), why=short(redact(str(why)), 160))
+        return True
+
+    def _watch_outages(self) -> None:
+        """One small daemon thread, alive only while some step waits for a service. It never runs a step itself: it puts the
+        step back to pending and starts the mission through the normal path (Guardian, approvals, scope all apply again)."""
+        with self._lock:
+            t = getattr(self, "_outage_thread", None)
+            if t is not None and t.is_alive():
+                return
+            self._outage_stop = getattr(self, "_outage_stop", None) or threading.Event()
+            self._outage_thread = threading.Thread(target=self._outage_loop, name="pacman-mission-outages", daemon=True)
+            self._outage_thread.start()
+
+    def outage_tick(self) -> int:
+        """One pass of the watcher (also called directly by tests): returns how many steps were moved on."""
+        moved = 0
+        for r in self.db.query("SELECT s.* FROM op_steps s JOIN op_missions m ON m.id=s.mission_id WHERE s.status=? AND m.status=?",
+                               (SS.WAITING_SERVICE, MS.BLOCKED)):
+            try:
+                info = (json.loads(r["approval"] or "{}") or {}).get("outage") or {}
+            except ValueError:
+                info = {}
+            now = self.now()
+            if now >= float(info.get("until") or 0):
+                mins = max(1, round((now - float(info.get("since") or now)) / 60))
+                self._set_step(r["id"], status=SS.FAILED, error_kind="unreached", ended=now,
+                               error=short(f"still unreachable after {mins} min - {r['error']}", 600))
+                self._journal(r["mission_id"], r["id"], "step_failed", kind="unreached", why=f"gave up after {mins} min")
+            elif now >= float(info.get("next") or 0):
+                self._set_step(r["id"], status=SS.PENDING)
+                self._journal(r["mission_id"], r["id"], "service_retry", by="watcher", tries=info.get("tries", 0))
+            else:
+                continue
+            moved += 1
+            if not any(x["status"] in (SS.WAITING_SERVICE, SS.NEEDS_ANSWER, SS.UNCERTAIN) for x in self._steps(r["mission_id"])):
+                self.start(r["mission_id"])
+        return moved
+
+    def _outage_loop(self) -> None:
+        while not self._outage_stop.wait(5.0):
+            try:
+                self.outage_tick()
+            except Exception:  # noqa: BLE001 - the watcher must not die on one bad row
+                pass
+            if not self.db.one("SELECT 1 AS x FROM op_steps WHERE status=? LIMIT 1", (SS.WAITING_SERVICE,)):
+                return
 
     def _ask(self, mid: int, sid: int, choice: dict) -> None:
         """Park a step that needs the user to pick one option. Its dependents wait; the mission ends 'blocked', not 'failed'."""
@@ -1185,6 +1273,7 @@ class MissionRuntime:
                                     lambda: self.board.cancel(task.id))
             timer.daemon = True
             timer.start()
+            res = None
             try:
                 from .usage import attributed
                 with attributed(f"{sp.role_id}|{mid}"):                   # the sub-task's AI calls count for its agent
@@ -1239,6 +1328,9 @@ class MissionRuntime:
                 if cancel.wait(policy.delay(attempt)):
                     return
                 continue
+            if (not ok and not problems and unreached(out) and not getattr(res, "steps", None)
+                    and not approver.needed and self._wait_service(mid, sid, out)):
+                return                                       # the model was unreachable before the agent did anything
             self._set_step(sid, result=short(redact(out), 4000))
             self._fail(mid, sid, why, kind)
             return

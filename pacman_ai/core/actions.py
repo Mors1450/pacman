@@ -78,6 +78,7 @@ class StepState:
     CANCELLED = "cancelled"
     UNCERTAIN = "uncertain"     # a non-idempotent step was interrupted mid-flight: it may or may not have happened. Never re-run automatically.
     NEEDS_ANSWER = "needs_answer"   # the tool can't go on without the user choosing one option (which project? did you mean...?)
+    WAITING_SERVICE = "waiting_service"   # the network/AI provider was unreachable BEFORE anything happened: tried again later by itself
 
     FINISHED = frozenset({DONE, FAILED, SKIPPED, CANCELLED})
 
@@ -108,6 +109,20 @@ def needs_choice(exc_type, question: str, arg: str, options, labels=None) -> Exc
     e = exc_type(question + "\n" + "\n".join(f"  {i}. {lab}" for i, lab in enumerate(labels, 1)))
     e.choice = {"kind": "choice", "question": str(question)[:300], "arg": str(arg), "options": options, "labels": labels}
     return e
+
+
+# The request never reached (or was turned away by) the service, so nothing happened and running the step again later is safe
+# even for a non-idempotent step. Timeouts and 502/504 are NOT here: the service may have acted before the answer was lost.
+_UNREACHED = re.compile(r"(?i)(?:connection refused|actively refused|WinError 1006[15]|WinError 10051|getaddrinfo failed|"
+                        r"name resolution|name or service not known|network is unreachable|no route to host|"
+                        r"\b503\b|service unavailable|\b429\b|too many requests|rate.?limit(?:ed)?|"
+                        r"isn't responding\. Check that (?:provider|your selected)|local AI model isn't responding|"
+                        r"cloud AI providers aren't responding)")
+
+
+def unreached(output: str) -> bool:
+    """True when the error shows the request never got through (see _UNREACHED). Pure."""
+    return bool(_UNREACHED.search(str(output or "")))
 
 
 def classify_error(output: str, denied: bool = False) -> str:
