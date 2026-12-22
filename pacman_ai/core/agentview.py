@@ -12,6 +12,7 @@ import time
 from ..util import redact, short
 from .actions import MissionState as MS, StepState as SS
 from .agent_team import ROLE_MANIFESTS
+from . import specialists as SP
 
 DAY = 86400.0
 
@@ -44,7 +45,8 @@ def control_center(app, now: float | None = None) -> dict:
     cards = {r.id: {"id": r.id, "name": r.name, "purpose": r.purpose, "state": "idle", "now": None, "waiting": [], "queued": 0,
                     "done_24h": 0, "failed_24h": 0, "verified_24h": 0, "secs_24h": 0.0, "actions_24h": 0, "last": None, "standing": 0,
                     "cost": "no AI calls recorded in 24 h", "cost_usd": 0.0, "tokens": 0, "ai_calls": 0,
-                    "model": "", "last_model": "", "published": [], "consumed_24h": 0, "reviews": [], "verdicts": [], "error": None}
+                    "model": "", "last_model": "", "model_steps_per_task": SP.get(r.id).budget.max_steps,
+                    "published": [], "consumed_24h": 0, "reviews": [], "verdicts": [], "error": None}
              for r in ROLE_MANIFESTS}
     routes = app.cfg.get("brain.agent_routes", {}) or {}
     for rid, c in cards.items():                # the AI each agent WILL use: your per-agent choice, else task routing
