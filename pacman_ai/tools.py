@@ -172,6 +172,17 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         name = socket.gethostname()
         return (f"Your PC ({name}) is {ip} on your local network." if ip else f"Your PC ({name}) has no network route right now.") + \
             " (That's the local address; your public internet address is your router's.)"
+    from .computer import organize as _organize
+
+    def _organize_run(folder="downloads", apply=False):
+        target = _zip_target(folder or "downloads")
+        return _organize.apply(target) if _truthy(apply) else (
+            _organize.describe(_organize.plan(target)) + "\nSay 'yes, organize it' (or run with apply) to move them - you'll be asked to confirm.")
+    T("files.organize", "Organize a folder (default Downloads): sort loose files into Documents/Images/Videos/Music/Archives/Installers/Code "
+      "subfolders. PREVIEW by default; apply=true moves them (asks first, never deletes or overwrites, undoable)",
+      {"folder?": "downloads | desktop | documents | pictures | a folder path", "apply?": "true to really move the files"}, _organize_run,
+      lambda a: (3, "moves many files into subfolders (undoable)") if _truthy(a.get("apply")) else (0, "preview only"))
+    T("files.organize_undo", "Undo the last folder organize (moves the files back)", {}, lambda: _organize.undo(), 2)
     from .computer import zipper as _zipper
 
     def _zip_target(path) -> str:

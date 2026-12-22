@@ -714,7 +714,11 @@ def _intent(text: str) -> dict | None:
         (r"^(?:summari[sz]e|recap|tell me) (?:what|everything) i (?:worked on|did|was doing)(?: (yesterday|today|this week|this morning|this afternoon))?\??$", lambda m: _tool("activity.summary", {"when": m.group(1) or "yesterday"})),
         (r"^(?:save|add|keep) (?:this|that|it) as (?:a |my )?(?:project )?note$", lambda m: _tool("note.add", {"text": "(saved from conversation)", "tags": "project"})),
         (r"^what (?:projects|goals|plans) (?:are|do i have|haven'?t i) (?:unfinished|incomplete|still open|open|not (?:done|finished)|left)\??$|^(?:list|show) (?:my )?(?:unfinished|open|active) (?:projects|goals)$", lambda m: _tool("goal.list", {"status": "active"})),
-        (r"^(?:organi[sz]e|tidy|sort|clean(?: up)?) (?:out )?(?:my )?downloads(?: folder)?$", lambda m: _tool("cleanup.run", {"categories": "downloads"})),
+        # organizing = sorting files into subfolders (files.organize, preview first); cleaning = old junk (cleanup.run)
+        (r"^(?:organi[sz]e|tidy(?: up)?|sort)(?: out)? (?:my |the )?(downloads|desktop|documents|pictures)(?: folder)?(?: by (?:type|file type|kind))?$",
+         lambda m: _tool("files.organize", {"folder": m.group(1)})),
+        (r"^(?:undo|reverse) (?:the |that |my )?(?:organi[sz]e|organi[sz]ing|sort(?:ing)?)$", lambda m: _tool("files.organize_undo", {})),
+        (r"^clean(?: up| out)? (?:my )?downloads(?: folder)?$", lambda m: _tool("cleanup.run", {"categories": "downloads"})),
         (r"^(?:monitor|watch) (?:this|my|the) (?:project|repo|repository)(?: and tell me when (?:the )?(?:build|tests?) (?:fails?|breaks?))?$", lambda m: _tool("repo.watch", {"path": "."})),
         (r"^(?:create|make|write|draw up|give me)(?: me)? (?:a |an )?(?:complete |full |detailed )?(?:development )?roadmap(?: for (.+))?$", lambda m: _tool("plan.create", {"goal": "Create a complete development roadmap" + (" for " + m.group(1).strip() if m.group(1) else "")})),
         (r"^(?:copy|collect|gather|make|give me|send) (?:the |my |a )?(?:diagnostics?|bug report|debug info|logs?)$|^diagnostics?$|^bug report$", lambda m: _tool("diag.bundle", {})),
