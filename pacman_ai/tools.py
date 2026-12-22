@@ -1759,6 +1759,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 "zip": (".zip", ".7z", ".rar")}.get(str(kind or "").lower().rstrip("s"), ())
         hits = []
         for p in base.iterdir():
+            if p.name.lower() in ("desktop.ini", "thumbs.db") or p.name.startswith(("~$", ".")):
+                continue                                         # Windows' hidden folder files, Office lock files
             try:
                 st = p.stat()
             except OSError:
