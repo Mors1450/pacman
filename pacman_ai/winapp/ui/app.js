@@ -1323,6 +1323,7 @@ async function loadTeam(){ let d; try{ d=await api('/api/app/agentcenter') }catc
       r.append(ok,no); c.append(r) }
     if(a.now && a.now.depends_on && a.now.depends_on.length) c.append(el('div','dim small','Uses results of step(s) '+a.now.depends_on.join(', ')));
     c.append(el('div','dim small','AI: '+a.model+(a.last_model?' · last answered by '+a.last_model:'')));
+    if(a.model_steps_per_task) c.append(el('div','dim small','Model turns per delegated task: '+a.model_steps_per_task));
     for(const r of a.reviews||[]) c.append(el('div','small','Review #'+r.review+' asked by '+r.from.replace(/_/g,' ')+' (mission #'+r.mission+', '+r.status+')'));
     for(const r of a.verdicts||[]) c.append(el('div','dim small','Review #'+r.review+' for '+r.for.replace(/_/g,' ')+': '+r.verdict.replace(/_/g,' ')+(r.correction?' (correction '+r.correction+')':'')+' · mission #'+r.mission));
     if((a.published||[]).length){ const p=el('div','small'); p.append(el('div',null,'Published:'));
