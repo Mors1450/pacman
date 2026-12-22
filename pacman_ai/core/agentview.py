@@ -17,6 +17,13 @@ from . import specialists as SP
 DAY = 86400.0
 
 
+def _model_steps(role_id: str) -> int | None:
+    try:
+        return SP.get(role_id).budget.max_steps
+    except ValueError:                       # the Mission Director coordinates; it is not a delegated specialist
+        return None
+
+
 def _role_of(specialist: str) -> str:
     from . import specialists as SP
     try:
@@ -45,7 +52,7 @@ def control_center(app, now: float | None = None) -> dict:
     cards = {r.id: {"id": r.id, "name": r.name, "purpose": r.purpose, "state": "idle", "now": None, "waiting": [], "queued": 0,
                     "done_24h": 0, "failed_24h": 0, "verified_24h": 0, "secs_24h": 0.0, "actions_24h": 0, "last": None, "standing": 0,
                     "cost": "no AI calls recorded in 24 h", "cost_usd": 0.0, "tokens": 0, "ai_calls": 0,
-                    "model": "", "last_model": "", "model_steps_per_task": SP.get(r.id).budget.max_steps,
+                    "model": "", "last_model": "", "model_steps_per_task": _model_steps(r.id),
                     "published": [], "consumed_24h": 0, "reviews": [], "verdicts": [], "error": None}
              for r in ROLE_MANIFESTS}
     routes = app.cfg.get("brain.agent_routes", {}) or {}
