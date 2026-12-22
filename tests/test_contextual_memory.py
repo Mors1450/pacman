@@ -101,3 +101,15 @@ class Listening(PMCase):
         orchestrator._set_turn("start listening", "user")
         self.assertEqual(app.registry.get("voice.listen").fn(on="true"), "listening")
         self.assertEqual(started, [1])
+
+
+class MessagePhrases(PMCase):
+    def test_routes(self):
+        i = offline.intent
+        self.assertEqual(i("message sam on whatsapp saying hi")["args"], {"to": "sam", "text": "hi", "via": "whatsapp"})   # was text "on whatsapp saying hi"
+        self.assertEqual(i("text sam on signal: running late")["args"], {"to": "sam", "text": "running late", "via": "signal"})
+        self.assertEqual(i("text mom that i'm on my way")["args"]["text"], "i'm on my way")
+        self.assertEqual(i("read my unread emails")["tool"], "mail.unread")
+        self.assertEqual(i("what reminders do i have")["tool"], "reminder.list")
+        self.assertEqual(i("what's my next meeting")["tool"], "calendar.upcoming")
+        self.assertEqual(i("set an alarm for 7am")["args"], {"when": "at 7am", "text": "Alarm"})
