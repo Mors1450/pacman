@@ -1286,6 +1286,7 @@ async function loadOps(){
     card.append(t);
     if(['queued','running','verifying','awaiting_approval','paused','blocked','drafted'].includes(m.status)){ const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'cancel',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(c) }
     if(m.status==='paused'){ const r=el('button','mini','Resume'); r.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resume',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(r) }
+    if(m.status==='failed'||m.status==='partial'){ const r=el('button','mini primary','Retry unfinished steps'); r.onclick=async()=>{ r.disabled=true; try{ const q=await post('/api/app/opact',{action:'retry',id:m.id}); toast(q.message); }catch(e){ toast(e.message) } loadOps() }; card.append(r) }
     box.append(card) }
   const ab=$('sa-list'); clear(ab);
   if(!d.agents.length) ab.append(el('div','dim small','No standing agents yet.'));
