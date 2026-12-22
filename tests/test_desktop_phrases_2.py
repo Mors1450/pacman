@@ -62,3 +62,36 @@ class Zipping(PMCase):
     def test_missing_path(self):
         with self.assertRaises(FileNotFoundError):
             zipper.zip_path(str(self.d / "nope"))
+
+
+class KnownFolders(PMCase):
+    """'~/Desktop' means the Desktop Windows shows. Off Windows (and when Windows can't say) it is ~/Desktop. On Windows CI the
+    real SHGetKnownFolderPath answer is checked against the shell's own idea of the Desktop."""
+
+    def test_user_path_maps_known_folders(self):
+        from pacman_ai import paths
+        paths._KNOWN_CACHE.clear()
+        self.assertEqual(paths.user_path("~/Desktop/school"), paths.known_folder("desktop") / "school")
+        self.assertEqual(paths.user_path("~\\documents"), paths.known_folder("documents"))
+        self.assertEqual(paths.user_path("~/notes/x.txt"), Path.home() / "notes" / "x.txt")    # not a known folder: unchanged
+
+    def test_windows_answers_with_the_real_desktop(self):
+        import os
+        import subprocess
+        from pacman_ai import paths
+        if os.name != "nt":
+            self.skipTest("SHGetKnownFolderPath is Windows-only")
+        paths._KNOWN_CACHE.clear()
+        shell = subprocess.run(["powershell", "-NoProfile", "-Command", "[Environment]::GetFolderPath('Desktop')"],
+                               capture_output=True, text=True, timeout=30).stdout.strip()
+        self.assertEqual(os.path.normcase(str(paths.known_folder("desktop"))), os.path.normcase(shell))
+
+    def test_mkdir_phrase_goes_to_the_known_desktop(self):
+        import uuid
+        from pacman_ai import paths
+        app = self.make_app()
+        name = "pakman-test-" + uuid.uuid4().hex[:8]                    # a real folder on the real Desktop: unique, removed after
+        target = paths.known_folder("desktop") / name
+        self.addCleanup(lambda: target.is_dir() and target.rmdir())
+        out = app.registry.get("fs.mkdir").fn(path=offline.intent(f"make a new folder called {name} on my desktop")["args"]["path"])
+        self.assertTrue(target.is_dir(), out)
