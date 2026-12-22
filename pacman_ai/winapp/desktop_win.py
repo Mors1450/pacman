@@ -286,7 +286,8 @@ def close(title: str) -> str:
 # ------------------------------------------------------------------------------------------------- keyboard / mouse
 VK = {"ctrl": 0x11, "control": 0x11, "alt": 0x12, "shift": 0x10, "super": 0x5B, "win": 0x5B, "windows": 0x5B, "enter": 0x0D, "return": 0x0D, "tab": 0x09,
       "esc": 0x1B, "escape": 0x1B, "space": 0x20, "backspace": 0x08, "delete": 0x2E, "del": 0x2E, "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
-      "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "insert": 0x2D, "printscreen": 0x2C}
+      "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "insert": 0x2D, "printscreen": 0x2C,
+      "plus": 0xBB, "minus": 0xBD}                       # VK_OEM_PLUS / VK_OEM_MINUS: Ctrl+plus/minus zoom in browsers and most apps
 VK.update({f"f{i}": 0x6F + i for i in range(1, 13)})
 MEDIA = {"play-pause": 0xB3, "play": 0xB3, "pause": 0xB3, "next": 0xB0, "previous": 0xB1, "stop": 0xB2}
 VOLUME = {"up": 0xAF, "down": 0xAE, "mute": 0xAD, "unmute": 0xAD}

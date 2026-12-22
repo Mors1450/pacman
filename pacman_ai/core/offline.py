@@ -69,6 +69,15 @@ _TEST_TOO = r"(?:,? (?:and |then )*(?:test it|run (?:its|the) tests?|make sure i
 _NO_SECOND_JOB = r"(?!.*\b(?:and|then)\s+(?:e-?mail|send|post|upload|deploy|publish|share|message|text|tweet|install|delete|remove|commit|push)\b)"
 
 
+def _service_search(name: str, query: str) -> dict | None:
+    """'search amazon for headphones' -> that site's own search; None (later rules) when it isn't a known service."""
+    from ..computer.services import resolve
+    svc = resolve(name.strip())
+    if svc is None or not getattr(svc, "search", ""):
+        return None
+    return _tool("service.go", {"action": "search", "service": svc.name, "query": query.strip()})
+
+
 def _fill(field: str, value: str) -> dict:
     """ui.act set_value on the field named `field`, verified by reading the same value back."""
     return _tool("ui.act", {"action": "set_value", "name": field.strip(), "role": "edit", "value": value,
@@ -319,6 +328,15 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # Browser basics as keys to the window in front (works in any browser). Before "close X" / "open X" can take them.
+        (r"^(?:open|new|start)(?: up)? (?:a )?(?:new )?tab$", lambda m: _tool("app.key", {"combo": "ctrl+t"})),
+        (r"^close (?:this|the|current|that) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),
+        (r"^(?:refresh|reload)(?: (?:the|this) (?:page|tab|site))?$", lambda m: _tool("app.key", {"combo": "f5"})),
+        (r"^zoom (in|out)$", lambda m: _tool("app.key", {"combo": "ctrl+plus" if m.group(1) == "in" else "ctrl+minus"})),
+        (r"^reset (?:the )?zoom$", lambda m: _tool("app.key", {"combo": "ctrl+0"})),
+        (r"^search (?:on )?(google|bing|duckduckgo|the web|the internet|online) for (.+)$",
+         lambda m: _tool("browser.google" if m.group(1) == "google" else "browser.search", {"query": m.group(2).strip()})),
+        (r"^search (?:on )?([a-z][a-z0-9 .]{1,20}?) for (.+)$", lambda m: _service_search(m.group(1), m.group(2))),
         (r"^(?:show|go to)(?: me)? (?:my |the )?desktop$", lambda m: _tool("window.show_desktop", {})),
         # your own to-dos are your goals (the Tasks page is Pakman's running jobs)
         (r"^(?:what are|show|list)(?: me)? my (?:tasks|to-?dos?)(?: list)?\??$|^what(?:'s| is) (?:on )?my to-?do(?: list)?\??$",
@@ -977,7 +995,9 @@ def _intent(text: str) -> dict | None:
         (r"^(?:mark\s+)?(?:complete|finish|done)\s+goal\s+#?(\d+)|^goal\s+#?(\d+)\s+(?:is\s+)?done", lambda m: _tool("goal.done", {"id": m.group(1) or m.group(2)})),
         (r"^(?:copy|put)\s+(.+?)\s+(?:to|on|onto)\s+(?:the\s+)?clipboard$", lambda m: _tool("clipboard.set", {"text": m.group(1)})),
         (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)", lambda m: _tool("system.lock", {}, "Locking the screen")),
-        (r"^(?:open|launch|start)\s+(?:the\s+)?(?:app\s+|application\s+)?(.+)$", lambda m: _tool("app.open", {"name": m.group(1)}, f"Opening {m.group(1)}")),
+        # "open the first result / the next link" is about the page, not an app called "first result"
+        (r"^(?:open|launch|start)\s+(?!(?:the\s+)?(?:first|second|third|next|last|top)\s+(?:result|link|one)s?$)(?:the\s+)?(?:app\s+|application\s+)?(.+)$",
+         lambda m: _tool("app.open", {"name": m.group(1)}, f"Opening {m.group(1)}")),
         (r"^(?:take\s+a\s+|capture\s+(?:a\s+|the\s+)?)?screenshot", lambda m: _tool("screen.capture", {}, "Capturing the screen")),
         (r"(?:system|pc|computer|machine)\s+(?:status|info|stats|health)|how(?:'s| is) my (?:pc|computer|system|machine)", lambda m: _tool("system.info", {})),
         (r"^(?:run\s+(?:a\s+)?|do\s+(?:a\s+)?|start\s+(?:a\s+)?)?(?:quick\s+)?(?:security\s+)?(?:scan|audit)$|^security\s+(?:scan|audit|check)", lambda m: _tool("security.scan", {}, "Running a security audit")),
