@@ -414,3 +414,31 @@ class RestartDuringHandoff(_Base):
         self.assertIn(app2.opmissions.wait(mid, 20), ("completed", "partial"))
         self.assertEqual(len(app2.opmissions.artifacts.list(mid, include_old=True)), 1)   # re-published identical bytes: one artifact
         self.assertEqual(app2.opmissions.get(mid)["steps"][0]["status"], "done")
+
+
+class SpecialistModelBudgets(_Base):
+    def test_each_delegate_uses_its_own_role_model_turn_ceiling(self):
+        from types import SimpleNamespace
+
+        observed = []
+
+        def fake_run(prompt, **kwargs):
+            observed.append(kwargs.get("max_steps"))
+            return SimpleNamespace(ok=True, answer="sub-task completed")
+
+        self.app.orchestrator.run = fake_run
+        rt = self.app.opmissions
+        mid = rt.create(
+            "Run two specialists with role-specific model budgets",
+            [
+                {"kind": "delegate", "task": "inspect the code", "specialist": "software_engineer"},
+                {"kind": "delegate", "task": "research the documentation", "specialist": "research_agent", "depends_on": [1]},
+            ],
+            specialist="research_agent",
+            budget={"max_steps": 30, "max_actions": 50, "max_runtime_s": 3600},
+            interactive=False,
+            start=True,
+        )
+
+        self.assertEqual(rt.wait(mid, 20), "completed", rt.status_text(mid))
+        self.assertEqual(observed, [16, 12])
