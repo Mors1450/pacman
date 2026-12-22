@@ -567,7 +567,7 @@ class GuiApi:
         a, act = self.app, str(b.get("action") or "")
         rt, st = a.opmissions, a.standing
         step = int(b["step"]) if str(b.get("step") or "").isdigit() else None
-        if act in ("approve", "reject", "cancel", "resume", "resolve", "pause", "answer"):
+        if act in ("approve", "reject", "cancel", "resume", "resolve", "pause", "answer", "retry"):
             mid = int(b.get("id"))
             if act == "answer":
                 msg = rt.answer(mid, step or 0, str(b.get("choice") or ""), by="user (Agents page)")
@@ -581,6 +581,9 @@ class GuiApi:
                 msg = rt.cancel(mid)
             elif act == "resume":
                 msg = rt.start(mid)
+            elif act == "retry":
+                new_id, msg = rt.retry(mid, step=step, start=True)
+                return {"ok": new_id is not None, "mission_id": new_id, "message": msg}
             else:
                 msg = rt.resolve(mid, step or 0, str(b.get("how") or ""))
             return {"ok": True, "message": msg}
