@@ -1154,6 +1154,9 @@ class MissionRuntime:
         if scope.workspace:
             from .workspaces import Workspaces
             sub_paths = Workspaces.agent_paths(scope.workspace, sp.role_id, scope.extra_paths or ())
+        # A specialist's model-turn ceiling must not be replaced by the lead mission owner's
+        # larger budget. The mission-wide action/time scope remains shared and authoritative.
+        agent_max_steps = min(scope.budget.max_steps, sp.budget.max_steps)
         sub = SP.Scope(sp, scope.objective, scope.constraints, scope.budget, tools=scope.tools, paths=sub_paths,
                        workspace=scope.workspace, extra_paths=scope.extra_paths, domains=scope.domains,
                        used_actions=scope.actions, used_secs=scope.budget.max_runtime_s - scope.remaining_secs(), cancel=cancel, now=self.now,
@@ -1181,7 +1184,8 @@ class MissionRuntime:
         while True:
             attempt += 1
             self._set_step(sid, status=SS.RUNNING, attempts=attempt, started=self.now())
-            self._journal(mid, sid, "step_started", attempt=attempt, specialist=sp.id, idempotent=spec.idempotent)
+            self._journal(mid, sid, "step_started", attempt=attempt, specialist=sp.id, idempotent=spec.idempotent,
+                          max_model_steps=agent_max_steps)
             task = self.board.create(f"[mission {mid}.{step['idx']}] {spec.task}", "mission")
             with self._lock:
                 self._tasks.setdefault(mid, set()).add(task.id)
@@ -1193,7 +1197,7 @@ class MissionRuntime:
                 from .usage import attributed
                 with attributed(f"{sp.role_id}|{mid}"):                   # the sub-task's AI calls count for its agent
                     res = self.orch.run(prompt, approver=approver, source="mission", use_history=False, task=task,
-                                        max_steps=sub.budget.max_steps, scope=sub)
+                                        max_steps=agent_max_steps, scope=sub)
                 ok, out = bool(res.ok), str(res.answer)
             except Exception as e:  # noqa: BLE001
                 ok, out = False, f"{type(e).__name__}: {e}"
