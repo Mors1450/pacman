@@ -157,7 +157,7 @@ def readiness(cfg, n_examples: int, which=shutil.which, find=importlib.util.find
         (n_examples >= need, f"training examples: {n_examples}/{need}", f"keep using Pakman - it records clean exchanges as you go ({need - n_examples} to go)"),
         (bool(which("nvidia-smi")), "NVIDIA GPU driver (nvidia-smi)", "fine-tuning an 8B model needs an NVIDIA GPU with 12 GB+ VRAM; without one, the light learning above still works"),
         (all(find(m) for m in ("torch", "transformers", "peft")), "PyTorch + transformers + peft",
-         "pip install --user --break-system-packages torch transformers peft datasets accelerate bitsandbytes"),
+         "the training toolchain (PyTorch, transformers, peft) isn't in this Pakman build - it's an optional developer setup on Windows"),
         (bool(which("ollama")), "Ollama", "install Ollama (https://ollama.com)"),
         (bool(cfg.get("selftrain.hf_base", "")), "selftrain.hf_base (the Hugging Face id of your Ollama base model)",
          "e.g. pacman-ai config set selftrain.hf_base meta-llama/Llama-3.1-8B-Instruct  (Llama needs its licence accepted on huggingface.co)"),

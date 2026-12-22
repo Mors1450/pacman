@@ -201,7 +201,7 @@ class FasterWhisperEngine:
         try:
             import faster_whisper  # noqa: F401
         except ImportError:
-            return False, "pip install --user --break-system-packages faster-whisper"
+            return False, "the optional faster-whisper speech component isn't in this Pakman build"
         return True, ""
 
     def _local(self) -> str | None:
@@ -266,7 +266,7 @@ class Transcriber:
                 return e
             problems.append(f"{e.name}: {why}")
         raise TranscribeError("no speech-to-text engine is ready. Easiest: pacman-ai voice-setup (Vosk), or better accuracy: "
-                              "pip install --user --break-system-packages faster-whisper.  [" + "; ".join(problems) + "]")
+                              "the optional faster-whisper speech component isn't in this Pakman build.  [" + "; ".join(problems) + "]")
 
     def transcribe(self, path, progress=None) -> tuple[list[Segment], str]:
         eng = self.pick()

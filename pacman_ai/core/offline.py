@@ -340,6 +340,10 @@ def _intent(text: str) -> dict | None:
         (r"^(?:start|begin|turn on|resume) listening$|^(?:turn on|switch on) (?:the |your )?(?:mic|microphone)$", lambda m: _tool("voice.listen", {"on": "true"})),
         (r"^(?:stop|quit) listening(?: to me)?$|^(?:turn off|switch off|mute) (?:the |your )?(?:mic|microphone)$", lambda m: _tool("voice.listen", {"on": "false"})),
         (r"^(?:mute yourself|don'?t talk|stop speaking (?:out loud|aloud)|text only|answer (?:on screen|in text) only)$", lambda m: _tool("voice.quiet", {"on": "true"})),
+        (r"^(?:start|begin|do)(?: a| me a)? (?:pomodoro|focus session|study session)(?: (?:for )?(\d{1,3}) ?(?:min(?:ute)?s?))?$",
+         lambda m: _tool("focus.start", {"minutes": int(m.group(1) or 25), "label": "", "study": "study" in m.group(0)})),
+        (r"^(?:what(?:'s| is) )?the (?:derivative|differential) of (.+?)(?: at x ?= ?(-?[\d.]+))?\??$|^(?:differentiate|derive) (.+)$",
+         lambda m: _tool("math.derive", {"expression": (m.group(1) or m.group(3)).strip(), **({"at": m.group(2)} if m.group(2) else {})})),
         # Browser basics as keys to the window in front (works in any browser). Before "close X" / "open X" can take them.
         (r"^(?:open|new|start)(?: up)? (?:a )?(?:new )?tab$", lambda m: _tool("app.key", {"combo": "ctrl+t"})),
         (r"^close (?:this|the|current|that) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),
@@ -1001,7 +1005,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:what(?:'s| is) )?(?:running|using (?:the )?(?:cpu|memory|ram)|top processes)", lambda m: _tool("system.processes", {})),
         (r"^(?:show|list|any)\s+(?:the\s+)?(?:security\s+)?alerts$|^alerts$", lambda m: _tool("security.alerts", {})),
         (r"^(?:ack|acknowledge|clear|dismiss)\s+(?:all\s+)?(?:the\s+)?alerts$", lambda m: _tool("security.ack", {})),
-        (r"^(?:what(?:'s| is) my |show my )?(?:ip(?: address)?|network address)$", lambda m: _tool("net.ip", {})),       # was "hostname -I" (a Linux command)
+        (r"^(?:what(?:'s| is) my |show my )?(?:ip(?: address)?|network address)$", lambda m: _tool("net.ip", {})),       # (was a Linux command)
         (r"^(?:list|show|what are)\s+(?:my\s+)?reminders$|^reminders$", lambda m: _tool("reminder.list", {})),
         (r"^(?:cancel|delete)\s+reminder\s+#?(\d+)", lambda m: _tool("reminder.cancel", {"id": m.group(1)})),
         (r"^(?:mark\s+)?(?:complete|finish|done)\s+goal\s+#?(\d+)|^goal\s+#?(\d+)\s+(?:is\s+)?done", lambda m: _tool("goal.done", {"id": m.group(1) or m.group(2)})),

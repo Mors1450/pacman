@@ -26,7 +26,7 @@ def _playwright():
         from playwright.sync_api import sync_playwright
         return sync_playwright
     except ImportError:
-        raise RuntimeError("playwright isn't installed: pip install --user --break-system-packages playwright && playwright install chromium")
+        raise RuntimeError("the optional Playwright browser component isn't in this Pakman build (Pakman's own Edge window still works)")
 
 
 def has_profile(name: str) -> bool:
