@@ -10,7 +10,6 @@ class VerifySettles(PMCase):
         app = self.make_app()
         add_test_tools(app)
         app.opmissions.backoff_base = 0.01
-        app.opmissions.VERIFY_SETTLE_S = 2.0
         seen = []
 
         def windows():                                     # FAKE app.windows: the folder's window appears late (or never)

@@ -63,7 +63,8 @@ class NotepadSaveAsExplorer(PMCase):
             {"tool": "dialog.file", "args": {"path": self.path}, "depends_on": [4], "idempotent": False,
              "verify": {"kind": "file_contains", "path": self.path, "text": text}},
             {"tool": "app.open_path", "args": {"path": self.dir}, "depends_on": [5], "idempotent": False,
-             "verify": {"kind": "tool", "tool": "app.windows", "expect": os.path.basename(self.dir)}},
+             # Explorer's first window on a cold CI box can take longer than the 5 s default (run 50872171878): allow 15 s
+             "verify": {"kind": "tool", "tool": "app.windows", "expect": os.path.basename(self.dir), "wait": 15}},
         ]
         mid = rt.create("Write a note in Notepad, save it, and show it in Explorer", steps, specialist="windows_operator",
                         paths=[self.dir], interactive=False, start=True)
