@@ -63,6 +63,9 @@ def _photo_request(text: str) -> dict | None:
 
 
 _EDITOR = r"(vs ?code|visual studio code|visual studio|pycharm|intellij|sublime(?: text)?|notepad\+\+|cursor|my editor|file explorer|explorer)"
+# Words that start an action, not an app name: "open notepad AND WRITE hello" is two steps, never an app called "write hello"
+_ACTION = (r"(?:write|type|search|play|go|find|tell|check|make|create|send|close|show|put|move|snap|maximi[sz]e|minimi[sz]e|read|"
+           r"save|copy|paste|press|click|look|turn|set|switch|take|start|run|do)")
 _TEST_TOO = r"(?:,? (?:and |then )*(?:test it|run (?:its|the) tests?|make sure it works))?"
 # "...and email it to my teacher" is a second job, not part of what to build: a build rule must not swallow it into the spec
 # (the emailing would silently never happen). Such requests go to the Director's planner instead.
@@ -71,6 +74,8 @@ _NO_SECOND_JOB = r"(?!.*\b(?:and|then)\s+(?:e-?mail|send|post|upload|deploy|publ
 
 def _service_search(name: str, query: str) -> dict | None:
     """'search amazon for headphones' -> that site's own search; None (later rules) when it isn't a known service."""
+    if re.fullmatch(r"(?:the )?(?:web|internet|net)|online", name.strip()):
+        return None                                   # "search the web for X" keeps its own (research/web) handling
     from ..computer.services import resolve
     svc = resolve(name.strip())
     if svc is None or not getattr(svc, "search", ""):
@@ -262,10 +267,17 @@ _FOREIGN_APPS = {"bloc de notas": "notepad", "bloc-notes": "notepad", "bloc note
 _VERBS = ("open", "close", "play", "turn", "mute", "find", "show", "take", "lock", "start", "launch", "search", "pause")
 
 
+# Ordinary words one letter away from a command word: never "fixed". 'then' -> 'the' turned "open word and then type my essay"
+# into "open word and the type my essay" (= open two apps), and "check the weather then open notepad" lost its 'then'.
+_REAL_WORDS = frozenset("then them they their there these those than that this when with were where your yours into onto from "
+                        "here hers have here just like make made more most much need want what whats will would could should "
+                        "some same take tell told time type wait went".split())
+
+
 def _fix_word(w: str, first: bool = False) -> str:
     """One misspelt command word -> the word it almost certainly is (swapped letters or one slip). Destructive verbs are never produced.
     Three-letter slips ('opn') are only fixed for the first word and only into a command verb, so 'the tie was nice' stays as it is."""
-    if len(w) < 3 or not w.isalpha() or w in _VOCAB:
+    if len(w) < 3 or not w.isalpha() or w in _VOCAB or w in _REAL_WORDS:
         return w
     same = [v for v in _VOCAB if len(v) == len(w) and v[0] == w[0] and sorted(v) == sorted(w)]
     if len(same) == 1:
@@ -344,13 +356,16 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("focus.start", {"minutes": int(m.group(1) or 25), "label": "", "study": "study" in m.group(0)})),
         (r"^(?:what(?:'s| is) )?the (?:derivative|differential) of (.+?)(?: at x ?= ?(-?[\d.]+))?\??$|^(?:differentiate|derive) (.+)$",
          lambda m: _tool("math.derive", {"expression": (m.group(1) or m.group(3)).strip(), **({"at": m.group(2)} if m.group(2) else {})})),
+        (r"^(?:find|show|list)(?: me)? (?:the )?(?:files|documents) (?:i|that i|i've) (?:edited|changed|worked on|saved|modified)(?: (today|yesterday|this week))?$|^show (?:me )?(?:my )?recent files$",
+         lambda m: _tool("files.recent", {"folder": "documents", "days": {"yesterday": 2, "this week": 7}.get(m.group(1) or "", 1)})),
+        (r"^(?:open|show)(?: me)? my (?:latest|last|newest|most recent) screenshot$", lambda m: _tool("files.recent", {"folder": "pictures", "days": 7, "kind": "screenshot"})),
         # Browser basics as keys to the window in front (works in any browser). Before "close X" / "open X" can take them.
         (r"^(?:open|new|start)(?: up)? (?:a )?(?:new )?tab$", lambda m: _tool("app.key", {"combo": "ctrl+t"})),
         (r"^close (?:this|the|current|that) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),
         (r"^(?:refresh|reload)(?: (?:the|this) (?:page|tab|site))?$", lambda m: _tool("app.key", {"combo": "f5"})),
         (r"^zoom (in|out)$", lambda m: _tool("app.key", {"combo": "ctrl+plus" if m.group(1) == "in" else "ctrl+minus"})),
         (r"^reset (?:the )?zoom$", lambda m: _tool("app.key", {"combo": "ctrl+0"})),
-        (r"^search (?:on )?(google|bing|duckduckgo|the web|the internet|online) for (.+)$",
+        (r"^search (?:on )?(google|bing|duckduckgo) for (.+)$",
          lambda m: _tool("browser.google" if m.group(1) == "google" else "browser.search", {"query": m.group(2).strip()})),
         (r"^search (?:on )?([a-z][a-z0-9 .]{1,20}?) for (.+)$", lambda m: _service_search(m.group(1), m.group(2))),
         (r"^(?:show|go to)(?: me)? (?:my |the )?desktop$", lambda m: _tool("window.show_desktop", {})),
@@ -923,7 +938,9 @@ def _intent(text: str) -> dict | None:
         (r"^(?:give me|do|start|show me)\s+(?:a\s+)?(breathing|grounding|calming|sleep)\s+(?:exercise|routine|technique)$", lambda m: _tool("wellbeing.exercise", {"name": "breathing" if m.group(1) == "calming" else m.group(1)})),
         (r"^(?:price history|is it a good price|is (?:the |my )?(.+?) a good (?:price|deal))(?:\s+(?:for|of)\s+(.+))?$", lambda m: _tool("shop.history", {"item": m.group(1) or m.group(2) or ""})),
         (r"^open\s+(?:my\s+)?(downloads|documents|desktop|pictures|music|videos|home)(?:\s+folder)?$", lambda m: _tool("app.open_path", {"path": m.group(1)}, f"Opening {m.group(1)}")),
-        (r"^(?:open|launch|start)\s+(?!.*[./])(.+?)\s*(?:,|\band\b)\s*(.+)$", lambda m: _tool("app.open_many", {"names": m.group(1) + ", " + m.group(2)}, "Opening those")),
+        # "open notepad and write hello" is open + type, not two apps: a part that starts with an action word isn't an app name
+        (rf"^(?:open|launch|start)\s+(?!.*[./])(.+?)\s*(?:,|\band\b)\s*(?!\s*(?:then\s+)?{_ACTION}\b)(.+)$",
+         lambda m: _tool("app.open_many", {"names": m.group(1) + ", " + m.group(2)}, "Opening those")),
         (r"^(maximi[sz]e|minimi[sz]e|restore|full ?screen)(?:\s+(?:this|the|it|window|this window|the window))?$", lambda m: _tool("window.arrange", {"action": m.group(1).replace("maximise", "maximize").replace("minimise", "minimize").replace(" ", "")})),
         (r"^snap\s+(?:this\s+|the\s+)?(?:window\s+)?(?:to\s+)?(?:the\s+)?(left|right|top|bottom|center)(?:\s+(?:side|half))?$", lambda m: _tool("window.arrange", {"action": m.group(1)})),
         (r"^(maximi[sz]e|minimi[sz]e)\s+(?!this\b|the\b|it\b|window\b)([a-z0-9][\w .+-]{1,30})$", lambda m: _tool("window.arrange", {"action": m.group(1).replace("maximise", "maximize").replace("minimise", "minimize"), "title": m.group(2).strip()})),
@@ -1012,7 +1029,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:copy|put)\s+(.+?)\s+(?:to|on|onto)\s+(?:the\s+)?clipboard$", lambda m: _tool("clipboard.set", {"text": m.group(1)})),
         (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)", lambda m: _tool("system.lock", {}, "Locking the screen")),
         # "open the first result / the next link" is about the page, not an app called "first result"
-        (r"^(?:open|launch|start)\s+(?!(?:the\s+)?(?:first|second|third|next|last|top)\s+(?:result|link|one)s?$)(?:the\s+)?(?:app\s+|application\s+)?(.+)$",
+        (rf"^(?:open|launch|start)\s+(?!(?:the\s+)?(?:first|second|third|next|last|top)\s+(?:result|link|one)s?$)(?!.*\b(?:and|then)\s+(?:then\s+)?{_ACTION}\b)(?:the\s+)?(?:app\s+|application\s+)?(.+)$",
          lambda m: _tool("app.open", {"name": m.group(1)}, f"Opening {m.group(1)}")),
         (r"^(?:take\s+a\s+|capture\s+(?:a\s+|the\s+)?)?screenshot", lambda m: _tool("screen.capture", {}, "Capturing the screen")),
         (r"(?:system|pc|computer|machine)\s+(?:status|info|stats|health)|how(?:'s| is) my (?:pc|computer|system|machine)", lambda m: _tool("system.info", {})),

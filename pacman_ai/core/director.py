@@ -92,6 +92,14 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
                 and re.fullmatch(r"(?:and |then )*copy (?:it|that|them)\.?", part.strip(), re.I)):
             # "select all and copy it": 'it' is the selection, not Pakman's last answer (which plain "copy that" means)
             it = {"tool": "app.key", "args": {"combo": "ctrl+c"}}
+        if not it and steps and steps[-1]["tool"] == "app.open":
+            # "open notepad and write hello": short literal text (or anything quoted) is typed into the app just opened.
+            # "write an essay about X" is composing, not typing - left to the model.
+            w = re.fullmatch(r"(?:and |then )*(?:write|type)(?: in| out)? (?:[\"'](.+)[\"']|(?!(?:a|an|the|me|my|some|about)\b)(\S+(?: \S+){0,3}))\.?",
+                             part.strip(), re.I)
+            if w:
+                # bound to that app's window: Pakman focuses it, checks, and stops if another window comes forward
+                it = {"tool": "app.type", "args": {"text": w.group(1) or w.group(2), "window": steps[-1]["args"].get("name", "")}}
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
         it = dict(it, args=dict(it.get("args") or {}))
