@@ -43,6 +43,18 @@ class RetryAndReassign(PMCase):
         self.assertEqual(self.rt._m(new)["origin"], f"retry:{mid}")
         self.assertIn("retried_as", [j["event"] for j in self.rt.journal(mid)])
 
+    def test_agents_page_retry_action_creates_a_new_mission(self):
+        mid = self.mission()
+        self.assertIn(self.rt.wait(mid, 20), ("failed", "partial"))
+        from pacman_ai.winapp.gui import GuiApi
+        api = object.__new__(GuiApi)
+        api.app = self.app
+        result = api.opmissions_action({"action": "retry", "id": mid})
+        self.assertTrue(result["ok"], result["message"])
+        self.assertIsNotNone(result["mission_id"])
+        self.assertEqual(self.rt._m(result["mission_id"])["origin"], f"retry:{mid}")
+        self.assertEqual(self.rt.wait(result["mission_id"], 20), "completed")
+
     def test_retry_with_another_role_is_checked_against_that_roles_tools(self):
         mid = self.mission()
         self.rt.wait(mid, 20)
