@@ -123,7 +123,7 @@ CASES: list[Case] = [
     A("files", "find my resume", ("files.search", "fs.search"), "resume"), A("files", "find the pdf i downloaded yesterday", ("files.latest_download", "files.search", "fs.search")),
     A("files", "pull up my last download", "files.latest_download"), A("files", "make a new folder called taxes on my desktop", "fs.mkdir", "taxes"),
     A("files", "find the largest files on my computer", "disk.usage"), A("files", "how much disk space do i have", ("disk.usage", "system.info")),
-    A("files", "search my files for invoice", ("files.search", "fs.search"), "invoice"), A("files", "organize my downloads folder", ("cleanup.run", "fs.move")),
+    A("files", "search my files for invoice", ("files.search", "fs.search"), "invoice"), A("files", "organize my downloads folder", ("files.organize", "fs.move")),
     # ---- settings
     A("settings", "set volume to 30", "system.volume", "30"), A("settings", "volume 70 percent", "system.volume", "70"),
     A("settings", "mute", "system.volume", "mute"), A("settings", "make the screen brighter", "system.brightness", "up"),
