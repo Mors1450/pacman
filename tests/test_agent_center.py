@@ -40,6 +40,8 @@ class AgentCenter(PMCase):
         app = self.make_app()
         empty = control_center(app)
         self.assertEqual(len(empty["agents"]), 7)
+        self.assertEqual({a["id"]: a["model_steps_per_task"] for a in empty["agents"]}["research_agent"], 12)
+        self.assertEqual({a["id"]: a["model_steps_per_task"] for a in empty["agents"]}["software_engineer"], 16)
         self.assertTrue(all(a["state"] == "idle" for a in empty["agents"]))           # nothing recorded -> nothing pretended
         mid = seed(app)
         d = {a["id"]: a for a in control_center(app)["agents"]}
