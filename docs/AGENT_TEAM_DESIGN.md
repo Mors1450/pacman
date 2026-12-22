@@ -112,6 +112,7 @@ This section is the authoritative status of the agent system. The feature-level 
 - Steps that can change the PC (Software Engineer, Windows Operator, typed tool steps) always run alone. The Memory & Context Agent is not read-only (it proposes memory), so it also runs alone.
 - Every action a delegated sub-task takes is reserved on the mission's scope at the moment it happens (`Scope.parent`), so parallel siblings and the Verification Agent share one action budget and can't exceed it together.
 - A delegated sub-task keeps the specialist the Director assigned. (Until 2026-12-18 the orchestrator also re-picked an "ACTIVE SPECIALIST" from the task wording, so e.g. a Windows Operator step could be told it was the Software Engineer.)
+- Each delegated task's model-turn limit is the lower of the mission limit and the assigned role's own `Specialist.budget.max_steps`; a large mission budget cannot silently raise a specialist's cap. The Agent Control Center shows this per-role limit. Action and wall-clock limits remain shared at mission level.
 - Independent verification (`verify.kind == "agent"`): the Verification Agent never verifies its own step; its "passed" counts only for artifacts it actually read in its verify task, otherwise the step and artifact stay `unverified`.
 - Missions run concurrently up to `missions.max_running`.
 - Each sub-task gets the dependencies' results and their published artifacts (id, name, publisher, size, hash prefix) as structured inputs.
