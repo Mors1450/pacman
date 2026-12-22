@@ -975,6 +975,7 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 - **243.** [EXISTS] P2 — Canonical role manifests with purpose and capability boundaries.
 - **244.** [EXISTS] P2 — Role-specific prompts and tool scopes.
 - **245.** [PARTIAL] P2 — Role-specific budgets and time limits.
+  - Per-role model-turn caps are now enforced for delegated tasks and shown in the Agent Control Center; shared action and runtime caps remain mission-level, so this feature stays PARTIAL.
 - **246.** [EXISTS] P2 — Separate persistent workspace for each specialist.
 - **247.** [EXISTS] P2 — Shared mission workspace with scoped read/write areas.
 - **248.** [PARTIAL] P2 — Shared project notes and artifact handoffs.
