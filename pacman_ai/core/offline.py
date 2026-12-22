@@ -319,6 +319,11 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:show|go to)(?: me)? (?:my |the )?desktop$", lambda m: _tool("window.show_desktop", {})),
+        (r"^(?:show|find|list|what are)(?: me)? (?:my |the )?(?:largest|biggest|huge|big) files(?: (?:in|on) (?!(?:my |the )?(?:computer|pc|laptop|disk|drive)\??$)(?:my |the )?(.+))?$",
+         lambda m: _tool("storage.largest", {"path": _folder_arg(m.group(1)) if m.group(1) else "~"})),
+        (r"^(?:empty|clear) (?:out )?(?:the |my )?(?:recycle bin|trash|bin)$", lambda m: _tool("cleanup.run", {"categories": "trash", "apply": "true"})),
+        (r"^(?:zip|compress)(?: up)? (?:my |the )?(.+?)(?: folder)?$", lambda m: _tool("files.zip", {"path": m.group(1).strip()})),
         # Our earlier conversations (core/convorecall.py) - before "what did ... yesterday" can reach lecture/activity rules
         (r"^what (?:did|have) (?:we|you and i|i and you) (?:talk(?:ed)? about|discuss(?:ed)?|chat(?:ted)? about)(?: (today|yesterday|this week|last week|earlier(?: today)?))?$",
          lambda m: _tool("chat.recall", {"when": m.group(1) or ""})),
@@ -954,7 +959,8 @@ def _intent(text: str) -> dict | None:
         (r"^(?:type|write out)\s+(.+)$", lambda m: _tool("app.type", {"text": m.group(1)})),
         (r"^(?:press|hit)\s+(.+)$", lambda m: _tool("app.key", {"combo": m.group(1).replace(" ", "+").replace("control", "ctrl")})),
         (r"^(?:switch to|focus|go to)\s+(?:the\s+)?(.+?)(?:\s+window)?$", lambda m: _tool("app.focus", {"title": m.group(1)})),
-        (r"^close\s+(?:the\s+)?(.+?)(?:\s+window)?$", lambda m: _tool("app.close", {"title": m.group(1)})),
+        # "close all my windows" is not a window called "all my windows": no fuzzy close on it (the model/you decide what)
+        (r"^close\s+(?:the\s+)?(?!all\b|every|everything\b)(.+?)(?:\s+window)?$", lambda m: _tool("app.close", {"title": m.group(1)})),
         (r"^(?:what(?:'s| is) )?(?:running|using (?:the )?(?:cpu|memory|ram)|top processes)", lambda m: _tool("system.processes", {})),
         (r"^(?:show|list|any)\s+(?:the\s+)?(?:security\s+)?alerts$|^alerts$", lambda m: _tool("security.alerts", {})),
         (r"^(?:ack|acknowledge|clear|dismiss)\s+(?:all\s+)?(?:the\s+)?alerts$", lambda m: _tool("security.ack", {})),

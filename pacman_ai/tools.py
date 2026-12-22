@@ -172,6 +172,18 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         name = socket.gethostname()
         return (f"Your PC ({name}) is {ip} on your local network." if ip else f"Your PC ({name}) has no network route right now.") + \
             " (That's the local address; your public internet address is your router's.)"
+    from .computer import zipper as _zipper
+
+    def _zip_target(path) -> str:
+        p = str(path or "").strip()
+        return str(Path.home() / desk.FOLDERS[p.lower()]) if p.lower() in desk.FOLDERS else p
+
+    def _zip_risk(a):
+        src = _zip_target(a.get("path", ""))
+        r = g.path_risk(str(Path(src).expanduser().parent), write=True)        # the zip is WRITTEN next to it
+        return max(1, r[0], g.path_risk(src, write=False)[0]), "creates a zip of " + short(src, 60)
+    T("files.zip", "Zip a folder or file into a NEW .zip next to it (never overwrites; up to 2 GB)", {"path": "folder or file (or downloads/documents/desktop...)"},
+      lambda path: _zipper.zip_path(_zip_target(path)), _zip_risk)
     T("net.ip", "This PC's local IP address on the network (no command, nothing sent)", {}, _local_ip, 0)
     T("net.diagnose", "Why is the internet not working / slow? Checks Wi-Fi, router, DNS and internet and says the cause and fix (changes nothing)",
       {}, lambda: __import__("pacman_ai.winapp.netdiag", fromlist=["report"]).report(), 0)
