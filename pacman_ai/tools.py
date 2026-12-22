@@ -1597,7 +1597,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             opened = "\nOpened the top sources in your browser."
         return f"{body[:1500]}\n\n{r}{opened}"
 
-    T("browser.google", "Open a Google search for a query in your real browser", {"query": "what to search"}, lambda query: _google(query), 1)
+    T("browser.google", "Open a Google search for a query in your real browser for the USER to look at (returns no text - to read or "
+      "summarise results use research.run or browser.search)", {"query": "what to search"}, lambda query: _google(query), 1)
     T("browser.pullup", "Pull up the best web page for something in your browser ('pull up e-bikes under 2000'); count opens more tabs (max 5)", {"query": "what to pull up", "count?": "default 1"},
       lambda query, count=1: _pullup(query, count), 1, untrusted=True)
     T("research.notes", "Research a topic on the web and save cited notes you can reopen later (optionally open the sources)",

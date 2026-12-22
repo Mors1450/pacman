@@ -268,6 +268,9 @@ def asks_for_change(request: str) -> bool:
     return bool(CHANGE_WORDS.search(text))
 
 
+_WANTS_DIGEST = re.compile(r"(?i)\b(?:summari[sz]e|summary|sum (?:it|them) up|compare|tl;?dr|key points|what (?:it|they) says?)\b")
+_SHOW_ONLY = {"browser.google", "browser.pullup", "browser.open", "browser.go", "browser.new_tab", "service.go", "image.pullup"}
+
 _GENERIC = set("that this with from then tell about what which them your user task have make sure please into their there would "
                "could should also some more most like just only each step steps result results then when need want".split())
 
@@ -455,6 +458,13 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
             continue
         steps.append({"tool": tool_name, "args": dict(args), "specialist": sp.id,
                       "depends_on": deps, "expect": str(s.get("expect") or "")[:200]})
+    if not problems and request and _WANTS_DIGEST.search(request):
+        # measured (qwen2.5 3B AND 7B, CI run 50944547259): "search the web for X and summarise them" planned as browser.google,
+        # which only OPENS a page in the user's browser - Pakman gets no text back, so there is nothing to summarise.
+        readers = [s for s in steps if s.get("kind") == "delegate" or s.get("tool") not in _SHOW_ONLY]
+        if steps and not readers:
+            problems.append(f"{', '.join(sorted({s['tool'] for s in steps}))} only shows a page in the browser and returns no text to "
+                            "summarise - use research.run (or browser.search) so the result can be read and summarised")
     if not problems and request and not asks_for_change(request):
         changing = [s["tool"] for s in steps if s.get("tool") and _changes(registry, s["tool"], s.get("args"))]
         if changing:                                           # nobody asked for a change: never ship one (blueprint 189)
