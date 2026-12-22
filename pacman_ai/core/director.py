@@ -450,11 +450,14 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
             args = {params[0]: next(iter(args.values()))}      # a one-argument tool: the model's single value under another name
         missing = [key for key in tool.required() if key not in args]
         unknown = [key for key in args if key not in params]
+        # The repair round needs the ALLOWED names: qwen2.5:7b (run 50957681167) repeated research.notes' 'open_sources' on
+        # research.run three times when told only that it was unknown.
+        accepts = f" ({tool_name} accepts only: {', '.join(params) or 'no arguments'})"
         if missing:
-            problems.append(f"step {i}: '{tool_name}' is missing arguments: {', '.join(missing)}")
+            problems.append(f"step {i}: '{tool_name}' is missing arguments: {', '.join(missing)}{accepts}")
             continue
         if unknown:
-            problems.append(f"step {i}: '{tool_name}' has unknown arguments: {', '.join(unknown)}")
+            problems.append(f"step {i}: '{tool_name}' has unknown arguments: {', '.join(unknown)}{accepts}")
             continue
         steps.append({"tool": tool_name, "args": dict(args), "specialist": sp.id,
                       "depends_on": deps, "expect": str(s.get("expect") or "")[:200]})
