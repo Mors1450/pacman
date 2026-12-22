@@ -106,3 +106,23 @@ class OpenThenWrite(PMCase):
     def test_the_typo_fixer_leaves_real_words(self):
         self.assertEqual(offline.normalize("open word and then type my essay"), "open word and then type my essay")
         self.assertEqual(offline.normalize("opne notepad"), "open notepad")
+
+
+class EveryToolHasAnOwner(PMCase):
+    """Compound requests using these fell back to a model because the tool had no owning agent (measured: 287 of 405 parser
+    tools had none). Sensitive tools stay with no agent at all."""
+
+    def test_common_compound_requests_plan_without_a_model(self):
+        app = self.make_app()
+        for q, want in (("organize my downloads folder and then show me my largest files", ["files.organize", "storage.largest"]),
+                        ("what's the weather and what's on my calendar tomorrow", ["weather.get", "calendar.upcoming"]),
+                        ("mute and start a pomodoro", ["system.volume", "focus.start"]),
+                        ("what did we talk about yesterday and what are my tasks", ["chat.recall", "goal.list"])):
+            steps = director.parser_plan(q, offline.intent, app.registry)
+            self.assertEqual([s["tool"] for s in steps or []], want, q)
+
+    def test_sensitive_tools_belong_to_no_agent(self):
+        from pacman_ai.core.specialists import GLOBAL_DENY
+        for t in ("voice.listen", "memory.forget_last", "estop.trigger", "note.add", "message.send", "evolve.approve", "admin.service"):
+            self.assertIsNone(director.role_for_tool(t), t)
+        self.assertIn("voice.listen", GLOBAL_DENY)
