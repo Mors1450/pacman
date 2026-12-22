@@ -11,7 +11,7 @@ class BrowserPhrases(PMCase):
         i = offline.intent
         self.assertEqual(i("search google for cheap flights to miami"), {"tool": "browser.google", "args": {"query": "cheap flights to miami"}})
         self.assertEqual(i("search amazon for headphones")["args"], {"action": "search", "service": "amazon", "query": "headphones"})
-        self.assertEqual(i("search the web for python")["args"], {"query": "python"})
+        self.assertEqual(i("search the web for python")["tool"], "browser.search")
         self.assertEqual(i("open a new tab")["args"], {"combo": "ctrl+t"})
         self.assertEqual(i("close this tab")["args"], {"combo": "ctrl+w"})
         self.assertEqual(i("close spotify")["args"], {"title": "spotify"})

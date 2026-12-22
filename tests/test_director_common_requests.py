@@ -83,3 +83,21 @@ class CommonRequests(PMCase):
         self.assertIn("invoice.pdf", out)
         self.assertNotIn("old.zip", out)
         self.assertIn("invoice.pdf", pdfs)
+
+
+class OpenThenWrite(PMCase):
+    """'open notepad and write hello' was app.open_many('notepad, write hello'); 'then' was 'fixed' to 'the' by the typo fixer."""
+
+    def test_open_then_type_short_text_into_that_window(self):
+        app = self.make_app()
+        plan = lambda q: director.parser_plan(q, offline.intent, app.registry)   # noqa: E731
+        self.assertEqual([(s["tool"], s["args"]) for s in plan("open notepad and write hello")],
+                         [("app.open", {"name": "notepad"}), ("app.type", {"text": "hello", "window": "notepad"})])
+        self.assertEqual(plan("open notepad and write 'Dear Sam, see you at 5'")[1]["args"]["text"], "Dear Sam, see you at 5")
+        self.assertIsNone(plan("open word and write an essay about dogs"))           # composing is the model's job
+        self.assertIsNone(offline.intent("open notepad and write hello"))            # never two "apps"
+        self.assertEqual(offline.intent("open chrome and spotify")["tool"], "app.open_many")
+
+    def test_the_typo_fixer_leaves_real_words(self):
+        self.assertEqual(offline.normalize("open word and then type my essay"), "open word and then type my essay")
+        self.assertEqual(offline.normalize("opne notepad"), "open notepad")
