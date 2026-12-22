@@ -181,7 +181,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("files.organize", "Organize a folder (default Downloads): sort loose files into Documents/Images/Videos/Music/Archives/Installers/Code "
       "subfolders. PREVIEW by default; apply=true moves them (asks first, never deletes or overwrites, undoable)",
       {"folder?": "downloads | desktop | documents | pictures | a folder path", "apply?": "true to really move the files"}, _organize_run,
-      lambda a: (3, "moves many files into subfolders (undoable)") if _truthy(a.get("apply")) else (0, "preview only"))
+      # the Guardian's path rules apply to the folder too: a protected folder (Windows, Program Files...) stays refused
+      lambda a: (max(3, g.path_risk(_zip_target(a.get("folder") or "downloads"), write=True)[0]), "moves many files into subfolders (undoable)")
+      if _truthy(a.get("apply")) else (g.path_risk(_zip_target(a.get("folder") or "downloads"), write=False)[0], "preview only"))
     T("files.organize_undo", "Undo the last folder organize (moves the files back)", {}, lambda: _organize.undo(), 2)
     from .computer import zipper as _zipper
 
