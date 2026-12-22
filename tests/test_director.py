@@ -273,6 +273,18 @@ class RecordedModelFailures(PMCase):
         self.assertEqual(problem, "")
         self.assertEqual([(s.get("kind", "tool"), s.get("tool")) for s in steps][1], ("tool", "news.headlines"))
 
+    def test_opening_a_search_page_cannot_be_summarised(self):
+        # qwen2.5 3B and 7B (run 50944547259): browser.google alone for "...and summarise them"
+        steps, problem = self.plan("Search the web for the latest Python release notes and summarise them",
+                                   [{"role": "windows_operator", "tool": "browser.google", "args": {"query": "python release notes"}}])
+        self.assertIsNone(steps)
+        self.assertIn("returns no text to summarise", problem)
+        steps, problem = self.plan("Search the web for the latest Python release notes and summarise them",
+                                   [{"role": "research_agent", "tool": "research.run", "args": {"topic": "latest Python release notes"}}])
+        self.assertEqual(problem, "")
+        steps, problem = self.plan("open google", [{"role": "windows_operator", "tool": "browser.google", "args": {"query": "news"}}])
+        self.assertEqual(problem, "")                                            # no summary asked: opening is fine
+
     def test_a_delegation_about_the_request_is_kept(self):
         steps, problem = self.plan("Search the web for the latest Python release notes and summarise them", [
             {"role": "research_agent", "task": "Summarize the latest Python release notes from the web"}])
