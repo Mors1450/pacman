@@ -59,10 +59,18 @@ def open_many(names: str, aliases: Aliases | None = None) -> str:
     return "\n".join(out)
 
 
+def folder_path(key: str) -> Path:
+    """A folder keyword's real location: Windows' known folder (may be in OneDrive), or home for 'home'."""
+    from ..paths import KNOWN_FOLDERS, known_folder
+    key = str(key).strip().lower()
+    return known_folder(key) if key in KNOWN_FOLDERS else Path.home() / FOLDERS[key]
+
+
 def open_path(path: str) -> str:
     """Open a file or folder with the default app. Folder keywords: downloads, documents, desktop, pictures, music, videos, home."""
     key = path.strip().lower().rstrip("/")
-    p = Path.home() / FOLDERS[key] if key in FOLDERS else Path(os.path.expanduser(path))
+    from ..paths import user_path
+    p = folder_path(key) if key in FOLDERS else user_path(path)
     if not p.exists():
         raise FileNotFoundError(f"{p} doesn't exist")
     from ..winapp import desktop_win

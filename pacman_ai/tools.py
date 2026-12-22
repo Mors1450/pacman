@@ -176,7 +176,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _zip_target(path) -> str:
         p = str(path or "").strip()
-        return str(Path.home() / desk.FOLDERS[p.lower()]) if p.lower() in desk.FOLDERS else p
+        return str(desk.folder_path(p)) if p.lower() in desk.FOLDERS else p
 
     def _zip_risk(a):
         src = _zip_target(a.get("path", ""))
@@ -1737,7 +1737,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         """Newest files in one of your folders ('the file I downloaded yesterday'). Read-only; names, sizes and times only."""
         from .computer.desk import FOLDERS
         key = str(folder or "downloads").strip().lower().rstrip("s") + "s" if str(folder or "").lower().rstrip("s") + "s" in FOLDERS else str(folder or "downloads").lower()
-        base = Path.home() / FOLDERS.get(key, FOLDERS.get(str(folder).lower(), "Downloads"))
+        from .computer.desk import folder_path
+        base = folder_path(key if key in FOLDERS else (str(folder).lower() if str(folder).lower() in FOLDERS else "downloads"))
         if not base.is_dir():
             return f"I can't find your {key} folder ({base})."
         days = max(0.05, min(float(_num(days, 1, float)), 365.0))

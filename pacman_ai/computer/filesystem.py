@@ -14,7 +14,8 @@ from ..util import human_bytes
 
 
 def resolve(path: str) -> Path:
-    return Path(os.path.expanduser(str(path))).resolve()
+    from ..paths import user_path                  # "~/Desktop" = the Desktop Windows really shows (it may be in OneDrive)
+    return user_path(path).resolve()
 
 
 class FileSystem:

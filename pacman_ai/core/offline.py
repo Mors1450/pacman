@@ -320,6 +320,13 @@ def _intent(text: str) -> dict | None:
         return mi
     rules = [
         (r"^(?:show|go to)(?: me)? (?:my |the )?desktop$", lambda m: _tool("window.show_desktop", {})),
+        # your own to-dos are your goals (the Tasks page is Pakman's running jobs)
+        (r"^(?:what are|show|list)(?: me)? my (?:tasks|to-?dos?)(?: list)?\??$|^what(?:'s| is) (?:on )?my to-?do(?: list)?\??$",
+         lambda m: _tool("goal.list", {"status": "active"})),
+        (r"^what(?:'s| is) on my (?:calendar|schedule|agenda) tomorrow\??$|^what (?:do i have|have i got)(?: on)? tomorrow\??$",
+         lambda m: _tool("calendar.upcoming", {"days": 2})),
+        (r"^(?:make|create)(?: me)? (?:a )?(?:new )?folder (?:called|named) [\"']?([\w .'-]{1,60}?)[\"']?(?: (?:on|in) (?:my |the )?(desktop|documents|downloads|pictures|music|videos))?$",
+         lambda m: _tool("fs.mkdir", {"path": "~/" + (m.group(2) or "desktop").capitalize() + "/" + m.group(1).strip()})),
         (r"^(?:show|find|list|what are)(?: me)? (?:my |the )?(?:largest|biggest|huge|big) files(?: (?:in|on) (?!(?:my |the )?(?:computer|pc|laptop|disk|drive)\??$)(?:my |the )?(.+))?$",
          lambda m: _tool("storage.largest", {"path": _folder_arg(m.group(1)) if m.group(1) else "~"})),
         (r"^(?:empty|clear) (?:out )?(?:the |my )?(?:recycle bin|trash|bin)$", lambda m: _tool("cleanup.run", {"categories": "trash", "apply": "true"})),
