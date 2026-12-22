@@ -56,3 +56,13 @@ class Organize(PMCase):
         t = app.registry.get("files.organize")
         self.assertEqual(t.risk({})[0], 0)
         self.assertGreaterEqual(t.risk({"apply": "true"})[0], 3)          # moving many files asks first
+
+
+class OrganizeGuardian(PMCase):
+    def test_protected_folders_are_refused(self):
+        app = self.make_app()
+        t = app.registry.get("files.organize")
+        protected = "C:\\Windows\\System32" if __import__("os").name == "nt" else "/etc"
+        guardian = app.guardian.path_risk(protected, write=True)[0]
+        self.assertGreaterEqual(t.risk({"folder": protected, "apply": "true"})[0], max(3, guardian))   # never below the Guardian's rule
+        self.assertGreaterEqual(t.risk({"folder": protected})[0], app.guardian.path_risk(protected, write=False)[0])
