@@ -1,0 +1,82 @@
+"""Contextual memory (owner priority): recall our earlier conversations, 'forget that', 'remember this', personal facts.
+Measured before: 'what did we talk about yesterday' went to lecture notes; 'remember this' saved the word 'this';
+'forget that' / 'pick up where we left off' / "what's my name" weren't understood; "what's my ip" ran the Linux 'hostname -I'.
+Real transcript file, memory store, registry and parser."""
+import json
+import time
+from datetime import datetime, timedelta
+
+from base import PMCase
+from pacman_ai import paths
+from pacman_ai.core import convorecall, offline
+
+
+class Recall(PMCase):
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+        now = datetime.now().replace(hour=15, minute=0, second=0, microsecond=0)
+        self.now = now.timestamp()
+        y = (now - timedelta(days=1)).timestamp()
+        convs = [
+            {"id": "c1", "title": "Budget", "messages": [
+                {"who": "you", "text": "help me plan the budget for the school trip", "ts": y},
+                {"who": "pacman", "text": "Sure - train tickets are about 40 each.", "ts": y + 60}]},
+            {"id": "c2", "title": "Today", "messages": [
+                {"who": "you", "text": "open notepad", "ts": self.now - 3600},
+                {"who": "pacman", "text": "Opened Notepad.", "ts": self.now - 3590}]}]
+        (paths.home() / "conversations.json").write_text(json.dumps({"active": "c2", "convs": convs}), encoding="utf-8")
+
+    def test_yesterday_today_and_by_words(self):
+        y = convorecall.recall(when="yesterday", now=self.now)
+        self.assertIn("school trip", y)
+        self.assertNotIn("notepad", y)
+        self.assertIn("open notepad", convorecall.recall(when="today", who="you", now=self.now))
+        self.assertNotIn("Opened Notepad", convorecall.recall(when="today", who="you", now=self.now))
+        self.assertIn("train tickets", convorecall.recall("budget trip", now=self.now))
+        self.assertIn("don't find anything", convorecall.recall("spaceship", now=self.now))
+
+    def test_pick_up_where_we_left_off(self):
+        out = convorecall.last_session(now=self.now)
+        self.assertIn("Today", out)
+        self.assertIn("Opened Notepad", out)
+
+    def test_a_damaged_transcript_is_not_fatal(self):
+        (paths.home() / "conversations.json").write_text("{not json", encoding="utf-8")
+        self.assertIn("don't find anything", convorecall.recall(now=self.now))
+
+    def test_phrases_route_to_the_right_tools(self):
+        self.assertEqual(offline.intent("what did we talk about yesterday"), {"tool": "chat.recall", "args": {"when": "yesterday"}})
+        self.assertEqual(offline.intent("what did I ask you to do earlier")["args"]["who"], "you")
+        self.assertEqual(offline.intent("pick up where we left off")["tool"], "chat.last_session")
+        self.assertEqual(offline.intent("forget that")["tool"], "memory.forget_last")
+        self.assertEqual(offline.intent("what's my name"), {"tool": "memory.search", "args": {"query": "my name"}})
+        self.assertEqual(offline.intent("what's my battery")["tool"], "system.info")         # specific rules still win
+        for q in ("what's my homework", "what's my disk space", "what is my gpu", "what's my wifi password"):
+            self.assertNotEqual((offline.intent(q) or {}).get("tool"), "memory.search", q)    # not personal facts: not stolen
+        self.assertEqual(offline.intent("what's my dog's name")["tool"], "memory.search")
+        self.assertEqual(offline.intent("what's my ip")["tool"], "net.ip")
+        self.assertIn("Your PC", self.app.registry.get("net.ip").fn())
+
+
+class RememberAndForget(PMCase):
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+        self.add = self.app.registry.get("memory.add").fn
+        self.forget_last = self.app.registry.get("memory.forget_last").fn
+
+    def test_remember_this_asks_what(self):
+        self.assertIn("What should I remember", self.add("this"))
+        self.assertEqual(self.app.memory.recent(5), [])
+        self.assertIn("remembered", self.add("my locker code is on the fridge"))
+
+    def test_forget_that_removes_only_a_memory_saved_just_now(self):
+        self.add("my bus leaves at 8")
+        out = self.forget_last()
+        self.assertIn("my bus leaves at 8", out)
+        self.assertEqual(self.app.memory.recent(5), [])
+        mid = self.app.memory.add("old fact")
+        self.app.db.run("UPDATE memories SET ts=? WHERE id=?", (time.time() - 3600, mid))
+        self.assertIn("haven't saved anything", self.forget_last())
+        self.assertEqual(len(self.app.memory.recent(5)), 1)                                  # an older memory is never guessed
