@@ -237,3 +237,5 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
   - "Recent runs" shows every stored run with the requests that started failing or passing since the previous run of the same model or the offline rules.
   - Fixed a page bug: model results weren't shown until the offline benchmark had run once.
   - Evidence: Unit tests with a scripted local model and a fake paid model (a paid model is never called without allow_paid_calls and the per-run tick); Browser test with real Chromium: tick, compare, history. Results are routing decisions only, synthetic and labelled so.
+
+- **v4.2.x (mission recovery controls, 2026-12-21)**: the Agents page now exposes a user-triggered **Retry unfinished steps** action for failed or partial missions. It creates a linked retry mission through the existing runtime; completed steps remain untouched, dependencies already satisfied are not repeated, and uncertain outcomes still block retry until the user resolves them. Added API and runtime regression coverage in `tests/test_retry_reassign.py`. Evidence: code and regression test added; Windows CI for this head is pending.
