@@ -418,15 +418,18 @@ class RestartDuringHandoff(_Base):
 
 class SpecialistModelBudgets(_Base):
     def test_each_delegate_uses_its_own_role_model_turn_ceiling(self):
-        from types import SimpleNamespace
-
+        self.model({
+            "software_engineer": [{"final": "code inspection completed"}],
+            "research_agent": [{"final": "documentation research completed"}],
+        })
         observed = []
+        real_run = self.app.orchestrator.run
 
-        def fake_run(prompt, **kwargs):
+        def capture_budget(*args, **kwargs):
             observed.append(kwargs.get("max_steps"))
-            return SimpleNamespace(ok=True, answer="sub-task completed")
+            return real_run(*args, **kwargs)
 
-        self.app.orchestrator.run = fake_run
+        self.app.orchestrator.run = capture_budget
         rt = self.app.opmissions
         mid = rt.create(
             "Run two specialists with role-specific model budgets",
