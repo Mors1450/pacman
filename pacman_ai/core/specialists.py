@@ -28,7 +28,8 @@ from urllib.parse import urlparse
 # secrets, personal memory writes and quitting. The user can still do all of these directly.
 GLOBAL_DENY = ("mission.*", "plan.*", "autopilot.*", "bg.start", "agent.*", "op.*", "protocol.run", "schedule.add", "trigger.add",
                "self.*", "evolve.*", "selftrain.*", "plugin.*", "skillpack.install", "vault.*", "memory.add", "memory.forget",
-               "memory.correct", "pacman.quit", "estop.*", "mode.set", "alias.set")
+               "memory.correct", "pacman.quit", "estop.*", "mode.set", "alias.set",
+               "memory.forget_last", "voice.listen", "learning.approve", "learning.rollback", "skills.rollback", "admin.*")
 
 PATH_KEYS = ("path", "src", "dst", "folder", "root", "file", "cwd", "filename",
              "file_path", "directory", "dir", "working_dir", "working_directory",
@@ -93,7 +94,9 @@ _SCOPES = {
         "change anything. " + _COMMON_RULES,
         ("browser.search", "browser.fetch", "browser.google", "browser.read_all", "research.run", "research.notes", "verify.sources",
          "news.headlines", "weather.get", "kb.search", "memory.search", "fs.read", "fs.list", "fs.search", "doc.read", "tools.find",
-         "apps.find", "apps.installed", "image.find", "artifact.*", "review.*"),
+         "apps.find", "apps.installed", "image.find", "calendar.today", "calendar.upcoming", "sports.score", "price.get",
+         "shop.compare", "shop.list", "math.calc", "math.convert", "math.derive", "math.solve", "math.stats", "math.system",
+         "lecture.ask", "track.package", "artifact.*", "review.*"),
         Budget(12, 25, 900.0)),
     "windows_operator": (
         "SPECIALIST: WINDOWS OPERATOR. Observe first (which window is in front, what the controls are), then do one action at a "
@@ -101,13 +104,20 @@ _SCOPES = {
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
         ("app.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.copy", "fs.move", "fs.mkdir", "system.info", "system.settings", "system.volume",
-         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.*", "files.recent", "files.zip", "files.organize", "files.organize_undo", "artifact.*", "review.*"),
+         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.*", "files.recent", "files.zip", "files.organize", "files.organize_undo", "files.latest_download",
+         "audio.devices", "audio.set_default", "audio.test_tone", "bluetooth.devices", "display.list", "display.modes", "focus.start",
+         "focus.stop", "focus.status", "layout.list", "layout.restore", "layout.save", "printer.list", "printer.jobs", "scanner.list",
+         "system.dnd", "system.screen_off", "startup.list", "storage.drives", "storage.largest", "storage.duplicates",
+         "storage.recycle_bin", "maps.open", "image.pullup", "clipboard.copy_last", "voice.pace", "voice.quiet", "voice.read_last", "artifact.*", "review.*"),
         Budget(20, 40, 1200.0)),
     "intelligence_analyst": (
         "SPECIALIST: INTELLIGENCE ANALYST. Diagnose the PC from logs, health numbers, processes, disks and security status. Say how "
         "sure you are and what evidence each conclusion rests on. You only read: propose changes, never make them. " + _COMMON_RULES,
         ("system.info", "system.processes", "system.cleanup_report", "disk.usage", "health.*", "hardware.check", "diag.*", "status.overview",
          "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "net.ip", "system.updates", "system.processes",
+         "activity.now", "activity.summary", "activity.timeline", "activity.search", "activity.status", "net.diagnose", "security.check",
+         "security.scan", "system.checkup", "system.services", "system.events", "service.status", "speed.report", "bluetooth.diagnose",
+         "storage.drives", "startup.list", "mistakes.report", "focus.stats", "status.report",
          "audit.tail", "backup.list", "tools.find", "artifact.*", "review.*"),
         Budget(14, 30, 1200.0)),
     "verification_agent": (
@@ -122,7 +132,8 @@ _SCOPES = {
         "knowledge base) and summarise it with where each item came from. Propose memory updates in your answer; never write memory. "
         + _COMMON_RULES,
         ("memory.search", "memory.about_me", "memory.related", "kb.search", "note.search", "note.show", "note.list", "tools.find",
-         "chat.recall", "chat.last_session", "artifact.*", "review.*"),
+         "chat.recall", "chat.last_session", "goal.list", "reminder.list", "history.recent", "history.search", "person.birthdays",
+         "school.homework", "school.grades", "mail.unread", "mail.read", "artifact.*", "review.*"),
         Budget(8, 15, 300.0)),
 }
 
