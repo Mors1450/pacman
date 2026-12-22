@@ -273,6 +273,13 @@ class RecordedModelFailures(PMCase):
         self.assertEqual(problem, "")
         self.assertEqual([(s.get("kind", "tool"), s.get("tool")) for s in steps][1], ("tool", "news.headlines"))
 
+    def test_the_repair_message_lists_the_allowed_arguments(self):
+        # qwen2.5:7b (run 50957681167): research.run with research.notes' open_sources, repeated after a bare "unknown" message
+        steps, problem = self.plan("Search the web for the latest Python release notes and summarise them",
+                                   [{"role": "research_agent", "tool": "research.run", "args": {"topic": "python", "open_sources": True}}])
+        self.assertIsNone(steps)
+        self.assertIn("research.run accepts only: topic, depth", problem)
+
     def test_opening_a_search_page_cannot_be_summarised(self):
         # qwen2.5 3B and 7B (run 50944547259): browser.google alone for "...and summarise them"
         steps, problem = self.plan("Search the web for the latest Python release notes and summarise them",
