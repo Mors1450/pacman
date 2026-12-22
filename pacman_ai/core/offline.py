@@ -319,6 +319,16 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # Our earlier conversations (core/convorecall.py) - before "what did ... yesterday" can reach lecture/activity rules
+        (r"^what (?:did|have) (?:we|you and i|i and you) (?:talk(?:ed)? about|discuss(?:ed)?|chat(?:ted)? about)(?: (today|yesterday|this week|last week|earlier(?: today)?))?$",
+         lambda m: _tool("chat.recall", {"when": m.group(1) or ""})),
+        (r"^what did (?:we|i) (?:say|talk about|discuss) about (.+?)(?: (today|yesterday|this week|last week|earlier))?$",
+         lambda m: _tool("chat.recall", {"query": m.group(1), "when": m.group(2) or ""})),
+        (r"^what did i (?:ask|tell) you(?: to do)?(?: (today|yesterday|this week|earlier(?: today)?))?$",
+         lambda m: _tool("chat.recall", {"when": m.group(1) or "today", "who": "you"})),
+        (r"^(?:let'?s )?(?:pick up|carry on|continue) (?:where we left off|from (?:where we|last time)|our (?:last )?conversation)$",
+         lambda m: _tool("chat.last_session", {})),
+        (r"^(?:forget|delete|scratch) (?:that|it|what i just said)(?: memory)?$", lambda m: _tool("memory.forget_last", {})),
         # Your own projects by name (computer/projects.py: Projects page folders + the usual Windows code folders). "my"/"the" is
         # required so "open project settings" stays an app; the editor phrase becomes the app to open it in.
         (rf"^(?:open|launch|start)(?: up)? {_EDITOR},? (?:and |then |and then )?(?:open |load )(?:up )?(?:my |the )([\w .'-]+?) (?:project|repo|repository)(?: folder)?(?: in it)?$",
@@ -948,7 +958,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:what(?:'s| is) )?(?:running|using (?:the )?(?:cpu|memory|ram)|top processes)", lambda m: _tool("system.processes", {})),
         (r"^(?:show|list|any)\s+(?:the\s+)?(?:security\s+)?alerts$|^alerts$", lambda m: _tool("security.alerts", {})),
         (r"^(?:ack|acknowledge|clear|dismiss)\s+(?:all\s+)?(?:the\s+)?alerts$", lambda m: _tool("security.ack", {})),
-        (r"^(?:what(?:'s| is) my |show my )?(?:ip(?: address)?|network address)$", lambda m: _tool("terminal.run", {"command": "hostname -I"})),
+        (r"^(?:what(?:'s| is) my |show my )?(?:ip(?: address)?|network address)$", lambda m: _tool("net.ip", {})),       # was "hostname -I" (a Linux command)
         (r"^(?:list|show|what are)\s+(?:my\s+)?reminders$|^reminders$", lambda m: _tool("reminder.list", {})),
         (r"^(?:cancel|delete)\s+reminder\s+#?(\d+)", lambda m: _tool("reminder.cancel", {"id": m.group(1)})),
         (r"^(?:mark\s+)?(?:complete|finish|done)\s+goal\s+#?(\d+)|^goal\s+#?(\d+)\s+(?:is\s+)?done", lambda m: _tool("goal.done", {"id": m.group(1) or m.group(2)})),
@@ -988,6 +998,12 @@ def _intent(text: str) -> dict | None:
         (r"^(?:verify|check)\s+audit", lambda m: _tool("audit.verify", {})),
         (r"^(?:strategy|stats)\s*(?:report)?$", lambda m: _tool("strategy.report", {})),
         (r"^(?:mistakes?|what went wrong)", lambda m: _tool("mistakes.report", {})),
+        # Last resort, after every specific "what's my battery/ip/..." rule above: a personal fact -> search what I remember
+        # Only PERSONAL facts: "what's my homework / disk space / gpu" must keep reaching their own tools or the model.
+        (r"^what(?:'s| is| was) my (name|birthday|age|(?:home )?address|favou?rite [a-z ]{2,20}|school|job|blood type|shoe size|"
+         r"locker (?:code|number|combination)|(?:wife|husband|partner|girlfriend|boyfriend|mom|mum|dad|mother|father|sister|brother|"
+         r"son|daughter|dog|cat|pet|teacher|boss|best friend)(?:'s (?:name|birthday|number))?)\??$",
+         lambda m: _tool("memory.search", {"query": "my " + m.group(1)})),
     ]
     try:
         from .style import parse_request as _style_req

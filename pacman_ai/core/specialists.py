@@ -107,7 +107,7 @@ _SCOPES = {
         "SPECIALIST: INTELLIGENCE ANALYST. Diagnose the PC from logs, health numbers, processes, disks and security status. Say how "
         "sure you are and what evidence each conclusion rests on. You only read: propose changes, never make them. " + _COMMON_RULES,
         ("system.info", "system.processes", "system.cleanup_report", "disk.usage", "health.*", "hardware.check", "diag.*", "status.overview",
-         "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "system.updates", "system.processes",
+         "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "net.ip", "system.updates", "system.processes",
          "audit.tail", "backup.list", "tools.find", "artifact.*", "review.*"),
         Budget(14, 30, 1200.0)),
     "verification_agent": (
@@ -122,7 +122,7 @@ _SCOPES = {
         "knowledge base) and summarise it with where each item came from. Propose memory updates in your answer; never write memory. "
         + _COMMON_RULES,
         ("memory.search", "memory.about_me", "memory.related", "kb.search", "note.search", "note.show", "note.list", "tools.find",
-         "artifact.*", "review.*"),
+         "chat.recall", "chat.last_session", "artifact.*", "review.*"),
         Budget(8, 15, 300.0)),
 }
 

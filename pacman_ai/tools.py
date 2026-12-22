@@ -123,7 +123,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     # ============================================================ CORE: memory, knowledge, goals
     T("memory.add", "Remember a fact/preference for later (near-duplicates merge; 'actually...' corrections replace the old fact)",
       {"text": "what to remember", "kind?": "fact|preference|lesson", "expires_days?": "forget it after this many days (e.g. a one-off plan)"},
-      lambda text, kind="fact", expires_days="": f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None))})",
+      lambda text, kind="fact", expires_days="": (
+          "What should I remember? Say it with the thing itself, e.g. 'remember that my locker code is on the fridge'."
+          if re.fullmatch(r"(?:this|that|it|these|those|this one|that one)\W*", str(text).strip().lower()) else
+          f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None))})"),
       lambda a: (4, "that looks like a password or key - credentials go in the Vault (Settings > Vault), never in ordinary memory")
       if _CREDENTIAL.search(str(a.get("text", ""))) else (1, "remember a fact"))
     T("memory.correct", "Replace a wrong memory with the right one (keeps the history)", {"id": "memory number", "text": "the corrected fact"},
@@ -155,6 +158,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"url": "domain or address, e.g. mybusiness.com"}, lambda url: __import__("pacman_ai.dev.sitecheck", fromlist=["check"]).check(url), 1)
     T("bluetooth.diagnose", "Why isn't Bluetooth working: adapter on/off/disabled, its service, devices with driver problems (read-only)", {},
       lambda: __import__("pacman_ai.winapp.btdiag", fromlist=["report"]).report(), 0, untrusted=True)
+    def _local_ip():
+        # The address Windows would use to reach the internet: a UDP "connect" picks the route and sends NO packet.
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+        except OSError:
+            ip = ""
+        finally:
+            s.close()
+        name = socket.gethostname()
+        return (f"Your PC ({name}) is {ip} on your local network." if ip else f"Your PC ({name}) has no network route right now.") + \
+            " (That's the local address; your public internet address is your router's.)"
+    T("net.ip", "This PC's local IP address on the network (no command, nothing sent)", {}, _local_ip, 0)
     T("net.diagnose", "Why is the internet not working / slow? Checks Wi-Fi, router, DNS and internet and says the cause and fix (changes nothing)",
       {}, lambda: __import__("pacman_ai.winapp.netdiag", fromlist=["report"]).report(), 0)
     T("startup.list", "What starts when you sign in to Windows (on/off, where it comes from)", {},
@@ -166,6 +184,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("memory.export", "Save everything Pakman remembers about you to a JSON file in Downloads (secrets redacted)", {},
       lambda: (lambda r: f"Saved {r[1]} memories to {r[0]}")(app.memory.export()), 1)
     T("memory.forget", "Delete a memory by id", {"id": "memory id"}, lambda id: "forgotten" if app.memory.forget(int(id)) else "no such memory", 2)
+
+    def _forget_last():
+        # "forget that" right after "remember ...": only a memory saved in the last 15 minutes, never an older one by guess
+        rows = app.db.query("SELECT id, text FROM memories WHERE ts > ? ORDER BY ts DESC LIMIT 1", (time.time() - 900,))
+        if not rows:
+            return "I haven't saved anything in the last 15 minutes. Say which memory to forget (they're on the Memory page)."
+        app.memory.forget(int(rows[0]["id"]))
+        return f"Forgotten: {rows[0]['text'][:160]}"
+    T("memory.forget_last", "Forget the memory saved in the last 15 minutes ('forget that' right after 'remember ...')", {}, _forget_last, 2)
+    from .core import convorecall as _recall
+    T("chat.recall", "Find what we said in earlier conversations: by words and/or time (today, yesterday, this week, last week, N days)",
+      {"query?": "words to find", "when?": "today | yesterday | this week | last week | 3 days", "who?": "you = only what the user said"},
+      lambda query="", when="", who="": _recall.recall(query, when, who), 0, untrusted=True)
+    T("chat.last_session", "Where we left off: the end of our last conversation (before the last 30 minutes)", {},
+      lambda: _recall.last_session(), 0, untrusted=True)
     T("kb.ingest", "Add a file or folder of notes/docs to the knowledge base",
       {"path": "file or directory"}, lambda path: "indexed " + json.dumps(app.kb.ingest(path)),
       lambda a: (max(1, g.path_risk(a.get("path", "."), False)[0]), "index files into the knowledge base"))
