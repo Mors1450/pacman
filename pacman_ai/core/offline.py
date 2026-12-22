@@ -359,6 +359,11 @@ def _intent(text: str) -> dict | None:
         (r"^(?:find|show|list)(?: me)? (?:the )?(?:files|documents) (?:i|that i|i've) (?:edited|changed|worked on|saved|modified)(?: (today|yesterday|this week))?$|^show (?:me )?(?:my )?recent files$",
          lambda m: _tool("files.recent", {"folder": "documents", "days": {"yesterday": 2, "this week": 7}.get(m.group(1) or "", 1)})),
         (r"^(?:open|show)(?: me)? my (?:latest|last|newest|most recent) screenshot$", lambda m: _tool("files.recent", {"folder": "pictures", "days": 7, "kind": "screenshot"})),
+        (r"^(?:read|show|check)(?: me)? (?:my )?(?:unread|new|latest) (?:e-?mails?|mail)$", lambda m: _tool("mail.unread", {})),
+        (r"^(?:what|which|show|list)(?: are)? (?:my )?reminders(?: do i have)?\??$|^what reminders do i have\??$", lambda m: _tool("reminder.list", {})),
+        (r"^what(?:'s| is) my next (?:meeting|event|appointment|class)\??$|^when(?:'s| is) my next (?:meeting|event|appointment)\??$",
+         lambda m: _tool("calendar.upcoming", {"days": 7})),
+        (r"^(?:set|make) (?:an? )?alarm (?:for|at) (.+)$", lambda m: _tool("reminder.add", {"when": "at " + m.group(1).strip(), "text": "Alarm"})),
         # Browser basics as keys to the window in front (works in any browser). Before "close X" / "open X" can take them.
         (r"^(?:open|new|start)(?: up)? (?:a )?(?:new )?tab$", lambda m: _tool("app.key", {"combo": "ctrl+t"})),
         (r"^close (?:this|the|current|that) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),
@@ -782,6 +787,9 @@ def _intent(text: str) -> dict | None:
         (r"^(?:autopilot|background jobs?)(?: status)?$|^what(?:'s| is) (?:autopilot|the (?:background )?job|the autopilot) (?:doing|up to)$", lambda m: _tool("autopilot.status", {})),
         (r"^(?:show|list|what(?:'s| are| is)) (?:my |the )?(?:checkpoints?|(?:actions? )?(?:waiting|pending)(?: for (?:my )?(?:approval|ok))?|pending (?:approvals?|actions?))$|^what(?:'s| is) waiting for (?:my )?(?:approval|ok)$", lambda m: _tool("autopilot.checkpoints", {})),
         (r"^(?:cancel|stop) (?:the )?autopilot(?: job)?$", lambda m: _tool("autopilot.cancel", {})),
+        # "message sam ON WHATSAPP saying hi": the app is how to send, not part of the message (it used to send "on whatsapp saying hi")
+        (r"^(?:send\s+(?:an?\s+)?(?:text|sms|email|e-mail|whatsapp|message)\s+to|(?:text|sms|whatsapp|email|message|dm))\s+((?:my\s+)?(?!my\b|me\b|the\b)[\w'.-]+)\s+on\s+(whatsapp|telegram|signal|sms|text|email)\b\s*(?:saying|that|to say|:)?\s*(.+)$",
+         lambda m: _tool("message.send", {"to": m.group(1), "text": m.group(3).strip(), "via": {"text": "sms"}.get(m.group(2), m.group(2))})),
         (r"^(?:send\s+(?:an?\s+)?(?:text|sms|email|e-mail|whatsapp|message)\s+to|(?:text|sms|whatsapp|email|message|dm))\s+((?:my\s+)?(?!my\b|me\b|the\b)[\w'.-]+)\s+(?:saying|that|to say|:)?\s*(.+)$",
          lambda m: _tool("message.send", {"to": m.group(1), "text": m.group(2).strip(), **({"via": _text_via(m.group(0).split(m.group(1))[0])} if _text_via(m.group(0).split(m.group(1))[0]) else {})})),
         (r"^(?:what am i (?:doing|working on)(?: right now)?|what window am i (?:in|on)|what(?:'s| is) (?:in )?front of me)$", lambda m: _tool("activity.now", {})),
