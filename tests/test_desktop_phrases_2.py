@@ -95,3 +95,14 @@ class KnownFolders(PMCase):
         self.addCleanup(lambda: target.is_dir() and target.rmdir())
         out = app.registry.get("fs.mkdir").fn(path=offline.intent(f"make a new folder called {name} on my desktop")["args"]["path"])
         self.assertTrue(target.is_dir(), out)
+
+
+class SystemPhrases(PMCase):
+    def test_routes(self):
+        i = offline.intent
+        self.assertEqual(i("run a virus scan")["tool"], "security.scan_files")       # was terminal.run "a virus scan"
+        self.assertEqual(i("run notepad")["tool"], "terminal.run")                    # explicit run commands are unchanged
+        self.assertEqual(i("turn the volume to 30")["args"], {"action": "set", "level": "30"})
+        self.assertEqual(i("what programs start with windows")["tool"], "startup.list")
+        self.assertEqual(i("what's my graphics card")["tool"], "hardware.check")
+        self.assertEqual(i("what speakers am i using")["tool"], "audio.devices")
