@@ -80,3 +80,24 @@ class RememberAndForget(PMCase):
         self.app.db.run("UPDATE memories SET ts=? WHERE id=?", (time.time() - 3600, mid))
         self.assertIn("haven't saved anything", self.forget_last())
         self.assertEqual(len(self.app.memory.recent(5)), 1)                                  # an older memory is never guessed
+
+
+class Listening(PMCase):
+    """'start listening' used to launch an app called 'listening'. The microphone goes ON only from the user's own words."""
+
+    def test_routes(self):
+        self.assertEqual(offline.intent("start listening"), {"tool": "voice.listen", "args": {"on": "true"}})
+        self.assertEqual(offline.intent("stop listening")["args"], {"on": "false"})
+        self.assertEqual(offline.intent("mute yourself"), {"tool": "voice.quiet", "args": {"on": "true"}})
+
+    def test_a_model_cannot_turn_the_microphone_on(self):
+        from pacman_ai.core import orchestrator
+        app = self.make_app()
+        started = []
+        app.start_voice = lambda: started.append(1) or "listening"           # recorder: no real microphone in tests
+        orchestrator._set_turn("what's the weather", "user")
+        self.assertIn("only turn the microphone on when you ask", app.registry.get("voice.listen").fn(on="true"))
+        self.assertEqual(started, [])
+        orchestrator._set_turn("start listening", "user")
+        self.assertEqual(app.registry.get("voice.listen").fn(on="true"), "listening")
+        self.assertEqual(started, [1])
