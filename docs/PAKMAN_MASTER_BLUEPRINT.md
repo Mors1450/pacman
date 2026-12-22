@@ -214,7 +214,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 |
 | 11 | [Model providers, routing and performance](#11-model-providers-routing-and-performance) | 303-324 | 2 | 20 | 0 | 0 | 0 |
 | 12 | [Productivity, calendar, email and communication](#12-productivity-calendar-email-and-communication) | 325-346 | 0 | 18 | 2 | 0 | 2 |
-| 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 13 | 3 | 0 | 0 |
+| 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 14 | 2 | 0 | 0 |
 | 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 11 | 3 | 0 | 1 |
 | 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 |
 | 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 12 | 12 | 0 | 3 |
@@ -808,8 +808,10 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 - **168.** [PARTIAL] P0 — Independent mission scheduler with safe shutdown behavior.
 - **173.** [PARTIAL] P1 — Mission pause/resume/cancel from UI and voice.
 - **176.** [PARTIAL] P1 — Detect stuck tasks and request user input when blocked.
+  > 2026-12-21: a step that needs the user's choice (which project / display / contact, "did you mean...") waits as *needs your answer* instead of failing; a short reply or an Agents-page button answers it and the changed target re-enters the Guardian (`actions.needs_choice`, `missionrt.answer`; tests `test_mission_questions.py`, real-browser test). Stuck-step detection beyond timeouts is still missing.
 - **177.** [PARTIAL] P1 — Mission timeline with tool actions, decisions, approvals, and evidence.
 - **184.** [PARTIAL] P0 — Recovery after PC reboot, app crash, network loss, and model outage.
+  > 2026-12-21: network / AI-provider outages no longer fail a mission: a step whose request never got through waits as *waiting for service* and is retried by itself (30 s -> 5 min backoff, gives up after 30 min); timeouts are not retried (the service may have acted); Emergency Stop cancels waiting missions (`test_mission_outage.py`). Unproven on the user's PC.
 - **186.** [PARTIAL] P1 — User-visible notification when a mission needs approval or finishes.
 - **190.** [EXISTS] P0 — Explicit stop switch that prevents new work and cancels active operations where supported.
 
@@ -1256,7 +1258,7 @@ Features 325-346 (22). Status: PARTIAL 18, PLANNED 2, SAFETY GATE 2.
 
 ### 13. Files, documents and knowledge work
 
-Features 347-365 (19). Status: EXISTS 3, PARTIAL 13, PLANNED 3.
+Features 347-365 (19). Status: EXISTS 3, PARTIAL 14, PLANNED 2.
 
 #### 13.1 Reading, OCR, writing, comparing and extracting
 
@@ -1277,11 +1279,12 @@ Features 347-365 (19). Status: EXISTS 3, PARTIAL 13, PLANNED 3.
 #### 13.2 Spreadsheets/presentations, organising rules and batch processing
 
 - **350.** [PLANNED] P3 — Create and edit spreadsheets, presentations, and PDFs with verified formatting.
-- **353.** [PLANNED] P3 — Organize files by user-approved rules.
+- **353.** [PARTIAL] P3 — Organize files by user-approved rules.
+  > `files.organize` (computer/organize.py): sort a folder by file type with preview, approval, verified moves and undo (`test_organize.py`). User-defined rules are not built yet.
 - **362.** [PLANNED] P3 — Batch processing with progress and cancellation.
 
-> **Sources:** none  
-> **Tests:** none  
+> **Sources:** `pacman_ai/computer/organize.py` (353)  
+> **Tests:** `tests/test_organize.py` (353)  
 > **Evidence:** None.  
 > **Limitations:** Not implemented.
 

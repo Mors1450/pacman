@@ -43,6 +43,16 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- 2026-12-21 (evening) Recovery, memory and everyday control:
+  - Missions wait out network/AI outages and carry on by themselves (Emergency Stop now also cancels blocked missions).
+  - "Which one?" errors from displays, scanners and contacts become mission questions.
+  - Earlier conversations can be recalled ("what did we talk about yesterday", "pick up where we left off"); "forget that"; "remember this" asks what to remember.
+  - Folders can be organized by type with preview, approval and undo.
+  - Windows known folders (OneDrive-moved Desktop/Documents) are used everywhere.
+  - About 75 everyday tools got an owning agent, so compound requests plan without a model.
+  - About 60 misrouted phrases fixed. Among them: "run a virus scan" (went to the terminal), "start listening" (launched an app), "close all my windows", "open notepad and write hello", the typo fixer turning "then" into "the", and "message sam on whatsapp saying hi".
+  - Linux leftovers removed: `hostname -I`, `ss`/`apt` security checks and `pip --break-system-packages` hints.
+  - CI-Windows: full suite 2,389 OK (run 50944547259); end-to-end Director 8/8 with 0 model calls.
 - 2026-12-21 Agent budget enforcement: delegated specialists now receive the lower of the mission's model-turn allowance and their own role cap (for example, Research 12 and Software Engineer 16). The Agent Control Center exposes each role's model-turn ceiling. Action and wall-clock limits remain shared at mission level. Regression tests cover the runtime cap and dashboard data; Windows CI pending.
 - 2026-12-21 Mission scheduler configuration: `MissionGraph` now rejects boolean, floating-point and string concurrency limits instead of coercing them to a different worker count. Added direct-construction regression cases; Windows CI pending.
 - 2026-12-21 Mission checkpoint integrity: `MissionGraph.from_snapshot()` now refuses malformed dependency/evidence/warning/input collections, invalid counters, confidence values and concurrency settings instead of coercing or silently dropping checkpoint state. Running tasks still restore as interrupted, and legacy `retry_safe` values still never grant retry permission unless exactly `true`. Added regression tests. Evidence: implementation + tests committed; Windows CI pending.
