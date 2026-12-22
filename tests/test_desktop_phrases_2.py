@@ -106,3 +106,31 @@ class SystemPhrases(PMCase):
         self.assertEqual(i("what programs start with windows")["tool"], "startup.list")
         self.assertEqual(i("what's my graphics card")["tool"], "hardware.check")
         self.assertEqual(i("what speakers am i using")["tool"], "audio.devices")
+
+
+class SchoolPhrases(PMCase):
+    def test_routes_and_exact_polynomial_derivatives(self):
+        from pacman_ai.computer import mathlab
+        i = offline.intent
+        self.assertEqual(i("start a pomodoro")["tool"], "focus.start")              # was app.open "a pomodoro"
+        self.assertEqual(i("start a focus session for 50 minutes")["args"]["minutes"], 50)
+        self.assertEqual(i("what's the derivative of x^2"), {"tool": "math.derive", "args": {"expression": "x^2"}})
+        self.assertEqual(mathlab._poly_derivative("x^2"), "2x")
+        self.assertEqual(mathlab._poly_derivative("3x^3 + 2x - 5"), "9x^2 + 2")
+        self.assertEqual(mathlab._poly_derivative("-x^2+x"), "-2x + 1")
+        self.assertIsNone(mathlab._poly_derivative("sin(x)"))
+        self.assertNotIn("pip", mathlab.derive("sin(x)"))                            # no Linux install advice
+
+
+class NoLinuxAdvice(PMCase):
+    def test_product_code_gives_no_linux_install_commands(self):
+        import pathlib
+        import re
+        root = pathlib.Path(__file__).resolve().parent.parent / "pacman_ai"
+        bad = []
+        for f in root.rglob("*.py"):
+            text = f.read_text(encoding="utf-8", errors="replace")
+            for n, line in enumerate(text.splitlines(), 1):
+                if re.search(r"break-system-packages|sudo apt|apt list --upgradable|\"ss\", \"-ltn|hostname -I", line):
+                    bad.append(f"{f.relative_to(root)}:{n}")
+        self.assertEqual(bad, [])

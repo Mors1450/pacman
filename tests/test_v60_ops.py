@@ -380,13 +380,25 @@ key = "sk-ant-abcdefghijklmnopqrstuvwxyz"
                 return super().get(k, d)
         out = H.check_settings(C({"phone.allow_high": True, "phone.enabled": True, "phone.chat_ids": []}))
         self.assertEqual(sorted(f["severity"] for f in out), ["low", "medium"])
-        ss = type("R", (), {"stdout": "LISTEN 0 5 127.0.0.1:8765 0.0.0.0:* users:((\"python3\",pid=1))\nLISTEN 0 5 0.0.0.0:9999 0.0.0.0:* users:((\"python3\",pid=2))\nLISTEN 0 5 0.0.0.0:22 0.0.0.0:* users:((\"sshd\",pid=3))"})
-        found = H.check_ports(lambda a: ss)
-        self.assertEqual([f["port"] for f in found], ["0.0.0.0:9999"])
+        # real Windows output formats: netstat -ano -p TCP, tasklist /FO CSV /NH
+        netstat = ("\nActive Connections\n\n  Proto  Local Address          Foreign Address        State           PID\n"
+                   "  TCP    127.0.0.1:8765         0.0.0.0:0              LISTENING       1\n"
+                   "  TCP    0.0.0.0:9999           0.0.0.0:0              LISTENING       2\n"
+                   "  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       3\n"
+                   "  TCP    [::]:9998              [::]:0                 LISTENING       4\n")
+        tasks = '"Pakman.exe","1","Console","1","90,000 K"\n"python.exe","2","Console","1","30,000 K"\n"svchost.exe","3","Services","0","9,000 K"\n"pythonw.exe","4","Console","1","20,000 K"\n'
+        found = H.check_ports(lambda a: type("R", (), {"stdout": netstat if a[0] == "netstat" else tasks}))
+        self.assertEqual([f["port"] for f in found], ["0.0.0.0:9999", "[::]:9998"])
 
     def test_updates_check(self):
-        r = type("R", (), {"stdout": "Listing...\n" + "\n".join(f"pkg{i}/stable 1.{i} amd64 [upgradable from: 1.0]" for i in range(30))})
-        self.assertEqual(H.check_updates(lambda a: r)[0]["severity"], "medium")
+        import datetime as dt
+        now = dt.datetime(2026, 12, 21).timestamp()
+        d = {"wu_mode": "Manual", "paused_until": "", "reboot": True, "last_hotfix": "2026-09-01",
+             "history": [{"title": "KB1", "date": "2026-09-01", "result": 2}, {"title": "KB2", "date": "2026-12-01", "result": 4}]}
+        found = {f["message"]: f["severity"] for f in H.check_updates(lambda: d, now)}
+        self.assertEqual(sorted(found.values()), ["low", "medium", "medium"])        # restart pending, 111 days old, 1 failed
+        self.assertEqual(H.check_updates(lambda: {"wu_mode": "Disabled"}, now)[0]["severity"], "high")
+        self.assertEqual(H.check_updates(lambda: {}, now), [])                         # no answer from Windows: no guess
 
     def test_full_pass_never_raises_and_sorts(self):
         app = self.make_app()
