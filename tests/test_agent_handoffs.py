@@ -445,3 +445,16 @@ class SpecialistModelBudgets(_Base):
 
         self.assertEqual(rt.wait(mid, 20), "completed", rt.status_text(mid))
         self.assertEqual(observed, [16, 12])
+        self.assertEqual(observed, [16, 12])
+
+        # The mission ceiling still wins when it is lower than the specialist's own allowance.
+        smaller = rt.create(
+            "Keep the mission ceiling below the engineer role ceiling",
+            [{"kind": "delegate", "task": "inspect a small code change", "specialist": "software_engineer"}],
+            specialist="research_agent",
+            budget={"max_steps": 8, "max_actions": 20, "max_runtime_s": 600},
+            interactive=False,
+            start=True,
+        )
+        self.assertEqual(rt.wait(smaller, 20), "completed", rt.status_text(smaller))
+        self.assertEqual(observed, [16, 12, 8])
