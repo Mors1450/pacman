@@ -61,8 +61,16 @@ def run(app, say=print, hardware: bool = True) -> list[dict]:
     add("audit trail", audit)
 
     def home_perms():
+        # Windows: POSIX mode bits mean nothing there. The folder lives under %LOCALAPPDATA% / the user profile, whose ACL
+        # already limits it to this user, SYSTEM and Administrators. Report where it is rather than give Linux advice.
+        if os.name == "nt":
+            p = str(paths.home())
+            prof = os.environ.get("USERPROFILE", "")
+            inside = bool(prof) and os.path.normcase(p).startswith(os.path.normcase(prof))
+            return (OK, f"inside your user profile ({p})", "") if inside else (
+                WARN, f"outside your user profile ({p})", "keep Pakman's data under your user profile so other accounts can't read it")
         mode = paths.home().stat().st_mode & 0o777
-        return (OK, oct(mode), "") if mode & 0o077 == 0 else (WARN, f"{oct(mode)} (others can read your Pakman folder)", f"chmod 700 {paths.home()}")
+        return (OK, oct(mode), "") if mode & 0o077 == 0 else (WARN, f"{oct(mode)} (others can read your Pakman folder)", "make the Pakman folder private to your account")
     add("private data folder", home_perms)
 
     def space():

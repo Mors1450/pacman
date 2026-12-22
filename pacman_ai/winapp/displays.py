@@ -302,7 +302,8 @@ def resolve(displays: list[dict], name: str) -> dict:
             return others[0]
         if not others:
             raise RuntimeError("there is only one display")
-        raise RuntimeError("which one? " + "; ".join(describe(d) for d in others))
+        from ..core.actions import needs_choice              # a mission asks you which display instead of failing
+        raise needs_choice(RuntimeError, "Which display?", "display", [str(d["number"]) for d in others], [describe(d) for d in others])
     if n in ("left", "leftmost"):
         return displays[0]
     if n in ("right", "rightmost"):
@@ -316,7 +317,9 @@ def resolve(displays: list[dict], name: str) -> dict:
     if len(hits) == 1:
         return hits[0]
     if len(hits) > 1:
-        raise RuntimeError(f"more than one display matches '{name}': " + "; ".join(describe(d) for d in hits))
+        from ..core.actions import needs_choice
+        raise needs_choice(RuntimeError, f"More than one display matches '{name}'. Which one?", "display",
+                           [str(d["number"]) for d in hits], [describe(d) for d in hits])
     raise RuntimeError(f"no display matches '{name}'. Displays: " + "; ".join(describe(d) for d in displays))
 
 

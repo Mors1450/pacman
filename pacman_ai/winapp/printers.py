@@ -233,7 +233,8 @@ class Printers:
         if not hits:
             raise RuntimeError(f"no scanner matches '{scanner}'. Scanners: " + "; ".join(s["name"] for s in ss))
         if len(hits) > 1:
-            raise RuntimeError("which scanner? " + "; ".join(s["name"] for s in hits))
+            from ..core.actions import needs_choice
+            raise needs_choice(RuntimeError, "Which scanner?", "scanner", [s["name"] for s in hits])
         out_dir = Path(folder).expanduser() if folder else Path.home() / "Pictures" / "Scans"
         out_dir.mkdir(parents=True, exist_ok=True)
         base = str(out_dir / time.strftime("Scan %Y-%m-%d %H%M%S"))
