@@ -77,11 +77,16 @@ class CommonRequests(PMCase):
             self.assertTrue(k.SetFileTime(h, ctypes.byref(t), None, None))
             k.CloseHandle(h)
         from unittest import mock
-        with mock.patch("pathlib.Path.home", return_value=__import__("pathlib").Path(home)):
+        from pacman_ai import paths
+        # Downloads comes from Windows itself (SHGetKnownFolderPath) - point the known-folder cache at the test folder
+        with mock.patch("pathlib.Path.home", return_value=__import__("pathlib").Path(home)), \
+                mock.patch.dict(paths._KNOWN_CACHE, {"downloads": os.path.join(home, "Downloads")}):
+            open(os.path.join(home, "Downloads", "desktop.ini"), "w").write("[.ShellClassInfo]")   # Windows' hidden folder file
             out = self.app.registry.call("files.recent", {"days": 2}).output
             pdfs = self.app.registry.call("files.recent", {"days": 2, "kind": "pdf"}).output
         self.assertIn("invoice.pdf", out)
         self.assertNotIn("old.zip", out)
+        self.assertNotIn("desktop.ini", out)                                    # CI-Windows run 50937324362 listed it as newest
         self.assertIn("invoice.pdf", pdfs)
 
 
