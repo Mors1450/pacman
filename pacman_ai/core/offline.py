@@ -400,6 +400,9 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("media.control", {"action": "next" if m.group(1) == "next" else "previous"})),
         (r"^(?:put on|play)(?: some)? music (?:while i (?:work|study)|for (?:work|working|studying|focus|concentrating))$",
          lambda m: _tool("service.go", {"action": "play", "query": "focus music"})),
+        (r"^(?:turn on|enable|switch on|start|go into|activate) (?:the )?privacy mode$|^privacy mode on$|^stop (?:watching|recording) (?:my screen|me)$",
+         lambda m: _tool("privacy.mode", {"on": "true"})),
+        (r"^(?:turn off|disable|switch off|leave|exit|stop) (?:the )?privacy mode$|^privacy mode off$", lambda m: _tool("privacy.mode", {"on": "false"})),
         # Security questions -> the existing read-only checks ("show me the audit log" used to search the WEB)
         (r"^(?:check|is) (?:my |the )?(?:windows )?(?:firewall|defender|antivirus|uac)(?: on| enabled| working| running)?\??$|"
          r"^is (?:windows )?defender (?:on|enabled|running|working)\??$", lambda m: _tool("security.scan", {})),

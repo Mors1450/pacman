@@ -2,6 +2,7 @@
 logged to the audit trail, timed for the strategy optimizer and fed to the mistake analyzer."""
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 import threading
@@ -108,6 +109,22 @@ def windows_words(text: str) -> str:
 def explicitly_asked(tool: str, request: str) -> bool:
     rx = EXPLICIT_ONLY.get(tool)
     return True if rx is None else bool(rx.search(request or ""))
+
+
+PRIVACY_BLOCKED = ("screen.capture", "screen.read", "screen.observe", "screen.context", "screen.record", "screen.agent", "screen.where",
+                   "vision.*", "eyes.get", "eyes.explain", "eyes.lookup", "eyes.codes", "camera.look", "camera.snap", "clipboard.get",
+                   "browser.snap", "autonomy.observe", "error.screen", "dev.fix_screen", "lecture.start", "ui.observe", "ocr.*")
+
+
+def privacy_blocked(name: str) -> bool:
+    return any(fnmatch.fnmatchcase(name, p) for p in PRIVACY_BLOCKED)
+
+
+def privacy_on(cfg) -> bool:
+    try:
+        return bool(cfg and cfg.get("privacy.mode", False))
+    except Exception:  # noqa: BLE001 - unreadable config: privacy mode stays as it was (off)
+        return False
 
 
 class ToolRegistry:
@@ -244,6 +261,11 @@ class ToolRegistry:
                 return ToolResult(False, msg, denied=True, level=decision.level)
         if self.guardian.estopped:
             return ToolResult(False, "EMERGENCY STOP is active", denied=True, level=decision.level)
+        if privacy_blocked(name) and privacy_on(getattr(self.guardian, "cfg", None)):
+            # blueprint B: one switch that turns off screen / microphone / camera / clipboard capture, for every caller
+            self.audit.log("tool_blocked_privacy", tool=name, source=ctx.source)
+            return ToolResult(False, "Privacy mode is on: screen, microphone, camera and clipboard capture are off. "
+                                     "Say 'turn off privacy mode' to allow it again.", denied=True, level=decision.level)
 
         self.audit.log("tool_call", tool=name, args=clean, level=decision.level, source=ctx.source, task=ctx.task_id, **dev)
         if self.bus:

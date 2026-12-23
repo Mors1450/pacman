@@ -316,6 +316,8 @@ class GuiApi:
     # ------------------------------------------------------------------ http hooks
     def get(self, path: str, q: dict):
         if path == "/api/app/screen.png":
+            if self.app.cfg.get("privacy.mode", False):          # privacy mode: no screen capture, here either
+                return 403, json.dumps({"error": "Privacy mode is on - screen capture is off."}).encode(), "application/json"
             temp_path = ""
             try:
                 fd, temp_path = tempfile.mkstemp(suffix=".png")

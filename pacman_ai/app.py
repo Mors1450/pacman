@@ -730,6 +730,8 @@ class PacMan:
             self.audit.log("voice_fallback", reason=str(ev.get("reason", ""))[:160])
 
     def start_voice(self) -> str:
+        if self.cfg.get("privacy.mode", False):              # privacy mode: the microphone stays off (blueprint B)
+            return "Privacy mode is on, so the microphone stays off. Say or type 'turn off privacy mode' first."
         from .interface.voice import Voice
         if self.voice is None:
             self.voice = Voice(self.cfg, self._on_voice_text, self.bus, self.notifier)

@@ -1956,6 +1956,28 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         if "listen" not in user_turn().lower():
             return "I only turn the microphone on when you ask me to yourself (say or type 'start listening', or press the mic button)."
         return app.start_voice()
+    def _privacy(on=True):
+        on = str(on).lower() not in ("false", "0", "no", "off")
+        if on:                                                       # turning privacy ON is always allowed, and immediate
+            app.cfg.set("privacy.mode", True)
+            v = getattr(app, "voice", None)
+            if v is not None:
+                v.stop()
+            app.audit.log("privacy_mode", on=True)
+            if app.bus:
+                app.bus.publish("privacy_mode", on=True)
+            return ("Privacy mode is ON: no screenshots, screen reading, camera, microphone or clipboard reading - for every "
+                    "agent and mission. Say 'turn off privacy mode' to undo.")
+        from .core.orchestrator import user_turn                     # OFF only from the user's own words: a model can't
+        if "privacy" not in user_turn().lower():
+            return "I only turn privacy mode off when you ask me to yourself (say or type 'turn off privacy mode')."
+        app.cfg.set("privacy.mode", False)
+        app.audit.log("privacy_mode", on=False)
+        if app.bus:
+            app.bus.publish("privacy_mode", on=False)
+        return "Privacy mode is off. Screen, camera and clipboard tools work again (the microphone stays off until you turn it on)."
+    T("privacy.mode", "Privacy mode: block ALL screen, microphone, camera and clipboard capture (on), or allow it again (off - only "
+      "when the user asks)", {"on?": "true = privacy on, false = off"}, _privacy, 1)
     T("voice.listen", "Microphone on (only when the user asks) or off", {"on?": "true = start listening, false = stop listening"}, _listen, 1)
     from .computer import extras
     def _scenes():
