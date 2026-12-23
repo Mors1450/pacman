@@ -273,6 +273,25 @@ class RecordedModelFailures(PMCase):
         self.assertEqual(problem, "")
         self.assertEqual([(s.get("kind", "tool"), s.get("tool")) for s in steps][1], ("tool", "news.headlines"))
 
+    def test_a_copied_signature_is_not_a_tool_name(self):
+        # qwen2.5:3b (run 50963405352): "browser.google(query)" and a task "note.list(count?)"
+        steps, problem = self.plan("What's using the most memory right now?",
+                                   [{"role": "intelligence_analyst", "tool": "system.processes()"}])
+        self.assertEqual(problem, "")
+        steps, problem = self.plan("Find out what's using my disk space", [{"role": "intelligence_analyst", "tool": "disk.usage(path?)"}])
+        self.assertEqual((problem, steps[0]["args"]), ("", {}))                        # names only: no values invented
+        steps, problem = self.plan("Open notepad", [{"role": "windows_operator", "tool": "app.open(notepad)"}])
+        self.assertEqual(steps[0]["args"], {"name": "notepad"})                        # not an argument name: an unquoted value
+        steps, problem = self.plan("Search the web for python news", [{"role": "research_agent", "tool": "research.run(topic)"}])
+        self.assertIn("missing arguments: topic", problem)                             # reported with what it accepts
+        self.assertIn("accepts only", problem)
+
+    def test_research_notes_is_hidden_behind_research_run(self):
+        app = self.make_app()
+        brief = director.roles_brief(app.registry, request="research the latest python release notes")
+        self.assertIn("research.run", brief)
+        self.assertNotIn("research.notes", brief)
+
     def test_the_repair_message_lists_the_allowed_arguments(self):
         # qwen2.5:7b (run 50957681167): research.run with research.notes' open_sources, repeated after a bare "unknown" message
         steps, problem = self.plan("Search the web for the latest Python release notes and summarise them",
