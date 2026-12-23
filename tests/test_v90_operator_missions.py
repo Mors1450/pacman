@@ -96,14 +96,16 @@ class ParallelMissionCheckpoints(PMCase):
         app = self.make_app()
         from pacman_ai.core.missions import Missions
         app.missions = Missions(app.db, app.background, app.router, app.bus, app.notifier, RetryPolicy(max_attempts=2, base_s=0.01))
-        self.script(app, [{"final": "good"}, {"final": "flaky recovered"}])
-        orig, seen = app.background.orch.run, []
+        # the parts run in PARALLEL, so the fake model answers by which part asks, not in call order (an order-based script
+        # raced on CI-Windows run 51422581811: the flaky part's retry got "good")
+        from pacman_ai.core.orchestrator import RunResult
+        seen = []
 
         def run(prompt, **k):
             seen.append(prompt)
             if "flaky" in prompt and sum("flaky" in p for p in seen) == 1:
                 raise RuntimeError("connection timed out")
-            return orig(prompt, **k)
+            return RunResult("flaky recovered" if "flaky" in prompt else "good")
         app.background.orch.run = run
         r = app.missions.start("look things up", ["good part", "flaky part"], read_only=True)
         time.sleep(0.3)
