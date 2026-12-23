@@ -80,3 +80,25 @@ class ProjectExplain(ProjectReview):
     def test_routes_explain(self):
         self.assertEqual(offline.intent("learn how this project works and help me improve it"), {"tool": "project.explain", "args": {"name": ""}})
         self.assertEqual(offline.intent("explain how my website project works")["args"], {"name": "website"})
+
+
+class FixAndTest(ProjectReview):
+    """'Fix the errors in my code' (vision list). The code agent is a recorder here (it needs a model); lookup, risk and routing are real."""
+
+    def test_fix_asks_first_and_reaches_the_right_folder(self):
+        app = self.make_app()
+        calls = []
+        app.code_agent.run = lambda spec, path, *a: calls.append(path) or "tests PASSED"     # recorder
+        with mock.patch("pathlib.Path.home", return_value=self.uhome):
+            t = app.registry.get("project.fix")
+            self.assertGreaterEqual(t.risk({"name": "messy app"})[0], 3)                 # changes your code: asks first
+            self.assertEqual(t.fn("messy app"), "tests PASSED")
+            with self.assertRaises(LookupError):                                        # "my code" with 2 projects: which one?
+                t.fn("")
+        self.assertEqual(calls, [str(self.bad.resolve())])
+
+    def test_routes_fix_and_test(self):
+        self.assertEqual(offline.intent("fix the errors in my code"), {"tool": "project.fix", "args": {"name": ""}})
+        self.assertEqual(offline.intent("fix the bugs in my website project")["args"], {"name": "website"})
+        self.assertEqual(offline.intent("run the tests for my budget project"), {"tool": "project.test", "args": {"name": "budget"}})
+        self.assertEqual(offline.intent("run notepad")["tool"], "terminal.run")
