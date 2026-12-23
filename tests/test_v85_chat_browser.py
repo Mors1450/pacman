@@ -606,3 +606,47 @@ class MissionQuestionOnAgentsPage(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+class PrivacyButtonInRealBrowser(ChatInRealBrowser):
+    """The Privacy button really switches privacy mode, shows its state, and capture is then refused. Real server, page, registry."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_privacy_button_switches_and_blocks_capture(self):
+        import os
+        import tempfile
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)                      # as the desktop app sets it
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.click("#jv-menu")                                      # the menu shows the nav with Emergency Stop + Privacy
+                btn = p.locator("#privacy")
+                btn.wait_for(timeout=15000)
+                self.assertEqual(btn.inner_text(), "Privacy: off")
+                btn.click()
+                self.until(lambda: app.cfg.get("privacy.mode") is True)
+                self.until(lambda: p.locator("#privacy").inner_text() == "Privacy: ON")
+                p.locator("#privacy").screenshot(path=os.path.join(tempfile.gettempdir(), "pakman_privacy_button.png"))
+                self.assertFalse(app.registry.call("screen.capture", {}).ok)
+                r = p.request.get(f"http://127.0.0.1:{hud.port}/api/app/screen.png")
+                self.assertEqual(r.status, 403)
+                p.locator("#privacy").click()
+                self.until(lambda: app.cfg.get("privacy.mode") is False)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
