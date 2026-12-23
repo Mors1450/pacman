@@ -273,6 +273,24 @@ class RecordedModelFailures(PMCase):
         self.assertEqual(problem, "")
         self.assertEqual([(s.get("kind", "tool"), s.get("tool")) for s in steps][1], ("tool", "news.headlines"))
 
+    def test_small_model_slips_that_change_nothing_are_tolerated(self):
+        # qwen2.5:3b (run 51393181980): media.now(name=...), a step depending on itself, a role name as the tool prefix
+        # (a step depending on itself stays refused: test_forward_and_self_dependencies_are_rejected)
+        steps, problem = self.plan("What song is playing?", [{"role": "windows_operator", "tool": "media.now", "args": {"name": "spotify"}}])
+        self.assertEqual((problem, steps[0]["args"]), ("", {}))
+        steps, problem = self.plan("What's in the news today?",
+                                   [{"role": "research_agent", "tool": "research_agent.headlines"}])
+        self.assertEqual((problem, steps[0]["tool"]), ("", "news.headlines"))        # one tool in that role ends that way
+        steps, problem = self.plan("Search my memories for dark mode",
+                                   [{"role": "memory_context", "tool": "memory_context.search", "args": {"query": "dark mode"}}])
+        self.assertIsNone(steps)                                  # memory/note/kb/history.search: several - no guess
+        self.assertIn("no tool 'memory_context.search'", problem)
+
+    def test_extra_arguments_on_a_tool_that_changes_things_are_still_refused(self):
+        steps, problem = self.plan("Lock my PC", [{"role": "windows_operator", "tool": "system.lock", "args": {"now": True}}])
+        self.assertIsNone(steps)                                  # it changes something: an unexplained extra value is refused
+        self.assertIn("unknown arguments", problem)
+
     def test_a_copied_signature_is_not_a_tool_name(self):
         # qwen2.5:3b (run 50963405352): "browser.google(query)" and a task "note.list(count?)"
         steps, problem = self.plan("What's using the most memory right now?",
