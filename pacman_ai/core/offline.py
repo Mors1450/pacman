@@ -251,7 +251,8 @@ def _theme_mode(m) -> str:
 _VOCAB = ("open", "close", "launch", "start", "turn", "volume", "screenshot", "search", "what", "the", "time", "weather", "play", "pause",
           "mute", "unmute", "brightness", "wifi", "bluetooth", "chrome", "notepad", "calculator", "spotify", "settings", "screen", "music",
           "next", "song", "lock", "note", "notes", "remind", "google", "find", "show", "take", "down", "louder", "quieter", "tomorrow",
-          "today", "news", "calendar", "window", "windows", "downloads", "documents", "desktop", "folder", "files", "browser", "youtube")
+          "today", "news", "calendar", "window", "windows", "downloads", "documents", "desktop", "folder", "files", "browser", "youtube",
+          "battery", "restart", "explorer", "timer", "minutes", "reminder", "pictures", "discord", "steam")
 _FOREIGN_WHOLE = {"que hora es": "what time is it", "qué hora es": "what time is it", "quelle heure est-il": "what time is it",
                   "quelle heure est il": "what time is it", "wie spät ist es": "what time is it", "wie spaet ist es": "what time is it",
                   "pon música": "play some music", "pon musica": "play some music", "mets de la musique": "play some music",
@@ -271,7 +272,7 @@ _VERBS = ("open", "close", "play", "turn", "mute", "find", "show", "take", "lock
 # into "open word and the type my essay" (= open two apps), and "check the weather then open notepad" lost its 'then'.
 _REAL_WORDS = frozenset("then them they their there these those than that this when with were where your yours into onto from "
                         "here hers have here just like make made more most much need want what whats will would could should "
-                        "some same take tell told time type wait went".split())
+                        "some same take tell told time type wait went file song note mute next".split())
 
 
 def _fix_word(w: str, first: bool = False) -> str:
@@ -303,17 +304,25 @@ def normalize(text: str) -> str:
 
 
 def intent(text: str) -> dict | None:
-    """The parser's best guess. A request that reaches nothing as typed gets one retry with typos/other languages normalised."""
-    it = _intent(text)
-    if it is not None:
-        return it
+    """The parser's best guess. If fixing typos / another language changes the words, the fixed text is tried FIRST: a typo used to
+    reach a catch-all as typed ('open my downlaods' -> an app called 'my downlaods', 'open file exploer' -> read a document
+    'exploer'). The text as typed is the fallback."""
+    first = _intent(text)
+    if first is not None and first.get("tool") not in _CATCH_ALL:
+        return first                                         # a specific match is never second-guessed
     fixed = normalize(text)
     if fixed and fixed != re.sub(r"\s+", " ", (text or "").strip().lower().rstrip("?!. ")):
         it = _intent(fixed)
         if it is not None:
             it = dict(it)
             it["normalized"] = fixed
-    return it
+            return it
+    return first
+
+
+# Rules that take ANY leftover text (an app called "my downlaods", a web search, a document, a site query): a typo landing here
+# is worth one retry with the typos fixed.
+_CATCH_ALL = {"app.open", "app.focus", "doc.read", "browser.search", "browser.pullup", "service.go", "app.open_many"}
 
 
 _RULE_RX: dict[str, re.Pattern] = {}         # rule pattern -> compiled once per process
@@ -414,7 +423,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:show|open)(?: me)? (?:the |your |pakman'?s )?audit(?: log| trail)?$|^what (?:has|did) (?:pakman|you) (?:done|do) (?:today|recently|lately)\??$",
          lambda m: _tool("audit.tail", {"n": 20})),
         (r"^my name is ([a-z][a-z' -]{0,30})$", lambda m: _tool("profile.set", {"name": m.group(1).strip().title()})),
-        (r"^(?:please )?call me (?!(?:back|later|when|if|tomorrow|tonight|at|in|after|soon|again|now|asap|an?|the|on|maybe)\b)([a-z][a-z' -]{0,25})$",
+        (r"^(?:please )?call me (?!(?:back|later|when|if|tomorrow|tonight|at|in|after|soon|again|now|asap|an?|the|on|maybe|and|to|with|about)\b)([a-z][a-z'-]{0,20}(?: (?!and\b)[a-z][a-z'-]{0,20})?)$",
          lambda m: _tool("profile.set", {"address": m.group(1).strip()})),
         (r"^(?:stop|don'?t) call(?:ing)? me (?:sir|boss|that|ma'?am|madam)$", lambda m: _tool("profile.set", {"address": "nothing"})),
         (r"^(?:always )?(?:reply|answer|respond|talk|speak) (?:to me )?in (english|french|spanish|german|italian|portuguese|dutch|arabic|hindi|chinese|japanese|korean|russian|turkish|polish|urdu|bengali|tagalog|vietnamese)(?: from now on| please)?$",
