@@ -400,6 +400,16 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("media.control", {"action": "next" if m.group(1) == "next" else "previous"})),
         (r"^(?:put on|play)(?: some)? music (?:while i (?:work|study)|for (?:work|working|studying|focus|concentrating))$",
          lambda m: _tool("service.go", {"action": "play", "query": "focus music"})),
+        # Security questions -> the existing read-only checks ("show me the audit log" used to search the WEB)
+        (r"^(?:check|is) (?:my |the )?(?:windows )?(?:firewall|defender|antivirus|uac)(?: on| enabled| working| running)?\??$|"
+         r"^is (?:windows )?defender (?:on|enabled|running|working)\??$", lambda m: _tool("security.scan", {})),
+        (r"^(?:has (?:anyone|someone) hacked|is (?:someone|anyone) (?:in|on|hacking)) (?:my )?(?:computer|pc|laptop)\??$|"
+         r"^(?:check|look) for (?:suspicious|weird|strange|malicious) (?:programs|processes|apps|activity)$",
+         lambda m: _tool("security.processes", {})),
+        (r"^what(?:'s| is) (?:connecting|connected|talking) to the internet\??$|^(?:show|list)(?: me)? (?:my )?(?:network )?connections$",
+         lambda m: _tool("security.network", {})),
+        (r"^(?:show|open)(?: me)? (?:the |your |pakman'?s )?audit(?: log| trail)?$|^what (?:has|did) (?:pakman|you) (?:done|do) (?:today|recently|lately)\??$",
+         lambda m: _tool("audit.tail", {"n": 20})),
         # "tell me when ..." -> a one-shot watch (watch.when): notifies once, never runs anything
         (r"^(?:tell me|let me know|notify me|alert me|ping me|remind me) (?:when|once) (?:my |the )?downloads? (?:is |are )?(?:finish(?:es|ed)?|done|complete[sd]?|finished)$",
          lambda m: _tool("watch.when", {"what": "download"})),
