@@ -2247,6 +2247,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             tid = app.triggers.add("when the CPU is back to normal", "cpu_below", {"pct": 30, "secs": 30, "once": True}, "notify",
                                    "Your PC has calmed down: {detail}.", 0)
             return f"I'll tell you when the CPU stays under 30% for half a minute. (watch #{tid})"
+        if what in ("storage_low", "disk_full", "storage"):
+            # ongoing (not one-shot): low storage is worth hearing about again - but at most once a day
+            pct = int(_num(target, 90) or 90)
+            tid = app.triggers.add(f"when the disk is over {pct}% full", "disk_above", {"pct": pct}, "notify",
+                                   "Storage is getting low: {detail}. Ask me 'what's taking up my storage' to free some.", 86400)
+            return f"I'll warn you when your disk is more than {pct}% full (at most once a day). (watch #{tid})"
         if what in ("file", "file_exists", "appears"):
             if not target:
                 raise ValueError("Which file should I watch for?")
@@ -2260,7 +2266,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return f"I'll tell you when {path} appears. (watch #{tid})"
         raise ValueError("I can watch for: a download finishing, an app closing, the battery (full / low), the CPU calming down, a file appearing.")
     T("watch.when", "Tell the user ONCE when something happens: a download finishes, an app closes, battery full/low, CPU back to normal, "
-      "a file appears. Notifies only.", {"what": "download | app_closed | battery_full | battery_low | cpu_normal | file", "target?": "app name, % or file path"},
+      "a file appears. Notifies only.", {"what": "download | app_closed | battery_full | battery_low | cpu_normal | storage_low | file", "target?": "app name, % or file path"},
       _watch_when, 1)
     T("trigger.list", "List triggers", {}, lambda: "\n".join(f"#{t['id']} {t['name']}: {t['kind']} {t['params']} -> {t['action']} (fired {t['fired']}x)" for t in app.triggers.list()) or "no triggers", 0)
     T("trigger.remove", "Delete a trigger", {"id": "trigger id"}, lambda id: "removed" if app.triggers.remove(int(id)) else "no such trigger", 1)

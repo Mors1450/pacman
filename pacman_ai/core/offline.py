@@ -393,6 +393,8 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("watch.when", {"what": "battery_full", **({"target": m.group(1)} if m.group(1) else {})})),
         (r"^(?:tell me|let me know|notify me|alert me|warn me) (?:when|if) my battery (?:is |gets |goes )?(?:low|(?:drops |goes )?(?:below|under) (\d{1,3}) ?%?)$",
          lambda m: _tool("watch.when", {"what": "battery_low", **({"target": m.group(1)} if m.group(1) else {})})),
+        (r"^(?:tell me|let me know|notify me|alert me|warn me) (?:when|if) (?:my )?(?:storage|disk|drive|hard drive|ssd) (?:is |gets |goes |runs )?(?:low|full|almost full|nearly full)$",
+         lambda m: _tool("watch.when", {"what": "storage_low"})),
         (r"^(?:tell me|let me know|notify me) (?:when|once) (?:my |the )?(?:cpu|pc|computer) (?:goes back to normal|calms down|is (?:back to )?normal|cools down|is idle)$",
          lambda m: _tool("watch.when", {"what": "cpu_normal"})),
         (r"^(?:tell me|let me know|notify me) (?:when|once) (?:the )?file ([\w .\\/:~-]+?) (?:appears|shows up|is (?:created|there|saved))$",
