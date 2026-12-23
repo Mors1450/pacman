@@ -1093,6 +1093,45 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         threading.Thread(target=app.selftrain._guarded, name="selftrain-now", daemon=True).start()
         return "Started a training run in the background. It can take hours; I'll notify you when it finishes. 'self training status' shows progress."
 
+    def _ai_status():
+        from . import __version__
+        c = app.cfg
+        mode = c.get("brain.mode", "auto")
+        last = getattr(app.router, "last", None)
+        lines = [f"Pakman v{__version__}. AI mode: {mode} ({ {'auto': 'local models', 'local': 'local only', 'hybrid': 'local first, cloud for harder tasks', 'cloud': 'cloud first'}.get(mode, mode) })."]
+        lines.append(f"Local model: {c.get('brain.ollama_model', '') or 'not set'} (Ollama).")
+        paid = bool(c.get("brain.allow_paid_calls", False))
+        lines.append("Paid cloud calls: " + ("ALLOWED" if paid else "off - nothing is sent to a paid AI service") + ".")
+        if last is not None:
+            lines.append(f"Last answer came from: {last.backend}{(' / ' + last.model) if getattr(last, 'model', '') else ''}"
+                         f"{(' - ' + last.reason) if getattr(last, 'reason', '') else ''}.")
+        u = getattr(app, "usage", None)
+        if u is not None:
+            lines.append(f"Cloud spend (estimate): ${u.spend_today():.2f} today of ${u.budget():.2f}, ${u.spend_month():.2f} this month"
+                         + (f" of ${u.budget_month():.2f}" if u.budget_month() else " (no monthly limit)") + ".")
+        return "\n".join(lines)
+    T("ai.status", "Which AI Pakman is using: version, AI mode, local model, whether paid cloud calls are allowed, last model used, cloud spend vs budget",
+      {}, _ai_status, 0)
+
+    def _ai_mode(mode):
+        m = str(mode or "").strip().lower()
+        if m not in ("auto", "local", "hybrid", "cloud"):
+            raise ValueError("AI mode is one of: local, auto, hybrid, cloud.")
+        if m in ("hybrid", "cloud"):
+            # sending requests off this PC: only from the user's own words, and it never turns paid calls on by itself
+            from .core.orchestrator import user_turn
+            said = user_turn().lower()
+            if "cloud" not in said and "hybrid" not in said:
+                return "I only switch to cloud AI when you ask me to yourself (say 'switch to the cloud model')."
+        app.cfg.set("brain.mode", m)
+        app.audit.log("ai_mode", mode=m)
+        note = ""
+        if m in ("hybrid", "cloud") and not app.cfg.get("brain.allow_paid_calls", False):
+            note = " Paid cloud calls are still OFF - turn them on in AI model settings (with a budget) before anything is sent."
+        return f"AI mode is now {m}." + note
+    T("ai.mode", "Switch AI mode: local (only this PC), auto, hybrid (cloud for harder tasks) or cloud. Cloud/hybrid asks first and "
+      "needs the user's own words", {"mode": "local | auto | hybrid | cloud"}, _ai_mode,
+      lambda a: (3, "requests may go to a cloud AI service") if str(a.get("mode", "")).lower() in ("hybrid", "cloud") else (1, "local AI only"))
     T("speed.report", "Show how fast Pakman has been answering (instant vs model requests, where the time went) and what would make it faster", {}, lambda: app.orchestrator.latency.text(), 0),
     T("selftrain.status", "Show self-training status: examples collected, last run, and what is missing before real training can run", {}, lambda: app.selftrain.status(), 0)
     T("selftrain.history", "List recent self-training runs", {}, lambda: app.selftrain.history(), 0)

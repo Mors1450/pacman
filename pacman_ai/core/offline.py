@@ -413,6 +413,14 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("security.network", {})),
         (r"^(?:show|open)(?: me)? (?:the |your |pakman'?s )?audit(?: log| trail)?$|^what (?:has|did) (?:pakman|you) (?:done|do) (?:today|recently|lately)\??$",
          lambda m: _tool("audit.tail", {"n": 20})),
+        (r"^(?:run|do|start)(?: a| the| your)? (?:self[- ]?test|self[- ]?check|full check ?up|diagnostics?)(?: on yourself)?$|^test yourself$",
+         lambda m: _tool("selftest.run", {})),
+        (r"^(?:close|quit|exit|shut down) (?:pakman|pacman|yourself)$", lambda m: _tool("pacman.quit", {})),
+        (r"^what (?:ai |model |llm )+(?:are you using|do you use|is running)\??$|^what(?:'s| is) your (?:ai|model|brain)\??$|"
+         r"^what version (?:are you|of pakman is this)\??$|^how much (?:have you|has pakman|did you) cost(?: me)?(?: today| this month)?\??$|"
+         r"^how much (?:am i|have i been) spending on (?:ai|the cloud|api calls)\??$", lambda m: _tool("ai.status", {})),
+        (r"^(?:switch|change|go|move) (?:to |over to )?(?:the )?(local|cloud|hybrid) (?:ai|model|mode|brain)s?(?: only)?$|^use (?:the |only )?(local|cloud) (?:ai|model)s?(?: only)?$",
+         lambda m: _tool("ai.mode", {"mode": (m.group(1) or m.group(2))})),
         # "tell me when ..." -> a one-shot watch (watch.when): notifies once, never runs anything
         (r"^(?:tell me|let me know|notify me|alert me|ping me|remind me) (?:when|once) (?:my |the )?downloads? (?:is |are )?(?:finish(?:es|ed)?|done|complete[sd]?|finished)$",
          lambda m: _tool("watch.when", {"what": "download"})),
@@ -1126,7 +1134,8 @@ def _intent(text: str) -> dict | None:
         (r"^(?:what do you (?:remember|know) about|recall|search memory for)\s+(.+)$", lambda m: _tool("memory.search", {"query": m.group(1)})),
         (r"^(?:research|investigate|look up)\s+(.+)$", lambda m: _tool("research.run", {"topic": m.group(1)}, "Researching - this takes a minute")),
         (r"^(?:now\s+)?(?:search|google|find|look up|look for)\s+(?:me\s+)?(?:the\s+web\s+|online\s+)?(?:for\s+)?(.+)$", lambda m: _tool("browser.search", {"query": _search_q(m.group(1))})),
-        (r"^(?:run|execute|\$)\s+(.+)$", lambda m: _tool("terminal.run", {"command": m.group(1)})),
+        # "run a self test / run the backup / run my routine" is a REQUEST, not a command line ("run a self test" ran the command "a self test")
+        (r"^(?:run|execute|\$)\s+(?!(?:a|an|the|my|some|me|your|our|this|that)\b)(.+)$", lambda m: _tool("terminal.run", {"command": m.group(1)})),
         (r"^(?:read|show|cat|open file)\s+(?:the\s+)?(?:file\s+)?(\S+)$", lambda m: _tool("fs.read", {"path": m.group(1)})),
         (r"^(?:list|ls)(?:\s+files)?(?:\s+in)?\s*(\S*)$", lambda m: _tool("fs.list", {"path": m.group(1) or "."})),
         (r"clipboard", lambda m: _tool("clipboard.get", {})),

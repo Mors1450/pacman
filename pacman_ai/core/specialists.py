@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 GLOBAL_DENY = ("mission.*", "plan.*", "autopilot.*", "bg.start", "agent.*", "op.*", "protocol.run", "schedule.add", "trigger.add",
                "self.*", "evolve.*", "selftrain.*", "plugin.*", "skillpack.install", "vault.*", "memory.add", "memory.forget",
                "memory.correct", "pacman.quit", "estop.*", "mode.set", "alias.set",
-               "memory.forget_last", "voice.listen", "privacy.mode", "learning.approve", "learning.rollback", "skills.rollback", "admin.*")
+               "memory.forget_last", "voice.listen", "privacy.mode", "ai.mode", "learning.approve", "learning.rollback", "skills.rollback", "admin.*")
 
 PATH_KEYS = ("path", "src", "dst", "folder", "root", "file", "cwd", "filename",
              "file_path", "directory", "dir", "working_dir", "working_directory",
