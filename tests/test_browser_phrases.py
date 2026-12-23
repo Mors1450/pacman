@@ -23,3 +23,13 @@ class BrowserPhrases(PMCase):
     def test_zoom_keys_are_real_virtual_keys(self):
         self.assertEqual(parse_combo("ctrl+plus"), [0x11, 0xBB])
         self.assertEqual(parse_combo("ctrl+minus"), [0x11, 0xBD])
+
+
+class MediaPhrases(PMCase):
+    def test_routes(self):
+        i = offline.intent
+        self.assertEqual(i("pause youtube"), {"tool": "media.control", "args": {"action": "pause"}})   # was a YouTube search for "pause"
+        self.assertEqual(i("resume the video")["args"], {"action": "play"})
+        self.assertEqual(i("play the next episode")["args"], {"action": "next"})
+        self.assertEqual(i("put on some music while i work")["args"]["query"], "focus music")
+        self.assertEqual(i("play taylor swift")["args"]["query"], "taylor swift")                    # real searches unchanged
