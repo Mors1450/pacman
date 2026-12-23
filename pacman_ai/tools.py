@@ -2362,6 +2362,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             tid = app.triggers.add("when the CPU is back to normal", "cpu_below", {"pct": 30, "secs": 30, "once": True}, "notify",
                                    "Your PC has calmed down: {detail}.", 0)
             return f"I'll tell you when the CPU stays under 30% for half a minute. (watch #{tid})"
+        if what in ("ci_failed", "ci", "build", "ci_done"):
+            # the existing GitHub Actions watcher (intel/events.py) + an event rule; nothing is polled that isn't watched already
+            repos = [str(r) for r in (app.cfg.get("events.github_repos", []) or [])]
+            if not repos:
+                return ("I'm not watching any GitHub repository yet. Say 'watch owner/name on GitHub' (needs the GitHub connection) "
+                        "and then ask again.")
+            done = what == "ci_done"
+            rid = app.eventrules.add("CI finished" if done else "CI failed", "github.ci_*" if done else "github.ci_failed", "notify",
+                                     "{repo}: {name} {conclusion} on {branch}" if done else "{repo}: {name} FAILED on {branch}")
+            return (f"I'll tell you when a GitHub Actions run {'finishes' if done else 'fails'} in {', '.join(repos)}. (rule #{rid})")
         if what in ("storage_low", "disk_full", "storage"):
             # ongoing (not one-shot): low storage is worth hearing about again - but at most once a day
             pct = int(_num(target, 90) or 90)
@@ -2381,7 +2391,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return f"I'll tell you when {path} appears. (watch #{tid})"
         raise ValueError("I can watch for: a download finishing, an app closing, the battery (full / low), the CPU calming down, a file appearing.")
     T("watch.when", "Tell the user ONCE when something happens: a download finishes, an app closes, battery full/low, CPU back to normal, "
-      "a file appears. Notifies only.", {"what": "download | app_closed | battery_full | battery_low | cpu_normal | storage_low | file", "target?": "app name, % or file path"},
+      "a file appears. Notifies only.", {"what": "download | app_closed | battery_full | battery_low | cpu_normal | storage_low | ci_failed | ci_done | file", "target?": "app name, % or file path"},
       _watch_when, 1)
     T("trigger.list", "List triggers", {}, lambda: "\n".join(f"#{t['id']} {t['name']}: {t['kind']} {t['params']} -> {t['action']} (fired {t['fired']}x)" for t in app.triggers.list()) or "no triggers", 0)
     T("trigger.remove", "Delete a trigger", {"id": "trigger id"}, lambda id: "removed" if app.triggers.remove(int(id)) else "no such trigger", 1)
