@@ -1340,6 +1340,23 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         if fine:
             lines.append("Nothing flagged: " + ", ".join(p["name"] for p, _ in fine))
         return "\n".join(lines)
+    def _project_explain(name=""):
+        from .core.actions import needs_choice
+        from .dev import scanner as _scanner
+        if str(name).strip() and str(name).strip().lower() not in ("this", "this one", "it", "my project", "the project"):
+            p = _projects.locate(name, app.db)
+        else:                                                    # "this project": the only one, or ask which (never a guess)
+            known = _projects.candidates(app.db)
+            if not known:
+                return "I don't know any projects yet. Add one on the Projects page with its folder."
+            if len(known) > 1:
+                raise needs_choice(LookupError, "Which project?", "name", [c["path"] for c in known[:10]],
+                                   [f"{c['name']} - {c['path']}" for c in known[:10]])
+            p = known[0]
+        return _scanner.scan(p["path"]) + "\n\nNeeds attention:\n" + (
+            "\n".join(f"  [{lvl}] {what}" for lvl, what in _scanner.attention(p["path"])) or "  nothing flagged")
+    T("project.explain", "Learn how one of YOUR projects is built: languages, entry points, tests, git and what needs attention",
+      {"name?": "project name (asks which one if unclear)"}, _project_explain, 0)
     T("project.review", "Check YOUR projects (or one) and say what needs attention: secrets, uncommitted/unpushed work, no tests, TODOs",
       {"name?": "one project's name (default: all known projects)"}, _project_review, 0)
     T("project.open", "Open one of YOUR projects by name in an editor (e.g. VS Code) or File Explorer; asks which one if two match",

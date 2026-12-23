@@ -370,6 +370,8 @@ def _intent(text: str) -> dict | None:
          r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
          lambda m: _tool("project.review", {})),
         (r"^(?:check|review)(?: on)? (?:my |the )([\w .'-]+?) project$", lambda m: _tool("project.review", {"name": m.group(1).strip()})),
+        (r"^(?:learn|explain|show me|tell me) how (?:this|my|the) (?:([\w .'-]+?) )?(?:project|repo|codebase|code) works(?:,? and help me improve it)?$",
+         lambda m: _tool("project.explain", {"name": (m.group(1) or "").strip()})),
         (r"^(?:check|test|how(?:'s| is)) (?:my |the )?(?:computer|pc|laptop)(?:'s)? performance\??$|^why is my (?:computer|pc|laptop) (?:so )?slow\??$",
          lambda m: _tool("health.report", {})),
         (r"^clean (?:up|out) (?:all )?(?:the )?(?:unnecessary|junk|temporary|temp|useless) files$", lambda m: _tool("cleanup.run", {})),
