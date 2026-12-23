@@ -364,6 +364,19 @@ def _intent(text: str) -> dict | None:
         (r"^what(?:'s| is) my next (?:meeting|event|appointment|class)\??$|^when(?:'s| is) my next (?:meeting|event|appointment)\??$",
          lambda m: _tool("calendar.upcoming", {"days": 7})),
         (r"^(?:set|make) (?:an? )?alarm (?:for|at) (.+)$", lambda m: _tool("reminder.add", {"when": "at " + m.group(1).strip(), "text": "Alarm"})),
+        # owner's vision list: "Check my projects and tell me what needs attention", "Check my computer's performance",
+        # "Clean up unnecessary files", "Research this topic and prepare a report", "Open my development environment"
+        (r"^(?:check|review|look (?:at|over))(?: on)? (?:all )?my projects(?:,? and tell me what needs (?:attention|work|fixing|doing))?$|"
+         r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
+         lambda m: _tool("project.review", {})),
+        (r"^(?:check|review)(?: on)? (?:my |the )([\w .'-]+?) project$", lambda m: _tool("project.review", {"name": m.group(1).strip()})),
+        (r"^(?:check|test|how(?:'s| is)) (?:my |the )?(?:computer|pc|laptop)(?:'s)? performance\??$|^why is my (?:computer|pc|laptop) (?:so )?slow\??$",
+         lambda m: _tool("health.report", {})),
+        (r"^clean (?:up|out) (?:all )?(?:the )?(?:unnecessary|junk|temporary|temp|useless) files$", lambda m: _tool("cleanup.run", {})),
+        (r"^research (.+?),? and (?:then )?(?:prepare|write|make|give me|create) (?:me )?(?:a |an )?(?:report|summary|write-?up)(?: on it| about it)?$",
+         lambda m: _tool("research.run", {"topic": m.group(1).strip()})),
+        (r"^(?:open|set up|start|load) my (?:development|dev|coding|programming) (?:environment|setup|workspace)$",
+         lambda m: _tool("layout.list", {}, "These are your saved layouts - say 'restore my coding layout' (or save one with 'save this layout as coding')")),
         # "tell me when ..." -> a one-shot watch (watch.when): notifies once, never runs anything
         (r"^(?:tell me|let me know|notify me|alert me|ping me|remind me) (?:when|once) (?:my |the )?downloads? (?:is |are )?(?:finish(?:es|ed)?|done|complete[sd]?|finished)$",
          lambda m: _tool("watch.when", {"what": "download"})),

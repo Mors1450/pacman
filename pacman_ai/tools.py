@@ -1318,6 +1318,30 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("project.find", "Find one of YOUR projects by name (Projects page folders, Documents\\GitHub, source\\repos, PakmanProjects) and show its folder",
       {"name": "project name, e.g. website"}, lambda name: (lambda f: (f"Found {len(f)} project(s) matching '{name}':\n" + _projects.describe(f)) if f
                                                             else f"No project called '{name}'.")(_projects.find(name, app.db)), 0)
+    def _project_review(name=""):
+        # "check my projects and tell me what needs attention": every known project (or one), read-only
+        from .dev import scanner as _scanner
+        found = [_projects.locate(name, app.db)] if str(name).strip() else _projects.candidates(app.db)[:15]
+        if not found:
+            return "I don't know any projects yet. Add one on the Projects page with its folder, or keep it in Documents\\GitHub or source\\repos."
+        rank = {"high": 0, "medium": 1, "low": 2}
+        needs, fine = [], []
+        for p in found:
+            try:
+                items = _scanner.attention(p["path"])
+            except OSError as e:
+                items = [("low", f"couldn't read it ({e.strerror or e})")]
+            (needs if items else fine).append((p, sorted(items, key=lambda x: rank[x[0]])))
+        needs.sort(key=lambda x: rank[x[1][0][0]])
+        lines = []
+        for p, items in needs:
+            lines.append(f"{p['name']} ({p['path']}):")
+            lines += [f"  [{lvl}] {what}" for lvl, what in items]
+        if fine:
+            lines.append("Nothing flagged: " + ", ".join(p["name"] for p, _ in fine))
+        return "\n".join(lines)
+    T("project.review", "Check YOUR projects (or one) and say what needs attention: secrets, uncommitted/unpushed work, no tests, TODOs",
+      {"name?": "one project's name (default: all known projects)"}, _project_review, 0)
     T("project.open", "Open one of YOUR projects by name in an editor (e.g. VS Code) or File Explorer; asks which one if two match",
       {"name": "project name, e.g. website", "app?": "editor to open it in, e.g. vs code (default: File Explorer)"},
       lambda name, app_name="", **kw: _projects.open_project(
