@@ -836,6 +836,7 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 - **178.** [PARTIAL] P2 — Mission templates for common repeat workflows.
 - **179.** [PARTIAL] P1 — Recurring tasks with clear schedule, scope, and pause control.
 - **180.** [PARTIAL] P2 — Conditional triggers such as file arrival, CI failure, or calendar deadline.
+  > 2026-12-23: one-shot "tell me when ..." watches (`watch.when`): download finished, app closed (after it was seen running), battery full/low, CPU back to normal, file appears, low storage (daily); `process_stopped` triggers now actually work (`test_watch_when.py`). CI failure and calendar deadlines are not built yet.
 - **181.** [PARTIAL] P2 — Scheduled reports and briefings.
 - **182.** [PARTIAL] P2 — Overnight task execution only while PakMan’s worker/service is actually running.
 - **183.** [PARTIAL] P1 — Safe Windows background service or tray worker with explicit startup configuration.
@@ -1527,6 +1528,7 @@ Features 438-464 (27). Status: EXISTS 6, PARTIAL 19, PLANNED 1, SAFETY GATE 1.
 - **456.** [PARTIAL] P0 — Prompt-injection defenses for webpages, email, files, images, and tool output.
 - **457.** [PARTIAL] P0 — Secret redaction from logs, prompts, traces, reports, and commits.
 - **458.** [PARTIAL] P0 — Local-only privacy mode and per-feature cloud sharing controls.
+  > 2026-12-23: a global privacy mode now blocks screen, microphone, camera and clipboard capture for every caller (enforced in `ToolRegistry.call`, plus the voice loop and the app's screen endpoint); a model can only turn it on; Privacy button next to Emergency Stop (`test_privacy_mode.py`, real-browser test). Per-feature cloud sharing controls are still partial.
 - **459.** [PARTIAL] P1 — Data retention controls and full export/delete workflow.
 - **460.** [PARTIAL] P0 — Signed updates and installer integrity verification.
 - **462.** [PARTIAL] P1 — Rate limits and resource limits for tools and agents.
