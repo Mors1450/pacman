@@ -85,9 +85,10 @@ def known_folder(name: str) -> Path:
                 ctypes.windll.ole32.CoTaskMemFree(out)
         except Exception:  # noqa: BLE001 - fall back to the default location
             found = ""
-    p = found or str(Path.home() / key.capitalize())
-    _KNOWN_CACHE[key] = p
-    return Path(p)
+    if found:                                        # only Windows' own answer is cached; the fallback follows the current home
+        _KNOWN_CACHE[key] = found
+        return Path(found)
+    return Path.home() / key.capitalize()
 
 
 def user_path(path: str) -> Path:
