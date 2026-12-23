@@ -336,7 +336,10 @@ def _intent(text: str) -> dict | None:
         return _tool("browser.open", {"url": url if url.startswith("http") else "https://" + url}, f"Opening {url}")
     from ..computer.services import ALIAS_PATTERN
     from ..interface.understand import media_intent
-    mi = None if re.match(r"^(?:un)?block\s|^(?:close|switch to|go to|change to) (?:the )?tab ", low) else media_intent(t)   # "block youtube.com" / "close tab youtube" are not YouTube requests
+    if re.match(r"^(?:pause|stop|resume|unpause) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$", low):
+        mi = None                                            # a playback control, not "search YouTube for 'pause'" - the media-key rule below
+    else:
+        mi = None if re.match(r"^(?:un)?block\s|^(?:close|switch to|go to|change to) (?:the )?tab ", low) else media_intent(t)   # "block youtube.com" / "close tab youtube" are not YouTube requests
     if mi is not None:
         return mi
     rules = [
@@ -388,6 +391,15 @@ def _intent(text: str) -> dict | None:
          r"what(?:'s| is) on (?:for )?today|what do i have (?:on )?today)\??$", lambda m: _tool("briefing.run", {}, "Here's your day")),
         (r"^what does my (?:week|weekend) look like\??$|^what(?:'s| is) my week (?:like|looking like)\??$",
          lambda m: _tool("calendar.upcoming", {"days": 7})),
+        # Media keys. "pause youtube" used to SEARCH YouTube for "pause"; "play the next episode" searched "the next episode".
+        (r"^(?:pause|stop) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$",
+         lambda m: _tool("media.control", {"action": "pause"})),
+        (r"^(?:resume|unpause|continue|keep playing)(?: (?:the |my )?(?:video|music|song|youtube|spotify|podcast|movie|show|playback))?$",
+         lambda m: _tool("media.control", {"action": "play"})),
+        (r"^(?:play|go to|skip to|put on) (?:the )?(next|previous|last) (?:episode|video|track|song)$",
+         lambda m: _tool("media.control", {"action": "next" if m.group(1) == "next" else "previous"})),
+        (r"^(?:put on|play)(?: some)? music (?:while i (?:work|study)|for (?:work|working|studying|focus|concentrating))$",
+         lambda m: _tool("service.go", {"action": "play", "query": "focus music"})),
         # "tell me when ..." -> a one-shot watch (watch.when): notifies once, never runs anything
         (r"^(?:tell me|let me know|notify me|alert me|ping me|remind me) (?:when|once) (?:my |the )?downloads? (?:is |are )?(?:finish(?:es|ed)?|done|complete[sd]?|finished)$",
          lambda m: _tool("watch.when", {"what": "download"})),
