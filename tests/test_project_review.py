@@ -63,3 +63,20 @@ class ProjectReview(PMCase):
         self.assertEqual(i("what should i do today")["tool"], "briefing.run")
         self.assertEqual(i("what does my week look like")["args"], {"days": 7})
         self.assertEqual(i("what does a red panda look like")["tool"], "image.show")      # real picture requests unchanged
+
+
+class ProjectExplain(ProjectReview):
+    def test_this_project_asks_which_when_there_are_several(self):
+        app = self.make_app()
+        with mock.patch("pathlib.Path.home", return_value=self.uhome):
+            fn = app.registry.get("project.explain").fn
+            with self.assertRaises(LookupError) as e:
+                fn("")
+            self.assertEqual(len(e.exception.choice["options"]), 2)            # a mission asks instead of guessing
+            out = fn("messy app")
+        self.assertIn("Project: messy-app", out)
+        self.assertIn("Needs attention", out)
+
+    def test_routes_explain(self):
+        self.assertEqual(offline.intent("learn how this project works and help me improve it"), {"tool": "project.explain", "args": {"name": ""}})
+        self.assertEqual(offline.intent("explain how my website project works")["args"], {"name": "website"})
