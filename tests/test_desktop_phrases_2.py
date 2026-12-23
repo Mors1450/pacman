@@ -134,3 +134,14 @@ class NoLinuxAdvice(PMCase):
                 if re.search(r"break-system-packages|sudo apt|apt list --upgradable|\"ss\", \"-ltn|hostname -I", line):
                     bad.append(f"{f.relative_to(root)}:{n}")
         self.assertEqual(bad, [])
+
+
+class SecurityPhrases(PMCase):
+    def test_routes_to_read_only_checks(self):
+        i = offline.intent
+        self.assertEqual(i("show me the audit log")["tool"], "audit.tail")                 # was a WEB search
+        self.assertEqual(i("what has pakman done today")["tool"], "audit.tail")
+        self.assertEqual(i("check my firewall")["tool"], "security.scan")
+        self.assertEqual(i("is windows defender on")["tool"], "security.scan")
+        self.assertEqual(i("has anyone hacked my computer")["tool"], "security.processes")
+        self.assertEqual(i("what's connecting to the internet")["tool"], "security.network")
