@@ -1,0 +1,61 @@
+"""'Check my projects and tell me what needs attention' (owner's vision list). Real projects in temp folders, the real scanner
+(git used when installed), real tool and parser."""
+import shutil
+import subprocess
+from pathlib import Path
+from unittest import mock
+
+from base import PMCase
+from pacman_ai.core import offline
+from pacman_ai.dev import scanner
+
+
+class ProjectReview(PMCase):
+    def setUp(self):
+        super().setUp()
+        self.uhome = Path(self.home) / "userhome"
+        self.good = self.uhome / "Documents" / "GitHub" / "tidy-app"
+        self.bad = self.uhome / "source" / "repos" / "messy-app"
+        for d in (self.good / "tests", self.bad):
+            d.mkdir(parents=True)
+        (self.good / "main.py").write_text("print('hi')\n")
+        (self.good / "tests" / "test_main.py").write_text("def test(): pass\n")
+        (self.bad / "main.py").write_text("\n".join(["# TODO fix"] * 12) + "\nKEY = 'AKIA' + 'ABCDEFGHIJKLMNOP'  # AKIAABCDEFGHIJKLMNOP\n")
+
+    def test_attention_items(self):
+        self.assertEqual(scanner.attention(str(self.good)), [])
+        got = dict((what.split()[0], lvl) for lvl, what in scanner.attention(str(self.bad)))
+        self.assertEqual(got.get("no"), "low")                                 # no tests folder
+        self.assertEqual(got.get("12"), "low")                                 # 12 TODO markers
+        self.assertTrue(any(lvl == "high" for lvl, _ in scanner.attention(str(self.bad))))   # possible secret
+
+    def test_uncommitted_and_unpushed_work_when_git_is_installed(self):
+        if not shutil.which("git"):
+            self.skipTest("git isn't installed here")
+        run = lambda *a: subprocess.run(["git", *a], cwd=self.good, capture_output=True, text=True)   # noqa: E731
+        run("init", "-q")
+        run("-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
+        run("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
+        (self.good / "main.py").write_text("print('changed')\n")
+        self.assertIn(("medium", "1 uncommitted change(s)"), scanner.attention(str(self.good)))
+
+    def test_the_tool_puts_projects_that_need_work_first(self):
+        app = self.make_app()
+        with mock.patch("pathlib.Path.home", return_value=self.uhome):
+            out = app.registry.get("project.review").fn()
+        self.assertTrue(out.startswith("messy-app"), out)
+        self.assertIn("Nothing flagged: tidy-app", out)
+
+    def test_scan_output_is_unchanged(self):
+        out = scanner.scan(str(self.good))
+        self.assertIn("Tests: tests", out)
+        self.assertIn("Git: not a repository", out)
+
+    def test_routes(self):
+        i = offline.intent
+        self.assertEqual(i("check my projects and tell me what needs attention"), {"tool": "project.review", "args": {}})
+        self.assertEqual(i("check my website project")["args"], {"name": "website"})
+        self.assertEqual(i("check my computer's performance")["tool"], "health.report")
+        self.assertEqual(i("clean up unnecessary files")["tool"], "cleanup.run")
+        self.assertEqual(i("research ai assistants and prepare a report")["args"], {"topic": "ai assistants"})
+        self.assertNotEqual(i("open my development environment")["tool"], "app.open")   # not an app called that
