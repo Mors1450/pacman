@@ -61,6 +61,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("is discord installed", {"apps.installed"}), ("what games do i have", {"apps.installed"}), ("how is the download going", {"apps.progress"}),
     ("show me my largest files", {"storage.largest"}), ("empty the recycle bin", {"cleanup.run"}), ("zip my documents folder", {"files.zip"}),
     ("show my desktop", {"window.show_desktop"}),
+    ("tell me when my download finishes", {"watch.when"}), ("let me know when chrome closes", {"watch.when"}),
     ("undo the organize", {"files.organize_undo"}),
     ("search amazon for headphones", {"service.go"}), ("open a new tab", {"app.key"}), ("refresh the page", {"app.key"}),
     ("what are my tasks", {"goal.list"}), ("what's on my calendar tomorrow", {"calendar.upcoming"}),

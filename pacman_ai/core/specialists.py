@@ -108,7 +108,7 @@ _SCOPES = {
          "audio.devices", "audio.set_default", "audio.test_tone", "bluetooth.devices", "display.list", "display.modes", "focus.start",
          "focus.stop", "focus.status", "layout.list", "layout.restore", "layout.save", "printer.list", "printer.jobs", "scanner.list",
          "system.dnd", "system.screen_off", "startup.list", "storage.drives", "storage.largest", "storage.duplicates",
-         "storage.recycle_bin", "maps.open", "image.pullup", "clipboard.copy_last", "voice.pace", "voice.quiet", "voice.read_last", "artifact.*", "review.*"),
+         "storage.recycle_bin", "watch.when", "trigger.list", "maps.open", "image.pullup", "clipboard.copy_last", "voice.pace", "voice.quiet", "voice.read_last", "artifact.*", "review.*"),
         Budget(20, 40, 1200.0)),
     "intelligence_analyst": (
         "SPECIALIST: INTELLIGENCE ANALYST. Diagnose the PC from logs, health numbers, processes, disks and security status. Say how "

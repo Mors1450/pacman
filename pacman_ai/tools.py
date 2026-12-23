@@ -2159,6 +2159,68 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                                                            "action": "notify|prompt|command", "payload": "message / task / command ({detail} is substituted)", "cooldown?": "seconds"},
       lambda name, kind, params, action, payload, cooldown=300: f"trigger #{app.triggers.add(name, kind, params if isinstance(params, dict) else json.loads(params or '{}'), action, payload, _num(cooldown, 300))} created",
       lambda a: (3 if a.get("action") == "command" else 2, "creates an automatic trigger"))
+    def _watch_when(what, target=""):
+        # "tell me when ...": a ONE-SHOT notify trigger (fires once, then removes itself). Only notifies - never runs anything.
+        from .automation.triggers import IN_PROGRESS
+        what, target = str(what).strip().lower(), str(target or "").strip()
+        if what in ("download", "downloads", "download_done"):
+            folder = str(desk.folder_path("downloads"))
+            busy = [n for n in os.listdir(folder) if n.lower().endswith(IN_PROGRESS)] if os.path.isdir(folder) else []
+            tid = app.triggers.add("when the download finishes", "download_done", {"folder": folder, "once": True}, "notify",
+                                   "Your download finished: {detail}", 0)
+            return (f"I'll tell you when {busy[0].rsplit('.', 1)[0]} finishes downloading." if busy else
+                    "No download is running right now - I'll tell you when the next one finishes.") + f" (watch #{tid})"
+        if what in ("app_closed", "closed", "close", "closes"):
+            name = re.sub(r"(?i)\.exe$", "", target).strip()
+            if not name:
+                raise ValueError("Which app should I watch?")
+            alias = (app.aliases.resolve(name) or name) if hasattr(app, "aliases") else name
+            exe = ""
+            if os.name == "nt":                                     # the real executable ("vs code" -> Code.exe), as launching finds it
+                try:
+                    from .winapp.desktop_win import resolve_app
+                    r = resolve_app(str(alias))
+                    if r and str(r[1]).lower().endswith(".exe"):
+                        exe = os.path.basename(str(r[1])).lower()
+                except Exception:  # noqa: BLE001
+                    exe = ""
+            if not exe:
+                exe = os.path.basename(str(alias)).lower()
+                exe = exe if exe.endswith(".exe") else re.sub(r"\s+", "", exe) + ".exe"
+            procs = app.triggers.processes()
+            if procs and exe not in procs:
+                return f"{name} isn't running right now, so there's nothing to wait for."
+            tid = app.triggers.add(f"when {name} closes", "process_stopped", {"name": exe, "once": True}, "notify", f"{name} closed.", 0)
+            return f"I'll tell you when {name} closes. (watch #{tid})"
+        if what in ("battery_full", "battery_above", "charged"):
+            pct = int(_num(target, 100) or 100)
+            tid = app.triggers.add(f"when the battery reaches {pct}%", "battery_above", {"pct": pct, "once": True}, "notify",
+                                   "Battery: {detail}.", 0)
+            return f"I'll tell you when the battery reaches {pct}%. (watch #{tid})"
+        if what in ("battery_low", "battery_below"):
+            pct = int(_num(target, 20) or 20)
+            tid = app.triggers.add(f"when the battery drops below {pct}%", "battery_below", {"pct": pct, "once": True}, "notify",
+                                   "Battery low: {detail}.", 0)
+            return f"I'll tell you when the battery drops below {pct}%. (watch #{tid})"
+        if what in ("cpu_normal", "cpu_below"):
+            tid = app.triggers.add("when the CPU is back to normal", "cpu_below", {"pct": 30, "secs": 30, "once": True}, "notify",
+                                   "Your PC has calmed down: {detail}.", 0)
+            return f"I'll tell you when the CPU stays under 30% for half a minute. (watch #{tid})"
+        if what in ("file", "file_exists", "appears"):
+            if not target:
+                raise ValueError("Which file should I watch for?")
+            from .paths import user_path
+            p = user_path(target)
+            path = str(p if p.is_absolute() else desk.folder_path("downloads") / target)   # a bare name: where new files arrive
+            if os.path.exists(path):
+                return f"{path} is already there."
+            tid = app.triggers.add(f"when {os.path.basename(path)} appears", "file_exists", {"path": path, "once": True}, "notify",
+                                   "{detail}.", 0)
+            return f"I'll tell you when {path} appears. (watch #{tid})"
+        raise ValueError("I can watch for: a download finishing, an app closing, the battery (full / low), the CPU calming down, a file appearing.")
+    T("watch.when", "Tell the user ONCE when something happens: a download finishes, an app closes, battery full/low, CPU back to normal, "
+      "a file appears. Notifies only.", {"what": "download | app_closed | battery_full | battery_low | cpu_normal | file", "target?": "app name, % or file path"},
+      _watch_when, 1)
     T("trigger.list", "List triggers", {}, lambda: "\n".join(f"#{t['id']} {t['name']}: {t['kind']} {t['params']} -> {t['action']} (fired {t['fired']}x)" for t in app.triggers.list()) or "no triggers", 0)
     T("trigger.remove", "Delete a trigger", {"id": "trigger id"}, lambda id: "removed" if app.triggers.remove(int(id)) else "no such trigger", 1)
     T("bg.start", "Start a task in the background and keep chatting", {"prompt": "what Pakman should do"}, lambda prompt: f"started background task #{app.background.start(prompt)}", 2)
