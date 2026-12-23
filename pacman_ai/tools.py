@@ -1340,6 +1340,41 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         if fine:
             lines.append("Nothing flagged: " + ", ".join(p["name"] for p, _ in fine))
         return "\n".join(lines)
+    def _one_project(name):
+        """The project `name` means; with no name, the only one or a 'which one?' question (never a guess)."""
+        from .core.actions import needs_choice
+        if str(name).strip() and str(name).strip().lower() not in ("this", "this one", "it", "my project", "the project", "my code"):
+            return _projects.locate(name, app.db)
+        known = _projects.candidates(app.db)
+        if not known:
+            raise FileNotFoundError("I don't know any projects yet. Add one on the Projects page with its folder.")
+        if len(known) > 1:
+            raise needs_choice(LookupError, "Which project?", "name", [c["path"] for c in known[:10]],
+                               [f"{c['name']} - {c['path']}" for c in known[:10]])
+        return known[0]
+
+    def _project_test(name=""):
+        p = _one_project(name)
+        return f"{p['name']}:\n" + str(testrunner.run_tests(app.sandbox, p["path"]))
+
+    def _project_fix(name=""):
+        # the code agent: run the tests in the sandbox, fix failures, re-test (changes are tracked and can be undone: code.undo)
+        p = _one_project(name)
+        return app.code_agent.run("Find and fix the errors in this project: run its tests, fix what fails, keep behaviour the same.",
+                                  p["path"], None, 5, "python")
+
+    def _project_path_risk(a, write):
+        try:
+            p = _one_project(a.get("name", ""))["path"]
+        except Exception:  # noqa: BLE001 - unresolved: the tool itself will ask which project, nothing runs yet
+            return (3 if write else 2), "your project"
+        r = g.path_risk(p, write=write)[0]
+        return (max(3, r) if write else max(2, r)), ("changes the code in " if write else "runs the tests of ") + short(p, 60)
+    T("project.test", "Run the tests of one of YOUR projects (sandboxed, no network); asks which one if unclear",
+      {"name?": "project name"}, _project_test, lambda a: _project_path_risk(a, False))
+    T("project.fix", "Fix the errors in one of YOUR projects: run its tests, fix failures, re-test (asks first; changes can be undone)",
+      {"name?": "project name"}, _project_fix, lambda a: _project_path_risk(a, True))
+
     def _project_explain(name=""):
         from .core.actions import needs_choice
         from .dev import scanner as _scanner

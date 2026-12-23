@@ -86,7 +86,7 @@ _SCOPES = {
         "SPECIALIST: SOFTWARE ENGINEER. Read the existing code and its conventions first. Make the smallest complete change, add or "
         "update a test, run the tests, read failures and fix them. Never claim tests passed unless they ran. " + _COMMON_RULES,
         ("fs.read", "fs.list", "fs.search", "fs.info", "fs.write", "fs.append", "fs.mkdir", "dev.*", "code.*", "git.run",
-         "terminal.run", "terminal.explain_last", "error.explain", "sandbox.run", "doc.read", "tools.find", "memory.search", "kb.search", "artifact.*", "review.*"),
+         "terminal.run", "terminal.explain_last", "error.explain", "sandbox.run", "doc.read", "tools.find", "memory.search", "kb.search", "project.test", "project.fix", "artifact.*", "review.*"),
         Budget(16, 40, 1800.0)),
     "research_agent": (
         "SPECIALIST: RESEARCH AGENT. Search authoritative, current sources; compare at least two independent ones; separate "
@@ -104,7 +104,7 @@ _SCOPES = {
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
         ("app.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.copy", "fs.move", "fs.mkdir", "system.info", "system.settings", "system.volume",
-         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.*", "files.recent", "files.zip", "files.organize", "files.organize_undo", "files.latest_download",
+         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.open", "project.find", "project.review", "project.explain", "files.recent", "files.zip", "files.organize", "files.organize_undo", "files.latest_download",
          "audio.devices", "audio.set_default", "audio.test_tone", "bluetooth.devices", "display.list", "display.modes", "focus.start",
          "focus.stop", "focus.status", "layout.list", "layout.restore", "layout.save", "printer.list", "printer.jobs", "scanner.list",
          "system.dnd", "system.screen_off", "startup.list", "storage.drives", "storage.largest", "storage.duplicates",
