@@ -379,6 +379,7 @@ function renderSide(){
    const ib=$('interrupt'); if(ib) ib.classList.toggle('show', PK.state==='speaking'||PK.state==='busy');}
   const orb=$('orb'); orb.className='orb '+(S.estop?'stopped':S.busy?'busy':(v.running?'listening':''));
   $('estop').hidden=S.estop; $('resume').hidden=!S.estop; $('ver').textContent='v'+S.version;
+  const pv=$('privacy'); if(pv){ pv.textContent=S.privacy?'Privacy: ON':'Privacy: off'; pv.setAttribute('aria-pressed',S.privacy?'true':'false'); pv.classList.toggle('on',!!S.privacy) }
   $('datadir').textContent=S.data_dir;
 }
 function renderAI(){
@@ -493,6 +494,7 @@ $('vp-get').onclick = async()=>{ try{ const r=await post('/api/app/voicepack',{v
 $('voicetoggle').onclick = async()=>{ try{ const r=await post('/api/app/voice',{action:S.voice.enabled?'stop':'start'}); if(r.message) toast(r.message) }catch(e){toast(e.message)} poll() };
 $('voicerestart').onclick = async()=>{ try{ await post('/api/app/voice',{action:'restart'}); toast('Voice restarted') }catch(e){toast(e.message)} poll() };
 $('estop').onclick = async()=>{ await post('/api/estop',{}); poll() };
+if($('privacy')) $('privacy').onclick = async()=>{ const on=$('privacy').getAttribute('aria-pressed')!=='true'; try{ toast((await post('/api/app/privacy',{on})).message) }catch(e){ toast(e.message) } poll() };
 $('resume').onclick = async()=>{ await post('/api/app/resume',{}); poll() };
 $('quit').onclick = async()=>{ await post('/api/app/window',{action:'quit'}) };
 

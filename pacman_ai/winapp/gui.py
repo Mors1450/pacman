@@ -361,7 +361,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/trust": self.trust_action, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/trust": self.trust_action, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action, "/api/app/privacy": self.privacy_action}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -744,6 +744,16 @@ class GuiApi:
                 "screen": bool(getattr(a, "screen_watching", False)),
                 "aware": bool(getattr(getattr(a, "awareness", None), "running", False) and a.cfg.get("awareness.enabled", True))}
 
+    def privacy_action(self, b: dict) -> dict:
+        """The Privacy button: the user's own click, so it can switch either way (a model can only turn it ON)."""
+        on = bool(b.get("on"))
+        self.app.cfg.set("privacy.mode", on)
+        if on and getattr(self.app, "voice", None) is not None:
+            self.app.voice.stop()
+        self.app.audit.log("privacy_mode", on=on, source="app button")
+        return {"ok": True, "privacy": on, "message": "Privacy mode is on: no screen, microphone, camera or clipboard capture."
+                if on else "Privacy mode is off."}
+
     def state(self) -> dict:
         a = self.app
         st = self.hud.state()
@@ -754,7 +764,7 @@ class GuiApi:
         with self.lock:
             tr = list(self.transcript[-80:])
         env = self._environment()
-        return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "control": self.control_state(), "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
+        return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "privacy": bool(a.cfg.get("privacy.mode", False)), "control": self.control_state(), "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
                 "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "update": self.update_info, "upgrade_dismissed": str(a.cfg.get("brain.upgrade_dismissed", "") or ""), "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": self._system_line(st["system"]), "memories": st["memories"],

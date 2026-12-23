@@ -343,3 +343,5 @@ dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:6px 0 10px
 dl.kv dt{color:var(--dim, #8aa)}
 dl.kv dd{margin:0}
 textarea{width:100%;box-sizing:border-box;font:inherit}
+
+#privacy.on{border-color:var(--accent);color:var(--accent);font-weight:700}
