@@ -1093,6 +1093,25 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         threading.Thread(target=app.selftrain._guarded, name="selftrain-now", daemon=True).start()
         return "Started a training run in the background. It can take hours; I'll notify you when it finishes. 'self training status' shows progress."
 
+    def _profile_set(name="", address="", language=""):
+        done = []
+        if str(name).strip():
+            app.cfg.set("user_name", str(name).strip()[:40])
+            done.append(f"your name is {str(name).strip()[:40]}")
+        if str(address).strip():
+            a = str(address).strip()[:30]
+            app.cfg.set("persona.address", "" if a.lower() in ("nothing", "none", "off", "your name") else a)
+            done.append("I'll stop using a special address" if a.lower() in ("nothing", "none", "off") else f"I'll call you {a}")
+        if str(language).strip():
+            lang = str(language).strip().title()[:20]
+            app.cfg.set("persona.language", "" if lang.lower() == "english" else lang)
+            done.append(f"I'll reply in {lang}")
+        if not done:
+            raise ValueError("Tell me your name, what to call you, or which language to reply in.")
+        return "Got it - " + ", ".join(done) + ". (You can change this in Settings.)"
+    T("profile.set", "Remember how to treat the user: their name, what to call them ('boss', 'sir'...), or the language to reply in",
+      {"name?": "the user's name", "address?": "what to call them", "language?": "reply language, e.g. French"}, _profile_set, 1)
+
     def _ai_status():
         from . import __version__
         c = app.cfg

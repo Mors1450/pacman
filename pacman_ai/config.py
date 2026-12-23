@@ -133,7 +133,7 @@ DEFAULTS: dict = {
     "school": {"canvas_url": "", "allow_private": False},
     "screen_agent": {"max_steps": 40, "pause_on_user_input": True, "takeover_move_px": 40, "allow_terminal": False, "use_accessibility": True, "stuck_after": 5,
                      "local_only": True},                 # desktop-control screenshots go to a vision model on THIS PC only (blueprint 82/88)
-    "persona": {"address": "", "style": "pakman"},       # how Pakman addresses you ("sir", "boss", your name...)
+    "persona": {"address": "", "style": "pakman", "language": ""},   # language: reply in this language ("" = English)       # how Pakman addresses you ("sir", "boss", your name...)
     "briefing": {"on_start": True, "speak_on_start": True, "morning": "wake", "morning_time": "07:30", "weather_location": "", "news": False, "mail": True},
     "evolve": {"enabled": True, "tune": True, "study": True, "code": True, "auto_apply": False,
                "interval_minutes": 30, "max_proposals_per_day": 3},

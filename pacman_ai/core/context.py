@@ -65,8 +65,16 @@ def _address(cfg) -> str:
     """The user's chosen form of address, as a hint (Codex's prompt rewrite had dropped it, so the model never knew it)."""
     a = str(cfg.get("persona.address") or "").strip()
     if not a or a.lower() in ("none", "off"):
+        return _language(cfg)
+    out = f" The user likes to be called \"{a}\": use it now and then (a greeting, a finished job), not in every reply."
+    return out + _language(cfg)
+
+
+def _language(cfg) -> str:
+    lang = str(cfg.get("persona.language") or "").strip()
+    if not lang or lang.lower() in ("english", "none", "off", "default"):
         return ""
-    return f" The user likes to be called \"{a}\": use it now and then (a greeting, a finished job), not in every reply."
+    return f" Always reply in {lang} (tool names and commands stay as they are)."
 
 
 def _machine(brief: str) -> str:
