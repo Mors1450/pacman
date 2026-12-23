@@ -377,6 +377,11 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("research.run", {"topic": m.group(1).strip()})),
         (r"^(?:open|set up|start|load) my (?:development|dev|coding|programming) (?:environment|setup|workspace)$",
          lambda m: _tool("layout.list", {}, "These are your saved layouts - say 'restore my coding layout' (or save one with 'save this layout as coding')")),
+        # "what does my day look like" is my schedule, not a picture of "my day" (the image rule took it)
+        (r"^(?:what should i do today|plan (?:out )?my day|what(?:'s| is) my day (?:like|looking like)|what does my day look like|"
+         r"what(?:'s| is) on (?:for )?today|what do i have (?:on )?today)\??$", lambda m: _tool("briefing.run", {}, "Here's your day")),
+        (r"^what does my (?:week|weekend) look like\??$|^what(?:'s| is) my week (?:like|looking like)\??$",
+         lambda m: _tool("calendar.upcoming", {"days": 7})),
         # "tell me when ..." -> a one-shot watch (watch.when): notifies once, never runs anything
         (r"^(?:tell me|let me know|notify me|alert me|ping me|remind me) (?:when|once) (?:my |the )?downloads? (?:is |are )?(?:finish(?:es|ed)?|done|complete[sd]?|finished)$",
          lambda m: _tool("watch.when", {"what": "download"})),
