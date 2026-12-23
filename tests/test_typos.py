@@ -22,3 +22,18 @@ class Typos(PMCase):
         self.assertEqual(i("play the weeknd")["args"]["query"], "the weeknd")
         self.assertEqual(offline.normalize("open word and then type my essay"), "open word and then type my essay")
         self.assertEqual(i("call me and tell me the build failed")["tool"], "telephony.call_me")
+
+
+class SpokenMath(PMCase):
+    """Arithmetic in words reaches the SAME safe calculator (words become symbols; the evaluator still decides what's allowed)."""
+
+    def test_spoken_math(self):
+        from pacman_ai.computer import mathlab as m
+        for q, want in (("what is 12 times 7", "84"), ("what's 2 to the power of 10", "1024"), ("square root of 144", "12"),
+                        ("what's 3/4 as a decimal", "0.75"), ("split 120 between 4 people", "30"), ("what's a 20% tip on $60", "12")):
+            it = offline.intent(q)
+            self.assertEqual(it["tool"], "math.calc", q)
+            self.assertTrue(m.calc(it["args"]["expression"]).endswith("= " + want), q)
+        self.assertIsNone(offline.intent("what is love"))
+        with self.assertRaises(Exception):
+            m.calc("__import__('os') times 2")                                  # still the safe evaluator
