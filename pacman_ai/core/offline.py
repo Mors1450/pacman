@@ -436,6 +436,13 @@ def _intent(text: str) -> dict | None:
          r"^how much (?:am i|have i been) spending on (?:ai|the cloud|api calls)\??$", lambda m: _tool("ai.status", {})),
         (r"^(?:switch|change|go|move) (?:to |over to )?(?:the )?(local|cloud|hybrid) (?:ai|model|mode|brain)s?(?: only)?$|^use (?:the |only )?(local|cloud) (?:ai|model)s?(?: only)?$",
          lambda m: _tool("ai.mode", {"mode": (m.group(1) or m.group(2))})),
+        # spoken arithmetic -> the safe calculator (it accepts words now: times, plus, divided by, to the power of, square root of)
+        (r"^(?:what(?:'s| is) |calculate |compute )?(?=.*\d)((?:the )?square root of [\d.]+|[\d.]+ (?:times|multiplied by|divided by|plus|minus|to the power of|raised to|squared|cubed)(?: [\d.]+)?|[\d./]+ as a decimal)\??$",
+         lambda m: _tool("math.calc", {"expression": re.sub(r"^the ", "", m.group(1))})),
+        (r"^(?:what(?:'s| is) (?:a |the )?)?(\d{1,2}) ?%? tip on \$?([\d.]+)(?: dollars)?\??$|^(?:what(?:'s| is) (?:a |the )?)?tip on \$?([\d.]+)(?: dollars)?\??$",
+         lambda m: _tool("math.calc", {"expression": f"{m.group(1) or 18}% of {m.group(2) or m.group(3)}"})),
+        (r"^split \$?([\d.]+)(?: dollars)? (?:between|among|by|for) (\d{1,3})(?: people| ways| of us)?$",
+         lambda m: _tool("math.calc", {"expression": f"{m.group(1)}/{m.group(2)}"})),
         # "tell me when ..." -> a one-shot watch (watch.when): notifies once, never runs anything
         (r"^(?:tell me|let me know|notify me|alert me|ping me|remind me) (?:when|once) (?:my |the )?downloads? (?:is |are )?(?:finish(?:es|ed)?|done|complete[sd]?|finished)$",
          lambda m: _tool("watch.when", {"what": "download"})),

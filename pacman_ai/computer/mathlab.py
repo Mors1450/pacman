@@ -62,8 +62,23 @@ def _perm(n, k):
     return math.perm(int(n), int(k))
 
 
+_SPOKEN = ((r"\bsquare root of\s+(\d+(?:\.\d+)?)", r"sqrt(\1)"), (r"\bcube root of\s+(\d+(?:\.\d+)?)", r"(\1)**(1/3)"),
+           (r"\b(?:to the power of|raised to(?: the power of)?)\b", "**"), (r"\bsquared\b", "**2"), (r"\bcubed\b", "**3"),
+           (r"\b(?:times|multiplied by)\b", "*"), (r"\bdivided by\b", "/"), (r"\bplus\b", "+"), (r"\bminus\b", "-"),
+           (r"\s*\b(?:as a decimal|in decimal|as decimal)\b", ""))
+
+
+def spoken(expr: str) -> str:
+    """'12 times 7' -> '12 * 7', 'square root of 144' -> 'sqrt(144)', '3/4 as a decimal' -> '3/4'. Words only - the safe
+    evaluator below still decides what is allowed. Pure."""
+    s = str(expr)
+    for pat, rep in _SPOKEN:
+        s = re.sub(pat, rep, s, flags=re.I)
+    return s.strip()
+
+
 def _prep(expr: str) -> str:
-    s = expr.strip().replace("×", "*").replace("÷", "/").replace("−", "-").replace("√", "sqrt").replace("π", "pi").replace("^", "**")
+    s = spoken(expr).replace("×", "*").replace("÷", "/").replace("−", "-").replace("√", "sqrt").replace("π", "pi").replace("^", "**")
     s = re.sub(r"(\d+(?:\.\d+)?)\s*percent\b", r"\1%", s, flags=re.I)
     s = re.sub(r"(\d+(?:\.\d+)?)\s*%\s*of\s*", r"(\1/100)*", s, flags=re.I)         # "20% of 50"
     s = re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)\s*%", r"(\1/100)", s)
