@@ -2064,7 +2064,6 @@ Each milestone lists its scope, dependencies, acceptance criteria, required test
   - Still to do:
     - an agent evaluation suite with real models (262, 585);
     - automatic re-planning and reassignment (257, 258);
-    - action counts per agent (256);
     - an OS-level sandbox per agent;
     - Verification Agent acceptance runs that need more than read-only tools (217).
   - Coding: a repository-scoped backlog, isolated git worktrees, targeted-then-full test runs, a secret scan on diffs, automatic rollback when acceptance fails, and a reviewer pass.
