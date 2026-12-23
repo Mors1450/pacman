@@ -65,6 +65,15 @@ class WatchWhen(PMCase):
         self.eng.poll({"cpu": 5, "mem_pct": 10, "disk_pct": 10, "battery": None})
         self.assertEqual(self.fired[-1], ("notify", "Your PC has calmed down: cpu back to 5%."))
 
+    def test_storage_low_warns_at_most_daily(self):
+        self.watch("storage_low")
+        full = {"cpu": 5, "mem_pct": 10, "disk_pct": 95, "battery": None}
+        self.eng.poll(full)
+        self.eng.poll(full)
+        self.assertEqual(len(self.fired), 1)                              # cooldown: not every 5 seconds
+        self.assertEqual(len(self.eng.list()), 1)                          # ongoing, not removed
+        self.assertEqual(offline.intent("warn me when my storage is low")["args"], {"what": "storage_low"})
+
     def test_file_appears(self):
         target = Path(self.home) / "report.pdf"
         self.watch("file", str(target))
