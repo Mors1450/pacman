@@ -91,3 +91,30 @@ class WatchWhen(PMCase):
         self.assertEqual(i("warn me if my battery gets low")["args"], {"what": "battery_low"})
         r = self.app.registry.get("watch.when").risk
         self.assertEqual(r({})[0] if callable(r) else r, 1)                            # notify-only: nothing is run
+
+
+class CiWatch(PMCase):
+    """'Tell me if my CI fails' (blueprint 180) uses the EXISTING GitHub Actions watcher + an event rule. Real event engine and
+    rules; the CI event is emitted by the test (no GitHub call)."""
+
+    def test_needs_a_watched_repo_then_notifies_through_the_real_rules(self):
+        app = self.make_app()
+        watch = app.registry.get("watch.when").fn
+        self.assertIn("not watching any GitHub repository", watch("ci_failed"))
+        app.cfg.set("events.github_repos", ["mors1450/pacman"])
+        sent = []
+        app.notifier.send = lambda title, msg, urgency="normal", **k: sent.append(msg)
+        self.assertIn("fails in mors1450/pacman", watch("ci_failed"))
+        app.events.emit("github.ci_failed", {"repo": "mors1450/pacman", "name": "Windows build", "branch": "main", "conclusion": "failure"},
+                        key="test-run-1", source="test")
+        import time
+        for _ in range(50):
+            if sent:
+                break
+            time.sleep(0.05)
+        self.assertTrue(any("Windows build FAILED on main" in s for s in sent), sent)
+
+    def test_routes(self):
+        self.assertEqual(offline.intent("tell me if my ci fails")["args"], {"what": "ci_failed"})
+        self.assertEqual(offline.intent("let me know when the build finishes")["args"], {"what": "ci_done"})
+        self.assertEqual(offline.intent("watch mors1450/pacman on github"), {"tool": "github.watch", "args": {"repo": "mors1450/pacman"}})
