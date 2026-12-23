@@ -41,3 +41,27 @@ class AiStatus(PMCase):
         self.assertEqual(i("switch to the cloud model")["args"], {"mode": "cloud"})
         from pacman_ai.core.director import role_for_tool
         self.assertIsNone(role_for_tool("ai.mode"))                             # no agent can switch it
+
+
+class Profile(PMCase):
+    def test_name_address_language_reach_the_prompt(self):
+        app = self.make_app()
+        set_ = app.registry.get("profile.set").fn
+        set_(name="Sam")
+        set_(address="boss")
+        set_(language="french")
+        from pacman_ai.core.context import _address
+        hint = _address(app.cfg)
+        self.assertIn('called "boss"', hint)
+        self.assertIn("Always reply in French", hint)
+        self.assertEqual(app.cfg.get("user_name"), "Sam")
+        set_(language="english")
+        self.assertNotIn("reply in", _address(app.cfg))
+
+    def test_routes(self):
+        i = offline.intent
+        self.assertEqual(i("my name is sam")["args"], {"name": "Sam"})
+        self.assertEqual(i("call me boss")["args"], {"address": "boss"})
+        for q in ("call me back", "call me later", "call me tomorrow at 5"):
+            self.assertNotEqual((i(q) or {}).get("tool"), "profile.set", q)       # not a name
+        self.assertEqual(i("reply in french")["args"], {"language": "french"})
