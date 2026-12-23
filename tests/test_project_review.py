@@ -59,3 +59,7 @@ class ProjectReview(PMCase):
         self.assertEqual(i("clean up unnecessary files")["tool"], "cleanup.run")
         self.assertEqual(i("research ai assistants and prepare a report")["args"], {"topic": "ai assistants"})
         self.assertNotEqual(i("open my development environment")["tool"], "app.open")   # not an app called that
+        self.assertEqual(i("what does my day look like")["tool"], "briefing.run")        # was a PICTURE of "my day"
+        self.assertEqual(i("what should i do today")["tool"], "briefing.run")
+        self.assertEqual(i("what does my week look like")["args"], {"days": 7})
+        self.assertEqual(i("what does a red panda look like")["tool"], "image.show")      # real picture requests unchanged
