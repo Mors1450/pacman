@@ -166,7 +166,10 @@ CORE = {"windows_operator": ("app.open", "app.windows", "screen.observe"), "rese
 
 # Look-alike tools: the planner is shown ONE way to do each thing. Measured (run 50738394511): with both listed, 3B and 7B
 # chose game.search (titles only) for "how much space does CS2 need" in 6/6 runs. The aliases still work everywhere else.
-SHADOWED = {"game.search": "apps.find", "game.install": "apps.install", "game.uninstall": "apps.uninstall"}
+SHADOWED = {"game.search": "apps.find", "game.install": "apps.install", "game.uninstall": "apps.uninstall",
+            # research.notes = research.run + a saved note; showing both made qwen2.5:7b put research.notes' 'open_sources'
+            # on research.run 3/3 runs, twice (runs 50957681167, 50963405352)
+            "research.notes": "research.run"}
 
 
 def relevant(request: str, names: list[str], registry, per_role: int) -> list[str]:
@@ -247,6 +250,10 @@ def split_call(text: str) -> tuple[str, dict]:
         # plain positional values (measured: qwen2.5:3b writes apps.find('Counter-Strike 2')): mapped to the tool's declared
         # argument order by _validate, which has the registry
         return m.group(1), {"__positional__": [val(v) for v in re.findall(lit, inner, re.I)]}
+    if inner and re.fullmatch(r"\s*[a-z_]+\??(?:\s*,\s*[a-z_]+\??)*\s*", inner, re.I):
+        # bare names (measured: qwen2.5:3b 'browser.google(query)', 'note.list(count?)'): a copied signature, or unquoted values -
+        # _validate decides with the tool's real argument names
+        return m.group(1), {"__signature__": [w.strip().rstrip("?") for w in inner.split(",")]}
     if inner and not re.fullmatch(rf"\s*{kv}(?:\s*,\s*{kv})*\s*", inner, re.I):
         return text, {}                                      # calls, chains, lists, expressions: refused as an unknown tool
     for k, v in re.findall(kv, inner, re.I):
@@ -432,6 +439,11 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
                 problems.append(f"step {i}: there is no tool '{tool_name}'")
                 continue
             tool_name, tool = near, registry.get(near)          # measured: apps.running -> app.running (one real tool that close)
+        sig = args.pop("__signature__", None) if isinstance(args, dict) else None
+        if sig is not None:
+            # all of them are the tool's own argument names: a copied signature with no values (dropped - a missing required
+            # argument is then reported with the allowed names). Otherwise they were unquoted values: read them in order.
+            args = {} if all(w.lower() in tool.all_args() for w in sig) else {"__positional__": sig}
         positional = args.pop("__positional__", None) if isinstance(args, dict) else None
         if positional is not None:
             names_ = tool.all_args()
