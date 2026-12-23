@@ -433,6 +433,12 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
             problems.append(f"step {i}: arguments for '{tool_name}' must be an object")
             continue
         tool = registry.get(tool_name)
+        if tool is None and "." in tool_name and tool_name.split(".", 1)[0] in SP.SPECIALISTS:
+            # a ROLE name as the prefix (qwen2.5:3b: 'memory_context.search'): the one tool in that role's scope with that ending
+            r_sp = SP.SPECIALISTS[tool_name.split(".", 1)[0]]
+            ends = [n for n in registry.names() if n.endswith("." + tool_name.split(".", 1)[1]) and r_sp.allows(n)]
+            if len(ends) == 1:
+                tool_name, tool = ends[0], registry.get(ends[0])
         if tool is None:
             near = _near(tool_name, registry.names()) if re.fullmatch(r"[a-z_]+\.[a-z_]+", tool_name) else None
             if near is None:
@@ -462,6 +468,9 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
             args = {params[0]: next(iter(args.values()))}      # a one-argument tool: the model's single value under another name
         missing = [key for key in tool.required() if key not in args]
         unknown = [key for key in args if key not in params]
+        if unknown and not params and not _changes(registry, tool_name, {}):
+            # a read-only tool that takes NO arguments (qwen2.5:3b: media.now(name=...)): extra values can't change what it does
+            args, unknown = {}, []
         # The repair round needs the ALLOWED names: qwen2.5:7b (run 50957681167) repeated research.notes' 'open_sources' on
         # research.run three times when told only that it was unknown.
         accepts = f" ({tool_name} accepts only: {', '.join(params) or 'no arguments'})"
