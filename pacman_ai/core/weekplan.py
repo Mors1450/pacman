@@ -50,3 +50,70 @@ def plan_week(events, reminders, homework, goals, now: float | None = None, days
     elif not events and not reminders and not homework:
         out.append("(Nothing on your calendar, reminders or homework this week.)")
     return "\n".join(out)
+
+
+def _hhmm(s: str, default: tuple[int, int]) -> tuple[int, int]:
+    try:
+        h, m = str(s).split(":")
+        return max(0, min(23, int(h))), max(0, min(59, int(m)))
+    except (ValueError, AttributeError):
+        return default
+
+
+def study_slots(homework, events, now: float, days: int = 7, window=("16:00", "21:00"), minutes: int = 45,
+                per_item: int = 2, per_day: int = 2) -> tuple[list[dict], list[str]]:
+    """Blueprint 374: study sessions placed in FREE time before each deadline. Returns (sessions, problems).
+    sessions: [{start, end, title}]. Earliest deadline first; a session never overlaps a calendar event, never starts after the
+    item's due time, never sits in the past, and a day gets at most `per_day` sessions. Items with no free slot are reported,
+    never squeezed in."""
+    (h0, m0), (h1, m1) = _hhmm(window[0], (16, 0)), _hhmm(window[1], (21, 0))
+    length = max(15, int(minutes)) * 60
+    busy = sorted((float(e["start"]), float(e.get("end") or e["start"] + 3600)) for e in events)
+    start_day = dt.datetime.fromtimestamp(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    taken: list[tuple[float, float]] = []
+    per_date: dict[str, int] = {}
+    sessions, problems = [], []
+    todo = sorted((h for h in homework if h.get("due") and float(h["due"]) > now), key=lambda h: float(h["due"]))
+    for h in todo:
+        due, placed = float(h["due"]), 0
+        for d in range(days):
+            if placed >= per_item:
+                break
+            day = start_day + dt.timedelta(days=d)
+            key = day.strftime("%Y-%m-%d")
+            t = day.replace(hour=h0, minute=m0).timestamp()
+            end_window = day.replace(hour=h1, minute=m1).timestamp()
+            while t + length <= end_window and placed < per_item and per_date.get(key, 0) < per_day:
+                s, e = t, t + length
+                if s < now or e > due:
+                    t += 900
+                    continue
+                clash = next((b for b in busy + taken if s < b[1] and e > b[0]), None)
+                if clash:
+                    t = max(t + 900, clash[1])
+                    continue
+                taken.append((s, e))
+                per_date[key] = per_date.get(key, 0) + 1
+                sessions.append({"start": s, "end": e, "title": h.get("title", "homework") + (f" ({h['course']})" if h.get("course") else "")})
+                placed += 1
+                break                                            # one session per item per day: spread the work out
+        if placed < per_item:
+            problems.append(f"{h.get('title', 'homework')}: only {placed} of {per_item} sessions fit in your free time before it's due")
+    return sorted(sessions, key=lambda x: x["start"]), problems
+
+
+def describe_study(sessions, problems, window) -> str:
+    if not sessions and not problems:
+        return "No homework with a due date in the next week - nothing to plan."
+    out = [f"Suggested study sessions (free time between {window[0]} and {window[1]}, around your calendar):"]
+    last = ""
+    for s in sessions:
+        day = time.strftime("%A %b %d", time.localtime(s["start"]))
+        if day != last:
+            out.append(day + ":")
+            last = day
+        out.append(f"  {time.strftime('%I:%M %p', time.localtime(s['start'])).lstrip('0')}-"
+                   f"{time.strftime('%I:%M %p', time.localtime(s['end'])).lstrip('0')}  {s['title']}")
+    out += [f"Doesn't fit: {p}" for p in problems]
+    out.append("Nothing was added. Say 'add the study plan as reminders' to get a reminder for each session.")
+    return "\n".join(out)

@@ -390,6 +390,11 @@ def _intent(text: str) -> dict | None:
          r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
          lambda m: _tool("project.review", {})),
         (r"^(?:check|review)(?: on)? (?:my |the )([\w .'-]+?) project$", lambda m: _tool("project.review", {"name": m.group(1).strip()})),
+        (r"^(?:add|put|turn) (?:the |my )?study (?:plan|sessions)(?: in| into| as)? (?:as )?reminders$|^remind me (?:to study|of the study (?:plan|sessions))(?: as planned)?$",
+         lambda m: _tool("study.plan", {"remind": "true"})),
+        (r"^(?:make|build|create|give me|plan|help me (?:make|build|plan))(?: me)? (?:a |my )?study (?:plan|schedule)(?: for (?:this|the) week)?$|"
+         r"^when should i (?:study|do my homework)\??$|^help me plan (?:my )?(?:studying|homework)$",
+         lambda m: _tool("study.plan", {})),
         # PATH / environment diagnostics (winapp/envdiag.py)
         (r"^(?:check|diagnose|fix|look at)(?: me)? (?:my |the )?(?:path|path variable|environment variables?|env vars?)(?: for problems)?$|"
          r"^(?:is|what(?:'s| is) wrong with) my path(?: (?:ok|okay|broken))?\??$",

@@ -1127,6 +1127,31 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("calendar.week", "Lay out the user's week: calendar events, reminders and homework per day, free days, and goals that need time "
       "(organises what Pakman knows - doesn't invent a schedule)", {"days?": "how many days (default 7)"}, _week_plan, 0, untrusted=True)
 
+    def _study_plan(days=7, remind=False):
+        from .core.weekplan import describe_study, study_slots
+        n = _num(days, 7, int) or 7
+        now = time.time()
+        try:
+            evs = app.calendar.events(now, now + n * 86400) if app.calendar.configured() else []
+        except Exception:  # noqa: BLE001 - a broken calendar link: plan around nothing, and say so
+            evs = []
+        hw = app.school.open_items() if getattr(app, "school", None) is not None else []
+        window = (str(app.cfg.get("study.window_start", "16:00")), str(app.cfg.get("study.window_end", "21:00")))
+        sessions, problems = study_slots(hw, evs, now, n, window, int(app.cfg.get("study.session_minutes", 45) or 45))
+        text = describe_study(sessions, problems, window)
+        if not app.calendar.configured():
+            text += "\n(No calendar connected, so sessions may clash with plans Pakman can't see.)"
+        if not _truthy(remind) or not sessions:
+            return text
+        made = []
+        for s in sessions:                                       # one reminder per session, at its exact start time
+            jid = app.scheduler.add("Study: " + s["title"], "reminder", f"at:{s['start']:.0f}", {"text": "Study: " + s["title"]})
+            made.append(f"#{jid}")
+        return text.rsplit("\nNothing was added.", 1)[0] + f"\nAdded {len(made)} reminder(s): {', '.join(made)}."
+    T("study.plan", "Suggest study sessions for homework, in free time before each deadline and around calendar events; "
+      "remind=true adds a reminder for each session", {"days?": "how many days ahead (default 7)", "remind?": "true to add reminders"},
+      _study_plan, lambda a: (1, "adds study reminders") if _truthy(a.get("remind")) else (0, "suggests study times"), untrusted=True)
+
     def _ai_status():
         from . import __version__
         c = app.cfg

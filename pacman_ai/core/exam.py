@@ -62,6 +62,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("show me my largest files", {"storage.largest"}), ("empty the recycle bin", {"cleanup.run"}), ("zip my documents folder", {"files.zip"}),
     ("show my desktop", {"window.show_desktop"}),
     ("help me plan my week", {"calendar.week"}),
+    ("make me a study plan", {"study.plan"}),
     ("show me the backlog", {"backlog.list"}),
     ("work on the backlog", {"backlog.work"}),
     ("review my changes", {"project.changes"}),

@@ -134,7 +134,7 @@ _SCOPES = {
         "knowledge base) and summarise it with where each item came from. Propose memory updates in your answer; never write memory. "
         + _COMMON_RULES,
         ("memory.search", "memory.about_me", "memory.related", "kb.search", "note.search", "note.show", "note.list", "tools.find",
-         "chat.recall", "chat.last_session", "goal.list", "calendar.week", "reminder.list", "history.recent", "history.search", "person.birthdays",
+         "chat.recall", "chat.last_session", "goal.list", "calendar.week", "study.plan", "reminder.list", "history.recent", "history.search", "person.birthdays",
          "school.homework", "school.grades", "mail.unread", "mail.read", "artifact.*", "review.*"),
         Budget(8, 15, 300.0)),
 }
