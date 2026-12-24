@@ -189,3 +189,25 @@ class OneJobPerProject(PMCase):
         t.join(30)
         self.assertIn("Built it", out["first"])
         self.assertEqual(codeagent.busy_projects(), {})                # the folder is free again
+
+
+class StopFromDashboard(PMCase):
+    """Blueprint 198: 'stop running jobs' ends a running code job before its next round (model SCRIPTED and held, labelled)."""
+    def test_stop_request_ends_the_job_before_round_two(self):
+        import threading
+        from pacman_ai.dev import codeagent
+        app = self.make_app()
+        root = Path(self.home) / "Documents" / "PakmanProjects" / "stoppable"
+        b = self.script(app, [{"files": {"calc.py": BAD_SUB, "tests/test_calc.py": TEST}}, {"files": {"calc.py": GOOD}}])
+        real, second = b.complete, threading.Event()
+
+        def ask(*a, **k):
+            out = real(*a, **k)
+            if len(b.seen) == 2:
+                self.assertIn("Asked 1 code job", codeagent.request_stop(""))   # pressed while the model writes the fix
+            return out
+        b.complete = ask
+        out = app.code_agent.run("add and sub", str(root))
+        self.assertIn("Stopped before round 2: you asked it to stop", out)
+        self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), BAD_SUB)
+        self.assertEqual(codeagent.request_stop(""), "No code job is running.")
