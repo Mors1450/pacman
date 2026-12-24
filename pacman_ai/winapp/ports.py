@@ -85,7 +85,8 @@ def stop_preview(port) -> tuple[int, str]:
     except (OSError, ValueError, subprocess.SubprocessError):
         return 3, f"stops the program listening on port {port}"
     if not mine:
-        return 1, f"nothing is listening on port {port}"
+        # still asks: something could start listening between this preview and the stop, and it must never be stopped unasked
+        return 3, f"stops whatever listens on port {port} (nothing does right now)"
     return 3, "stops " + ", ".join(f"{r['process']} (PID {r['pid']})" for r in mine) + f" - listening on port {int(port)}"
 
 
