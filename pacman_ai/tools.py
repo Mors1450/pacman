@@ -2320,12 +2320,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         from .automation.triggers import IN_PROGRESS
         what, target = str(what).strip().lower(), str(target or "").strip()
         if what in ("download", "downloads", "download_done"):
+            # the existing event-driven download watcher (intel/events.py DownloadSource) + a fire-once rule: it runs only while
+            # this rule waits, and stops after the first finished download
             folder = str(desk.folder_path("downloads"))
             busy = [n for n in os.listdir(folder) if n.lower().endswith(IN_PROGRESS)] if os.path.isdir(folder) else []
-            tid = app.triggers.add("when the download finishes", "download_done", {"folder": folder, "once": True}, "notify",
-                                   "Your download finished: {detail}", 0)
+            rid = app.eventrules.add("when the download finishes", "download.finished", "notify", "Your download finished: {name}",
+                                     cooldown=0, once=True)
             return (f"I'll tell you when {busy[0].rsplit('.', 1)[0]} finishes downloading." if busy else
-                    "No download is running right now - I'll tell you when the next one finishes.") + f" (watch #{tid})"
+                    "No download is running right now - I'll tell you when the next one finishes.") + f" (rule #{rid})"
         if what in ("app_closed", "closed", "close", "closes"):
             name = re.sub(r"(?i)\.exe$", "", target).strip()
             if not name:

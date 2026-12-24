@@ -307,23 +307,9 @@ class FolderSource(Source):
 
 
 def downloads_folder() -> str:
-    """The user's real Downloads folder (it can be moved), via SHGetKnownFolderPath(FOLDERID_Downloads)."""
-    if os.name == "nt":
-        try:
-            from ctypes import wintypes
-
-            class GUID(ctypes.Structure):
-                _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
-            fid = GUID(0x374DE290, 0x123F, 0x4565, (ctypes.c_ubyte * 8)(0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B))
-            out = ctypes.c_wchar_p()
-            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(fid), 0, None, ctypes.byref(out)) == 0:
-                p = out.value
-                ctypes.windll.ole32.CoTaskMemFree(out)
-                if p:
-                    return p
-        except Exception:  # noqa: BLE001
-            pass
-    return os.path.join(os.path.expanduser("~"), "Downloads")
+    """The user's real Downloads folder (it can be moved, e.g. into OneDrive): the shared Windows known-folder lookup."""
+    from ..paths import known_folder
+    return str(known_folder("downloads"))
 
 
 class DownloadSource(FolderSource):

@@ -107,12 +107,16 @@ class EventRules:
                      CREATE TABLE IF NOT EXISTS event_rule_runs(id INTEGER PRIMARY KEY, rule_id INTEGER, ts REAL, event TEXT, ekey TEXT,
                        outcome TEXT, delivery TEXT, detail TEXT);
                      CREATE INDEX IF NOT EXISTS event_rule_runs_rule ON event_rule_runs(rule_id, ts);""")
+        try:                                  # older databases: add the fire-once column
+            db.run("ALTER TABLE event_rules ADD COLUMN once INTEGER DEFAULT 0")
+        except Exception:  # noqa: BLE001 - already there
+            pass
         self._subs: dict[int, int] = {}
         self.resubscribe()
 
     # ---- rules
     def add(self, name: str, event: str, action: str, payload: str, match: dict | str | None = None, deliver: str = "auto",
-            cooldown: float = 60, max_per_hour: int = 6) -> int:
+            cooldown: float = 60, max_per_hour: int = 6, once: bool = False) -> int:
         event = (event or "").strip()
         if not re.fullmatch(r"[a-z*?][a-z0-9_.*?]{0,60}", event):
             raise ValueError("event must be an event name like download.finished or a pattern like device.*")
@@ -129,9 +133,9 @@ class EventRules:
             raise ValueError("match must be a JSON object like {\"ext\": \".pdf\"}")
         if not str(payload or "").strip():
             raise ValueError("say what to do: the message (notify), the request (prompt) or the protocol name")
-        rid = self.db.run("INSERT INTO event_rules(name,event,match,action,payload,deliver,cooldown,max_per_hour,created) VALUES(?,?,?,?,?,?,?,?,?)",
+        rid = self.db.run("INSERT INTO event_rules(name,event,match,action,payload,deliver,cooldown,max_per_hour,created,once) VALUES(?,?,?,?,?,?,?,?,?,?)",
                           (short(name or event, 80), event, json.dumps(match or {}), action, str(payload)[:1000], deliver,
-                           max(0.0, float(cooldown)), max(1, int(max_per_hour)), self.clock()))
+                           max(0.0, float(cooldown)), max(1, int(max_per_hour)), self.clock(), 1 if once else 0))
         if self.audit is not None:
             self.audit.log("event_rule_added", id=rid, event=event, action=action, name=short(name, 60))
         self.resubscribe()
@@ -225,6 +229,10 @@ class EventRules:
         except Exception as e:  # noqa: BLE001
             self._log(rule, ev, "failed", delivery, f"{type(e).__name__}: {e}")
             return "failed"
+        if rule.get("once"):                  # "tell me when ...": done after the first successful run (its watcher stops too)
+            self.remove(rule["id"])
+            if self.audit:
+                self.audit.log("event_rule_done", id=rule["id"], name=rule["name"])
         return "ran"
 
     def _act(self, rule: dict, ev: dict, delivery: str) -> str:
@@ -289,15 +297,17 @@ def register(app, T) -> None:
       lambda a: (max(1, app.guardian.path_risk(a.get("path", "."), write=False)[0]), f"watch {short(a.get('path', ''), 80)} for changes"))
     T("events.unwatch_folder", "Stop watching a folder", {"path": "folder"}, lambda path: ev.unwatch_folder(path), 1)
 
-    def _add(name, event, action, text, match="", deliver="auto", cooldown=60, max_per_hour=6):
-        rid = rules.add(name, event, action, text, match or None, deliver or "auto", float(cooldown or 60), int(max_per_hour or 6))
+    def _add(name, event, action, text, match="", deliver="auto", cooldown=60, max_per_hour=6, once=""):
+        rid = rules.add(name, event, action, text, match or None, deliver or "auto", float(cooldown or 60), int(max_per_hour or 6),
+                        once=str(once).strip().lower() in ("1", "true", "yes", "on", "once"))
         return f"Rule #{rid} saved: when {event} -> {action}. It shows up in eventrule.list; pause it with eventrule.pause {rid}."
     T("eventrule.add", "When something happens (a download finishes, a device is plugged in, a build fails, a file arrives...), do something: "
       "notify you, run a request in the background (still safety-checked), or run a saved protocol. Never runs shell commands",
       {"name": "label", "event": "event name or pattern (see events.catalog)", "action": "notify | prompt | protocol",
        "text": "message / request / protocol name; {field} inserts event data like {name} {path} {repo}",
        "match?": "JSON filter on event data, e.g. {\"ext\": \".pdf\"}", "deliver?": "auto | speak | post | silent",
-       "cooldown?": "seconds between runs (default 60)", "max_per_hour?": "cap (default 6)"},
+       "cooldown?": "seconds between runs (default 60)", "max_per_hour?": "cap (default 6)",
+       "once?": "true = run one time, then remove the rule"},
       _add, lambda a: (2 if a.get("action") in ("prompt", "protocol") else 1, f"automatic rule: when {a.get('event', '?')} -> {a.get('action', '?')}"))
     T("eventrule.list", "Event rules: what triggers them, what they do, how often they ran", {}, lambda: rules.describe(), 0)
     T("eventrule.pause", "Pause an event rule", {"id": "rule number"}, lambda id: "paused" if rules.set_enabled(int(id), False) else "no such rule", 1)

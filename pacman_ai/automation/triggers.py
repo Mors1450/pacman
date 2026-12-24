@@ -1,7 +1,8 @@
 """Event triggers: "when X happens, do Y". Conditions are checked continuously by the automation engine.
 
 kinds   cpu_above{pct,secs} | cpu_below{pct,secs} | mem_above{pct} | disk_above{pct} | battery_below{pct} | battery_above{pct}
-        file_changed{path} | file_exists{path} | download_done{folder} | process_started{name} | process_stopped{name} | alert{sev}
+        file_changed{path} | file_exists{path} | process_started{name} | process_stopped{name} | alert{sev}
+        (a finished download is the event download.finished - see automation/eventrules.py, fire-once rules)
 params  once: true = fire one time, then the trigger removes itself ("tell me when ...")
 actions notify | prompt (Pakman handles it in the background) | command
 """
@@ -13,7 +14,7 @@ import os
 import time
 
 KINDS = {"cpu_above", "cpu_below", "mem_above", "disk_above", "battery_below", "battery_above", "file_changed", "file_exists",
-         "download_done", "process_started", "process_stopped", "alert"}
+         "process_started", "process_stopped", "alert"}
 IN_PROGRESS = (".crdownload", ".part", ".partial", ".download", ".opdownload")
 
 
@@ -99,19 +100,6 @@ class TriggerEngine:
                 path = os.path.expanduser(p.get("path", ""))
                 if path and os.path.exists(path):
                     self._fire(t, f"{path} is there")
-            elif k == "download_done":
-                # finished = there WAS a download in progress (.crdownload/.part...) and now there is none
-                folder = os.path.expanduser(p.get("folder", ""))
-                try:
-                    names = os.listdir(folder)
-                except OSError:
-                    names = []
-                busy = [n for n in names if n.lower().endswith(IN_PROGRESS)]
-                if busy:
-                    st["busy"] = True
-                elif st.get("busy"):
-                    done = sorted((os.path.join(folder, n) for n in names), key=lambda x: os.stat(x).st_mtime if os.path.exists(x) else 0)
-                    self._fire(t, "download finished" + (f": {os.path.basename(done[-1])}" if done else ""))
             elif k == "process_stopped":
                 # fires only after the app was SEEN running, then gone (a name that never ran can't "close")
                 want = str(p.get("name", "")).lower()
