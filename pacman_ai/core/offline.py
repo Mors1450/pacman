@@ -441,6 +441,21 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("control.block_app", {"app": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:allow|let) (?:pakman|yourself) (?:to )?(?:control|use|type (?:in|into)|click (?:in|on)) ([\w .+-]+?)(?: again)?$|^unblock ([\w .+-]+?) for pakman$",
          lambda m: _tool("control.allow_app", {"app": (m.group(1) or m.group(2)).strip()})),
+        # Nmap for in-scope targets (winapp/nmapscan.py); "what ports are open" (this PC) and "what's on my network" stay as they were
+        (r"^(?:(?:nmap|port ?scan|scan(?: the)? ports (?:on|of)) ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost|[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)+)|scan ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost))(?: for (open ports|services|versions|devices))?(?: (?:on )?ports? ([\d,\- ]+))?$|"
+         r"^(?:what|which) (?:ports are open|services are running|is running) on ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost|[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)+)$|^(?:nmap|port ?scan) (?:my|the) (?:network|lan|subnet)(?: for (devices|services))?$",
+         lambda m: (lambda tgt, kind, ports: _tool("network.scan", {"target": tgt, "type": kind,
+                                                                    **({"ports": ports.replace(" ", "")} if ports else {})}) if tgt or kind else None)(
+             m.group(1) or m.group(2) or m.group(5) or ("" if not re.search(r"network|lan|subnet", m.group(0), re.I) else "my network"),
+             ("services" if re.search(r"services|versions|running", (m.group(3) or "") + (m.group(6) or "") + m.group(0), re.I) else
+              "devices" if re.search(r"devices", (m.group(3) or "") + (m.group(6) or ""), re.I) else "quick"),
+             (m.group(4) or "").strip())),
+        (r"^(?:authori[sz]e|allow|add) ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost|[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)+) (?:for (?:nmap |port )?scanning|to (?:my|the) (?:nmap |port )?scan list)$",
+         lambda m: _tool("scan.authorize", {"target": m.group(1)})),
+        (r"^(?:remove|take|delete) ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost|[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)+) (?:off|from) (?:my|the) (?:nmap |port )?scan list$",
+         lambda m: _tool("scan.unauthorize", {"target": m.group(1)})),
+        (r"^(?:what|which hosts) (?:can|may|are) you (?:allowed to )?scan$|^(?:show|list)(?: me)? (?:my|the) (?:nmap |port )?scan list$",
+         lambda m: _tool("scan.authorized", {})),
         # hash reputation (security/hashrep.py): before file.check, which answers "is this file safe" locally
         (r"^(?:is|check if|check whether) ([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}) (?:a )?(?:known )?(?:malware|malicious|bad|safe|clean)$|"
          r"^(?:check|look ?up|virustotal|vt)(?: the)?(?: reputation of| hash)? ([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$|"

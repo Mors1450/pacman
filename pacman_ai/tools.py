@@ -1846,6 +1846,29 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
           target or kw.get("path", "") or kw.get("hash", ""), app.vault),
       lambda a: (max(1, read_risk("target")(a)[0]) if not re.fullmatch(r"[0-9a-fA-F]{32,64}", str(a.get("target", "")).strip())
                  else 1, "sends a file hash to reputation services"), untrusted=True)
+    from .winapp import nmapscan as _nmap
+
+    def _nmap_scan(target="", type="quick", ports="", **kw):
+        from .core.orchestrator import user_turn
+        if not re.search(r"scan|nmap|open ports|ports? (?:are )?open|what(?:'s| is) (?:running|listening)|devices", user_turn().lower()):
+            raise PermissionError("I only run a network scan when you ask for one yourself")
+        return _nmap.scan(target or kw.get("host", ""), type or kw.get("profile", "quick"), str(ports or ""), cfg=app.cfg,
+                          audit=app.audit, should_stop=lambda: app.guardian.estopped)
+    T("network.scan", "Nmap scan of this PC, your own network, or a target you authorised (never anything else): devices "
+      "(who's up), quick (top 100 ports), services (plus versions) or listed ports. Connect scans only; always asks",
+      {"target": "IP, subnet (max /24) or host", "type?": "devices | quick | services", "ports?": "e.g. 22,80,443"},
+      _nmap_scan, lambda a: (3, f"runs an Nmap {a.get('type', 'quick') or 'quick'} scan of {short(str(a.get('target', '')), 60)}"),
+      untrusted=True)
+
+    def _scan_authorise(target="", **kw):
+        from .core.orchestrator import user_turn
+        return _nmap.authorise(app.cfg, target or kw.get("host", ""), user_turn())
+    T("scan.authorize", "Add a host or subnet YOU own or have written permission to test to the Nmap scan list (asks; only "
+      "from your own words)", {"target": "IP, subnet or host"}, _scan_authorise,
+      lambda a: (3, f"lets Pakman scan {short(str(a.get('target', '')), 60)}"))
+    T("scan.unauthorize", "Remove a host or subnet from the Nmap scan list", {"target": "IP, subnet or host"},
+      lambda target="", **kw: _nmap.unauthorise(app.cfg, target), 1)
+    T("scan.authorized", "Which hosts and networks Pakman may scan with Nmap", {}, lambda: _nmap.authorised_list(app.cfg), 0)
     from .intel import netlookup as _nl
     T("net.public_ip", "This PC's public IP address as the internet sees it, with the APPROXIMATE area and network owner "
       "(asks api.ipify.org, ipinfo.io and the RDAP registry)", {}, lambda: _nl.report_ip(""), 1, untrusted=True)
