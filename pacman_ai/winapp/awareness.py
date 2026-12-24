@@ -110,8 +110,9 @@ class Awareness:
     def stop(self) -> None:
         tid = getattr(self, "_tid", 0)
         if tid:
-            import ctypes
-            ctypes.windll.user32.PostThreadMessageW(tid, 0x0012, 0, 0)            # WM_QUIT
+            u = ctypes.WinDLL("user32", use_last_error=True)
+            _configure_post_thread_message(u)
+            u.PostThreadMessageW(tid, 0x0012, 0, 0)                               # WM_QUIT
 
     def refresh(self) -> dict | None:
         """Read the front window right now (also used once at start)."""
@@ -125,8 +126,11 @@ class Awareness:
             import ctypes
             from ctypes import wintypes
             u, k = ctypes.windll.user32, ctypes.windll.kernel32
+            k.GetCurrentThreadId.argtypes = []
+            k.GetCurrentThreadId.restype = wintypes.DWORD
             self._tid = k.GetCurrentThreadId()
             PROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG, wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
+            _configure_hook_apis(u, k, PROC)
 
             def on_event(_hook, _event, hwnd, id_object, _child, _thread, _time):
                 if id_object == 0:                                                   # OBJID_WINDOW
@@ -136,7 +140,6 @@ class Awareness:
                     except Exception:  # noqa: BLE001 - never let a bad window kill the hook
                         pass
             self._proc = PROC(on_event)
-            u.SetWinEventHook.restype = wintypes.HANDLE
             hook = u.SetWinEventHook(0x0003, 0x0003, None, self._proc, 0, 0, 0x0000 | 0x0002)   # EVENT_SYSTEM_FOREGROUND, OUTOFCONTEXT|SKIPOWNPROCESS
             if not hook:
                 self.error = "SetWinEventHook failed"
@@ -180,6 +183,31 @@ def _configure_window_apis(user32, kernel32) -> None:
     kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
     kernel32.CloseHandle.restype = wintypes.BOOL
+
+
+def _configure_hook_apis(user32, kernel32, callback_type) -> None:
+    """Declare WinEvent hook and message-loop signatures before using HWND/HHOOK values."""
+    user32.SetWinEventHook.argtypes = [
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE, callback_type,
+        wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+    ]
+    user32.SetWinEventHook.restype = wintypes.HANDLE
+    user32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
+    user32.UnhookWinEvent.restype = wintypes.BOOL
+    user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+    user32.GetMessageW.restype = ctypes.c_int
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.TranslateMessage.restype = wintypes.BOOL
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.DispatchMessageW.restype = ctypes.c_ssize_t
+    kernel32.GetCurrentThreadId.argtypes = []
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
+
+def _configure_post_thread_message(user32) -> None:
+    """Declare the thread-message API used to stop the hook's message loop."""
+    user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.PostThreadMessageW.restype = wintypes.BOOL
 
 
 def window_info(hwnd) -> tuple[str, str, int]:
