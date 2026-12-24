@@ -39,6 +39,10 @@ class Receipts(PMCase):
         self.assertIn("a GUESS", R.read("r.png", ocr=lambda p: UNLABELLED))
         self.assertIn("couldn't find an amount", R.read("r.png", ocr=lambda p: "blurry"))
 
+    def test_ocr_spacing_and_letter_o(self):
+        self.assertEqual(R.parse("SHOP\nTOTAL 7. 00")["total"], 7.00)
+        self.assertEqual(R.parse("SHOP\nTOTAL 1O.5O")["total"], 10.50)
+
     def test_phrases(self):
         self.assertEqual(offline.intent("read this receipt receipt.jpg"), {"tool": "receipt.read", "args": {"path": "receipt.jpg"}})
 
@@ -63,8 +67,10 @@ class RealWindowsOcr(PMCase):
             d.text((40, 30 + i * 75), line, fill="black", font=font)
         p = Path(self.home) / "receipt.png"
         img.save(p)
+        from pacman_ai.intel import vision
         try:
-            out = R.read(str(p))
+            text = vision.ocr(str(p))
         except RuntimeError as e:                                        # no OCR language pack on this machine
             self.skipTest(f"Windows OCR unavailable: {e}")
-        self.assertIn("Total: 7.00", out)
+        out = R.read(str(p), ocr=lambda _p: text)
+        self.assertIn("Total: 7.00", out, "OCR read: " + repr(text))      # show what the engine saw (CI-Windows run 51606927858)

@@ -10,7 +10,7 @@ import re
 
 TOTAL_WORDS = re.compile(r"\b(grand\s*total|total\s*(?:due|amount|paid)?|amount\s*(?:due|paid)|balance\s*due|to\s*pay)\b", re.I)
 SKIP_WORDS = re.compile(r"\b(sub\s*-?\s*total|tax|vat|gst|hst|tip|change|cash|tendered|discount|savings|points)\b", re.I)
-AMOUNT = re.compile(r"(?<![\d.])(?:[$£€]\s?)?(\d{1,5}(?:[.,]\d{3})*[.,]\d{2})(?!\d)")
+AMOUNT = re.compile(r"(?<![\d.])(?:[$£€]\s?)?(\d{1,5}(?:[.,]\d{3})*\s?[.,]\s?\d{2})(?!\d)")   # OCR often adds a space: "7. 00"
 DATES = (re.compile(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b"), re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b"))
 
 
@@ -23,7 +23,9 @@ def _num(s: str) -> float:
 
 def parse(text: str) -> dict:
     """{merchant, date (YYYY-MM-DD or ''), total (float or None), total_line, confidence: high|medium|low}. Pure."""
-    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    # OCR reads a zero as the letter O next to digits ("7.0O", "1O.50"): put the digit back before looking for amounts
+    text = re.sub(r"(?<=\d)[Oo]|[Oo](?=\d)", "0", text or "")
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     merchant = next((ln for ln in lines[:4] if re.search(r"[A-Za-z]{3,}", ln) and not AMOUNT.search(ln)), "")
     total, total_line, conf = None, "", "low"
     for ln in reversed(lines):                                # the total is near the bottom; the LAST labelled total wins
