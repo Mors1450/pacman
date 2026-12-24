@@ -137,3 +137,25 @@ class PlanFirst(PMCase):
         root2 = Path(self.home) / "Documents" / "PakmanProjects" / "unplanned"
         self.script(app, [{"files": {"calc.py": GOOD, "tests/test_calc.py": TEST}}])
         self.assertIn("gave no plan or acceptance criteria", app.code_agent.run("add and sub", str(root2)))
+
+
+class EmergencyStop(PMCase):
+    """Emergency Stop ends a running code job before its next round (the real Guardian; the model is SCRIPTED)."""
+    def test_estop_between_rounds(self):
+        app = self.make_app()
+        root = Path(self.home) / "Documents" / "PakmanProjects" / "stopme"
+        b = self.script(app, [{"files": {"calc.py": BAD_SUB, "tests/test_calc.py": TEST}}, {"files": {"calc.py": GOOD}}])
+        real = b.complete
+
+        def second_call_triggers_estop(*a, **k):                      # SIMULATED: you press Emergency Stop while it thinks
+            out = real(*a, **k)
+            if len(b.seen) == 2:
+                app.guardian.emergency_stop("test")
+            return out
+        b.complete = second_call_triggers_estop
+        try:
+            out = app.code_agent.run("add and sub", str(root))
+        finally:
+            app.guardian.resume()
+        self.assertIn("Stopped before round 2: Emergency Stop is on", out)
+        self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), BAD_SUB)   # round 2's fix was never written
