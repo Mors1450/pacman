@@ -491,6 +491,8 @@ def _intent(text: str) -> dict | None:
         (r"^(?:test|check|call|hit|ping) (?:my |the )?(?:api|endpoint|server)(?: at)? ((?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.(?:localhost|test))(?::\d+)?\S*)$|"
          r"^(get|head) ((?:https?://)?(?:localhost|127\.0\.0\.1)(?::\d+)?\S*)$",
          lambda m: _tool("api.test", {"url": m.group(1) or m.group(3), **({"method": m.group(2).upper()} if m.group(2) else {})})),
+        (r"^(?:stop|cancel|halt) (?:the |my |all )?(?:running )?(?:code|coding|build|dev) jobs?$|^stop (?:building|coding)$",
+         lambda m: _tool("code.stop", {})),
         # the coding backlog (dev/backlog.py)
         (r"^add (.+?) to (?:the |my )(?:coding |dev )?backlog(?: (?:for|of|in) (?:my |the )?([\w .'-]+?)(?: project)?)?$",
          lambda m: _tool("backlog.add", {"title": m.group(1).strip(), "project": (m.group(2) or "").strip()})),

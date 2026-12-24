@@ -114,9 +114,22 @@ _BUSY_LOCK = _threading.Lock()
 _BUSY: dict[str, str] = {}                         # project folder -> what the job running there is doing (blueprint 226)
 
 
+_STOPS: set[str] = set()                           # projects whose running job should stop before its next round (blueprint 198)
+
+
 def busy_projects() -> dict[str, str]:
     with _BUSY_LOCK:
         return dict(_BUSY)
+
+
+def request_stop(path: str = "") -> str:
+    """Ask the running code job on `path` (or every running job, with no path) to stop before its next round."""
+    with _BUSY_LOCK:
+        targets = [k for k in _BUSY if not path or os.path.normcase(str(Path(path).expanduser().resolve())) == k]
+        _STOPS.update(targets)
+    if not targets:
+        return "No code job is running" + (f" on {path}" if path else "") + "."
+    return f"Asked {len(targets)} code job(s) to stop before the next round (the current round finishes; changes can be undone)."
 
 
 class CodeAgent:
@@ -263,6 +276,7 @@ class CodeAgent:
         finally:
             with _BUSY_LOCK:
                 _BUSY.pop(key, None)
+                _STOPS.discard(key)
 
     def _run_locked(self, root, spec, test_cmd, rounds, lang, timeout, fix_only) -> str:
         system = SYSTEM.format(lang=lang)
@@ -315,8 +329,12 @@ class CodeAgent:
         log = []
         out = ""
         only: set[str] = set()
+        key = os.path.normcase(str(root.resolve()))
         for r in range(1, rounds + 1):
-            why = self.should_stop()
+            with _BUSY_LOCK:
+                asked = key in _STOPS
+                _STOPS.discard(key)
+            why = "you asked it to stop" if asked else self.should_stop()
             if why:                                         # checked before every round: nothing more is written or run
                 if self.audit:
                     self.audit.log("code_agent_stopped", path=str(root), round=r, why=why)

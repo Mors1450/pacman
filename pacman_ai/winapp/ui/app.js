@@ -1164,7 +1164,10 @@ if($('term-run')){ $('term-preview').onclick=termPreview;
     goChat('run in powershell'+(cwd?(' in '+cwd):'')+': '+$('term-cmd').value.trim()) };
   $('term-cmd').addEventListener('keydown',e=>{ if(e.key==='Enter') $('term-run').click() }) }
 if($('bl-work')) $('bl-work').onclick=async()=>{ const b=$('bl-work'); b.disabled=true; await runTool('backlog.work',{},$('bl-out')); b.disabled=false; loadProjects() };
-async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } renderCodeChanges(d.code_changes||[]); renderBacklog(d.backlog||[]); const box=$('projectlist'); clear(box);
+function renderRunning(list){ const box=$('bl-running'); if(!box) return; clear(box);
+  for(const r of list) box.append(el('div','warn small','Running: '+r.doing+' - '+r.path)); if($('bl-stop')) $('bl-stop').disabled=!list.length }
+if($('bl-stop')) $('bl-stop').onclick=async()=>{ try{ const r=await post('/api/app/tool',{tool:'code.stop',args:{}}); toast(r.output) }catch(e){ toast(e.message) } loadProjects() };
+async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } renderCodeChanges(d.code_changes||[]); renderBacklog(d.backlog||[]); renderRunning(d.running||[]); const box=$('projectlist'); clear(box);
   if(!d.projects.length) box.append(el('div','dim','No projects yet. Create one above.'));
   for(const p of d.projects){ const c=el('div','card pjcard'+(p.status!=='active'?' muted':'')); const done=p.tasks.filter(t=>t.done).length, tot=p.tasks.length;
     const head=el('div','pjhead'); head.append(el('h3',null,p.title), el('span','dim small',p.status+(tot?(' · '+done+'/'+tot+' tasks'):'')));

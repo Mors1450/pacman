@@ -1606,6 +1606,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         if not nxt:
             return 1, "nothing approved is ready"
         return max(3, g.path_risk(nxt["project"], write=True)[0]), f"writes code in {short(nxt['project'], 60)} for backlog #{nxt['id']}"
+    T("code.stop", "Stop a running code job (on one project, or all) before its next round", {"project?": "project folder or name"},
+      lambda project="": __import__("pacman_ai.dev.codeagent", fromlist=["request_stop"]).request_stop(
+          _one_project(project)["path"] if str(project).strip() else ""), 1)
     T("backlog.add", "Add a work item to a project's coding backlog (starts as proposed)",
       {"title": "what to build or fix", "project?": "project name", "criteria?": "acceptance criteria - when it counts as done",
        "priority?": "1 (highest) - 5", "after?": "item number(s) it waits for"}, _bl_add, 1)
