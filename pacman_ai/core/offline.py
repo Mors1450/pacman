@@ -448,6 +448,13 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("env.which", {"command": m.group(1) or m.group(2) or m.group(3)})),
         (r"^(?:list|show)(?: me)? (?:my |the |all )?environment variables$|^(?:list|show)(?: me)? (?:my |the )?env vars$",
          lambda m: _tool("env.vars", {})),
+        # savings goals (intel/money.py) - tracking only
+        (r"^(?:i want to |help me )?save (?:up )?\$?(\d[\d,.]*) (?:dollars |pounds |euros )?for (?:a |an |my |the )?([\w '-]+?)(?: by (.+))?$",
+         lambda m: _tool("savings.set", {"target": m.group(1), "name": m.group(2).strip(), **({"by": m.group(3).strip()} if m.group(3) else {})})),
+        (r"^i (?:saved|put (?:away|aside)) \$?(\d[\d,.]*) (?:more )?(?:for|towards?) (?:a |an |my |the )?([\w '-]+?)$",
+         lambda m: _tool("savings.add", {"amount": m.group(1), "name": m.group(2).strip()})),
+        (r"^(?:how (?:are|is) my savings(?: goals?)?(?: doing)?|show (?:me )?my savings(?: goals)?|my savings goals)\??$",
+         lambda m: _tool("savings.list", {})),
         # local servers and ports (winapp/ports.py)
         (r"^(?:what(?:'s| is)|who(?:'s| is)|which (?:app|program|process) is) (?:running on|using|listening on|on) port (\d{1,5})\??$|^is (?:anything|something) (?:running|listening) on port (\d{1,5})\??$",
          lambda m: _tool("ports.list", {"port": m.group(1) or m.group(2)})),

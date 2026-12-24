@@ -2034,6 +2034,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path: app.money.import_csv(path), read_risk("path"))
     T("money.report", "Spending report for a month with budgets: this, last, or 2026-10", {"month?": "this/last/YYYY-MM"}, lambda month="": app.money.report(month or None), 0)
     T("money.budget", "Set a monthly budget for a category", {"category": "e.g. dining", "amount": "dollars"}, lambda category, amount: app.money.set_budget(category, amount), 1)
+    T("savings.set", "Set a savings goal to track (tracking only - nothing is moved)", {"name": "what it's for", "target": "amount",
+      "by?": "target date, e.g. 2027-06-01", "saved?": "already saved"},
+      lambda name, target, by="", saved=0: app.money.goal_set(name, target, by, saved), 1)
+    T("savings.add", "Add (or with a minus, take away) an amount saved towards a goal", {"name": "goal name", "amount": "amount"},
+      lambda name, amount: app.money.goal_add(name, amount), 1)
+    T("savings.list", "Savings goals with progress and how much a month is needed to reach each on time", {},
+      lambda: app.money.goals_report(), 0)
     T("money.subscriptions", "Find recurring charges (subscriptions) in the ledger", {}, lambda: app.money.subscriptions(), 0)
     T("invoice.create", "Create a Word invoice for a client and record it", {"client": "client name", "amount": "dollars", "description": "work done", "your_name?": "", "due_days?": "default 14"},
       lambda client, amount, description, your_name="", due_days=14: app.money.invoice_create(client, amount, description, str(_paths.sub("invoices")), _num(due_days, 14, int), your_name), 2)

@@ -55,6 +55,24 @@ def parse_date(s: str) -> str:
     raise ValueError(f"can't read the date '{s}' (use YYYY-MM-DD)")
 
 
+def by_date(s: str, today: date | None = None) -> str:
+    """A target date: '2027-06-01', 'June 1, 2027', 'june', 'june 2027', 'end of june' -> YYYY-MM-DD (a bare month = its last
+    day, the next time it comes round)."""
+    import calendar
+    import re as _re
+    try:
+        return parse_date(s)
+    except ValueError:
+        pass
+    today = today or date.today()
+    m = _re.search(r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+(\d{4}))?", str(s or "").lower())
+    if not m:
+        raise ValueError(f"can't read the date '{s}' (say e.g. 'June 2027' or 2027-06-30)")
+    month = ("jan feb mar apr may jun jul aug sep oct nov dec".split()).index(m.group(1)) + 1
+    year = int(m.group(2)) if m.group(2) else (today.year if month >= today.month else today.year + 1)
+    return date(year, month, calendar.monthrange(year, month)[1]).isoformat()
+
+
 def categorize(desc: str) -> str:
     low = desc.lower()
     for cat, words in RULES:
@@ -83,6 +101,7 @@ class Money:
         db.script("""
 CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, day TEXT, cents INTEGER, descr TEXT, category TEXT, source TEXT, uid TEXT UNIQUE);
 CREATE TABLE IF NOT EXISTS budgets(category TEXT PRIMARY KEY, cents INTEGER);
+CREATE TABLE IF NOT EXISTS savings_goals(name TEXT PRIMARY KEY, target INTEGER, saved INTEGER DEFAULT 0, by TEXT DEFAULT '', created REAL);
 CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY, number TEXT UNIQUE, client TEXT, cents INTEGER, descr TEXT, issued TEXT, due TEXT, paid INTEGER DEFAULT 0, path TEXT);
 CREATE TABLE IF NOT EXISTS opportunities(id INTEGER PRIMARY KEY, title TEXT, url TEXT UNIQUE, snippet TEXT, score INTEGER, found REAL, status TEXT DEFAULT 'new');
 CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
@@ -265,3 +284,51 @@ CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
 
     def mark_opportunity(self, oid: int, status: str) -> str:
         return "updated" if self.db.run("UPDATE opportunities SET status=? WHERE id=?", (status, int(oid))) else "no such lead"
+
+
+    # ---- savings goals (blueprint 500): tracking only - Pakman never moves money
+    def goal_set(self, name: str, target, by: str = "", saved=0) -> str:
+        import time as _t
+        n = str(name or "").strip().lower()[:60]
+        if not n:
+            raise ValueError("name the goal, e.g. 'new laptop'")
+        t = to_cents(target)
+        if t <= 0:
+            raise ValueError("the target must be more than zero")
+        day = by_date(by) if str(by or "").strip() else ""
+        self.db.run("INSERT INTO savings_goals(name,target,saved,by,created) VALUES (?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET "
+                    "target=excluded.target, by=excluded.by", (n, t, to_cents(saved or 0), day, _t.time()))
+        return f"Savings goal '{n}': {money(t)}" + (f" by {day}" if day else "") + ". Say 'I saved 50 for my " + n + "' to add to it."
+
+    def goal_add(self, name: str, amount) -> str:
+        n = str(name or "").strip().lower()
+        row = self.db.one("SELECT * FROM savings_goals WHERE name=?", (n,))
+        if not row:
+            names = [r["name"] for r in self.db.query("SELECT name FROM savings_goals")]
+            raise LookupError(f"there's no savings goal called '{name}'" + (f" (goals: {', '.join(names)})" if names else ""))
+        c = to_cents(amount)
+        self.db.run("UPDATE savings_goals SET saved=MAX(0, saved+?) WHERE name=?", (c, n))
+        return self.goals_report(n)
+
+    def goals_report(self, only: str = "", today: date | None = None) -> str:
+        today = today or date.today()
+        rows = self.db.query("SELECT * FROM savings_goals" + (" WHERE name=?" if only else "") + " ORDER BY created", (only,) if only else ())
+        if not rows:
+            return "No savings goals yet. Say 'save 800 for a new laptop by June'."
+        out = []
+        for r in rows:
+            pct = min(100, round(100 * r["saved"] / r["target"])) if r["target"] else 0
+            bar = "#" * (pct // 10) + "-" * (10 - pct // 10)
+            line = f"{r['name']}: {money(r['saved'])} of {money(r['target'])} [{bar}] {pct}%"
+            left = r["target"] - r["saved"]
+            if left <= 0:
+                line += " - reached!"
+            elif r["by"]:
+                end = date.fromisoformat(r["by"])
+                months = max(1, (end.year - today.year) * 12 + end.month - today.month + (1 if end.day >= today.day else 0))
+                line += (f" - {money(left)} to go; about {money(-(-left // months))} a month until {r['by']}" if end >= today
+                         else f" - {money(left)} to go; the date {r['by']} has passed")
+            else:
+                line += f" - {money(left)} to go"
+            out.append(line)
+        return "\n".join(out)
