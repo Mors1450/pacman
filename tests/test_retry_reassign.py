@@ -169,6 +169,19 @@ class RetryAndReassign(PMCase):
         self.assertIn("Inspect the app or file first", guidance("uncertain", "cancelled", False)["next_step"])
         self.assertIsNone(guidance("done", "", True))
 
+    def test_mission_view_includes_recovery_guidance_for_failed_steps(self):
+        mid = self.mission(start=False)
+        step = self.rt._steps(mid)[0]
+        self.app.db.run(
+            "UPDATE op_steps SET status='failed', error_kind='verification', error='postcondition not observed' WHERE id=?",
+            (step["id"],),
+        )
+        view = self.rt.get(mid)
+        recovery = view["steps"][0]["recovery"]
+        self.assertEqual(recovery["summary"], "The action ran, but its result could not be verified.")
+        self.assertFalse(recovery["safe_to_retry"])
+        self.assertIn("Inspect the real app or file state", recovery["next_step"])
+
     def test_retry_with_another_role_is_checked_against_that_roles_tools(self):
         mid = self.mission()
         self.rt.wait(mid, 20)
