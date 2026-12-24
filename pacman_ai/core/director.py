@@ -497,6 +497,12 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
         if unknown:
             problems.append(f"step {i}: '{tool_name}' has unknown arguments: {', '.join(unknown)}{accepts}")
             continue
+        same = next((raw_of[k] for k, st in enumerate(steps) if st.get("tool") == tool_name and st.get("args") == dict(args)), None)
+        if same is not None and not _changes(registry, tool_name, args):
+            # measured (qwen2.5:3b, CI run 51586642856): storage.drives twice, storage.duplicates twice. The same read-only call
+            # gives the same answer: the copy is that first step (a changing call is never folded - it may be meant twice)
+            folded[i] = same
+            continue
         steps.append({"tool": tool_name, "args": dict(args), "specialist": sp.id,
                       "depends_on": deps, "expect": str(s.get("expect") or "")[:200]})
         raw_of.append(i)
