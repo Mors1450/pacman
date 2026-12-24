@@ -294,3 +294,14 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
   - **Threat model and a capability security suite:** these found two gaps, both fixed. `learning.approve` now asks. `mode.set` can't leave safe mode on a model's word.
   - **Evidence, CI-Windows run `51573317488`:** build, desktop acceptance and real-model jobs passed. The full suite had 1 failure out of 2,535. It was a test-only issue: a fake window handle was seen as a closed window on Windows. It's fixed. The real Windows tests passed: keys into a window of this same process were refused, and the real proxy settings were read.
   - **Not yet covered by Windows CI:** real-browser page tests (a `browser-ui` CI job now adds them), scorecard 233, plan-first 205, protected branches 219, voice transcripts 63, taskbar 105, browser recovery 152. These are proven locally only, pending the next run.
+- **2026-12-24 dev, desktop and privacy batch (blueprint 25/63/105/152/205/219/226/233/583/605/606, plus 500/613 not yet marked):**
+  - **Coding agent:** it writes a plan and acceptance criteria first; Emergency Stop ends a code job; only one code job runs per project at a time.
+  - **Git and code quality:** writes on protected branches ask; `project.quality` grades a project from facts.
+  - **Dev tools:** `api.test`; `db.inspect` and `db.preview_migration`.
+  - **Desktop:** taskbar and tray control.
+  - **Browser:** recovery from errors, sign-in pages and re-rendered pages.
+  - **Privacy and records:** voice-transcript review and delete; hardware matrix (proven vs detected); private journal; savings goals.
+  - **Typos:** a typo-fixed reading is shown in the reply.
+  - **Bug found by Windows CI:** `ports.stop` could run unasked when nothing was listening at preview time. Fixed: it always asks.
+  - **New CI job:** `browser-ui` runs the real-browser page tests on Windows. On its first two runs, 99/101 passed. The failures were a POSIX-only test, a stale approval click, and a page race that a fix now handles.
+  - **Evidence, CI-Windows run `51586642856`:** full suite OK (2,557 tests), plus build and desktop acceptance. Real-model Director: qwen2.5:7b 21/24 (88%), qwen2.5:3b 19/24 (79%, up from 58%).

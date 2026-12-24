@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 470 |
-| [PLANNED] | 42 |
+| [PARTIAL] | 480 |
+| [PLANNED] | 32 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -202,13 +202,13 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 
 | # | Domain | Range | EXISTS | PARTIAL | PLANNED | EXPERIMENTAL | SAFETY GATE |
 |---|---|---|---|---|---|---|---|
-| 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 26 | 1 | 0 | 0 |
-| 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 2 | 33 | 2 | 0 | 1 |
+| 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 27 | 0 | 0 | 0 |
+| 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 2 | 34 | 1 | 0 | 1 |
 | 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 6 | 14 | 1 | 0 | 1 |
-| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 22 | 2 | 0 | 2 |
-| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 27 | 2 | 0 | 2 |
+| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 23 | 1 | 0 | 2 |
+| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 28 | 1 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
-| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 35 | 8 | 0 | 2 |
+| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 38 | 5 | 0 | 2 |
 | 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 16 | 0 | 0 | 1 |
 | 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 |
 | 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 |
@@ -225,8 +225,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 21 | [Dashboard, UI and user experience](#21-dashboard-ui-and-user-experience) | 508-536 | 6 | 23 | 0 | 0 | 0 |
 | 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 |
 | 23 | [Automation, routines and proactive assistance](#23-automation-routines-and-proactive-assistance) | 554-570 | 1 | 15 | 0 | 0 | 1 |
-| 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 16 | 2 | 0 | 0 |
-| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 13 | 3 | 0 | 1 |
+| 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 17 | 1 | 0 | 0 |
+| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 15 | 1 | 0 | 1 |
 | 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 9 | 1 | 0 | 1 |
 | 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 |
 
@@ -264,7 +264,7 @@ Format: **number.** [STATUS] priority — feature. Each group ends with its Sour
 
 ### 1. Core assistant, conversation and personality
 
-Features 1-30 (30). Status: EXISTS 3, PARTIAL 26, PLANNED 1.
+Features 1-30 (30). Status: EXISTS 3, PARTIAL 27, PLANNED 0.
 
 #### 1.1 Identity and brand
 
@@ -325,12 +325,12 @@ Features 1-30 (30). Status: EXISTS 3, PARTIAL 26, PLANNED 1.
 - **13.** [PARTIAL] P1 — Summarize completed, verified, failed, blocked, and unverified work separately.
 - **20.** [PARTIAL] P1 — Detect uncertainty and say when PakMan does not know.
 - **21.** [PARTIAL] P1 — Separate observed facts, model inferences, and suggestions.
-- **25.** [PLANNED] P2 — A command preview / interpretation panel for ambiguous requests.
+- **25.** [PARTIAL] P2 — A command preview / interpretation panel for ambiguous requests.
 
 > **Sources:** `pacman_ai/interface/repair.py`, `pacman_ai/core/dialog.py`, `pacman_ai/core/missionrt.py` (report_tally), `pacman_ai/interface/handsfree.py`, `pacman_ai/core/context.py`, `pacman_ai/intel/verify.py`  
 > **Tests:** `test_agent_center.py` (report_tally), `test_v90_operator_missions.py`, `test_v93_taskbench_learning.py` (clarification scoring), `test_v78_voice_life.py` (AutopilotTests)  
 > **Evidence:** Unit.  
-> **Limitations:** Verified / done-unchecked / failed / waiting / uncertain / not-run are separated only in mission reports. Plain chat relies on prompt rules for uncertainty and fact/inference separation (a prompt is not proof). No command-interpretation preview panel (25).
+> **Limitations:** Verified / done-unchecked / failed / waiting / uncertain / not-run are separated only in mission reports. Plain chat relies on prompt rules for uncertainty and fact/inference separation (a prompt is not proof). 25: when Pakman acts on a typo-fixed reading, instantly or through the no-model fallback, the reply starts with '(I read that as "...")' (`test_typos.SaysHowItReadATypo`, CI-Windows run 51586642856). There is no confirm-before-acting preview panel for other ambiguous requests yet.
 
 #### 1.6 Offline mode, fallback, streaming and Stop
 
@@ -346,7 +346,7 @@ Features 1-30 (30). Status: EXISTS 3, PARTIAL 26, PLANNED 1.
 
 ### 2. Voice, hearing, speaking and audio
 
-Features 31-68 (38). Status: EXISTS 2, PARTIAL 33, PLANNED 2, SAFETY GATE 1.
+Features 31-68 (38). Status: EXISTS 2, PARTIAL 34, PLANNED 1, SAFETY GATE 1.
 
 #### 2.0 Voice identity requirements (owner, 2026-12-18)
 
@@ -475,12 +475,12 @@ These requirements apply to every voice feature below (31-68). They describe the
 
 - **60.** [SAFETY GATE] P0 — No covert always-on recording; visible microphone state and explicit listening modes.
 - **62.** [PARTIAL] P1 — Per-device microphone permissions and clear privacy indicators.
-- **63.** [PLANNED] P2 — Voice transcript review and optional deletion.
+- **63.** [PARTIAL] P2 — Voice transcript review and optional deletion.
 
 > **Sources:** `pacman_ai/winapp/orb.py` (mic light), `pacman_ai/winapp/gui.py` (opens ms-settings:privacy-microphone), `pacman_ai/winapp/takeover.py`  
 > **Tests:** `test_v89_orb.py` (RealOrb), `test_win_acceptance.py` (EmergencyStopStopsTheMicrophone)  
 > **Evidence:** Unit; CI-Windows (orb window styles).  
-> **Limitations:** No dedicated per-device microphone permission model; Windows privacy blocks are explained but not auto-detected for every device. Voice transcripts have no review/delete screen (63).
+> **Limitations:** No dedicated per-device microphone permission model; Windows privacy blocks are explained but not auto-detected for every device. 63: the Voice page lists every line Pakman heard by voice (no audio is kept), and one line or all of them can be deleted with an audit entry; typed messages are untouched (`winapp/gui.voice_log`, real-browser `VoiceTranscriptsOnVoicePage`, CI-Windows run 51586642856 browser-ui job).
 
 ### 3. Vision, screen awareness and multimodal input
 
@@ -562,7 +562,7 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 14, PLANNED 1, SAFETY GATE 1.
 
 ### 4. Full Windows desktop control
 
-Features 91-128 (38). Status: EXISTS 12, PARTIAL 22, PLANNED 2, SAFETY GATE 2.
+Features 91-128 (38). Status: EXISTS 12, PARTIAL 23, PLANNED 1, SAFETY GATE 2.
 
 #### 4.1 Verified app launch, focus, typing, shortcuts, window state and native menus
 
@@ -608,13 +608,13 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 22, PLANNED 2, SAFETY GATE 2.
 - **102.** [PARTIAL] P2 — Arrange multiple windows into user-defined layouts.
 - **103.** [PARTIAL] P2 — Save, name, and restore workspace/window layouts.
 - **104.** [PARTIAL] P2 — Move windows between monitors.
-- **105.** [PLANNED] P2 — Control taskbar and supported system tray actions.
+- **105.** [PARTIAL] P2 — Control taskbar and supported system tray actions.
 - **107.** [PLANNED] P2 — Interact with modern Windows menus, dialogs, and flyouts.
 
 > **Sources:** `pacman_ai/winapp/workspaces.py`, `pacman_ai/intel/layouts.py`, `pacman_ai/winapp/displays.py` (window to display, MonitorFromWindow)  
 > **Tests:** `test_v92_devices.py` (Layouts, Displays)  
 > **Evidence:** Unit (fake Windows layers).  
-> **Limitations:** Named layouts save/restore with read-back but never open missing apps. Moving windows between real monitors is unproven on the user's PC. No taskbar/system-tray control (105) and no specific handling of modern flyouts (107).
+> **Limitations:** Named layouts save/restore with read-back but never open missing apps. Moving windows between real monitors is unproven on the user's PC. 105: `taskbar.items`/`taskbar.click` read the taskbar and tray by UI Automation name (Windows 10/11 shell windows, plus the overflow while open) and invoke exactly one match, asking when a name matches several (`winapp/shelltray.py`, `test_shelltray.py`; the real runner taskbar was read on CI-Windows run 51586642856). Clicking a real tray icon is unproven on the user's PC. No specific handling of modern flyouts (107).
 
 #### 4.4 File picker dialogs
 
@@ -682,7 +682,7 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 22, PLANNED 2, SAFETY GATE 2.
 
 ### 5. Web browser and internet operator
 
-Features 129-159 (31). Status: PARTIAL 27, PLANNED 2, SAFETY GATE 2.
+Features 129-159 (31). Status: PARTIAL 28, PLANNED 1, SAFETY GATE 2.
 
 #### 5.1 Search, reading pages and research
 
@@ -752,7 +752,7 @@ Features 129-159 (31). Status: PARTIAL 27, PLANNED 2, SAFETY GATE 2.
 
 #### 5.6 Navigation recovery, licences, history and domain rules
 
-- **152.** [PLANNED] P2 — Recover from navigation errors, expired sessions, and changed page layouts.
+- **152.** [PARTIAL] P2 — Recover from navigation errors, expired sessions, and changed page layouts.
 - **153.** [PLANNED] P4 — Search image collections and identify usage licences.
 - **156.** [PARTIAL] P3 — Browser history access only when explicitly enabled.
 - **158.** [PARTIAL] P1 — Per-domain allowlists and deny lists.
@@ -760,7 +760,7 @@ Features 129-159 (31). Status: PARTIAL 27, PLANNED 2, SAFETY GATE 2.
 > **Sources:** `pacman_ai/core/specialists.py` (website scopes)  
 > **Tests:** `test_v90_operator_missions.py` (SpecialistsAndDelegation)  
 > **Evidence:** Unit.  
-> **Limitations:** Domain scopes exist only for specialist roles; no user-facing per-domain allow/deny list. 156: `browser.history` searches Edge/Chrome/Brave/Firefox history from a temporary copy (titles, sites and times, never full URLs). It is off by default; it is turned on and searches run only from the user's own words, and no specialist may call it (`computer/browserhistory.py`, `test_browser_history.py` on real SQLite files, CI-Windows run 51573317488). No licence detection; layout-change recovery is item 152.
+> **Limitations:** Domain scopes exist only for specialist roles; no user-facing per-domain allow/deny list. 156: `browser.history` searches Edge/Chrome/Brave/Firefox history from a temporary copy (titles, sites and times, never full URLs). It is off by default; it is turned on and searches run only from the user's own words, and no specialist may call it (`computer/browserhistory.py`, `test_browser_history.py` on real SQLite files, CI-Windows run 51573317488). No licence detection. 152: navigation errors in plain words with one retry for transient ones, HTTP 4xx/5xx and sign-in/expired-session pages named, and clicks checked against the control's kind and label, re-finding the single matching control after a re-render (`computer/autobrowser.py`; real headless Edge/Chromium `test_v86_autobrowser.test_recovery_*`, CI-Windows run 51586642856).
 
 #### 5.7 No automatic payment
 
@@ -859,7 +859,7 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 
 ### 7. Autonomous software development / PakMan coding agent
 
-Features 191-235 (45). Status: PARTIAL 35, PLANNED 8, SAFETY GATE 2.
+Features 191-235 (45). Status: PARTIAL 38, PLANNED 5, SAFETY GATE 2.
 
 #### 7.1 Code agent: write, test and fix in a sandbox
 
@@ -883,7 +883,7 @@ Features 191-235 (45). Status: PARTIAL 35, PLANNED 8, SAFETY GATE 2.
 - **197.** [PLANNED] P2 — Separate Windows service/worker for approved jobs that survive UI closure.
 - **198.** [PLANNED] P2 — Start/stop/pause development runs from dashboard.
 - **202.** [PARTIAL] P2 — Read project instructions, architecture, and contributor notes first.
-- **205.** [PLANNED] P2 — Write a technical plan and acceptance criteria before large changes.
+- **205.** [PARTIAL] P2 — Write a technical plan and acceptance criteria before large changes.
 - **206.** [PARTIAL] P2 — Edit files with minimal focused diffs.
 - **210.** [PARTIAL] P2 — Retry failed tests only after a code change or justified environment correction.
 - **211.** [PARTIAL] P2 — Run targeted tests first, then broader suites.
@@ -891,16 +891,16 @@ Features 191-235 (45). Status: PARTIAL 35, PLANNED 8, SAFETY GATE 2.
 - **213.** [PLANNED] P2 — Test real Windows workflows in Windows CI.
 - **214.** [PARTIAL] P2 — Compare behavior before/after and detect regressions.
 - **215.** [PARTIAL] P2 — Generate code review summary and risk assessment.
-- **219.** [PLANNED] P2 — Create commits only in the authorized development branch.
+- **219.** [PARTIAL] P2 — Create commits only in the authorized development branch.
 - **225.** [PARTIAL] P3 — Generate changelog and developer handoff notes.
 - **226.** [PLANNED] P3 — Keep Claude and other coding agents coordinated through a shared task ledger and file ownership.
 - **227.** [PARTIAL] P2 — Detect overlapping edits and request a merge/rebase plan rather than overwriting.
-- **233.** [PLANNED] P3 — Code quality scorecards based on tests, maintainability, security, and performance.
+- **233.** [PARTIAL] P3 — Code quality scorecards based on tests, maintainability, security, and performance.
 
 > **Sources:** `pacman_ai/automation/background.py`, `pacman_ai/dev/backlog.py`, `pacman_ai/dev/codeagent.py`  
 > **Tests:** `test_backlog.py`, `test_code_agent_discipline.py`  
 > **Evidence:** Unit (scripted model, real sandbox test runs); runs in CI-Windows full-suite.  
-> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven. 215: `project.changes` reviews uncommitted changes with rule-based risk flags (secret-looking text, security/build code, deleted tests, code without tests, size, dependencies); it is not a semantic code review. 225: `project.handoff` writes notes from facts (branch/upstream, commits, uncommitted risk, backlog, tests, TODOs). 227: the code agent stops before overwriting a file that changed on disk after the model read it; it does not yet propose a merge. Tests `test_change_review.py`, `test_code_agent_discipline.OverlappingEdits` (real git repos and files), CI-Windows run 51558286985.
+> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven. 205: the model writes a short plan and checkable acceptance criteria before its code, in the same call, and they are reported (`test_code_agent_discipline.PlanFirst`). 219: git commit/merge/rebase/reset/push on main, master, release or production, or a push into one, always asks and names the branch (`dev/gitops.branch_risk`, `test_systems.ProtectedBranches` on a real repo). 233: `project.quality` grades tests, maintainability, security, docs and version control from facts, and counts tests as passing only when they ran (`dev/changereview.scorecard`, `test_change_review.Scorecard`). Emergency Stop ends a running code job before its next round (`test_code_agent_discipline.EmergencyStop`). All on CI-Windows run 51586642856. 215: `project.changes` reviews uncommitted changes with rule-based risk flags (secret-looking text, security/build code, deleted tests, code without tests, size, dependencies); it is not a semantic code review. 225: `project.handoff` writes notes from facts (branch/upstream, commits, uncommitted risk, backlog, tests, TODOs). 227: the code agent stops before overwriting a file that changed on disk after the model read it; it does not yet propose a merge. Tests `test_change_review.py`, `test_code_agent_discipline.OverlappingEdits` (real git repos and files), CI-Windows run 51558286985.
 
 #### 7.3 Repository scope, git checks, workspaces and budgets
 
@@ -1833,7 +1833,7 @@ Features 554-570 (17). Status: EXISTS 1, PARTIAL 15, SAFETY GATE 1.
 
 ### 24. Diagnostics, testing, reliability and release quality
 
-Features 571-592 (22). Status: EXISTS 4, PARTIAL 16, PLANNED 2.
+Features 571-592 (22). Status: EXISTS 4, PARTIAL 17, PLANNED 1.
 
 #### 24.1 Self-test, crash log, bug report, startup checks and watchdog
 
@@ -1870,7 +1870,7 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 16, PLANNED 2.
 - **579.** [PARTIAL] P1 — Structured logs with correlation IDs.
 - **580.** [PARTIAL] P2 — Performance traces that are opt-in and local.
 - **581.** [PARTIAL] P0 — Regression tests for every user-visible bug.
-- **583.** [PLANNED] P0 — Hardware test matrix for microphone, speakers, GPU, displays, and Bluetooth.
+- **583.** [PARTIAL] P0 — Hardware test matrix for microphone, speakers, GPU, displays, and Bluetooth.
 - **584.** [PARTIAL] P2 — Model/provider evaluation suite.
 - **585.** [PLANNED] P2 — Agent collaboration and safety benchmark.
 - **586.** [PARTIAL] P1 — Fault-injection tests for network loss, process crash, and app restart.
@@ -1879,11 +1879,11 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 16, PLANNED 2.
 > **Sources:** `pacman_ai/core/missionrt.py` (correlation IDs), `pacman_ai/intel/traces.py`, `pacman_ai/core/taskbench.py`, `pacman_ai/core/bench.py`  
 > **Tests:** `test_v86_from_user_logs.py`, `test_v87_from_1251_log.py`, `test_v89_from_users_pc.py`, `test_v93_taskbench_learning.py`, `test_v51_bench.py`, `test_v92_trace_telemetry.py`  
 > **Evidence:** Unit.  
-> **Limitations:** No hardware test matrix (583) and no agent collaboration benchmark (585). Many user-reported bugs have regression tests named after the log they came from.
+> **Limitations:** 583: `hardware.matrix` shows what is PROVEN on this PC. The nine-step audio check records each outcome with its date; Windows' device list only counts as DETECTED (`winapp/hwmatrix.py`, `test_hwmatrix.py`, CI-Windows run 51586642856). Only the audio items have real checks so far, and the user's own PC results exist only once they run it. No agent collaboration benchmark (585). Many user-reported bugs have regression tests named after the log they came from.
 
 ### 25. Developer, power user and admin utilities
 
-Features 593-609 (17). Status: PARTIAL 13, PLANNED 3, SAFETY GATE 1.
+Features 593-609 (17). Status: PARTIAL 15, PLANNED 1, SAFETY GATE 1.
 
 #### 25.1 Developer and power-user utilities
 
@@ -1899,8 +1899,8 @@ Features 593-609 (17). Status: PARTIAL 13, PLANNED 3, SAFETY GATE 1.
 - **602.** [PARTIAL] P3 — Build/run/test workflows for supported languages.
 - **603.** [PARTIAL] P3 — Local server start/stop and port visibility.
 - **604.** [PARTIAL] P3 — Log tailing and error explanation.
-- **605.** [PLANNED] P4 — Database inspection and migration preview.
-- **606.** [PLANNED] P4 — API testing against user-owned endpoints.
+- **605.** [PARTIAL] P4 — Database inspection and migration preview.
+- **606.** [PARTIAL] P4 — API testing against user-owned endpoints.
 - **607.** [PARTIAL] P3 — Generate scripts and automation snippets.
 - **608.** [PARTIAL] P1 — Back up configuration before modifications.
 - **609.** [SAFETY GATE] P0 — No arbitrary privileged shell or hidden persistence.
@@ -1908,7 +1908,7 @@ Features 593-609 (17). Status: PARTIAL 13, PLANNED 3, SAFETY GATE 1.
 > **Sources:** `pacman_ai/computer/terminal.py`, `pacman_ai/security/wincmd.py`, `pacman_ai/computer/termwatch.py`, `pacman_ai/dev/gitops.py`, `pacman_ai/dev/scanner.py`, `pacman_ai/dev/sandbox.py`, `pacman_ai/cli.py` (doctor), `pacman_ai/config.py` (atomic saves), `pacman_ai/dev/backup.py`  
 > **Tests:** `test_systems.py` (SandboxAndDev), `test_security.py` (CommandClassifier), `test_v70_termwatch.py`, `test_win_acceptance.py` (StructuredPowerShell), `test_agent_growth.py`  
 > **Evidence:** Unit; CI-Windows (structured PowerShell: hostile arguments stay data, timeout enforced).  
-> **Limitations:** No integrated terminal panel, database tools or API tester. 598: `env.check`/`env.which`/`env.vars` read the user and system PATH from the registry and hide secret-looking values (`winapp/envdiag.py`, `test_envdiag.py`; real registry on CI-Windows run 51558286985). 603: `ports.list` shows listening ports with their program and network exposure. `ports.stop` ends the exact owning PID after approval, refuses Windows' own processes and Pakman, and checks the port is free (`winapp/ports.py`, `test_ports.RealWindowsPorts` stopped a real server on CI-Windows run 51558286985). Starting servers is still through the terminal tools. Commands run through the Guardian risk classifier, which is defence in depth, not a jail.
+> **Limitations:** No integrated terminal panel. 605: `db.inspect` opens SQLite read-only, and `db.preview_migration` runs a script on a temporary copy and reports what would change, flagging data loss; other engines are not handled (`dev/dbinspect.py`, `test_dbinspect.py`). 606: `api.test` calls this PC's or public endpoints, refuses LAN addresses, doesn't follow cross-host redirects, and asks before writes (`dev/apitest.py`, `test_apitest.py` against a real local server). Both on CI-Windows run 51586642856. 598: `env.check`/`env.which`/`env.vars` read the user and system PATH from the registry and hide secret-looking values (`winapp/envdiag.py`, `test_envdiag.py`; real registry on CI-Windows run 51558286985). 603: `ports.list` shows listening ports with their program and network exposure. `ports.stop` ends the exact owning PID after approval, refuses Windows' own processes and Pakman, and checks the port is free (`winapp/ports.py`, `test_ports.RealWindowsPorts` stopped a real server on CI-Windows run 51558286985). Starting servers is still through the terminal tools. Commands run through the Guardian risk classifier, which is defence in depth, not a jail.
 
 ### 26. Personal support and well-being tools
 
