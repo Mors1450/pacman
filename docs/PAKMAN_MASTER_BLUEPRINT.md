@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 487 |
-| [PLANNED] | 25 |
+| [PARTIAL] | 488 |
+| [PLANNED] | 24 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -206,7 +206,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 2 | 34 | 1 | 0 | 1 |
 | 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 6 | 14 | 1 | 0 | 1 |
 | 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 23 | 1 | 0 | 2 |
-| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 28 | 1 | 0 | 2 |
+| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 29 | 0 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
 | 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 39 | 4 | 0 | 2 |
 | 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 16 | 0 | 0 | 1 |
@@ -682,7 +682,7 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 23, PLANNED 1, SAFETY GATE 2.
 
 ### 5. Web browser and internet operator
 
-Features 129-159 (31). Status: PARTIAL 28, PLANNED 1, SAFETY GATE 2.
+Features 129-159 (31). Status: PARTIAL 29, PLANNED 0, SAFETY GATE 2.
 
 #### 5.1 Search, reading pages and research
 
@@ -753,14 +753,14 @@ Features 129-159 (31). Status: PARTIAL 28, PLANNED 1, SAFETY GATE 2.
 #### 5.6 Navigation recovery, licences, history and domain rules
 
 - **152.** [PARTIAL] P2 — Recover from navigation errors, expired sessions, and changed page layouts.
-- **153.** [PLANNED] P4 — Search image collections and identify usage licences.
+- **153.** [PARTIAL] P4 — Search image collections and identify usage licences.
 - **156.** [PARTIAL] P3 — Browser history access only when explicitly enabled.
 - **158.** [PARTIAL] P1 — Per-domain allowlists and deny lists.
 
 > **Sources:** `pacman_ai/core/specialists.py` (website scopes)  
 > **Tests:** `test_v90_operator_missions.py` (SpecialistsAndDelegation)  
 > **Evidence:** Unit.  
-> **Limitations:** Domain scopes exist only for specialist roles; no user-facing per-domain allow/deny list. 156: `browser.history` searches Edge/Chrome/Brave/Firefox history from a temporary copy (titles, sites and times, never full URLs). It is off by default; it is turned on and searches run only from the user's own words, and no specialist may call it (`computer/browserhistory.py`, `test_browser_history.py` on real SQLite files, CI-Windows run 51573317488). No licence detection. 152: navigation errors in plain words with one retry for transient ones, HTTP 4xx/5xx and sign-in/expired-session pages named, and clicks checked against the control's kind and label, re-finding the single matching control after a re-render (`computer/autobrowser.py`; real headless Edge/Chromium `test_v86_autobrowser.test_recovery_*`, CI-Windows run 51586642856).
+> **Limitations:** Domain scopes exist only for specialist roles; no user-facing per-domain allow/deny list. 156: `browser.history` searches Edge/Chrome/Brave/Firefox history from a temporary copy (titles, sites and times, never full URLs). It is off by default; it is turned on and searches run only from the user's own words, and no specialist may call it (`computer/browserhistory.py`, `test_browser_history.py` on real SQLite files, CI-Windows run 51573317488). 153: `image.find` searches Wikimedia Commons and shows each image's licence and author from Commons' own metadata, with a reminder to check before reuse (`test_v32.test_commons_parse_and_find`, fake HTTP). Other collections (stock sites) and reverse licence lookup are not covered. 152: navigation errors in plain words with one retry for transient ones, HTTP 4xx/5xx and sign-in/expired-session pages named, and clicks checked against the control's kind and label, re-finding the single matching control after a re-render (`computer/autobrowser.py`; real headless Edge/Chromium `test_v86_autobrowser.test_recovery_*`, CI-Windows run 51586642856).
 
 #### 5.7 No automatic payment
 
