@@ -67,7 +67,7 @@ def role_for_tool(tool: str) -> str | None:
     return None
 
 
-NOT_CLAUSE = re.compile(r"(?:\s*[,;\u2013\u2014-]\s*|\s+)(?:but\s+|and\s+)?(?:please\s+)?(?:don'?t|do not|never|without)\b[^.]*\.?$", re.I)
+NOT_CLAUSE = re.compile(r"(?:\s*[,;\u2013\u2014-]\s*(?:but\s+|and\s+)?|\s+(?:but|and)\s+)(?:please\s+)?(?:don'?t|do not|never|without)\b[^.]*\.?$", re.I)
 
 
 def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None:
