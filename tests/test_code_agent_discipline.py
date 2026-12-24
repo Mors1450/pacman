@@ -121,3 +121,19 @@ class OverlappingEdits(PMCase):
         self.script(app, [{"files": {"calc.py": BAD_SUB, "tests/test_calc.py": TEST}}, {"files": {"calc.py": GOOD}}])
         out = app.code_agent.run("write add and sub", str(root))
         self.assertIn("Built it in 2 round(s)", out)
+
+
+class PlanFirst(PMCase):
+    """Blueprint 205: the model's plan and acceptance criteria (written before its code) come back with the result; a model
+    that gives none is named as such. Model replies are SCRIPTED (labelled)."""
+    def test_plan_and_criteria_are_reported(self):
+        app = self.make_app()
+        root = Path(self.home) / "Documents" / "PakmanProjects" / "planned"
+        self.script(app, [{"plan": ["add calc.add", "test it"], "acceptance": ["add(2, 3) == 5"],
+                           "files": {"calc.py": GOOD, "tests/test_calc.py": TEST}}])
+        out = app.code_agent.run("add and sub", str(root))
+        self.assertIn("Plan: add calc.add; test it", out)
+        self.assertIn("Done when: add(2, 3) == 5", out)
+        root2 = Path(self.home) / "Documents" / "PakmanProjects" / "unplanned"
+        self.script(app, [{"files": {"calc.py": GOOD, "tests/test_calc.py": TEST}}])
+        self.assertIn("gave no plan or acceptance criteria", app.code_agent.run("add and sub", str(root2)))
