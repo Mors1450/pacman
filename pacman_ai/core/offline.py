@@ -422,6 +422,9 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("browser.history", {"query": (m.group(1) or m.group(2)).strip()})),
         (r"^what was (?:that|the) (?:page|site|article|video|link)(?: about| on| for)? (.+?) (?:i|that i) (?:looked at|visited|was (?:on|reading|looking at)|read|watched)(?: (yesterday|today|last week|this week))?\??$",
          lambda m: _tool("browser.history", {"query": m.group(1).strip(), **({"days": "2"} if m.group(2) in ("yesterday", "today") else {})})),
+        (r"^(?:what|which) (?:hardware|devices?) (?:is|are|has been) (?:proven|verified|tested|working)(?: on (?:my|this) (?:pc|computer))?\??$|"
+         r"^(?:show|give me)(?: me)? (?:the |my )?hardware (?:matrix|test results|checklist)$|^is my (?:hardware|mic(?:rophone)? and speakers?) (?:tested|verified)\??$",
+         lambda m: _tool("hardware.matrix", {})),
         # taskbar and system tray (winapp/shelltray.py)
         (r"^what(?:'s| is)(?: on| in)? (?:my |the )?(?:taskbar|system tray|tray|notification area)\??$|^(?:show|list)(?: me)? (?:the |my )?(?:taskbar|tray) (?:icons|items|apps)$",
          lambda m: _tool("taskbar.items", {})),

@@ -81,6 +81,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("shut down in 30 minutes", {"system.power"}),
     ("cite https://example.com/article in apa", {"cite.make"}),
     ("what's on my taskbar", {"taskbar.items"}),
+    ("show me the hardware matrix", {"hardware.matrix"}),
     ("which python is being used", {"env.which"}),
     ("run a self test", {"selftest.run"}), ("what model are you using", {"ai.status"}),
     ("fix the errors in my code", {"project.fix"}), ("run the tests for my budget project", {"project.test"}),

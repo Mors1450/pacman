@@ -239,6 +239,11 @@ class AudioCheck:
             self.app.audit.log("audio_check", result=" ".join(f"{s['n']}:{s['status']}" for s in self.steps))
         except Exception:  # noqa: BLE001
             pass
+        try:                                               # the hardware matrix: what is proven on THIS PC, and when
+            from .hwmatrix import HardwareMatrix
+            HardwareMatrix(self.app.db).record_audio(self.steps)
+        except Exception:  # noqa: BLE001 - recording is best effort; the check's own result stands
+            pass
         return self.state()["steps"]
 
     def text(self) -> str:

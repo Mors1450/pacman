@@ -2490,6 +2490,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("mode.status", "Show the current operating mode", {}, lambda: __import__("pacman_ai.core.modes", fromlist=["x"]).status(app.cfg), 0)
     T("hardware.check", "Check this PC's RAM/CPU/GPU and whether the chosen AI model will run well on it", {},
       lambda: _hardware_text(app), 0)
+    def _hw_matrix():
+        from .winapp import device_inventory
+        from .winapp.hwmatrix import HardwareMatrix
+        try:
+            inv = device_inventory.inventory()
+        except Exception:  # noqa: BLE001 - no inventory: the matrix still shows what was tested
+            inv = {}
+        return HardwareMatrix(app.db).describe(inv)
+    T("hardware.matrix", "What hardware is PROVEN to work on this PC (microphone, speakers, speech, TTS, barge-in, Bluetooth, camera, "
+      "GPU): verified with date / failed / only detected / not checked", {}, _hw_matrix, 0)
     T("audit.self", "Self-audit (read-only): what is weak or missing in Pakman right now, ranked, with the fix for each", {},
       lambda: __import__("pacman_ai.dev.selfaudit", fromlist=["x"]).text(app), 0)
     # ---- v3.15: how it sounds, how it listens, follow-ups, explanations, nudges, autopilot
