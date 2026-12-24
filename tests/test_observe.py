@@ -425,3 +425,22 @@ class Notifications(unittest.TestCase):
     def test_overview_line(self):
         s = O.Snapshot(ts=1.0, window={"title": "x", "toasts": [{"text": "Outlook - Meeting in 5 minutes"}]}, elements=[])
         self.assertEqual(O.overview(s)[0], "Notification showing: 'Outlook - Meeting in 5 minutes'")
+
+
+class Popups(PMCase):
+    """Blueprint 107: windows that appear after a UIA action are reported as menus / flyouts / dropdowns (pure diff on labelled
+    sample snapshots); a reported window number can be targeted."""
+    def test_new_popups_are_named(self):
+        from pacman_ai.winapp import uia as U
+        before = {1: ("Notepad", "notes.txt - Notepad")}
+        after = {**before, 2: ("#32768", ""), 3: ("Xaml_WindowedPopupClass", "PopupHost"), 4: ("tooltips_class32", "tip")}
+        found = {p["hwnd"]: p["kind"] for p in U.opened_popups(before, after)}
+        self.assertEqual(found, {2: "menu", 3: "flyout"})
+
+    def test_a_window_number_is_a_target(self):
+        from pacman_ai.core import observe as O
+        from pacman_ai.winapp import desktop_win
+        with mock.patch.object(desktop_win, "window_exists", lambda h: h == 777):
+            self.assertEqual(O.find_window("777"), 777)
+            with self.assertRaises(RuntimeError):
+                O.find_window("778")
