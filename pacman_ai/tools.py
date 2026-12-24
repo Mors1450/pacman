@@ -1777,6 +1777,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"query?": "words from the page title or site", "days?": "how far back (default 7)"}, _history, 1, untrusted=True)
     T("browser.history_access", "Turn browser-history reading on (only when the user asks) or off", {"on?": "true or false"},
       _history_access, lambda a: (3, "lets Pakman read your browser history") if _truthy(a.get("on", True)) else (0, "turns history reading off"))
+    def _shelltray():
+        from .winapp import shelltray
+        return shelltray
+    T("taskbar.items", "What's on the taskbar and in the system tray (by name, through UI Automation)", {},
+      lambda: _shelltray().describe(_shelltray().items()), 0)
+    T("taskbar.click", "Click one taskbar button or tray icon by name, e.g. 'Discord' or 'Show hidden icons' (asks which if two match)",
+      {"name": "item name"}, lambda name: _shelltray().click(name), 1)
     from .winapp import apppolicy as _apppolicy
     T("control.apps", "Which apps Pakman may type into and click (per-app permissions), and which are blocked", {},
       lambda: _apppolicy.describe(app.cfg), 0)

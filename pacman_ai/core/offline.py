@@ -422,6 +422,11 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("browser.history", {"query": (m.group(1) or m.group(2)).strip()})),
         (r"^what was (?:that|the) (?:page|site|article|video|link)(?: about| on| for)? (.+?) (?:i|that i) (?:looked at|visited|was (?:on|reading|looking at)|read|watched)(?: (yesterday|today|last week|this week))?\??$",
          lambda m: _tool("browser.history", {"query": m.group(1).strip(), **({"days": "2"} if m.group(2) in ("yesterday", "today") else {})})),
+        # taskbar and system tray (winapp/shelltray.py)
+        (r"^what(?:'s| is)(?: on| in)? (?:my |the )?(?:taskbar|system tray|tray|notification area)\??$|^(?:show|list)(?: me)? (?:the |my )?(?:taskbar|tray) (?:icons|items|apps)$",
+         lambda m: _tool("taskbar.items", {})),
+        (r"^(?:click|open|press) (?:the )?(.+?) (?:icon |button )?(?:in|on) (?:the |my )?(?:taskbar|system tray|tray|notification area)$|^click (?:on )?show hidden icons$",
+         lambda m: _tool("taskbar.click", {"name": (m.group(1) or "Show hidden icons").strip()})),
         # per-app input permissions (winapp/apppolicy.py)
         (r"^(?:which|what) apps (?:can|may) (?:you|pakman) (?:control|type (?:in|into)|click(?: in)?)\??$|^(?:show|list) (?:the )?(?:app permissions|blocked apps)$",
          lambda m: _tool("control.apps", {})),
