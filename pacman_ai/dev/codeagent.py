@@ -48,9 +48,24 @@ def safe_target(root: Path, rel: str) -> Path:
     return target
 
 
+def _notes(root: Path) -> list[Path]:
+    """The project-note files that exist, by their REAL names (Windows matches 'readme.md' to README.md case-insensitively,
+    so the name is read from the folder listing, never from NOTES)."""
+    found = []
+    for rel in NOTES:
+        folder = root.joinpath(*rel.split("/")[:-1])
+        try:
+            match = next((p for p in folder.iterdir() if p.name.lower() == rel.split("/")[-1] and p.is_file()), None)
+        except OSError:
+            match = None
+        if match is not None and match not in found:
+            found.append(match)
+    return found
+
+
 def snapshot(root: Path, limit: int = 12000) -> str:
     out, used, seen = [], 0, set()
-    notes = [root / n for n in NOTES if (root / n).is_file()]
+    notes = _notes(root)
     for p in notes + sorted(root.rglob("*")):
         if p in seen:
             continue
