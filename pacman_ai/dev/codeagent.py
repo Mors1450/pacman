@@ -112,6 +112,7 @@ class CodeAgent:
     def __init__(self, router, sandbox, backups, audit=None, bus=None, changes=None):
         self.router, self.sandbox, self.backups, self.audit, self.bus = router, sandbox, backups, audit, bus
         self.changes = changes                     # dev.changesets.ChangeSets: one undoable change set per job
+        self.should_stop = lambda: ""              # the app points this at Emergency Stop: a non-empty reason ends the job
 
     @staticmethod
     def project_path(path: str | None = "") -> Path:
@@ -292,6 +293,13 @@ class CodeAgent:
         out = ""
         only: set[str] = set()
         for r in range(1, rounds + 1):
+            why = self.should_stop()
+            if why:                                         # checked before every round: nothing more is written or run
+                if self.audit:
+                    self.audit.log("code_agent_stopped", path=str(root), round=r, why=why)
+                if cs is not None:
+                    self.changes.close(cs, "stopped: " + why)
+                return (f"Stopped before round {r}: {why}. Nothing more was written or run.\n" + "\n".join(log) + self._undo_note(cs))
             try:
                 written = self._apply(root, data["files"], cs, seen)
             except EditConflict as e:
