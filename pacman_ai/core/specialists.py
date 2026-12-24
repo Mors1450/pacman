@@ -117,7 +117,8 @@ _SCOPES = {
          "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "net.ip", "system.updates", "system.processes",
          "activity.now", "activity.summary", "activity.timeline", "activity.search", "activity.status", "net.diagnose", "security.check",
          "security.scan", "system.checkup", "system.services", "system.events", "service.status", "speed.report", "bluetooth.diagnose",
-         "storage.drives", "startup.list", "mistakes.report", "focus.stats", "status.report",
+         "storage.drives", "storage.largest", "storage.duplicates", "storage.recycle_bin", "startup.list", "mistakes.report",
+         "focus.stats", "status.report",
          "audit.tail", "backup.list", "tools.find", "artifact.*", "review.*"),
         Budget(14, 30, 1200.0)),
     "verification_agent": (
