@@ -141,6 +141,43 @@ jobs:
         with:
           name: full-suite-windows
           path: full-suite-windows.txt
+  browser-ui:
+    # The real-browser UI tests (Playwright + Chromium against Pakman's real local server and page). The full-suite job has no
+    # Playwright, so there they are skipped; here they run on Windows.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test requirements and Playwright Chromium
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip | Out-Null
+          python -m pip install -r windows/requirements.txt playwright
+          python -m playwright install chromium
+      - name: Real-browser UI tests on Windows
+        shell: pwsh
+        timeout-minutes: 35
+        env:
+          PACMAN_TEST_TIMEOUT: "180"
+        run: |
+          Push-Location tests
+          python -X faulthandler ../windows/run_tests.py test_v85_chat_browser test_agent_center test_agent_handoffs test_chat_feedback test_checkup_browser test_code_changes_browser test_control_banner test_school test_skills_browser test_taskbench_browser test_trust_center test_v86_autobrowser test_voice_british 2>&1 | Tee-Object -FilePath ../browser-ui-windows.txt
+          $code = $LASTEXITCODE
+          Pop-Location
+          "## Real-browser UI tests on Windows" | Out-File $env:GITHUB_STEP_SUMMARY
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Select-String -Path browser-ui-windows.txt -Pattern '^(FAIL|ERROR):|skipped' | ForEach-Object { $_.Line }) | Select-Object -First 40 | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content browser-ui-windows.txt | Select-Object -Last 4) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-ui-windows
+          path: browser-ui-windows.txt
   build:
     runs-on: windows-latest
     timeout-minutes: 100
