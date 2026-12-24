@@ -9,9 +9,9 @@ Two ways for your phone to reach Pakman. Both are **off by default**, and both u
 
 ## Turning it on (Wi-Fi companion)
 1. Pakman > Phone > **Wi-Fi companion** > *Turn on*. Pakman listens only on this PC's private LAN address (port 8766 by default). It refuses `0.0.0.0` and public addresses, and it drops connections from non-private addresses before the TLS handshake. Windows Firewall may ask whether to allow Pakman on private networks. Allow private only.
-2. *Get pairing code*. The PC shows the page address, the certificate's SHA-256 fingerprint and an 8-character code that is valid for 5 minutes and works once.
-3. On the phone, open the address and accept the certificate warning **only if** the fingerprint the browser shows matches the one on the PC. Then type the code.
-4. The phone stores its device id and a 256-bit device secret in the page's local storage. The PC keeps only a salted SHA-256 of the secret.
+2. *Get pairing code*. The PC shows the page address, the certificate's SHA-256 fingerprint, an 8-character code that is valid for 5 minutes and works once, and a QR code of `https://<pc>:<port>/#pair=<code>&fp=<first 16 hex of the fingerprint>`. The code rides in the URL fragment, which browsers never send to a server; the phone page reads it once and removes it from the address bar.
+3. On the phone, scan the QR code (or open the address and type the code). Accept the certificate warning **only if** the fingerprint the browser shows matches the one on the PC; the page shows the expected start of the fingerprint. If the server answers pairing with a different certificate fingerprint than the QR code named, the page refuses to keep the pairing.
+4. The phone stores its device id and a 256-bit device secret in the page's local storage. The PC keeps only a salted SHA-256 of the secret, plus a 6-digit **check code** (20 bits of HMAC-SHA256(secret, "pakman-device-check")). The phone computes the same code from its secret and shows it; the PC lists it next to the device. Matching codes mean the device in the list is the phone in your hand; a device you don't recognise, or a code that doesn't match, should be revoked.
 
 ## Protocol
 - `POST /api/pair {code, name}` gives `{device, secret}`. The code is single use, and 5 wrong codes lock pairing for 15 minutes.
@@ -41,7 +41,7 @@ Two ways for your phone to reach Pakman. Both are **off by default**, and both u
 |---|---|---|
 | Someone on the same Wi-Fi tries to use the page | Pairing code (40 bits, 5 tries, 5 min, one use) shown only on the PC; HMAC on every request; per-address lockout | A person who can see your PC screen during pairing |
 | Network sniffing / replay | TLS 1.2+; HMAC with timestamp + nonce; nonce cache; skew window | None known for passive attackers |
-| Active man-in-the-middle on the LAN at first visit | Self-signed cert + fingerprint shown on the PC; the browser remembers the accepted cert and warns if it changes | **A browser page cannot pin a certificate itself.** If you click through a warning without comparing the fingerprint, an attacker who is actively intercepting at that moment could relay the pairing. The QR code with the fingerprint is not built (no QR encoder in the standard library; adding one is a new dependency to vet). |
+| Active man-in-the-middle on the LAN at first visit | Self-signed cert + fingerprint shown on the PC; the browser remembers the accepted cert and warns if it changes | **A browser page cannot pin a certificate itself.** If you click through a warning without comparing the fingerprint, an attacker who is actively intercepting at that moment could relay the pairing. The QR code (stdlib encoder in `pacman_ai/util_qr.py`) carries the fingerprint so the page can show what to compare, but the page's own check of the fingerprint the server reports is not proof against an active relay, which can rewrite it. The device check code shows whether the phone that paired is yours. |
 | Stolen/lost phone | Instant revoke on the PC; panic from any phone; sessions dropped; secret verifier deleted | The thief can act until you revoke. They still can't run shell/admin/secret actions, and HIGH actions are off by default. |
 | Malicious web page in the phone's browser (XSS/CSRF) | Strict CSP, no inline script, `textContent` only; JSON-only POST, so no simple-request CSRF; signed requests need the in-memory key | The device secret is in localStorage, so it is readable by script on that origin. That is acceptable only because CSP allows no third-party script. |
 | DNS rebinding from a site you visit on the PC | Host header must equal `ip:port` | |
@@ -51,7 +51,7 @@ Two ways for your phone to reach Pakman. Both are **off by default**, and both u
 | Telegram account takeover | Only paired chats; per-action approvals; revocation from the PC | Telegram chats aren't end-to-end encrypted. Don't send secrets. |
 
 ## Not done / honest gaps
-- No QR code (see above). No passkeys/MFA. The pairing code plus PC-side approval is the second factor.
+- No passkeys/MFA. The pairing code plus PC-side approval is the second factor.
 - No push to the phone page: it polls every 3 s while open, and every 15 s while hidden. Telegram is the push channel.
 - Device secrets are in a JSON file in `%APPDATA%\PacMan` (salted hashes only, not DPAPI-wrapped). The cert private key is stored unencrypted in the same per-user folder.
 - No Windows CI test yet starts the companion and reaches it from another machine. Firewall behaviour is unproven.

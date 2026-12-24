@@ -355,3 +355,4 @@ textarea{width:100%;box-sizing:border-box;font:inherit}
 .nm-node.cloud circle{fill:#14101c;stroke:#8a7aa8}.nm-node text{fill:#cfe3ea;font-size:11px;text-anchor:middle}
 .nm-node text.nm-icon{font-size:14px;fill:#e8f6fb}.nm-node:focus circle,.nm-node:hover circle,.nm-node.sel circle{stroke-width:3.5}
 .nm-detail .row{gap:6px;flex-wrap:wrap}.nm-detail input{min-width:200px}
+.qrbox:empty{display:none}.qrbox{background:#fff;border-radius:10px;padding:6px;width:220px;max-width:60vw;margin:8px 0}.qrbox svg{display:block;width:100%;height:auto}

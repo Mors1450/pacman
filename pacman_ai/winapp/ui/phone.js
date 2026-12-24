@@ -88,14 +88,37 @@ async function poll(){
   timer = setTimeout(poll, document.hidden ? 15000 : 3000);
 }
 
+// Opened from the PC's QR code: https://<pc>/#pair=CODE&fp=<first 16 hex of the certificate SHA-256>. The fragment is never
+// sent to any server; it's read here once and then removed from the address bar.
+const fromQR = (() => { const h = new URLSearchParams(location.hash.slice(1)); const code = (h.get('pair') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  const fp = (h.get('fp') || '').toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 16);
+  if(location.hash) history.replaceState(null, '', location.pathname + location.search);
+  return {code, fp} })();
+if(fromQR.code){ $('p-code').value = fromQR.code }
+if(fromQR.fp){ const f = $('p-fp'); f.hidden = false; f.textContent = 'The certificate fingerprint should start with ' + fromQR.fp.match(/../g).join(':') + '. Check it in your browser\'s padlock / certificate details before pairing.' }
+
+async function checkCode(secret){              // same 6 digits the PC lists next to this phone (blueprint 472)
+  const key = await crypto.subtle.importKey('raw', b64u(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  const d = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode('pakman-device-check')));
+  const n = ((d[0] << 24 >>> 0) + (d[1] << 16) + (d[2] << 8) + d[3]) % 1000000;
+  const t = String(n).padStart(6, '0'); return t.slice(0, 3) + ' ' + t.slice(3);
+}
+async function showCheck(){ const s = saved(); if(!s || !s.secret) return; try{ $('me-check').textContent = 'Check code: ' + await checkCode(s.secret) + ' (the PC lists the same code next to this phone)' }catch(e){} }
+
 $('p-go').addEventListener('click', async () => {
   const out = $('p-out'); out.textContent = 'Pairing…';
   try{
     const d = await plain('/api/pair', {code:$('p-code').value, name:$('p-name').value});
+    const got = String(d.fingerprint || '').toUpperCase().replace(/[^0-9A-F]/g, '');
+    if(fromQR.fp && !got.startsWith(fromQR.fp)){                // the PC we reached isn't the one whose QR code we scanned
+      out.textContent = 'Not paired: this page belongs to a different certificate than the QR code. Check you are on your own Wi-Fi.';
+      out.className = 'msg bad'; return;
+    }
     localStorage.setItem('pakman_device', JSON.stringify({device:d.device, secret:d.secret}));
-    $('p-code').value = ''; out.textContent = 'Paired.'; login();
+    $('p-code').value = ''; out.textContent = 'Paired. Check code: ' + await checkCode(d.secret) + ' (it should match the PC).'; login(); showCheck();
   }catch(e){ out.textContent = e.message; out.className = 'msg bad' }
 });
+showCheck();
 $('ask-go').addEventListener('click', async () => {
   const t = $('ask').value.trim(); if(!t) return;
   try{ await signed('POST', '/api/ask', {text:t}); $('ask').value = ''; poll() }catch(e){ $('estop-state').textContent = e.message }

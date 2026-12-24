@@ -218,7 +218,13 @@ class RemoteCompanion:
             raise CompanionError("turn the phone companion on first")
         code = self.pairing.new()
         self.app.audit.log("companion_pair_code")
-        return {"code": code, "url": self.url(), "fingerprint": self.fp, "minutes": 5}
+        from ...util_qr import QRError, matrix, rows
+        link = f"{self.url().rstrip('/')}/#pair={code}&fp={(self.fp or '').replace(':', '')[:16]}"
+        try:
+            qr = rows(matrix(link, "M"))                 # the code rides in the #fragment: browsers never send it to any server
+        except QRError:
+            qr = []
+        return {"code": code, "url": self.url(), "fingerprint": self.fp, "minutes": 5, "qr": qr, "link": link}
 
     def renew_certificate(self) -> dict:
         was = self.running()

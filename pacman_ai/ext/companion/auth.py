@@ -38,6 +38,15 @@ class AuthError(Exception):
     """Authentication failed. The message is safe to log but is NOT sent to the client (it only gets 'unauthorized')."""
 
 
+def device_check(secret: bytes) -> str:
+    """A 6-digit code both screens can show (blueprint 472): the PC computes it when it issues the secret, the phone computes
+    it from the secret it received (WebCrypto HMAC). Matching codes = the device in the list is the phone in your hand.
+    20 bits of an HMAC: it can't be turned back into the secret or used to sign in."""
+    d = hmac.new(secret, b"pakman-device-check", hashlib.sha256).digest()
+    n = int.from_bytes(d[:4], "big") % 1_000_000
+    return f"{n // 1000:03d} {n % 1000:03d}"
+
+
 def _b64(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
@@ -85,7 +94,7 @@ class DeviceStore:
 
     @staticmethod
     def _public(d: dict) -> dict:
-        return {k: d.get(k) for k in ("id", "name", "kind", "paired", "last_seen", "revoked")}
+        return {k: d.get(k) for k in ("id", "name", "kind", "paired", "last_seen", "revoked", "check")}
 
     def list(self, include_revoked: bool = False) -> list[dict]:
         with self._lock:
@@ -107,7 +116,8 @@ class DeviceStore:
         secret, salt = secrets.token_bytes(32), secrets.token_bytes(16)
         device_id = "lan-" + secrets.token_hex(6)
         rec = {"id": device_id, "name": clean_name(name) or "Phone", "kind": "lan", "paired": round(self.clock(), 1),
-               "last_seen": None, "revoked": None, "salt": salt.hex(), "verifier": hashlib.sha256(salt + secret).hexdigest()}
+               "last_seen": None, "revoked": None, "salt": salt.hex(), "verifier": hashlib.sha256(salt + secret).hexdigest(),
+               "check": device_check(secret)}
         with self._lock:
             data = self._load()
             data[device_id] = rec

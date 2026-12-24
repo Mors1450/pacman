@@ -885,16 +885,16 @@ function jvRender(){
   function show(r){ if(!r) return;
     $('rc-state').textContent=r.running?'On: listening on your Wi-Fi':(r.enabled?'On, but not listening (see message)':'Off');
     $('rc-url').textContent=r.url?('Address: '+r.url):''; $('rc-fp').textContent=r.fingerprint?('Certificate SHA-256: '+r.fingerprint):'';
-    if(!r.pairing_open) $('rc-code').textContent='';
+    if(!r.pairing_open){ $('rc-code').textContent=''; if($('rc-qr')) clear($('rc-qr')) }
     const box=$('rc-devs'); box.replaceChildren();
     if(!r.devices.length){ const d=document.createElement('div'); d.className='dim small'; d.textContent='No phones paired.'; box.appendChild(d) }
     for(const d of r.devices){ const row=document.createElement('div'); row.className='row';
-      const t=document.createElement('span'); t.className='small'; t.textContent=d.name+' ('+d.kind+') · paired '+ago(d.paired)+' · last seen '+ago(d.last_seen);
+      const t=document.createElement('span'); t.className='small'; t.textContent=d.name+' ('+d.kind+') · paired '+ago(d.paired)+' · last seen '+ago(d.last_seen)+(d.check?' · check code '+d.check:'');
       const b=document.createElement('button'); b.className='mini ghost'; b.textContent='Revoke'; b.setAttribute('aria-label','Revoke '+d.name);
       b.addEventListener('click',()=>run({action:'remote_revoke',device:d.id},'Revoked '+d.name+'.'));
       row.append(t,b); box.appendChild(row) } }
   async function run(body,ok){ try{ const d=await post('/api/app/phone',body); show(d.remote);
-      if(d.pairing){ $('rc-code').textContent=d.pairing.code; say('Code valid for '+d.pairing.minutes+' minutes.') } else if(ok) say(ok);
+      if(d.pairing){ $('rc-code').textContent=d.pairing.code; drawQR($('rc-qr'),d.pairing.qr||[],'QR code: scan it with the phone camera to open the page with the code filled in'); say('Code valid for '+d.pairing.minutes+' minutes.') } else if(ok) say(ok);
       return d }catch(e){ say(e.message,true); run0(); return null } }
   async function run0(){ try{ const d=await post('/api/app/phone',{action:'remote_status'}); show(d.remote) }catch(e){} }
   $('rc-on').addEventListener('click',()=>run({action:'remote_on'},'Companion is on.'));
@@ -927,6 +927,12 @@ async function loadSystem(){
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{ clearInterval(sysTimer); sysTimer=null; if(b.dataset.tab==='health'){ loadSystem(); sysTimer=setInterval(loadSystem,3000) } }));
 // ---- network map (blueprint 413/434): internet -> router -> your devices; names are device-supplied text (textContent only)
 const SVGNS='http://www.w3.org/2000/svg';
+// a QR code from the server's module rows ('0101...'), drawn as SVG rects (no images, no inline styles)
+function drawQR(box,rows,label){ if(!box) return; clear(box); if(!rows||!rows.length) return; const n=rows.length, b=4, W=n+2*b;
+  const svg=document.createElementNS(SVGNS,'svg'); svg.setAttribute('viewBox','0 0 '+W+' '+W); svg.setAttribute('role','img'); svg.setAttribute('aria-label',label||'QR code'); svg.setAttribute('class','qrsvg'); svg.setAttribute('shape-rendering','crispEdges');
+  const bg=document.createElementNS(SVGNS,'rect'); bg.setAttribute('width',W); bg.setAttribute('height',W); bg.setAttribute('fill','#fff'); svg.append(bg);
+  let d=''; rows.forEach((r,y)=>{ for(let x=0;x<r.length;x++) if(r[x]==='1') d+='M'+(x+b)+','+(y+b)+'h1v1h-1z' });
+  const path=document.createElementNS(SVGNS,'path'); path.setAttribute('d',d); path.setAttribute('fill','#000'); svg.append(path); box.append(svg) }
 function svgEl(tag,attrs,cls){ const e=document.createElementNS(SVGNS,tag); for(const k in (attrs||{})) e.setAttribute(k,String(attrs[k])); if(cls) e.setAttribute('class',cls); return e }
 function nmLabel(d){ return d.nickname||d.name||(d.self?'This PC':d.router?'Router':d.ip) }
 function nmDetail(d){ const box=$('nm-detail'); clear(box); if(!d) return;

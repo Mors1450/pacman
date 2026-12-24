@@ -389,6 +389,13 @@ def _intent(text: str) -> dict | None:
         (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
          r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
          lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # QR codes (util_qr.py); reading one stays eyes.codes ("scan the qr code")
+        (r"^(?:make|create|generate|give me|show)(?: me)? (?:a )?(?:wi-?fi )?qr(?: code)? (?:for|to join) (?:my |the )?wi-?fi(?: network)?(?: (?:called|named) )?\s*['\"]?([^'\"]+?)['\"]?"
+         r"(?:,? (?:with )?(?:the )?password(?: is)?:? ?['\"]?(\S+?)['\"]?)?$",
+         lambda m: _tool("qr.make", {"ssid": m.group(1).strip(), "password": (m.group(2) or "").strip(),
+                                     "security": "WPA" if m.group(2) else "open"})),
+        (r"^(?:make|create|generate|give me|show)(?: me)? (?:a )?qr(?: code)? (?:for|of|with|that says|linking to|to)\s+(.+)$",
+         lambda m: _tool("qr.make", {"text": m.group(1).strip()}) if not re.match(r"^(?:my |the )?wi-?fi\b", m.group(1).strip(), re.I) else None),
         # presentations (intel/slides.py); "presentation mode" scenes stay separate
         (r"^(?:make|create|draft|write|build|prepare|put together)(?: me)? (?:a |an )?(?:(\d{1,3})[- ]minute )?(?:powerpoint|presentation|slide ?deck|slides|deck|talk)"
          r"(?: (?:about|on|for)) (.+?)(?: for (?:an? |the |my )?([\w ]+?(?:class|team|meeting|students|managers|investors|customers|audience|kids|parents|board|clients)))?"

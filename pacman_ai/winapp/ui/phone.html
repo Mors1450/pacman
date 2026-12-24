@@ -8,6 +8,7 @@
     <h2>Pair this phone</h2>
     <p class="dim">On the PC open Pakman &gt; Phone &gt; Wi-Fi companion and press “Get pairing code”. Before typing it, check that the
       certificate fingerprint your browser shows for this page matches the one on the PC.</p>
+    <div id="p-fp" class="dim" hidden></div>
     <label>Pairing code<input id="p-code" autocomplete="off" autocapitalize="characters" maxlength="9" placeholder="ABCD-EFGH"></label>
     <label>Name for this phone<input id="p-name" autocomplete="off" maxlength="40" placeholder="My phone"></label>
     <button id="p-go" class="primary">Pair</button>
@@ -28,6 +29,7 @@
     <h2>This phone</h2>
     <div class="row"><button id="unpair">Unpair this phone</button><button id="panic" class="danger">Panic: stop + unpair every phone</button></div>
     <div id="me" class="dim"></div>
+    <div id="me-check" class="dim"></div>
   </section>
 </main>
 <script src="/phone.js"></script>

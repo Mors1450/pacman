@@ -2884,6 +2884,33 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"query": "what the photo should show", "screen?": "false to keep it in the chat only"},
       lambda query, screen=True: app.images.find_photo(query, browser_html=(lambda u: app._browser_page_html(u)),
                                                        desktop=None if _truthy(screen) else False), 1, untrusted=True)
+    def _qr_make(text="", ssid="", password="", security="WPA", hidden=False, **kw):
+        import secrets as _sec
+        from . import util_qr
+        from .paths import known_folder
+        payload = util_qr.wifi_payload(ssid, password, security, _truthy(hidden)) if str(ssid or "").strip() else str(text or "").strip()
+        if not payload:
+            return "What should the QR code hold? A link, some text, or a Wi-Fi network name and password."
+        try:
+            data = util_qr.png(util_qr.matrix(payload, "M"), 10)
+        except util_qr.QRError as e:
+            return f"Couldn't make that QR code: {e}."
+        name = f"img-{time.strftime('%Y%m%d-%H%M%S')}-{_sec.randbelow(10**6):06d}.png"
+        (app.images.folder() / name).write_bytes(data)
+        label = f"Wi-Fi {ssid}" if str(ssid or "").strip() else short(payload, 40)
+        keep = known_folder("pictures") / "Pakman" / "QR codes"
+        keep.mkdir(parents=True, exist_ok=True)
+        safe = re.sub(r"[^\w .-]+", "", label).strip(" .")[:50] or "QR code"
+        dest, i = keep / f"{safe}.png", 2
+        while dest.exists():
+            dest, i = keep / f"{safe} ({i}).png", i + 1
+        dest.write_bytes(data)
+        note = " Anyone who scans it can join with that password, so share it with care." if str(ssid or "").strip() and password else ""
+        return f"[[image:{name}]]\nQR code for {label}. Saved as {dest}.{note}"
+    T("qr.make", "Make a QR code (shown in chat and saved to Pictures\\Pakman\\QR codes): a link or text, or a Wi-Fi network "
+      "(name + password) that phones join by scanning", {"text?": "link or text", "ssid?": "Wi-Fi network name",
+                                                         "password?": "Wi-Fi password", "security?": "WPA | WEP | open"},
+      _qr_make, 1)
     T("image.generate", "Make a picture from a description (sends the description to the free online Pollinations image service) and show it",
       {"prompt": "what the picture should show, in detail", "size?": "square | wide | tall"},
       lambda prompt, size="square": app.images.generate(prompt, size), 1)
