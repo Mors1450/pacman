@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 446 |
-| [PLANNED] | 66 |
+| [PARTIAL] | 453 |
+| [PLANNED] | 59 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -208,7 +208,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 20 | 4 | 0 | 2 |
 | 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 26 | 3 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
-| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 25 | 18 | 0 | 2 |
+| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 32 | 11 | 0 | 2 |
 | 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 16 | 0 | 0 | 1 |
 | 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 |
 | 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 |
@@ -859,7 +859,7 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 
 ### 7. Autonomous software development / PakMan coding agent
 
-Features 191-235 (45). Status: PARTIAL 25, PLANNED 18, SAFETY GATE 2.
+Features 191-235 (45). Status: PARTIAL 32, PLANNED 11, SAFETY GATE 2.
 
 #### 7.1 Code agent: write, test and fix in a sandbox
 
@@ -877,19 +877,19 @@ Features 191-235 (45). Status: PARTIAL 25, PLANNED 18, SAFETY GATE 2.
 
 #### 7.2 Backlog, worker, planning, review, ledger and scorecards
 
-- **194.** [PLANNED] P2 — Persistent coding backlog with priorities, dependencies, and acceptance criteria.
-- **195.** [PLANNED] P2 — Autonomous developer worker that processes approved backlog items.
+- **194.** [PARTIAL] P2 — Persistent coding backlog with priorities, dependencies, and acceptance criteria.
+- **195.** [PARTIAL] P2 — Autonomous developer worker that processes approved backlog items.
 - **196.** [PARTIAL] P2 — Work while PakMan is minimized or in the tray.
 - **197.** [PLANNED] P2 — Separate Windows service/worker for approved jobs that survive UI closure.
 - **198.** [PLANNED] P2 — Start/stop/pause development runs from dashboard.
-- **202.** [PLANNED] P2 — Read project instructions, architecture, and contributor notes first.
+- **202.** [PARTIAL] P2 — Read project instructions, architecture, and contributor notes first.
 - **205.** [PLANNED] P2 — Write a technical plan and acceptance criteria before large changes.
-- **206.** [PLANNED] P2 — Edit files with minimal focused diffs.
-- **210.** [PLANNED] P2 — Retry failed tests only after a code change or justified environment correction.
-- **211.** [PLANNED] P2 — Run targeted tests first, then broader suites.
+- **206.** [PARTIAL] P2 — Edit files with minimal focused diffs.
+- **210.** [PARTIAL] P2 — Retry failed tests only after a code change or justified environment correction.
+- **211.** [PARTIAL] P2 — Run targeted tests first, then broader suites.
 - **212.** [PLANNED] P3 — Build application and installer after relevant changes.
 - **213.** [PLANNED] P2 — Test real Windows workflows in Windows CI.
-- **214.** [PLANNED] P2 — Compare behavior before/after and detect regressions.
+- **214.** [PARTIAL] P2 — Compare behavior before/after and detect regressions.
 - **215.** [PLANNED] P2 — Generate code review summary and risk assessment.
 - **219.** [PLANNED] P2 — Create commits only in the authorized development branch.
 - **225.** [PLANNED] P3 — Generate changelog and developer handoff notes.
@@ -897,10 +897,10 @@ Features 191-235 (45). Status: PARTIAL 25, PLANNED 18, SAFETY GATE 2.
 - **227.** [PLANNED] P2 — Detect overlapping edits and request a merge/rebase plan rather than overwriting.
 - **233.** [PLANNED] P3 — Code quality scorecards based on tests, maintainability, security, and performance.
 
-> **Sources:** `pacman_ai/automation/background.py`  
-> **Tests:** none  
-> **Evidence:** None (PLANNED unless noted).  
-> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. Everything else in this group has no implementation.
+> **Sources:** `pacman_ai/automation/background.py`, `pacman_ai/dev/backlog.py`, `pacman_ai/dev/codeagent.py`  
+> **Tests:** `test_backlog.py`, `test_code_agent_discipline.py`  
+> **Evidence:** Unit (scripted model, real sandbox test runs); runs in CI-Windows full-suite.  
+> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven.
 
 #### 7.3 Repository scope, git checks, workspaces and budgets
 
