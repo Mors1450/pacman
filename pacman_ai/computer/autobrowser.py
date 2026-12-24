@@ -56,6 +56,30 @@ def _terms(text: str) -> list[set[str]]:
     return [{w} | _plain(SYNONYMS.get(w, "")) | {_stem(w)} for w in re.findall(r"[a-z0-9]+", str(text).lower()) if w not in _STOP and len(w) > 1]
 
 
+# Blueprint 152: navigation errors in plain words; the transient ones are retried once (an idempotent page load, never a form post).
+NET_ERRORS = {
+    "ERR_NAME_NOT_RESOLVED": ("that site's name doesn't exist or can't be looked up (check the spelling)", False),
+    "ERR_INTERNET_DISCONNECTED": ("this PC isn't connected to the internet", False),
+    "ERR_CONNECTION_REFUSED": ("the site refused the connection (it may be down)", False),
+    "ERR_CONNECTION_TIMED_OUT": ("the site took too long to answer", True),
+    "ERR_TIMED_OUT": ("the site took too long to answer", True),
+    "ERR_CONNECTION_RESET": ("the connection was cut off", True),
+    "ERR_CONNECTION_CLOSED": ("the connection was cut off", True),
+    "ERR_NETWORK_CHANGED": ("the network changed while loading", True),
+    "ERR_CERT_DATE_INVALID": ("the site's security certificate has expired - Pakman won't open it", False),
+    "ERR_CERT_AUTHORITY_INVALID": ("the site's security certificate isn't trusted - Pakman won't open it", False),
+    "ERR_CERT_COMMON_NAME_INVALID": ("the site's security certificate is for a different site - Pakman won't open it", False),
+    "ERR_SSL_PROTOCOL_ERROR": ("the site's secure connection failed", False),
+    "ERR_TOO_MANY_REDIRECTS": ("the site keeps redirecting in a loop", False),
+    "ERR_BLOCKED_BY_CLIENT": ("something on this PC (an extension or filter) blocked it", False),
+    "ERR_UNSAFE_PORT": ("the browser blocks that port for safety", False),
+    "ERR_ADDRESS_UNREACHABLE": ("that address can't be reached from this network", False),
+}
+HTTP_WORDS = {401: "needs you to sign in", 403: "refused access", 404: "says that page doesn't exist", 410: "says that page is gone",
+              429: "says too many requests - try again in a little while", 500: "had an internal error", 502: "is having trouble (bad gateway)",
+              503: "is temporarily unavailable", 504: "timed out behind the scenes"}
+SIGN_IN = re.compile(r"\b(?:sign in|log ?in|session (?:has )?expired|signed out|please log in|enter your password)\b", re.I)
+
 CAPTCHA = re.compile(r"captcha|i'?m not a robot|verify you are human|are you a robot", re.I)
 
 
@@ -357,18 +381,39 @@ class Session:
             self.ws = None
             self._start()
         r = self.cmd("Page.navigate", {"url": url})
-        if r.get("errorText"):
-            raise BrowserError(f"couldn't open {url}: {r['errorText']}")
+        err = str(r.get("errorText") or "")
+        words, transient = NET_ERRORS.get(err.replace("net::", ""), (err, False))
+        if err and transient:
+            time.sleep(2.0)                                      # one retry for a hiccup; a page load has no side effect
+            r = self.cmd("Page.navigate", {"url": url})
+            err = str(r.get("errorText") or "")
+            words = NET_ERRORS.get(err.replace("net::", ""), (err, False))[0]
+        if err:
+            raise BrowserError(f"couldn't open {url}: {words}" + (" (tried twice)" if transient else ""))
         self._wait_loaded()
         return self._summary()
+
+    def status(self) -> int:
+        """The HTTP status of the page that loaded (0 when the browser doesn't say)."""
+        try:
+            return int(self.js("(performance.getEntriesByType('navigation')[0] || {}).responseStatus || 0", 5) or 0)
+        except (BrowserError, TypeError, ValueError):
+            return 0
 
     def _summary(self) -> str:
         info = self.js("({t: document.title, u: location.href})") or {}
         self.url = info.get("u", "")
         self.scan()
         note = ""
-        if CAPTCHA.search(self.text(3000)):
-            note = "\nThis page shows a CAPTCHA / 'are you human' check. Pakman won't solve it - do that part yourself."
+        code = self.status()
+        if code >= 400:
+            note += f"\nThe site {HTTP_WORDS.get(code, f'answered with an error ({code})')} (HTTP {code})."
+        body = self.text(3000)
+        if CAPTCHA.search(body):
+            note += "\nThis page shows a CAPTCHA / 'are you human' check. Pakman won't solve it - do that part yourself."
+        elif any(e.get("type") == "password" for e in self.elements) and SIGN_IN.search(body + " " + str(info.get("t", ""))):
+            note += ("\nThis page wants you to sign in (your session may have expired). Pakman never types passwords - "
+                     "sign in yourself in the Pakman window, then tell me to carry on.")
         return f"Opened: {info.get('t', '')}\n{self.url}\n{len(self.elements)} links and controls (say 'show the page controls' to list them).{note}"
 
     def text(self, max_chars: int = 6000) -> str:
@@ -440,21 +485,42 @@ class Session:
     def is_sensitive(self, e: dict) -> bool:
         return e["type"] == "password" or bool(SENSITIVE_INPUT.search(" ".join((e["label"], e["name"], e["id"], e["autocomplete"]))))
 
+    def _click_checked(self, e: dict) -> bool:
+        """Click the element numbered e['n'] only if it is still the SAME kind of control with the same label (a page that
+        re-rendered can leave the number on something else)."""
+        want = json.dumps({"n": str(e["n"]), "tag": e["tag"], "label": (e.get("label") or "")[:40]})
+        return bool(self.js(f"(() => {{ const w = {want}; const e = document.querySelector('[data-pakman=\"' + w.n + '\"]');"
+                            " if (!e || e.tagName.toLowerCase() !== w.tag) return false;"
+                            " const lab = String((e.labels && e.labels[0] && e.labels[0].innerText) || e.getAttribute('aria-label') ||"
+                            " e.getAttribute('placeholder') || e.innerText || e.value || e.getAttribute('title') || e.getAttribute('name') || '')"
+                            ".trim().replace(/\\s+/g, ' ');"
+                            " if (w.label && !lab.startsWith(w.label)) return false;"
+                            " e.scrollIntoView({block: 'center'}); e.click(); return true; })()"))
+
     def click(self, n) -> str:
         self._need_page()
         e = self._el(n)
         before = self.url
-        ok = self.js(f"(() => {{ const e = document.querySelector('[data-pakman=\"{e['n']}\"]'); if (!e) return false;"
-                     f" e.scrollIntoView({{block: 'center'}}); e.click(); return true; }})()")
+        ok = self._click_checked(e)
+        relocated = ""
         if not ok:
-            raise BrowserError("that control is gone (the page changed) - list the page controls again")
+            # blueprint 152: the layout changed under us. Look again; click only if ONE control has the same kind and label
+            again = [x for x in self.scan() if x["tag"] == e["tag"] and x["label"] == e["label"] and e["label"]
+                     and x.get("href", "") == e.get("href", "")]
+            if len(again) != 1:
+                raise BrowserError("that control is gone (the page changed) - list the page controls again")
+            ok = self._click_checked(again[0])
+            if not ok:
+                raise BrowserError("that control is gone (the page changed) - list the page controls again")
+            relocated = f" (the page had changed; it is now [{again[0]['n']}])"
+            e = again[0]
         time.sleep(0.6)
         self._wait_loaded(10)
         info = self.js("({t: document.title, u: location.href})") or {}
         self.url = info.get("u", before)
         self.scan()
         moved = f" The page is now: {info.get('t', '')} ({self.url})" if self.url != before else ""
-        return f"Clicked [{e['n']}] {e['label'] or e['tag']}.{moved}"
+        return f"Clicked [{e['n']}] {e['label'] or e['tag']}{relocated}.{moved}"
 
     def type(self, n, text: str) -> str:
         self._need_page()
