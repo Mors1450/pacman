@@ -71,6 +71,43 @@ class RetryAndReassign(PMCase):
         self.assertIn("now belongs to the Intelligence Analyst", moved["message"])
         self.assertEqual(json.loads(self.rt._steps(mid)[1]["spec"])["specialist"], "intelligence_analyst")
 
+    def test_delegate_auto_reassigns_only_after_a_pure_tool_scope_refusal(self):
+        from types import SimpleNamespace
+
+        class ScopeRejectingOrchestrator:
+            def __init__(self):
+                self.roles = []
+
+            def run(self, prompt, **kwargs):
+                scope = kwargs["scope"]
+                self.roles.append(scope.specialist.id)
+                if scope.specialist.id == "intelligence_analyst":
+                    reason = scope.admit("browser.search", {})
+                    return SimpleNamespace(ok=False, answer=f"REFUSED: {reason}", steps=[])
+                return SimpleNamespace(ok=True, answer="Found and checked two independent sources", steps=[])
+
+        scripted = ScopeRejectingOrchestrator()
+        self.rt.orch = scripted
+        mid = self.rt.create(
+            "Research the current requirements",
+            [{"kind": "delegate", "task": "Find and compare the official requirements", "specialist": "intelligence_analyst"}],
+            specialist="intelligence_analyst", interactive=False, start=True,
+        )
+
+        self.assertEqual(self.rt.wait(mid, 20), "completed")
+        self.assertEqual(scripted.roles[0], "intelligence_analyst")
+        self.assertGreaterEqual(len(scripted.roles), 2)
+        self.assertTrue(all(self.app.opmissions._m(mid) for _ in (0,)))
+        final_role = scripted.roles[-1]
+        from pacman_ai.core import specialists as SP
+        self.assertNotEqual(final_role, "intelligence_analyst")
+        self.assertTrue(SP.get(final_role).allows("browser.search"))
+        self.assertEqual(json.loads(self.rt._steps(mid)[0]["spec"])["specialist"], final_role)
+        recovery = [j for j in self.rt.journal(mid) if j["event"] == "step_auto_reassigned"]
+        self.assertEqual(len(recovery), 1)
+        self.assertEqual(recovery[0]["data"]["frm"], "intelligence_analyst")
+        self.assertEqual(recovery[0]["data"]["to"], final_role)
+
     def test_retry_with_another_role_is_checked_against_that_roles_tools(self):
         mid = self.mission()
         self.rt.wait(mid, 20)
