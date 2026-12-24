@@ -114,3 +114,20 @@ class AnalystFirstPolicy(PMCase):
         steps, problem = director._validate(comp, app.registry)
         self.assertEqual(problem, "")
         self.assertEqual([s["specialist"] for s in steps], ["intelligence_analyst", "windows_operator"])
+
+
+class DuplicateReads(PMCase):
+    def test_the_same_read_twice_folds_into_one_and_changes_never_fold(self):
+        app = self.make_app()
+        comp = SimpleNamespace(backend="ollama", text=json.dumps({"steps": [
+            {"tool": "storage.drives", "args": {}}, {"tool": "storage.drives", "args": {}},
+            {"tool": "system.info", "args": {}, "depends_on": [2]}]}))
+        steps, problem = director._validate(comp, app.registry)
+        self.assertEqual(problem, "")
+        self.assertEqual([s["tool"] for s in steps], ["storage.drives", "system.info"])
+        self.assertEqual(steps[1]["depends_on"], [1])
+        comp = SimpleNamespace(backend="ollama", text=json.dumps({"steps": [
+            {"tool": "app.open", "args": {"name": "notepad"}}, {"tool": "app.open", "args": {"name": "notepad"}}]}))
+        steps, problem = director._validate(comp, app.registry, "open notepad twice")
+        self.assertEqual(problem, "")
+        self.assertEqual(len(steps), 2)                                         # a change may be meant twice: kept
