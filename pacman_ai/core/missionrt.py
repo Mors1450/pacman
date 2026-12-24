@@ -1532,6 +1532,52 @@ class MissionRuntime:
         self.db.run("UPDATE op_missions SET report=? WHERE id=?", (text[:8000], mid))
         return text
 
+    @staticmethod
+    def _recovery_guidance(status: str, error_kind: str, idempotent: bool) -> dict | None:
+        """Explain the safest next step without executing a recovery action or guessing whether side effects occurred."""
+        status, error_kind = str(status or ""), str(error_kind or "error")
+        if status == SS.UNCERTAIN:
+            return {"summary": "The action's outcome is unknown.",
+                    "next_step": "Inspect the app or file first, then mark it happened, retry only if it did not, or skip it.",
+                    "safe_to_retry": False}
+        if status == SS.AWAITING_APPROVAL:
+            return {"summary": "This step is waiting for your approval.",
+                    "next_step": "Review the requested action and approve or reject it.",
+                    "safe_to_retry": False}
+        if status != SS.FAILED:
+            return None
+        if error_kind == "verification":
+            return {"summary": "The action ran, but its result could not be verified.",
+                    "next_step": "Inspect the real app or file state before deciding whether another attempt is needed.",
+                    "safe_to_retry": False}
+        if error_kind == "denied":
+            return {"summary": "A permission or policy check blocked the step.",
+                    "next_step": "Review the permission or approval requirement; do not try to bypass it.",
+                    "safe_to_retry": False}
+        if error_kind == "unreached":
+            return {"summary": "The required service could not be reached.",
+                    "next_step": "Check the connection or service, then retry the unfinished step.",
+                    "safe_to_retry": True}
+        if error_kind in ("transient", "timeout") and idempotent:
+            return {"summary": "A temporary failure interrupted retry-safe work.",
+                    "next_step": "Retry the unfinished step; the runtime still applies its attempt limits.",
+                    "safe_to_retry": True}
+        if error_kind in ("transient", "timeout"):
+            return {"summary": "A temporary failure occurred during work that may have side effects.",
+                    "next_step": "Check whether the action already happened before retrying.",
+                    "safe_to_retry": False}
+        if error_kind == "constraint":
+            return {"summary": "The result did not satisfy the mission constraints.",
+                    "next_step": "Review the failed result and refine the task or constraints before retrying.",
+                    "safe_to_retry": False}
+        if error_kind == "cancelled":
+            return {"summary": "The step was cancelled.",
+                    "next_step": "Check whether it began changing anything before retrying.",
+                    "safe_to_retry": False}
+        return {"summary": "The step failed and needs review.",
+                "next_step": "Inspect the error and any possible side effects before starting a linked retry.",
+                "safe_to_retry": False}
+
     def get(self, mid: int) -> dict | None:
         m = self._m(mid)
         if not m:
@@ -1542,6 +1588,7 @@ class MissionRuntime:
             owner = SP.get(spec.specialist or m["specialist"]).label
             steps.append({"id": s["id"], "idx": s["idx"], "status": s["status"], "label": short(redact(spec.label()), 160), "owner": owner,
                           "kind": spec.kind, "idempotent": spec.idempotent, "attempts": s["attempts"], "error": short(s["error"], 300),
+                          "recovery": self._recovery_guidance(s["status"], s["error_kind"], spec.idempotent),
                           "verification": json.loads(s["verification"]) if s["verification"] else None,
                           "approval": json.loads(s["approval"]) if s["approval"] and s["status"] == SS.AWAITING_APPROVAL else None,
                           "question": ((json.loads(s["approval"] or "{}") or {}).get("choice") if s["status"] == SS.NEEDS_ANSWER else None)})
