@@ -1839,6 +1839,30 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (3, f"lets Pakman control {short(str(a.get('app', '')), 40)}"))
     T("net.proxy", "Proxy settings, read-only: the app proxy (WinINET), Windows services' WinHTTP proxy and command-line proxy "
       "variables, and whether one looks unexpected", {}, lambda: __import__("pacman_ai.winapp.proxydiag", fromlist=["report"]).report(), 0)
+    from .winapp import pcapread as _pcap, tshark as _tshark, wsfilter as _wsf
+    T("capture.summary", "Summarise a packet capture file (.pcap/.pcapng from Wireshark, tshark or pktmon): protocols, busiest "
+      "conversations, DNS lookups and failures, DHCP, TLS server names, plain HTTP hosts, resets and retransmissions. Header-only; "
+      "optional Wireshark display filter", {"path": "capture file", "filter?": "display filter, or a saved filter's name"},
+      lambda path="", filter="", **kw: _pcap.report(path, _wsf.resolve(filter)), 1)
+    T("wireshark.filter", "Turn plain words into a Wireshark display filter ('dns failures', 'traffic to 10.0.0.5 but not port 22')",
+      {"text": "what to show"}, lambda text="", **kw: _wsf.make(text), 0)
+    T("wireshark.check", "Check a Wireshark display filter for mistakes (single '=', 'port 80 or 443', capture-filter syntax)",
+      {"filter": "display filter"}, lambda filter="", **kw: _wsf.verify(filter or kw.get("text", "")), 0)
+    T("wireshark.save", "Save a display filter under a name in your filter library", {"name": "name", "filter": "display filter"},
+      lambda name="", filter="", **kw: _wsf.save(name, filter), 1)
+    T("wireshark.filters", "List your saved Wireshark display filters and the built-in starters", {},
+      lambda: _wsf.library(), 0)
+    T("wireshark.delete", "Delete a saved Wireshark display filter", {"name": "name"},
+      lambda name="", **kw: _wsf.delete(name), 1)
+    T("capture.status", "Is Wireshark/tshark installed, and which network adapters can it capture on", {},
+      lambda: _tshark.status(), 0)
+    T("capture.start", "Capture packets on ONE of this PC's network adapters with tshark for a short time (max 5 min), save it to "
+      "Documents\\Pakman\\Captures and summarise it. Always asks: a capture can hold other people's traffic and plain text",
+      {"interface?": "adapter name or number", "seconds?": "how long (default 30, max 300)", "packets?": "stop after N packets",
+       "capture_filter?": "BPF capture filter, e.g. 'port 53'"},
+      lambda interface="", seconds=30, packets=0, capture_filter="", **kw: _tshark.capture(
+          interface, seconds, packets, capture_filter, should_stop=lambda: app.guardian.estopped),
+      lambda a: (3, f"captures network traffic for {a.get('seconds', 30)} s on {short(str(a.get('interface', '') or 'the chosen adapter'), 40)}"))
     from .winapp import envdiag as _envdiag
     T("env.check", "Diagnose the Windows PATH (user and system): missing folders, duplicates, unset variables, length limits, and "
       "which python/git/node actually runs. Read-only", {}, lambda: _envdiag.report(), 0)

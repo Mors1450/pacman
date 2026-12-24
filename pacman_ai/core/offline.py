@@ -441,6 +441,30 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("control.block_app", {"app": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:allow|let) (?:pakman|yourself) (?:to )?(?:control|use|type (?:in|into)|click (?:in|on)) ([\w .+-]+?)(?: again)?$|^unblock ([\w .+-]+?) for pakman$",
          lambda m: _tool("control.allow_app", {"app": (m.group(1) or m.group(2)).strip()})),
+        # packet captures and Wireshark filters (winapp/pcapread.py, wsfilter.py, tshark.py)
+        (r"^(?:summari[sz]e|analy[sz]e|read|check|what(?:'s| is) in)(?: me)? (?:this |the |my )?(?:packet )?(?:capture|pcap|pcapng|wireshark capture|trace)(?: file)?:? "
+         r"(\S+\.(?:pcapng|pcap|cap))(?: (?:with|using|filtered by)(?: the)?(?: filter)?:? (.+))?$|"
+         r"^(?:summari[sz]e|analy[sz]e) (\S+\.(?:pcapng|pcap|cap))(?: (?:with|using|filtered by)(?: the)?(?: filter)?:? (.+))?$",
+         lambda m: _tool("capture.summary", {"path": m.group(1) or m.group(3), "filter": (m.group(2) or m.group(4) or "").strip()})),
+        (r"^(?:is|check|check if|check whether) (?:wireshark|tshark|npcap) (?:is )?installed$|^can you capture (?:network )?(?:packets|traffic)$|"
+         r"^(?:list|show)(?: me)? (?:the )?(?:capture|wireshark|tshark) (?:adapters|interfaces)$",
+         lambda m: _tool("capture.status", {})),
+        (r"^(?:capture|record|sniff) (?:the |my )?(?:network )?(?:packets|traffic)(?: for (\d+) ?(seconds?|secs?|s|minutes?|mins?|m))?"
+         r"(?: on (?:the |my )?([\w\- ]+?))?(?: for (\d+) ?(seconds?|secs?|s|minutes?|mins?|m))?$",
+         lambda m: _tool("capture.start", {"interface": (m.group(3) or "").strip(),
+                                           "seconds": (lambda n, u: int(n) * (60 if u and u.startswith("m") else 1) if n else 30)(
+                                               m.group(1) or m.group(4), m.group(2) or m.group(5))})),
+        (r"^(?:check|validate|verify|is) (?:this |my |the )?(?:wireshark |display )filter(?: right| valid| ok| okay| correct)?:? (.+)$",
+         lambda m: _tool("wireshark.check", {"filter": m.group(1).strip()})),
+        (r"^save (?:this |the )?(?:wireshark |display )?filter:? (.+?) as ['\"]?(.+?)['\"]?$",
+         lambda m: _tool("wireshark.save", {"filter": m.group(1).strip(), "name": m.group(2).strip()})),
+        (r"^(?:list|show)(?: me)? (?:my |the )?(?:saved )?(?:wireshark |display )filters$|^my (?:saved )?(?:wireshark |display )filters$",
+         lambda m: _tool("wireshark.filters", {})),
+        (r"^(?:delete|remove|forget) (?:my |the )?(?:saved )?(?:wireshark |display )filter:? ['\"]?(.+?)['\"]?$",
+         lambda m: _tool("wireshark.delete", {"name": m.group(1).strip()})),
+        (r"^(?:make|build|write|give)(?: me)? (?:a )?(?:wireshark |display )+filter (?:for|that shows|to show|showing):? (.+)$|"
+         r"^(?:wireshark|display) filter (?:for|to show):? (.+)$|^how do i filter (?:for )?(.+?) in wireshark$",
+         lambda m: _tool("wireshark.filter", {"text": (m.group(1) or m.group(2) or m.group(3)).strip()})),
         # PATH / environment diagnostics (winapp/envdiag.py)
         (r"^(?:check|diagnose|fix|look at)(?: me)? (?:my |the )?(?:path|path variable|environment variables?|env vars?)(?: for problems)?$|"
          r"^(?:is|what(?:'s| is) wrong with) my path(?: (?:ok|okay|broken))?\??$",
