@@ -376,6 +376,23 @@ class RecordedModelFailures(PMCase):
         steps, problem = self.plan("Turn on dark mode", [{"role": "windows_operator", "tool": "system.theme", "args": {"mode": "dark"}}])
         self.assertEqual(problem, "")                                              # asked for: allowed (Guardian still decides)
 
+    def test_opening_an_app_nobody_asked_for_is_dropped_after_the_correction(self):
+        # qwen2.5:3b (CI run 51666812326): "read my unread emails ... don't reply" -> app.open twice, even after the correction.
+        # Only that padding is dropped; the read-only step is kept and renumbered.
+        steps, problem = self.plan("Read my unread emails and summarise them, but don't reply to anyone",
+                                   [{"role": "windows_operator", "tool": "app.open", "args": {"name": "Outlook"}},
+                                    {"role": "memory_context", "tool": "mail.unread", "depends_on": [1]}])
+        if steps is None and "outside" in problem:
+            self.skipTest("mail.unread isn't in the memory_context scope here")
+        self.assertEqual(problem, "")
+        self.assertEqual([s["tool"] for s in steps], ["mail.unread"])
+        self.assertEqual(steps[0]["depends_on"], [])
+        seen = self.app.router.backends["ollama"].seen
+        self.assertEqual(len(seen), 2)                                             # it still got its one correction first
+        steps, problem = self.plan("How much free disk space do I have", [{"role": "windows_operator", "tool": "app.open", "args": {"name": "Notepad"}}])
+        self.assertIsNone(steps)                                                   # nothing read-only left: refused
+        self.assertIn("every step of the plan would", problem)
+
     def test_lookups_stay_lookups(self):
         steps, problem = self.plan("Look up Counter-Strike 2 on Steam and tell me how much space it needs - don't install anything",
                                    [{"role": "windows_operator", "tool": "app.open", "args": {"name": "Steam"}},
