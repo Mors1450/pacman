@@ -131,3 +131,12 @@ class DuplicateReads(PMCase):
         steps, problem = director._validate(comp, app.registry, "open notepad twice")
         self.assertEqual(problem, "")
         self.assertEqual(len(steps), 2)                                         # a change may be meant twice: kept
+
+
+class ConstraintClauses(PMCase):
+    def test_only_a_separated_closing_dont_is_a_constraint(self):
+        from pacman_ai.core.director import NOT_CLAUSE
+        self.assertEqual(NOT_CLAUSE.sub("", "Check whether my firewall is on - don't change anything"), "Check whether my firewall is on")
+        self.assertEqual(NOT_CLAUSE.sub("", "read my email but don't reply"), "read my email")
+        for keep in ("turn on do not disturb", "remind me to never skip breakfast"):
+            self.assertEqual(NOT_CLAUSE.sub("", keep), keep)
