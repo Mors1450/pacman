@@ -390,6 +390,9 @@ def _intent(text: str) -> dict | None:
          r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
          lambda m: _tool("project.review", {})),
         (r"^(?:check|review)(?: on)? (?:my |the )([\w .'-]+?) project$", lambda m: _tool("project.review", {"name": m.group(1).strip()})),
+        (r"^(?:help me )?(?:prep(?:are)?|get (?:me )?ready) (?:me )?for (?:my |the )?(?:next )?(?:meeting|call)(?: (?:with|about|on) ([\w .'-]+?))?$|"
+         r"^(?:help me )?(?:prep(?:are)?|get (?:me )?ready) (?:me )?for (?:my |the )?([\w .'-]+?) (?:meeting|call)$|^what(?:'s| is) my next meeting about\??$",
+         lambda m: _tool("meeting.prep", {"name": (m.group(1) or m.group(2) or "").strip()})),
         (r"^(?:am i|are we) (?:free|available|busy) (.+?)\??$|^(?:do i have|have i got) (?:anything|something|plans) (?:on )?(.+?)\??$|"
          r"^is (.+?) free (?:on my calendar|for me)\??$|^(?:can i|could i) (?:fit|book|schedule) (?:a |an )?(?:meeting|call|appointment|something) (.+?)\??$",
          lambda m: _tool("calendar.free", {"when": next(g for g in m.groups() if g)}) if re.search(r"\d|noon|midnight", next(g for g in m.groups() if g)) else None),

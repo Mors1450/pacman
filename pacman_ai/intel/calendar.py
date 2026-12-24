@@ -90,6 +90,15 @@ def parse_ics(text: str) -> list[dict]:
                     cur["summary"] = short(_unescape(value), 120)
                 elif name == "LOCATION":
                     cur["location"] = short(_unescape(value), 80)
+                elif name == "DESCRIPTION":
+                    cur["description"] = short(_unescape(value), 600)
+                elif name in ("ATTENDEE", "ORGANIZER"):
+                    who = params.get("CN") or value.split(":", 1)[-1].split("@")[0]       # display name, else the mailbox name
+                    if who:
+                        if name == "ORGANIZER":
+                            cur["organizer"] = short(who, 60)
+                        elif len(cur.setdefault("attendees", [])) < 20:
+                            cur["attendees"].append(short(who, 60))
                 elif name == "UID":
                     cur["uid"] = value
                 elif name == "RRULE":

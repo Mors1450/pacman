@@ -1142,6 +1142,32 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("calendar.free", "Am I free at a given time? Checks the calendar for clashes and suggests the nearest free slot that day",
       {"when": "e.g. 'tomorrow at 3pm'", "minutes?": "how long (default from the request, else 60)"}, _calendar_free, 0, untrusted=True)
 
+    def _meeting_prep(name=""):
+        # blueprint 340: the next meeting (or the one named) with its agenda, people and what Pakman already has about it
+        if not app.calendar.configured():
+            return "No calendar is connected, so there's no meeting to prepare for. Connect one (an .ics link) on the Settings page."
+        now = time.time()
+        evs = sorted(app.calendar.events(now - 1800, now + 7 * 86400), key=lambda e: e["start"])
+        words = [w for w in re.findall(r"[a-z0-9]{3,}", str(name).lower()) if w not in ("meeting", "the", "next", "call", "with", "for", "my")]
+        pick = next((e for e in evs if not e.get("allday") and (not words or all(w in e.get("summary", "").lower() for w in words))), None)
+        if pick is None:
+            return "No upcoming meeting" + (f" matching '{name}'" if words else "") + " in the next 7 days."
+        out = [app.calendar.fmt(pick, now)]                  # time, title and place
+        people = ([f"{pick['organizer']} (organiser)"] if pick.get("organizer") else []) + [p for p in pick.get("attendees", []) if p != pick.get("organizer")]
+        out.append("People: " + (", ".join(people[:12]) if people else "not listed in the invite"))
+        out.append("Agenda: " + (pick.get("description") or "none in the invite - ask the organiser or bring your own three points"))
+        topic = " ".join(w for w in re.findall(r"[A-Za-z0-9]{3,}", pick.get("summary", "")) if w.lower() not in ("meeting", "call", "sync", "weekly"))
+        if topic:
+            mem = app.memory.search(topic, 3)
+            if mem:
+                out.append("From memory:\n" + "\n".join(f"  - {m['text'][:160]}" for m in mem))
+            notes = app.notes.search(topic, 3) if getattr(app, "notes", None) is not None else ""
+            if notes and not notes.startswith("No notes"):
+                out.append("Notes:\n" + "\n".join("  " + ln for ln in notes.splitlines()))
+        return "\n".join(out)
+    T("meeting.prep", "Prepare for the next meeting (or a named one): time, place, people, agenda from the invite, and related "
+      "memories and notes", {"name?": "words from the meeting title"}, _meeting_prep, 0, untrusted=True)
+
     def _study_plan(days=7, remind=False):
         from .core.weekplan import describe_study, study_slots
         n = _num(days, 7, int) or 7

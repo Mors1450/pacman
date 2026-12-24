@@ -64,6 +64,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("help me plan my week", {"calendar.week"}),
     ("make me a study plan", {"study.plan"}),
     ("am i free tomorrow at 3pm", {"calendar.free"}),
+    ("prepare me for my next meeting", {"meeting.prep"}),
     ("show me the backlog", {"backlog.list"}),
     ("work on the backlog", {"backlog.work"}),
     ("review my changes", {"project.changes"}),
