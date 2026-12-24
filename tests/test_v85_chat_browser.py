@@ -650,3 +650,54 @@ class PrivacyButtonInRealBrowser(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+class BacklogOnProjectsPage(ChatInRealBrowser):
+    """The Projects page shows the coding backlog; Approve goes through the real approval prompt and the item becomes approved;
+    Drop drops it. Real server, page, registry and Guardian; no model involved."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_approve_through_the_prompt_and_drop(self):
+        import os
+        import tempfile
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        proj = os.path.join(self.home, "Documents", "PakmanProjects", "site")
+        os.makedirs(proj)
+        a = app.backlog.add(proj, "dark mode toggle", "the toggle remembers the choice")
+        d = app.backlog.add(proj, "old idea")
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('projects')")
+                p.click("[data-tab=projects]")                                  # the tab click loads the page's data
+                card = p.locator(f"#backlog [data-item='{a}']")
+                card.wait_for(timeout=15000)
+                self.assertIn("Done when: the toggle remembers the choice", card.inner_text())
+                self.assertIn("proposed", card.inner_text())
+                card.locator("button", has_text="Approve").click()
+                p.wait_for_selector("#approvals .appr", timeout=10000)          # approving a backlog item asks first
+                p.click("#approvals .appr button.primary")
+                self.until(lambda: app.backlog.get(a)["status"] == "approved")
+                self.until(lambda: "approved" in p.locator(f"#backlog [data-item='{a}']").inner_text())
+                p.locator("#backlog").screenshot(path=os.path.join(tempfile.gettempdir(), "pakman_backlog.png"))
+                p.locator(f"#backlog [data-item='{d}'] button", has_text="Drop").click()
+                self.until(lambda: app.backlog.get(d)["status"] == "dropped")
+                self.until(lambda: p.locator(f"#backlog [data-item='{d}']").count() == 0)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
