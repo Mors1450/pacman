@@ -105,3 +105,26 @@ class ThroughTheRouter(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowOnly(unittest.TestCase):
+    """Blueprint 81, region selection: share only the window in front, masked first, then cropped. Labelled FAKE desktop."""
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def test_crop_to_the_front_window_after_masking_and_fail_closed(self):
+        from PIL import Image
+        p = png(os.path.join(self.dir, "w.png"))
+        wins = [(1, "Bank", (150, 100, 200, 150), False), (2, "notes.txt - Notepad", (100, 50, 200, 150), True)]
+        S.note_capture(p, windows=lambda: wins, identity=lambda h: {}, private_fn=private, password_boxes=lambda: [], origin=(0, 0))
+        out, note = S.prepare([p], "openai", "window")
+        with Image.open(out[0]) as im:
+            self.assertEqual(im.size, (200, 150))                           # just Notepad
+            self.assertEqual(im.getpixel((10, 10)), (200, 200, 200))
+            self.assertEqual(im.getpixel((120, 100)), (0, 0, 0))            # the bank window overlapping it stays black
+        self.assertIn("only the window in front ('notes.txt - Notepad')", note)
+        q = png(os.path.join(self.dir, "nofront.png"))
+        S.note_capture(q, windows=lambda: [], identity=lambda h: {}, private_fn=private, password_boxes=lambda: [], origin=(0, 0))
+        with self.assertRaises(RuntimeError):
+            S.prepare([q], "openai", "window")
+        self.assertEqual(S.prepare([q], "openai")[0], [q])                  # whole-screen mode still shares a clean shot
