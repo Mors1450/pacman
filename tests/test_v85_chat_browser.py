@@ -894,6 +894,7 @@ class NetworkMapOnSystemPage(ChatInRealBrowser):
         from pacman_ai.winapp import lan
         app = self.make_app()
         app.voice = None
+        app.cfg.set("hud.allow_actions", True)                           # what the real app sets at start
         hud, g = self.serve(app)
         try:
             with sync_playwright() as pw:
