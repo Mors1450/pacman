@@ -351,3 +351,30 @@ class Integrations(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProtectedBranches(PMCase):
+    """Blueprint 219: history writes on main/master/release ask; a feature branch follows the normal classifier."""
+    def test_branch_rules(self):
+        from pacman_ai.dev import gitops as G
+        self.assertEqual(G.branch_risk("commit -m x", branch="main")[0], 3)
+        self.assertIn("protected branch 'main'", G.branch_risk("commit -m x", branch="main")[1])
+        self.assertEqual(G.branch_risk("commit -m x", branch="feature/login"), G.risk("commit -m x"))
+        self.assertEqual(G.branch_risk("push origin HEAD:main", branch="feature/x")[0], 3)      # pushing INTO main asks too
+        self.assertEqual(G.branch_risk("merge dev", branch="release/2.0")[0], 3)
+        self.assertEqual(G.branch_risk("status", branch="main"), G.risk("status"))               # reading is still free
+        self.assertEqual(G.branch_risk("log -3", branch="main")[0], 0)
+
+    def test_real_repo_branch(self):
+        import shutil
+        import subprocess
+        if not shutil.which("git"):
+            self.skipTest("git is needed")
+        from pathlib import Path
+        from pacman_ai.dev import gitops as G
+        repo = Path(self.home) / "r"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "x"], cwd=repo, check=True)
+        self.assertEqual(G.current_branch(str(repo)), "main")
+        self.assertEqual(G.branch_risk("commit -m y", str(repo))[0], 3)
