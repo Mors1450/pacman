@@ -126,3 +126,14 @@ class EveryToolHasAnOwner(PMCase):
         for t in ("voice.listen", "memory.forget_last", "estop.trigger", "note.add", "message.send", "evolve.approve", "admin.service"):
             self.assertIsNone(director.role_for_tool(t), t)
         self.assertIn("voice.listen", GLOBAL_DENY)
+
+
+class OpenWriteSave(PMCase):
+    def test_open_write_and_save_in_that_window(self):
+        app = self.make_app()
+        steps = director.parser_plan("open notepad, write hi, and save it", offline.intent, app.registry)
+        self.assertEqual([(s["tool"], s["args"]) for s in steps],
+                         [("app.open", {"name": "notepad"}), ("app.type", {"text": "hi", "window": "notepad"}),
+                          ("app.key", {"combo": "ctrl+s", "window": "notepad"})])   # a new file: Windows then shows Save As
+        self.assertIsNone(offline.intent("open notepad, write hi, and save it"))        # never three "apps"
+        self.assertEqual(offline.intent("copy that")["tool"], "clipboard.copy_last")
