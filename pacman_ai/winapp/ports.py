@@ -117,3 +117,43 @@ def stop(port, pid=None, force=False, kill=None, wait: float = 5.0, rows_fn=None
     still = rows_fn()
     return (f"Port {int(port)} is still in use by {', '.join(r['process'] + ' (PID ' + str(r['pid']) + ')' for r in still)}"
             + ("." if force else " - it ignored the polite request. Say 'force stop port " + str(int(port)) + "' to end it and its child processes."))
+
+
+def connections(netstat: str | None = None) -> list[dict]:
+    """Every TCP connection: [{local, remote, state, pid}] (listening ones included)."""
+    text = _netstat() if netstat is None else netstat
+    out = []
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 5 and parts[0].upper() == "TCP" and parts[4].isdigit():
+            out.append({"local": parts[1], "remote": parts[2], "state": parts[3].upper(), "pid": int(parts[4])})
+    return out
+
+
+def app_network(name: str, netstat: str | None = None, names: dict | None = None) -> str:
+    """Blueprint 430: what one app is doing on the network, from local facts only (no packet capture): its processes, the
+    connections they have open (by state) and the ports they listen on. Exact process name match; nothing is changed."""
+    want = str(name or "").strip().lower()
+    if not want:
+        raise ValueError("say which app, e.g. 'discord'")
+    exe = want if want.endswith(".exe") else want + ".exe"
+    names = _names() if names is None else names
+    pids = {pid for pid, n in names.items() if str(n).lower() == exe}
+    if not pids:
+        return f"{exe} isn't running, so it has no network connections. Start it and ask again."
+    conns = [c for c in connections(netstat) if c["pid"] in pids]
+    est = [c for c in conns if c["state"] == "ESTABLISHED"]
+    waiting = [c for c in conns if c["state"] in ("SYN_SENT",)]
+    listen = sorted({c["local"].rpartition(":")[2] for c in conns if c["state"] == "LISTENING"})
+    remotes = sorted({c["remote"].rpartition(":")[0].strip("[]") for c in est})
+    out = [f"{exe}: {len(pids)} process(es), {len(est)} open connection(s)" + (f" to {len(remotes)} address(es)" if remotes else "")]
+    if remotes:
+        out.append("  talking to: " + ", ".join(remotes[:8]) + (" ..." if len(remotes) > 8 else ""))
+    if waiting:
+        out.append(f"  {len(waiting)} connection(s) stuck trying to connect (SYN_SENT) - the network, a firewall or the service is blocking it")
+    if listen:
+        out.append("  listening on port(s): " + ", ".join(listen[:10]))
+    if not est and not waiting:
+        out.append("  It has no open connections right now. If it should be online: check your internet ('why is my internet not working'), "
+                   "a proxy ('am I behind a proxy') or whether the service itself is down.")
+    return "\n".join(out)

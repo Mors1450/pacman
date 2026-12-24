@@ -465,6 +465,10 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("savings.add", {"amount": m.group(1), "name": m.group(2).strip()})),
         (r"^(?:how (?:are|is) my savings(?: goals?)?(?: doing)?|show (?:me )?my savings(?: goals)?|my savings goals)\??$",
          lambda m: _tool("savings.list", {})),
+        (r"^why (?:can'?t|won'?t|isn'?t|doesn'?t) ([\w .+-]+?) (?:connect|load|work online|go online|reach the internet|sign in)\??$|"
+         r"^is (?!(?:my|the|this|it|everything)\b)([\w .+-]+?) (?:connected|online|connecting)\??$|^(?:check|show) (?!(?:on|my|the|our|this|all)\b)([\w.+-]+?)(?:'s)? (?:network|connections?)$",
+         lambda m: (lambda n: None if n.lower() in ("my", "the", "my internet", "the internet", "internet", "my pc", "my computer", "wifi", "my wifi")
+                    else _tool("net.app", {"name": n}))((m.group(1) or m.group(2) or m.group(3)).strip())),
         # local servers and ports (winapp/ports.py)
         (r"^(?:what(?:'s| is)|who(?:'s| is)|which (?:app|program|process) is) (?:running on|using|listening on|on) port (\d{1,5})\??$|^is (?:anything|something) (?:running|listening) on port (\d{1,5})\??$",
          lambda m: _tool("ports.list", {"port": m.group(1) or m.group(2)})),

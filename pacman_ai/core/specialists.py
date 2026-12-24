@@ -115,7 +115,7 @@ _SCOPES = {
         "SPECIALIST: INTELLIGENCE ANALYST. Diagnose the PC from logs, health numbers, processes, disks and security status. Say how "
         "sure you are and what evidence each conclusion rests on. You only read: propose changes, never make them. " + _COMMON_RULES,
         ("system.info", "system.processes", "system.cleanup_report", "disk.usage", "health.*", "hardware.check", "diag.*", "status.overview",
-         "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "net.ip", "ports.list", "net.proxy", "hardware.matrix", "security.incident", "env.check", "env.which", "env.vars", "system.updates", "system.processes",
+         "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "net.ip", "ports.list", "net.app", "net.proxy", "hardware.matrix", "security.incident", "env.check", "env.which", "env.vars", "system.updates", "system.processes",
          "activity.now", "activity.summary", "activity.timeline", "activity.search", "activity.status", "net.diagnose", "security.check",
          "security.scan", "system.checkup", "system.services", "system.events", "service.status", "speed.report", "bluetooth.diagnose",
          "storage.drives", "storage.largest", "storage.duplicates", "storage.recycle_bin", "startup.list", "mistakes.report",

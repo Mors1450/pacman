@@ -1832,6 +1832,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     from .winapp import ports as _ports
     T("ports.list", "Which programs are listening on which ports (local servers), and whether other devices can reach them; "
       "with port=N, who is using that port", {"port?": "a port number"}, lambda port="": _ports.describe(_num(port, 0, int) or None), 0)
+    T("net.app", "What one app is doing on the network (its connections, stuck ones, listening ports) - 'why can't Discord connect'",
+      {"name": "app or process name, e.g. discord"}, lambda name: _ports.app_network(str(name)), 0)
     T("ports.stop", "Stop the local server/program listening on a port (asks first, naming the exact process and PID; never Windows' own; "
       "checks the port is free afterwards)", {"port": "port number", "pid?": "only if this PID still owns it", "force?": "true: end it and its child processes"},
       lambda port, pid="", force=False: _ports.stop(_num(port, 0, int), _num(pid, 0, int) or None, _truthy(force)),
