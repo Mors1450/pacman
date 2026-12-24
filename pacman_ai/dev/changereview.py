@@ -1,0 +1,120 @@
+"""Review uncommitted changes before a commit (blueprint 215): what changed, and a risk assessment from facts, not a model.
+
+Read-only: only `git diff` / `git ls-files` run. The flags are rules with reasons, for example "secret-looking text was added",
+"security code changed", "tests were deleted" or "code changed but no test did". They are prompts to look closer, not a
+verdict that the change is correct.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+from pathlib import Path
+
+from .scanner import SECRET_RX
+
+SENSITIVE = re.compile(r"(?:^|/)(?:security|guardian[^/]*|auth[^/]*|permissions?[^/]*|vault[^/]*|approvals?[^/]*|estop[^/]*)"
+                       r"(?:/|\.py$)|^\.github/workflows/|(?:^|/)installer\.iss$|(?:^|/)build\.ps1$", re.I)
+MANIFEST = re.compile(r"(?:^|/)(?:requirements[^/]*\.txt|pyproject\.toml|setup\.cfg|setup\.py|package(?:-lock)?\.json|"
+                      r"Cargo\.toml|go\.mod|Pipfile(?:\.lock)?)$", re.I)
+TESTFILE = re.compile(r"(?:^|/)(?:tests?/|test_[^/]*\.py$|[^/]*_test\.(?:py|go)$|[^/]*\.(?:test|spec)\.[jt]sx?$)", re.I)
+CODE = re.compile(r"\.(?:py|js|ts|tsx|jsx|go|rs|cs|java|c|cpp|h|ps1)$", re.I)
+BIG = 500
+
+
+def _git(root: Path, *args: str, timeout: float = 20) -> str:
+    r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, errors="replace", timeout=timeout,
+                       stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                       env=dict(os.environ, GIT_PAGER="cat", PAGER="cat", GIT_TERMINAL_PROMPT="0"))
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout or "git failed").strip()[:300])
+    return r.stdout
+
+
+def changes(root: Path) -> dict:
+    """{files: [{path, added, removed, binary, new, deleted}], added_text: str}. Against HEAD; a repo with no commits yet
+    compares against the empty tree."""
+    root = Path(root)
+    try:
+        _git(root, "rev-parse", "--verify", "-q", "HEAD")
+        base = "HEAD"
+    except RuntimeError:
+        base = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"     # git's empty tree: everything is new
+    files: dict[str, dict] = {}
+    for line in _git(root, "diff", "--numstat", base).splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3:
+            a, r, p = parts
+            files[p] = {"path": p, "added": 0 if a == "-" else int(a), "removed": 0 if r == "-" else int(r),
+                        "binary": a == "-", "new": False, "deleted": False}
+    for line in _git(root, "diff", "--name-status", base).splitlines():
+        st, _, p = line.partition("\t")
+        if p in files:
+            files[p]["new"], files[p]["deleted"] = st.startswith("A"), st.startswith("D")
+    untracked = [p for p in _git(root, "ls-files", "--others", "--exclude-standard").splitlines() if p]
+    added_text = []
+    for p in untracked[:200]:
+        fp = root / p
+        try:
+            text = fp.read_text(encoding="utf-8") if fp.stat().st_size < 300_000 else ""
+        except (OSError, UnicodeDecodeError):
+            files[p] = {"path": p, "added": 0, "removed": 0, "binary": True, "new": True, "deleted": False}
+            continue
+        files[p] = {"path": p, "added": text.count("\n") + (1 if text and not text.endswith("\n") else 0), "removed": 0,
+                    "binary": False, "new": True, "deleted": False}
+        added_text.append(text)
+    diff = _git(root, "diff", "--unified=0", "--no-color", base)
+    added_text += [ln[1:] for ln in diff.splitlines() if ln.startswith("+") and not ln.startswith("+++")]
+    return {"files": sorted(files.values(), key=lambda f: f["path"]), "added_text": "\n".join(added_text)}
+
+
+def assess(info: dict) -> tuple[str, list[tuple[str, str]]]:
+    """(overall level, [(level, reason)]): level is high / medium / low."""
+    files = info["files"]
+    flags: list[tuple[str, str]] = []
+    if SECRET_RX.search(info["added_text"] or ""):
+        flags.append(("high", "secret-looking text (an API key or private key) is in the added lines - don't commit it"))
+    secret_files = [f["path"] for f in files if Path(f["path"]).name.lower() in (".env", "id_rsa", "id_ed25519") and not f["deleted"]]
+    if secret_files:
+        flags.append(("high", "secret-bearing file added or changed: " + ", ".join(secret_files[:3])))
+    sens = [f["path"] for f in files if SENSITIVE.search(f["path"])]
+    if sens:
+        flags.append(("high", "security, permission or build/installer code changed: " + ", ".join(sens[:4]) + " - review it line by line"))
+    gone = [f["path"] for f in files if TESTFILE.search(f["path"]) and (f["deleted"] or (f["removed"] > f["added"] and f["removed"] >= 5))]
+    if gone:
+        flags.append(("medium", "tests deleted or shrunk: " + ", ".join(gone[:4])))
+    code = [f for f in files if CODE.search(f["path"]) and not TESTFILE.search(f["path"])]
+    if code and not any(TESTFILE.search(f["path"]) for f in files):
+        flags.append(("medium", f"{len(code)} code file(s) changed but no test changed"))
+    total = sum(f["added"] + f["removed"] for f in files)
+    if total > BIG:
+        flags.append(("medium", f"a large change ({total} lines) - harder to review; consider splitting it"))
+    deps = [f["path"] for f in files if MANIFEST.search(f["path"])]
+    if deps:
+        flags.append(("low", "dependencies changed: " + ", ".join(deps[:4])))
+    bins = [f["path"] for f in files if f["binary"]]
+    if bins:
+        flags.append(("low", "binary file(s): " + ", ".join(bins[:4])))
+    level = "high" if any(lv == "high" for lv, _ in flags) else "medium" if any(lv == "medium" for lv, _ in flags) else "low"
+    return level, flags
+
+
+def review(root) -> str:
+    root = Path(root)
+    if not (root / ".git").exists():
+        return f"{root.name} isn't a git repository, so there are no uncommitted changes to review."
+    info = changes(root)
+    files = info["files"]
+    if not files:
+        return f"{root.name}: no uncommitted changes."
+    level, flags = assess(info)
+    add, rem = sum(f["added"] for f in files), sum(f["removed"] for f in files)
+    out = [f"{root.name}: {len(files)} file(s) changed, +{add} / -{rem} lines. Risk: {level.upper()}."]
+    for f in files[:15]:
+        tag = " (new)" if f["new"] else " (deleted)" if f["deleted"] else ""
+        out.append(f"  {f['path']}{tag}  " + ("binary" if f["binary"] else f"+{f['added']} -{f['removed']}"))
+    if len(files) > 15:
+        out.append(f"  ... and {len(files) - 15} more")
+    out += [f"[{lv}] {why}" for lv, why in flags] or ["No risk flags: small, no secrets, no security code, tests in step."]
+    out.append("These are rule-based flags to look closer at, not proof the change is correct - the tests are the check.")
+    return "\n".join(out)

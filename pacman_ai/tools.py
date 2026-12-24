@@ -1448,6 +1448,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("project.fix", "Fix the errors in one of YOUR projects: run its tests, fix failures, re-test (asks first; changes can be undone)",
       {"name?": "project name"}, _project_fix, lambda a: _project_path_risk(a, True))
 
+    T("project.changes", "Review the uncommitted changes in one of YOUR projects before a commit: files, lines, and a rule-based "
+      "risk assessment (secrets, security code, deleted tests, no tests, size, dependencies). Read-only",
+      {"name?": "project name"}, lambda name="": __import__("pacman_ai.dev.changereview", fromlist=["review"]).review(_one_project(name)["path"]), 0)
+
     # coding backlog (dev/backlog.py): items start PROPOSED; only the user approves; the worker runs approved items one at a time
     def _bl_project(project=""):
         return _one_project(project)["path"]

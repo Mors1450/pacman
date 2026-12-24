@@ -378,6 +378,9 @@ def _intent(text: str) -> dict | None:
         (r"^(?:set|make) (?:an? )?alarm (?:for|at) (.+)$", lambda m: _tool("reminder.add", {"when": "at " + m.group(1).strip(), "text": "Alarm"})),
         # owner's vision list: "Check my projects and tell me what needs attention", "Check my computer's performance",
         # "Clean up unnecessary files", "Research this topic and prepare a report", "Open my development environment"
+        (r"^(?:review|check|look over) (?:my |the )?(?:uncommitted |latest |code )?changes(?: (?:in|to|for) (?:my |the |this )?([\w .'-]+?)(?: project| repo| code)?)?$|"
+         r"^is (?:it|this|my code) safe to commit\??$|^what did i change(?: in (?:my |the )?([\w .'-]+?)(?: project| repo)?)?\??$",
+         lambda m: _tool("project.changes", {"name": (m.group(1) or m.group(2) or "").strip()})),
         (r"^(?:check|review|look (?:at|over))(?: on)? (?:all )?my projects(?:,? and tell me what needs (?:attention|work|fixing|doing))?$|"
          r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
          lambda m: _tool("project.review", {})),
