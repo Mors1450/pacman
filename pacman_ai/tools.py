@@ -1873,7 +1873,23 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda url, max_chars=8000: browser.read_page(url, _num(max_chars, 8000, int)), 1, untrusted=True)
     T("browser.search", "Search the web", {"query": "search terms", "n?": "number of results"},
       lambda query, n=8: browser.web_search(query, cfg, app.vault, _num(n, 8, int)), 1, untrusted=True)
-    T("screen.capture", "Take a screenshot (returns the file path)", {}, lambda: "saved " + screenshot.capture(), 1)
+    def _shot(save_to=""):
+        p = screenshot.capture()
+        where = str(save_to or "").strip().lower()
+        if not where:
+            return "saved " + p
+        if where not in ("desktop", "documents", "pictures", "downloads"):
+            raise ValueError("I can save a screenshot to your Desktop, Documents, Pictures or Downloads.")
+        import shutil
+        dest = desk.folder_path(where) / os.path.basename(p)
+        shutil.copy2(p, dest)
+        if not dest.is_file():                                     # verified: the copy is really there
+            raise OSError(f"couldn't save the screenshot to {dest}")
+        return f"saved {dest}"
+    T("screen.capture", "Take a screenshot (returns the file path); save_to puts it on your Desktop/Documents/Pictures/Downloads",
+      {"save_to?": "desktop | documents | pictures | downloads"}, _shot,
+      lambda a: (max(1, g.path_risk(str(desk.folder_path(str(a.get("save_to")).lower())), write=True)[0]), "saves a screenshot")
+      if str(a.get("save_to") or "").lower() in ("desktop", "documents", "pictures", "downloads") else (1, "takes a screenshot"))
     T("clipboard.get", "Read the clipboard", {}, lambda: clipboard.get(), 1, untrusted=True)
     T("clipboard.set", "Put text on the clipboard", {"text": "text"}, lambda text: clipboard.set(text), 2)
 

@@ -443,6 +443,8 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("math.calc", {"expression": f"{m.group(1) or 18}% of {m.group(2) or m.group(3)}"})),
         (r"^split \$?([\d.]+)(?: dollars)? (?:between|among|by|for) (\d{1,3})(?: people| ways| of us)?$",
          lambda m: _tool("math.calc", {"expression": f"{m.group(1)}/{m.group(2)}"})),
+        (r"^(?:take|grab|make) (?:a )?screenshot,? (?:and |then )*(?:save|put) it (?:to|on|in) (?:my |the )?(desktop|documents|pictures|downloads)$",
+         lambda m: _tool("screen.capture", {"save_to": m.group(1)})),
         # "tell me when ..." -> a one-shot watch (watch.when): notifies once, never runs anything
         (r"^(?:tell me|let me know|notify me|alert me|ping me|remind me) (?:when|once) (?:my |the )?downloads? (?:is |are )?(?:finish(?:es|ed)?|done|complete[sd]?|finished)$",
          lambda m: _tool("watch.when", {"what": "download"})),
