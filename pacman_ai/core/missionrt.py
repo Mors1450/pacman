@@ -1274,6 +1274,8 @@ class MissionRuntime:
             timer.daemon = True
             timer.start()
             res = None
+            refused_before = len(sub.refused)
+            actions_before = sub.actions
             try:
                 from .usage import attributed
                 with attributed(f"{sp.role_id}|{mid}"):                   # the sub-task's AI calls count for its agent
@@ -1318,6 +1320,38 @@ class MissionRuntime:
                 self._set_step(sid, status=SS.DONE, result=short(redact(out), 4000), verification=json.dumps(v.to_dict()), ended=self.now())
                 self._journal(mid, sid, "step_done", verification=v.status, refused=len(sub.refused), artifacts=[a["id"] for a in published])
                 return
+            # One bounded specialist handoff is safe only when every failed tool call was rejected
+            # by the current role's tool allow-list, and the specialist admitted ZERO actions.
+            # Path/domain/budget refusals, approvals, timeouts and any possibly executed action
+            # deliberately do not qualify: they need the existing user/retry path.
+            new_refusals = sub.refused[refused_before:]
+            scope_only = bool(new_refusals) and all(
+                f"outside the {sp.label}'s allowed tools" in item for item in new_refusals
+            )
+            refused_tools = [item.split(":", 1)[0].strip() for item in new_refusals]
+            if (attempt == 1 and scope_only and refused_tools and sub.actions == actions_before
+                    and not approver.needed and not cancel.is_set()):
+                candidates = [candidate for candidate in SP.SPECIALISTS.values()
+                              if candidate.id != sp.id and all(candidate.allows(name) for name in refused_tools)]
+                if candidates:
+                    # Prefer the narrowest matching specialist contract; stable role order breaks ties.
+                    replacement = min(candidates, key=lambda candidate: len(candidate.tools))
+                    previous = sp
+                    sp = replacement
+                    spec.specialist = sp.id
+                    if scope.workspace:
+                        from .workspaces import Workspaces
+                        sub.paths = Workspaces.agent_paths(scope.workspace, sp.role_id, scope.extra_paths or ())
+                    sub.specialist = sp
+                    sub.refused.clear()
+                    agent_max_steps = min(scope.budget.max_steps, sp.budget.max_steps)
+                    self._set_step(sid, spec=json.dumps(spec.to_dict()))
+                    self._journal(mid, sid, "step_auto_reassigned", frm=previous.id, to=sp.id,
+                                  reason="tool scope mismatch before any action ran", refused_tools=refused_tools)
+                    prompt += (f"\\n\\nPakman safely handed this task from {previous.label} to {sp.label}: "
+                               "the previous role's tool scope rejected the required tool before any action ran. "
+                               "Continue the same task within your own specialist scope.")
+                    continue
             why = "; ".join(problems) if problems else out
             kind = "constraint" if problems else classify_error(out)
             policy = RetryPolicy(spec.max_retries + 1, self.backoff_base)
