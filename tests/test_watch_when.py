@@ -38,17 +38,25 @@ class WatchWhen(PMCase):
         self.assertIn("isn't running", self.watch("app_closed", "spotify"))
         self.assertEqual(self.eng.list(), [])
 
-    def test_download_finishes(self):
+    def test_download_finishes_through_the_event_watcher_once(self):
+        # the existing download watcher's event + a fire-once rule (no second download detector)
         dl = Path(self.home) / "dl"
         dl.mkdir()
         (dl / "big.iso.crdownload").write_text("...")
+        sent = []
+        self.app.notifier.send = lambda title, msg, urgency="normal", **k: sent.append(msg)
         with mock.patch.dict(paths._KNOWN_CACHE, {"downloads": str(dl)}):
             self.assertIn("big.iso finishes downloading", self.watch("download"))
-        self.eng.poll(None)
-        self.assertEqual(self.fired, [])
-        (dl / "big.iso.crdownload").rename(dl / "big.iso")
-        self.eng.poll(None)
-        self.assertEqual(self.fired, [("notify", "Your download finished: download finished: big.iso")])
+        self.assertEqual(len(self.app.eventrules.list()), 1)
+        for n in (1, 2):
+            self.app.events.emit("download.finished", {"name": f"big{n}.iso", "path": str(dl / f"big{n}.iso")}, key=f"dl-{n}", source="test")
+        for _ in range(60):
+            if sent:
+                break
+            time.sleep(0.05)
+        time.sleep(0.3)
+        self.assertEqual(sent, ["Your download finished: big1.iso"])          # once, then the rule is gone
+        self.assertEqual(self.app.eventrules.list(), [])
 
     def test_battery_and_cpu(self):
         self.watch("battery_full", "80")
@@ -118,3 +126,15 @@ class CiWatch(PMCase):
         self.assertEqual(offline.intent("tell me if my ci fails")["args"], {"what": "ci_failed"})
         self.assertEqual(offline.intent("let me know when the build finishes")["args"], {"what": "ci_done"})
         self.assertEqual(offline.intent("watch mors1450/pacman on github"), {"tool": "github.watch", "args": {"repo": "mors1450/pacman"}})
+
+
+class OnceRuleMigration(PMCase):
+    def test_an_old_database_gets_the_once_column(self):
+        from pacman_ai.automation.eventrules import EventRules
+        app = self.make_app()
+        app.db.script("DROP TABLE event_rules; CREATE TABLE event_rules(id INTEGER PRIMARY KEY, name TEXT, event TEXT, match TEXT, "
+                      "action TEXT, payload TEXT, deliver TEXT DEFAULT 'auto', cooldown REAL DEFAULT 60, max_per_hour INTEGER DEFAULT 6, "
+                      "enabled INTEGER DEFAULT 1, created REAL, runs INTEGER DEFAULT 0, last_run REAL DEFAULT 0);")
+        rules = EventRules(app.db, app.cfg, app.events, notify=lambda *a: None)
+        rid = rules.add("x", "download.finished", "notify", "done", once=True)
+        self.assertEqual(rules.get(rid)["once"], 1)
