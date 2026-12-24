@@ -389,6 +389,10 @@ def _intent(text: str) -> dict | None:
         (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
          r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
          lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # menus by path (winapp/uia.py menu): "click File > Save As"
+        (r"^(?:use|open|click|choose|pick|select|go to)(?: the)?(?: menu(?: item)?)?:? ['\"]?([^>→'\"]{1,40}(?:\s*(?:>|→)\s*[^>→'\"]{1,60}?){1,5})['\"]?"
+         r"(?: in (?:the )?(.+?)(?: window)?)?$",
+         lambda m: _tool("ui.menu", {"path": m.group(1).strip(), **({"window": m.group(2).strip()} if m.group(2) else {})})),
         # recommendations from stated preferences (intel/mediarec.py)
         (r"^(?:recommend|suggest)(?: me)?(?: (?:a|an|some|something|a good|some good))? ?(movie|film|show|series|tv show|song|songs|music|album|artist|book|books|game|games|podcast|podcasts|anime)s?"
          r"(?: to (?:watch|listen to|read|play))?(?: (?:tonight|today|this weekend))?(?: (?:that(?:'s| is)|for when i'm|for) (.+))?$|"

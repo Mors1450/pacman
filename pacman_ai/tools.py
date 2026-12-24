@@ -519,6 +519,26 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
        "value?": "text for set_value", "expect_automation_id?": "control to check afterwards (default: the same one)",
        "expect_name?": "or its exact name", "expect_prop?": "name | value | toggle | enabled", "expect_equals?": "the value it must show"},
       _ui_act, 2)
+    def _ui_menu(path="", window="", **kw):
+        from .core import observe as _obs
+        from .winapp import uia as _uia
+        hwnd = _target_window(window)
+        try:
+            res = _uia.menu(path or kw.get("menu", ""), hwnd)
+        except _uia.UiaError as e:
+            extra = ""
+            if e.code == "NOT_FOUND" and e.data.get("available"):
+                extra = " Menu items I can see: " + ", ".join(e.data["available"][:15]) + "."
+            raise RuntimeError(f"{e.code}: {e}.{extra}") from None
+        _obs.observe(hwnd)                                         # later steps see the fresh state
+        return _uia.describe_menu(res)
+    T("ui.menu", "Use a menu in a window by its path, e.g. 'File > Save As' or 'View > Zoom > Zoom in' (Windows UI Automation: "
+      "opens each level, presses the last item, reports any dialog it opened; closes the menus again if something is missing)",
+      {"path": "menu path with > between levels", "window?": "window title (default: in front)"}, _ui_menu,
+      lambda a: (3, f"menu '{short(str(a.get('path', '')), 60)}' ends in a step that deletes, sends or quits")
+      if re.search(r"\b(?:delete|remove|erase|exit|quit|close|uninstall|format|send|submit|publish|pay|purchase|buy|sign ?out|"
+                   r"log ?out|empty|reset|shut ?down|restart|discard|overwrite|clear)\b",
+                   str(a.get("path", "")).split(">")[-1], re.I) else (2, f"use the menu '{short(str(a.get('path', '')), 60)}'"))
     T("ui.click", "Click a button/link in the active window BY NAME (exact, no pixel guessing; Windows UI Automation)", {"name": "label, e.g. Save", "double?": "true to double-click"},
       lambda name, double=False: _ui_click(name, _truthy(double)), 2)
     T("mouse.drag", "Drag from one point to another", {"x1": "from x", "y1": "from y", "x2": "to x", "y2": "to y"},

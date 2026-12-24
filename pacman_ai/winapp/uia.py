@@ -466,3 +466,40 @@ def opened_popups(before: dict, after: dict) -> list[dict]:
             continue                                              # a tooltip is not something to act in
         found.append({"hwnd": h, "class": cls, "title": title, "kind": kind or "window"})
     return found
+
+
+def menu_path(path) -> list[str]:
+    """'File > Save As...' / 'View → Zoom → Zoom in' -> ['File', 'Save As...']. Pure."""
+    import re as _re
+    items = [x.strip() for x in (_re.split(r"\s*(?:>|→|»)\s*", path) if isinstance(path, str) else list(path or [])) if str(x).strip()]
+    if not items:
+        raise ValueError("which menu? e.g. 'File > Save As'")
+    if len(items) > 6:
+        raise ValueError("that menu path is too deep (6 levels at most)")
+    return [str(x)[:120] for x in items]
+
+
+def menu(path, hwnd: int | None = None, wait: float = 3.0, seconds: float = 30.0) -> dict:
+    """Blueprint 107: open a menu path in a window through UI Automation (classic Win32 menu bars, WinForms/WPF/WinUI menus),
+    expanding each level and pressing the last item, then report the menus closing and any NEW window (a dialog) that opened.
+    Everything is resolved fresh inside that window's own process; on any failure the menus it opened are closed again."""
+    items = menu_path(path)
+    from . import desktop_win as _dw
+    _dw.guard_input(int(hwnd or 0) or _dw.foreground(), "use menus in")           # per-app permissions (winapp/apppolicy.py)
+    return _native("menu", int(hwnd or 0), items, max(0.5, min(float(wait), 10.0)), float(seconds))
+
+
+def describe_menu(res: dict) -> str:
+    """One honest line. Pure."""
+    path = " > ".join(res.get("path") or [])
+    if res.get("how") == "expand":
+        return f"Opened the menu {path} (it is open now; say what to pick in it)."
+    out = f"Chose {path} ({res.get('how')})."
+    if res.get("menus_open"):
+        out += " A menu is still open, so it may not have taken effect."
+    if res.get("new_windows"):
+        out += " It opened: " + "; ".join(f"'{w['title'] or w['class']}' (window {w['hwnd']})" for w in res["new_windows"][:3]) + \
+               " - act inside it with ui.act window=<that number>."
+    if not res.get("window_alive", True):
+        out += " The window closed."
+    return out

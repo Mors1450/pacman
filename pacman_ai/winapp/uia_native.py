@@ -410,3 +410,106 @@ def act(action: str, sel: dict, hwnd: int | None, observed: dict | None, value: 
         return {"ok": True, "how": how, "stale": stale, "moved": moved, "before": before, "after": after, "window_alive": alive,
                 "expect": {"met": bool(met), "seen": seen} if expect else None}
     return _in_mta(work, seconds)
+
+
+# ------------------------------------------------------------------ blueprint 107: walk a menu path (File > Save As...)
+def menu_key(name) -> str:
+    """'&Save As...\\tCtrl+Shift+S' and 'save as' compare equal. Pure."""
+    s = str(name or "").split("\t")[0].replace("&", "").strip()
+    while s.endswith(("...", "…")):
+        s = s[:-3].strip() if s.endswith("...") else s[:-1].strip()
+    return " ".join(s.split()).casefold()
+
+
+def _same_pid_windows(pid: int) -> dict:
+    from .uia import top_windows
+    return top_windows(pid)
+
+
+def _escape(com, pid: int) -> None:
+    """Close menus we left open (Esc goes to the menu's modal loop). Only when a menu of THAT app is open."""
+    if any(c == "#32768" for c, _t in _same_pid_windows(pid).values()):
+        for _ in range(3):
+            com.user.keybd_event(0x1B, 0, 0, 0)
+            com.user.keybd_event(0x1B, 0, 2, 0)
+            time.sleep(0.05)
+
+
+def menu(hwnd: int | None, path: list[str], wait: float, seconds: float) -> dict:
+    def work(com: _Com):
+        h, root, rpid = _root(com, hwnd)
+        before = _same_pid_windows(rpid)
+        opened, trail, how = [], [], ""
+        try:
+            for depth, label in enumerate(path):
+                want, deadline = menu_key(label), time.time() + wait
+                while True:
+                    names, hits, rids = [], [], set()
+                    pops = [com.from_handle(x) for x in _same_pid_windows(rpid) if x != h] if depth else []
+                    for scope_list in ((pops, [root]) if depth else ([root],)):
+                        for sc in scope_list:
+                            for el in com.descendants(sc):
+                                if com.type_(el) != "MenuItem" or com.pid(el) != rpid:
+                                    continue
+                                nm = com.name(el)
+                                names.append(nm)
+                                if menu_key(nm) == want:
+                                    rid = com.runtime_id(el)
+                                    if rid not in rids:
+                                        rids.add(rid)
+                                        hits.append(el)
+                        if hits:
+                            break                                              # an open menu wins over the window itself
+                    if hits or time.time() >= deadline:
+                        break
+                    time.sleep(0.1)
+                if not hits:
+                    raise Problem("NOT_FOUND", f"no menu item '{label}'" + (f" under '{trail[-1]}'" if trail else ""),
+                                  {"path": trail, "available": sorted({n for n in names if n})[:30]})
+                if len(hits) > 1:
+                    raise Problem("AMBIGUOUS", f"more than one menu item is called '{label}'",
+                                  {"path": trail, "matches": [com.info(e) for e in hits[:6]]})
+                el = hits[0]
+                info = com.info(el)
+                if not info["enabled"]:
+                    raise Problem("DISABLED", f"'{info['name']}' is greyed out", {"path": trail})
+                last = depth == len(path) - 1
+                how = ""
+                order = ((INVOKE, "invoke"), (TOGGLEP, "toggle"), (SELITEM, "select"), (EXPAND, "expand")) if last else \
+                        ((EXPAND, "expand"), (INVOKE, "invoke"))
+                for pat, label_ in order:
+                    p = com.pattern(el, pat)
+                    if p is None:
+                        continue
+                    if pat == EXPAND:
+                        if com.int_(p, 5) == 0:                              # collapsed -> Expand
+                            _m(3)(p)
+                        opened.append(el)
+                    else:
+                        _m(3)(p)
+                    how = label_
+                    break
+                if not how:
+                    raise Problem("NO_PATTERN", f"'{info['name']}' can't be opened or pressed through UI Automation", {"path": trail})
+                trail.append(info["name"])
+        except Problem:
+            for el in reversed(opened):                                       # leave nothing hanging open
+                try:
+                    p = com.pattern(el, EXPAND)
+                    if p is not None:
+                        _m(4)(p)
+                except OSError:
+                    pass
+            _escape(com, rpid)
+            raise
+        deadline, after = time.time() + wait, before
+        while True:
+            after = _same_pid_windows(rpid)
+            still = [x for x, (c, _t) in after.items() if c == "#32768"]
+            if not still or how == "expand" or time.time() >= deadline:
+                break
+            time.sleep(0.1)
+        new = [{"hwnd": x, "class": c, "title": t} for x, (c, t) in after.items() if x not in before and c != "#32768"]
+        return {"ok": True, "path": trail, "how": how, "menus_open": bool(still), "new_windows": new,
+                "window_alive": bool(com.user.IsWindow(wintypes.HWND(h)))}
+    return _in_mta(work, seconds)
