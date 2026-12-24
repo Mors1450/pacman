@@ -34,12 +34,16 @@ class Decide(PMCase):
     def test_the_guard_refuses_before_any_input_is_sent(self):
         app = self.make_app()
         P.block(app.cfg, "discord")
-        with mock.patch.object(D, "_proc_name", lambda h: "discord.exe"), mock.patch.object(D, "window_pid", lambda h: 4242):
+        with mock.patch.object(D, "_proc_name", lambda h: "discord.exe"), mock.patch.object(D, "window_pid", lambda h: 4242), \
+                mock.patch.object(D, "window_exists", lambda h: True):
             with self.assertRaises(PermissionError) as e:
                 D.guard_input(1234, "type")
         self.assertIn("Pakman won't type into discord.exe", str(e.exception))
-        with mock.patch.object(D, "_proc_name", lambda h: "notepad.exe"), mock.patch.object(D, "window_pid", lambda h: 4242):
+        with mock.patch.object(D, "_proc_name", lambda h: "notepad.exe"), mock.patch.object(D, "window_pid", lambda h: 4242), \
+                mock.patch.object(D, "window_exists", lambda h: True):
             D.guard_input(1234, "type")                                  # allowed: no exception
+        with mock.patch.object(D, "window_exists", lambda h: False):
+            D.guard_input(1234, "type")                                  # a closed window: nothing to guard, the action reports it
 
     def test_loosening_is_the_users_call(self):
         app = self.make_app()
