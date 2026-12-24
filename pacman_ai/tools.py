@@ -64,6 +64,14 @@ def _code_build_risk(app, args: dict) -> tuple[int, str]:
 
 def _mode_or_routine(app, mode: str) -> str:
     """'study mode' may be a routine YOU saved (a protocol with exactly that name) - that wins over the built-in operating mode of the same name."""
+    from .core import modes as _modes
+    target = _modes.resolve(mode)
+    if _modes.current(app.cfg).name == "safe" and (target is None or target.name != "safe"):
+        # leaving safe mode loosens what Pakman may do: only from the user's own words (a model or a web page can't)
+        from .core.orchestrator import user_turn
+        said = user_turn().lower()
+        if "mode" not in said and "safe" not in said:
+            return "Safe mode stays on: I only leave it when you ask me yourself (say or type 'normal mode')."
     from .intel.protocols import norm as _pnorm
     base = re.sub(r"\s+mode$", "", (mode or "").strip(), flags=re.I)
     for cand in dict.fromkeys((f"{base} mode", base)):
@@ -2318,7 +2326,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("learning.changes", "What Pakman learned from your corrections: proposed, applied, rolled back (with benchmark scores)", {},
       lambda: app.learnloop.text(), 0)
     T("learning.approve", "Apply a learned change (it is checked against the task benchmark and undone at once if anything gets worse)",
-      {"id": "change number"}, lambda id: app.learnloop.apply(int(_num(id, 0, float)), approved=True), 2)
+      {"id": "change number"}, lambda id: app.learnloop.apply(int(_num(id, 0, float)), approved=True), 3)   # approving is the user's: it asks
     T("learning.rollback", "Undo a learned change", {"id": "change number"}, lambda id: app.learnloop.rollback(int(_num(id, 0, float))), 1)
     T("learning.reject", "Discard a proposed learned change", {"id": "change number"}, lambda id: app.learnloop.reject(int(_num(id, 0, float))), 1)
     def _diag():
