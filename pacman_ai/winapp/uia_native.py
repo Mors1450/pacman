@@ -426,13 +426,20 @@ def _same_pid_windows(pid: int) -> dict:
     return top_windows(pid)
 
 
-def _escape(com, pid: int) -> None:
-    """Close menus we left open (Esc goes to the menu's modal loop). Only when a menu of THAT app is open."""
-    if any(c == "#32768" for c, _t in _same_pid_windows(pid).values()):
-        for _ in range(3):
-            com.user.keybd_event(0x1B, 0, 0, 0)
-            com.user.keybd_event(0x1B, 0, 2, 0)
-            time.sleep(0.05)
+def _left_open(pid: int, opened_by_us: set) -> list:
+    """Menus of THAT app still on screen: classic Win32 menus (#32768) and the popup windows that appeared while we walked
+    the path (WinForms ToolStripDropDown, WPF/WinUI popups have their own window classes)."""
+    return [h for h, (c, _t) in _same_pid_windows(pid).items() if c == "#32768" or h in opened_by_us]
+
+
+def _escape(com, pid: int, opened_by_us: set = frozenset()) -> None:
+    """Close menus we left open: Esc goes to the open menu (it holds the keyboard). Only while a menu of THAT app is open."""
+    for _ in range(4):
+        if not _left_open(pid, set(opened_by_us)):
+            return
+        com.user.keybd_event(0x1B, 0, 0, 0)
+        com.user.keybd_event(0x1B, 0, 2, 0)
+        time.sleep(0.1)
 
 
 def menu(hwnd: int | None, path: list[str], wait: float, seconds: float) -> dict:
@@ -440,12 +447,15 @@ def menu(hwnd: int | None, path: list[str], wait: float, seconds: float) -> dict
         h, root, rpid = _root(com, hwnd)
         before = _same_pid_windows(rpid)
         opened, trail, how = [], [], ""
+        appeared: set = set()                                                 # popup windows that showed up during the walk
         try:
             for depth, label in enumerate(path):
                 want, deadline = menu_key(label), time.time() + wait
                 while True:
                     names, hits, rids = [], [], set()
-                    pops = [com.from_handle(x) for x in _same_pid_windows(rpid) if x != h] if depth else []
+                    now_open = _same_pid_windows(rpid)
+                    appeared |= {x for x in now_open if x not in before}
+                    pops = [com.from_handle(x) for x in now_open if x != h] if depth else []
                     for scope_list in ((pops, [root]) if depth else ([root],)):
                         for sc in scope_list:
                             for el in com.descendants(sc):
@@ -500,16 +510,18 @@ def menu(hwnd: int | None, path: list[str], wait: float, seconds: float) -> dict
                         _m(4)(p)
                 except OSError:
                     pass
-            _escape(com, rpid)
+            appeared |= {x for x in _same_pid_windows(rpid) if x not in before}
+            _escape(com, rpid, appeared)
             raise
         deadline, after = time.time() + wait, before
         while True:
             after = _same_pid_windows(rpid)
-            still = [x for x, (c, _t) in after.items() if c == "#32768"]
+            still = [x for x, (c, _t) in after.items() if c == "#32768" or (x in appeared and x not in before)]
             if not still or how == "expand" or time.time() >= deadline:
                 break
             time.sleep(0.1)
-        new = [{"hwnd": x, "class": c, "title": t} for x, (c, t) in after.items() if x not in before and c != "#32768"]
+        new = [{"hwnd": x, "class": c, "title": t} for x, (c, t) in after.items()
+               if x not in before and c != "#32768" and x not in appeared]                   # a dialog, not one of the menus
         return {"ok": True, "path": trail, "how": how, "menus_open": bool(still), "new_windows": new,
                 "window_alive": bool(com.user.IsWindow(wintypes.HWND(h)))}
     return _in_mta(work, seconds)
