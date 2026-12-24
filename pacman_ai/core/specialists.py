@@ -93,7 +93,7 @@ _SCOPES = {
         "SPECIALIST: RESEARCH AGENT. Search authoritative, current sources; compare at least two independent ones; separate "
         "publication dates from event dates; cite every claim with its source. You only read: you never post, send, buy or "
         "change anything. " + _COMMON_RULES,
-        ("browser.search", "browser.fetch", "browser.google", "browser.read_all", "research.run", "research.notes", "verify.sources",
+        ("browser.search", "browser.fetch", "browser.google", "browser.read_all", "research.run", "research.notes", "cite.make", "verify.sources",
          "news.headlines", "weather.get", "kb.search", "memory.search", "fs.read", "fs.list", "fs.search", "doc.read", "tools.find",
          "apps.find", "apps.installed", "image.find", "calendar.today", "calendar.upcoming", "sports.score", "price.get",
          "shop.compare", "shop.list", "math.calc", "math.convert", "math.derive", "math.solve", "math.stats", "math.system",

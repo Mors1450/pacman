@@ -1176,6 +1176,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("meeting.prep", "Prepare for the next meeting (or a named one): time, place, people, agenda from the invite, and related "
       "memories and notes", {"name?": "words from the meeting title"}, _meeting_prep, 0, untrusted=True)
 
+    T("cite.make", "Make a citation (APA 7, MLA 9 or Harvard) for a web page from its own metadata; never invents an author or date",
+      {"url": "the page's address", "style?": "apa | mla | harvard (default apa)"},
+      lambda url, style="apa": __import__("pacman_ai.intel.cite", fromlist=["cite"]).cite(str(url).strip(), str(style or "apa")), 1, untrusted=True)
+
     def _study_plan(days=7, remind=False):
         from .core.weekplan import describe_study, study_slots
         n = _num(days, 7, int) or 7

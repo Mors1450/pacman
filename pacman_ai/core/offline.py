@@ -407,6 +407,9 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("security.incident", {})),
         (r"^(?:check|show|what(?:'s| is| are))(?: me)? (?:my |the )?proxy(?: settings?| config(?:uration)?)?\??$|^am i (?:using|behind) a proxy\??$|^is (?:there )?a proxy (?:set|on|enabled)\??$",
          lambda m: _tool("net.proxy", {})),
+        (r"^(?:cite|make (?:a |me a )?citation (?:for|of)|reference|give me (?:a |an )?(?:apa|mla|harvard)? ?(?:citation|reference) for) (https?://\S+)(?: (?:in|as) (apa|mla|harvard)(?: style| format)?)?$|"
+         r"^(?:cite|reference) (https?://\S+) (apa|mla|harvard)$",
+         lambda m: _tool("cite.make", {"url": m.group(1) or m.group(3), **({"style": (m.group(2) or m.group(4)).lower()} if (m.group(2) or m.group(4)) else {})})),
         # browser history, opt-in (computer/browserhistory.py)
         (r"^(?:let (?:pakman|yourself|you) (?:read|see|look (?:at|in)|search)|turn on|enable|allow) (?:my )?(?:browser|browsing|web) history(?: access)?$",
          lambda m: _tool("browser.history_access", {"on": "true"})),
