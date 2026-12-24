@@ -441,6 +441,18 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("control.block_app", {"app": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:allow|let) (?:pakman|yourself) (?:to )?(?:control|use|type (?:in|into)|click (?:in|on)) ([\w .+-]+?)(?: again)?$|^unblock ([\w .+-]+?) for pakman$",
          lambda m: _tool("control.allow_app", {"app": (m.group(1) or m.group(2)).strip()})),
+        # public IP, RDAP/WHOIS, ASN (intel/netlookup.py); "what's my ip" stays the local address
+        (r"^(?:what(?:'s| is) )?my (?:public|external|internet|outside|wan) ip(?: address)?$|^what ip (?:does|do) (?:the internet|websites) see(?: for me)?$|"
+         r"^where does my ip (?:say|show|put) (?:i am|i'm|me)$",
+         lambda m: _tool("net.public_ip", {})),
+        (r"^(?:look ?up|lookup|who owns|whois|where is|info on|information (?:on|about)|check)(?: the)?(?: ip)?(?: address)? "
+         r"((?:\d{1,3}\.){3}\d{1,3}|[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7})$",
+         lambda m: _tool("ip.info", {"ip": m.group(1)})),
+        (r"^(?:whois|rdap|who registered|who owns the domain|when does|registration (?:info|details) for|domain info(?:rmation)? for|look ?up the domain)\s+"
+         r"((?:[a-z0-9\-]+\.)+[a-z]{2,63})(?: expire)?$",
+         lambda m: _tool("domain.info", {"domain": m.group(1)})),
+        (r"^(?:who (?:runs|owns|is)|look ?up|whois|info on)\s+(as ?\d{1,10})$",
+         lambda m: _tool("asn.info", {"asn": m.group(1).replace(" ", "")})),
         # packet captures and Wireshark filters (winapp/pcapread.py, wsfilter.py, tshark.py)
         (r"^(?:summari[sz]e|analy[sz]e|read|check|what(?:'s| is) in)(?: me)? (?:this |the |my )?(?:packet )?(?:capture|pcap|pcapng|wireshark capture|trace)(?: file)?:? "
          r"(\S+\.(?:pcapng|pcap|cap))(?: (?:with|using|filtered by)(?: the)?(?: filter)?:? (.+))?$|"
