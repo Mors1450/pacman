@@ -159,3 +159,33 @@ class EmergencyStop(PMCase):
             app.guardian.resume()
         self.assertIn("Stopped before round 2: Emergency Stop is on", out)
         self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), BAD_SUB)   # round 2's fix was never written
+
+
+class OneJobPerProject(PMCase):
+    """Blueprint 226: two code jobs never change the same project at once. The second is refused while the first runs; the
+    model is SCRIPTED and the first job is held mid-call (labelled)."""
+    def test_second_job_on_the_same_folder_is_refused(self):
+        import threading
+        from pacman_ai.dev import codeagent
+        app = self.make_app()
+        root = Path(self.home) / "Documents" / "PakmanProjects" / "shared"
+        b = self.script(app, [{"files": {"calc.py": GOOD, "tests/test_calc.py": TEST}}])
+        real, inside, release = b.complete, threading.Event(), threading.Event()
+
+        def held(*a, **k):                                             # the first job waits here, as a slow model would
+            inside.set()
+            release.wait(10)
+            return real(*a, **k)
+        b.complete = held
+        out = {}
+        t = threading.Thread(target=lambda: out.setdefault("first", app.code_agent.run("add and sub", str(root))))
+        t.start()
+        self.assertTrue(inside.wait(10))
+        self.assertIn("shared", " ".join(codeagent.busy_projects()))
+        with self.assertRaises(RuntimeError) as e:
+            app.code_agent.run("something else", str(root))
+        self.assertIn("another code job is already changing shared", str(e.exception))
+        release.set()
+        t.join(30)
+        self.assertIn("Built it", out["first"])
+        self.assertEqual(codeagent.busy_projects(), {})                # the folder is free again
