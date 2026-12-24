@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 461 |
-| [PLANNED] | 51 |
+| [PARTIAL] | 462 |
+| [PLANNED] | 50 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -218,7 +218,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 12 | 2 | 0 | 1 |
 | 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 |
 | 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 12 | 12 | 0 | 3 |
-| 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 19 | 1 | 0 | 1 |
+| 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 20 | 0 | 0 | 1 |
 | 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 11 | 2 | 0 | 2 |
 | 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 8 | 2 | 0 | 1 |
 | 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 12 | 2 | 0 | 2 |
@@ -1231,7 +1231,7 @@ Features 325-346 (22). Status: PARTIAL 20, PLANNED 0, SAFETY GATE 2.
 > **Sources:** `pacman_ai/intel/calendar.py` (.ics), `pacman_ai/computer/mailreader.py` (IMAP read-only), `pacman_ai/intel/mailtriage.py`, `pacman_ai/ext/connectors/google.py`, `pacman_ai/ext/connectors/microsoft.py`, `pacman_ai/ext/connectors/mailsmtp.py`, `pacman_ai/ext/connectors/setup.py`  
 > **Tests:** `test_jarvis_extras.py` (CalendarTests, MailTests), `test_v60_life.py` (Triage), `test_v92_connectors_events.py` (CalendarMailDrive, SmtpTests, OAuthTests)  
 > **Evidence:** Unit (fake HTTP/IMAP/SMTP).  
-> **Limitations:** Real Google/Microsoft accounts are unproven. Sending and calendar writes always ask with recipients/text preview. 335: `calendar.free` detects clashes for a proposed time and suggests the nearest free slot that day (`core/weekplan.py`, `test_weekplan.FreeCheck`); Pakman still cannot create meetings or send invitations through the read-only .ics calendar.
+> **Limitations:** Real Google/Microsoft accounts are unproven. Sending and calendar writes always ask with recipients/text preview. 335: `calendar.free` detects clashes for a proposed time and suggests the nearest free slot that day (`core/weekplan.py`, `test_weekplan.FreeCheck`); Creating an event goes through `calendar.create` on a connected Google/Outlook account (it asks first and says when invitations will be emailed); `calendar.free` does not book the slot itself.
 
 #### 12.3 Projects, meetings, contacts and messaging
 
@@ -1479,7 +1479,7 @@ Features 408-437 (30). Status: EXISTS 3, PARTIAL 12, PLANNED 12, SAFETY GATE 3.
 
 ### 17. Security, permissions, privacy and trust
 
-Features 438-464 (27). Status: EXISTS 6, PARTIAL 19, PLANNED 1, SAFETY GATE 1.
+Features 438-464 (27). Status: EXISTS 6, PARTIAL 20, PLANNED 0, SAFETY GATE 1.
 
 #### 17.1 Guardian, approvals, Emergency Stop, audit, vault, containment
 
@@ -1532,12 +1532,12 @@ Features 438-464 (27). Status: EXISTS 6, PARTIAL 19, PLANNED 1, SAFETY GATE 1.
 - **459.** [PARTIAL] P1 — Data retention controls and full export/delete workflow.
 - **460.** [PARTIAL] P0 — Signed updates and installer integrity verification.
 - **462.** [PARTIAL] P1 — Rate limits and resource limits for tools and agents.
-- **463.** [PLANNED] P0 — Threat model and security regression suite for every new capability.
+- **463.** [PARTIAL] P0 — Threat model and security regression suite for every new capability.
 
 > **Sources:** `pacman_ai/security/guardian.py`, `pacman_ai/util.py`, `pacman_ai/core/privacy.py`, `pacman_ai/winapp/updater.py`, `pacman_ai/dev/updater.py`, `pacman_ai/ext/connectors/base.py` (rate limits)  
 > **Tests:** `test_security.py`, `test_v94_untrusted_paths.py`, `test_v90_engine.py` (HealthAndPrivacy), `test_v87_updates.py`, `test_memory_export.py`  
 > **Evidence:** Unit.  
-> **Limitations:** Updates verify SHA-256 but the installer is not Authenticode-signed. Cloud context sharing is off by default (`brain.cloud_share_context`). There is no written threat model or per-capability security regression suite (463).
+> **Limitations:** Updates verify SHA-256 but the installer is not Authenticode-signed. Cloud context sharing is off by default (`brain.cloud_share_context`). 463: `docs/THREAT_MODEL.md` maps assets, threats, controls and tests. `tests/test_threat_model.py` checks every registered tool on each run: agents can't loosen security, approvals ask, the verifier only reads, every risk rule answers, outside content is untrusted, and only the user's words leave safe or privacy mode. It found and fixed two gaps: `learning.approve` ran without asking, and `mode.set` could leave safe mode on a model's word. Capability-specific attack tests beyond these invariants are still per feature.
 
 #### 17.5 Plugin sandboxing
 
