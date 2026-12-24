@@ -138,3 +138,22 @@ class OnceRuleMigration(PMCase):
         rules = EventRules(app.db, app.cfg, app.events, notify=lambda *a: None)
         rid = rules.add("x", "download.finished", "notify", "done", once=True)
         self.assertEqual(rules.get(rid)["once"], 1)
+
+
+class WhenIAmBack(PMCase):
+    """Blueprint 484: an opt-in 'when I'm back' routine from keyboard/mouse idle time only (idle readings are a labelled FAKE)."""
+    def test_fires_once_after_being_away_then_back(self):
+        from pacman_ai.core import offline
+        app = self.make_app()
+        self.assertEqual(offline.intent("remind me about the laundry when i get back"),
+                         {"tool": "watch.when", "args": {"what": "back", "target": "the laundry"}})
+        out = app.registry.get("watch.when").fn("back", "the laundry")
+        self.assertIn("after at least 10 minutes away", out)
+        fired = []
+        app.bus.subscribe(lambda ev: fired.append(ev) if ev.get("kind") == "trigger" else None)
+        readings = iter([30, 700, 20])                                   # active, away 11+ min, back
+        app.triggers.idle = lambda: next(readings)
+        for _ in range(3):
+            app.triggers.poll(None)
+        self.assertEqual([e["detail"] for e in fired], ["you're back at your PC"])
+        self.assertEqual([t for t in app.triggers.list() if t["kind"] == "user_returns"], [])        # once
