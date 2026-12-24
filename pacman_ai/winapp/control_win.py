@@ -284,16 +284,26 @@ def screen_off() -> str:
     return "screen off (move the mouse to wake it)"
 
 
-def power(action: str) -> str:
+def power(action: str, minutes: float = 0) -> str:
+    """minutes > 0 (shutdown/restart only): Windows' own timer (`shutdown /t`), which shows a notice and is cancelled by
+    'cancel shutdown' (shutdown /a). At most 24 hours."""
     _need()
     a = action.lower()
+    timed = a in ("reboot", "restart", "shutdown", "poweroff")
+    secs = int(max(0.0, min(float(minutes or 0), 24 * 60)) * 60) if timed else 0
+    if minutes and not timed:
+        raise ValueError("only shutdown and restart can be scheduled with a delay")
+    wait = str(secs or 15)
     argv = {"suspend": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"], "sleep": ["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"],
-            "reboot": ["shutdown", "/r", "/t", "15"], "restart": ["shutdown", "/r", "/t", "15"],
-            "shutdown": ["shutdown", "/s", "/t", "15"], "poweroff": ["shutdown", "/s", "/t", "15"], "logout": ["shutdown", "/l"]}.get(a)
+            "reboot": ["shutdown", "/r", "/t", wait], "restart": ["shutdown", "/r", "/t", wait],
+            "shutdown": ["shutdown", "/s", "/t", wait], "poweroff": ["shutdown", "/s", "/t", wait], "logout": ["shutdown", "/l"]}.get(a)
     if not argv:
         raise ValueError("suspend, reboot, shutdown or logout")
     subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
-    extra = " in 15 seconds (say 'cancel shutdown' to stop it)" if a in ("reboot", "restart", "shutdown", "poweroff") else ""
+    if secs:
+        at = time.strftime("%H:%M", time.localtime(time.time() + secs))
+        return f"{a} scheduled in {secs // 60} minute(s), at about {at} (say 'cancel shutdown' to stop it)"
+    extra = " in 15 seconds (say 'cancel shutdown' to stop it)" if timed else ""
     return f"{a} requested{extra}"
 
 

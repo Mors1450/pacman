@@ -1144,6 +1144,10 @@ def _intent(text: str) -> dict | None:
         (r"^turn\s+(on|off)\s+(?:the\s+|my\s+)?(wi-?fi|bluetooth)$|^(?:turn\s+)?(wi-?fi|bluetooth)\s+(on|off)$", lambda m: _tool("system.bluetooth" if "blue" in (m.group(2) or m.group(3)) else "system.wifi", {"state": m.group(1) or m.group(4)})),
         (r"^lock\s+(?:my\s+|the\s+)?(?:screen|computer|pc|laptop)$", lambda m: _tool("system.lock", {}, "Locking")),
         (r"^(?:turn off|sleep)\s+(?:my\s+|the\s+)?(?:screen|monitor|display)$", lambda m: _tool("system.screen_off", {})),
+        (r"^(shut ?down|power off|restart|reboot)(?:\s+(?:my\s+|the\s+)?(?:pc|computer|laptop|machine))?\s+in\s+(\d+|an?|one|half an?)\s*(hours?|hrs?|minutes?|mins?)$",
+         lambda m: _tool("system.power", {"action": "reboot" if m.group(1).lower() in ("restart", "reboot") else "shutdown",
+                                          "minutes": str((30 if m.group(2).startswith("half") else (1 if m.group(2) in ("a", "an", "one") else int(m.group(2))))
+                                                         * (60 if m.group(3).startswith("h") and not m.group(2).startswith("half") else 1))})),
         (r"^(shut ?down|power off|restart|reboot|suspend|go to sleep|log ?out)(?:\s+(?:my\s+|the\s+)?(?:pc|computer|laptop|machine))?$", lambda m: _tool("system.power", {"action": {"shutdown": "shutdown", "poweroff": "shutdown", "restart": "reboot", "reboot": "reboot", "suspend": "suspend", "gotosleep": "suspend", "logout": "logout"}[m.group(1).replace(" ", "")]})),
         (r"^(?:what.?s open|what am i (?:doing|working on)|what windows are open)$", lambda m: _tool("app.running", {})),
         (r"^(?:force quit|kill)\s+(?:the\s+)?([\w.+-]{2,40})$", lambda m: _tool("app.kill", {"name": m.group(1)})),

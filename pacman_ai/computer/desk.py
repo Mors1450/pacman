@@ -153,9 +153,9 @@ def media(action: str) -> str:
     return desktop_win.media(a)
 
 
-def power(action: str) -> str:
+def power(action: str, minutes: float = 0) -> str:
     from ..winapp import control_win as cw
-    return cw.power(action)
+    return cw.power(action, minutes)
 
 
 # Windows itself, its security and Pakman: never force-quit by name

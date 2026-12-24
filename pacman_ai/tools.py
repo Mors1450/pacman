@@ -1850,7 +1850,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("system.cancel_shutdown", "Cancel a shutdown or restart that was just requested (Windows)", {}, lambda: _cancel_shutdown(), 1)
     T("system.screen_off", "Turn the monitor off", {}, lambda: desk.screen_off(), 1)
     T("media.control", "Control whatever is playing: play, pause, toggle, next, previous, stop", {"action": "play|pause|toggle|next|previous|stop"}, lambda action: desk.media(action), 1)
-    T("system.power", "Suspend, reboot, shut down or log out (always asks you)", {"action": "suspend|reboot|shutdown|logout"}, lambda action: desk.power(action), 3)
+    T("system.power", "Suspend, reboot, shut down or log out (always asks you); shutdown/reboot can wait N minutes",
+      {"action": "suspend|reboot|shutdown|logout", "minutes?": "delay for shutdown/reboot (max 1440)"},
+      lambda action, minutes=0: desk.power(action, _num(minutes, 0, float) or 0), 3)
 
     # ---- pull things up in your browser + research notes
     def _latest_download():
