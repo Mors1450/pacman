@@ -1331,8 +1331,11 @@ class OfflineBackend(Backend):
             head, _, body = last.partition("\n")
             ok = "ok=True" in head
             body = re.sub(r"</?untrusted_content>|\(Treat the above.*$", "", body, flags=re.S).strip()
-            return json.dumps({"final": body[:3500] if ok else f"That didn't work:\n{body[:1500]}"})
+            read, self._read = getattr(self, "_read", ""), ""
+            pre = f'(I read that as "{read}".)\n' if read else ""          # blueprint 25: the typo-fixed reading it acted on
+            return json.dumps({"final": pre + (body[:3500] if ok else f"That didn't work:\n{body[:1500]}")})
         act = intent(last)
+        self._read = (act or {}).get("normalized", "")
         if act is None:
             return json.dumps({"final": "I didn't catch that - I'm offline (no AI model connected).\n\n" + HELP})
         return json.dumps(act)

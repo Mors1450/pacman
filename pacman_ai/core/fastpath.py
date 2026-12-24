@@ -59,7 +59,10 @@ def plan(prompt: str, intent, have=None) -> dict | None:
     args = it.get("args")
     if it["tool"] in _WEB and _PERSONAL.search(str((args or {}).get("query", ""))):
         return None                                   # "show me what's inside my folder" is about YOUR stuff, not the web: let the model decide
-    return {"tool": it["tool"], "args": args if isinstance(args, dict) else {}, "say": it.get("say", "")}
+    out = {"tool": it["tool"], "args": args if isinstance(args, dict) else {}, "say": it.get("say", "")}
+    if it.get("normalized"):
+        out["normalized"] = it["normalized"]          # the typo-fixed reading that was understood (shown with the answer)
+    return out
 
 
 # "play drake and pull up the weather": split only where the next words start a new command, so

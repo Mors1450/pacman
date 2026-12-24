@@ -715,6 +715,9 @@ class Orchestrator:
             steps.append({"tool": tool, "ok": res.ok, "summary": short(res.output, 120), "args": args,
                           "untrusted": res.untrusted, "elapsed": time.perf_counter() - step_t0, "verified": _vf})
         answer = truncate("\n".join(outs), fastpath.MAX_ANSWER * max(1, len(outs)))
+        if plan.get("normalized") and not plan.get("many"):
+            # blueprint 25: acting on a typo-fixed reading - say which reading, so a wrong guess is visible at once
+            answer = f'(I read that as "{plan["normalized"]}".)\n' + answer
         res = type("R", (), {"ok": all_ok})()
         tool = steps[0]["tool"] if steps else plan["tool"]
         status = "done" if res.ok else "failed"
