@@ -41,3 +41,30 @@ class Receipts(PMCase):
 
     def test_phrases(self):
         self.assertEqual(offline.intent("read this receipt receipt.jpg"), {"tool": "receipt.read", "args": {"path": "receipt.jpg"}})
+
+
+import os
+import unittest
+
+
+@unittest.skipUnless(os.name == "nt", "Windows OCR")
+class RealWindowsOcr(PMCase):
+    """CI-Windows: a receipt rendered as a real picture, read by the real Windows OCR engine, then parsed."""
+    def test_rendered_receipt(self):
+        from PIL import Image, ImageDraw, ImageFont
+        from pathlib import Path
+        img = Image.new("RGB", (900, 520), "white")
+        d = ImageDraw.Draw(img)
+        try:
+            font = ImageFont.load_default(size=40)
+        except TypeError:
+            self.skipTest("this Pillow can't size its default font")
+        for i, line in enumerate(("FRESHMART GROCERY", "2026-12-20", "Milk 3.49", "Bread 2.99", "TAX 0.52", "TOTAL 7.00")):
+            d.text((40, 30 + i * 75), line, fill="black", font=font)
+        p = Path(self.home) / "receipt.png"
+        img.save(p)
+        try:
+            out = R.read(str(p))
+        except RuntimeError as e:                                        # no OCR language pack on this machine
+            self.skipTest(f"Windows OCR unavailable: {e}")
+        self.assertIn("Total: 7.00", out)
