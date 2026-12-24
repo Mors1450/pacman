@@ -103,3 +103,14 @@ class BuildAbsorbsItsTests(PMCase):
         steps, problem = self.validate([{"tool": "dev.test", "args": {}}])
         self.assertIsNone(steps)
         self.assertIn("missing arguments: path", problem)
+
+
+class AnalystFirstPolicy(PMCase):
+    def test_health_reads_go_to_the_analyst_even_when_the_model_names_the_operator(self):
+        app = self.make_app()
+        comp = SimpleNamespace(backend="ollama", text=json.dumps({"steps": [
+            {"role": "windows_operator", "tool": "system.info", "args": {}},
+            {"role": "windows_operator", "tool": "app.windows", "args": {}}]}))
+        steps, problem = director._validate(comp, app.registry)
+        self.assertEqual(problem, "")
+        self.assertEqual([s["specialist"] for s in steps], ["intelligence_analyst", "windows_operator"])
