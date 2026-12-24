@@ -388,6 +388,15 @@ def _intent(text: str) -> dict | None:
          r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
          lambda m: _tool("project.review", {})),
         (r"^(?:check|review)(?: on)? (?:my |the )([\w .'-]+?) project$", lambda m: _tool("project.review", {"name": m.group(1).strip()})),
+        # local servers and ports (winapp/ports.py)
+        (r"^(?:what(?:'s| is)|who(?:'s| is)|which (?:app|program|process) is) (?:running on|using|listening on|on) port (\d{1,5})\??$|^is (?:anything|something) (?:running|listening) on port (\d{1,5})\??$",
+         lambda m: _tool("ports.list", {"port": m.group(1) or m.group(2)})),
+        (r"^(?:show|list)(?: me)? (?:the |my |all )?(?:open|listening) ports$|^what ports are (?:open|in use|listening)(?: on (?:my|this) (?:pc|computer))?\??$|"
+         r"^(?:show|list)(?: me)? (?:my |the )?(?:local|running|dev) servers$|^what servers are running\??$",
+         lambda m: _tool("ports.list", {})),
+        (r"^(?:(force) )?(?:stop|kill|end|shut down|close) (?:the |my )?(?:server|program|app|process|thing|whatever(?:'s| is)?)? ?(?:running |listening )?on port (\d{1,5})$|"
+         r"^(force )?(?:stop|kill|free(?: up)?) port (\d{1,5})$",
+         lambda m: _tool("ports.stop", {"port": m.group(2) or m.group(4), **({"force": "true"} if (m.group(1) or m.group(3)) else {})})),
         # the coding backlog (dev/backlog.py)
         (r"^add (.+?) to (?:the |my )(?:coding |dev )?backlog(?: (?:for|of|in) (?:my |the )?([\w .'-]+?)(?: project)?)?$",
          lambda m: _tool("backlog.add", {"title": m.group(1).strip(), "project": (m.group(2) or "").strip()})),

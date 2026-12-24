@@ -1639,6 +1639,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name": "installed app or game, e.g. 'fortnite'"}, _uninstall, _uninstall_risk)
     T("apps.progress", "How Steam downloads/installs are going (reads Steam's library files)", {"name?": "game"},
       lambda name="": _appmgr().progress(name), 0)
+    from .winapp import ports as _ports
+    T("ports.list", "Which programs are listening on which ports (local servers), and whether other devices can reach them; "
+      "with port=N, who is using that port", {"port?": "a port number"}, lambda port="": _ports.describe(_num(port, 0, int) or None), 0)
+    T("ports.stop", "Stop the local server/program listening on a port (asks first, naming the exact process and PID; never Windows' own; "
+      "checks the port is free afterwards)", {"port": "port number", "pid?": "only if this PID still owns it", "force?": "true: end it and its child processes"},
+      lambda port, pid="", force=False: _ports.stop(_num(port, 0, int), _num(pid, 0, int) or None, _truthy(force)),
+      lambda a: _ports.stop_preview(a.get("port", "")))
     T("app.kill", "Force-quit an application by exact process name (asks first, showing the exact processes)", {"name": "process name, e.g. firefox"},
       lambda name: desk.kill_app(name), lambda a: (3, desk.kill_preview(str(a.get("name", "")))))
     T("alias.set", "Give an app a nickname, e.g. alias='editor' app='code'", {"alias": "nickname", "app": "real app name"}, lambda alias, app_name="", **kw: app.aliases.set(alias, app_name or kw.get("app", "")), 1)
