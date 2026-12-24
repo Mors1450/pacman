@@ -48,7 +48,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
     "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None), "voice.force_windows_voice": ("bool", None), "briefing.weather_location": ("str", 60), "briefing.news": ("bool", None), "ui.core_style": ("enum", ("both", "triangle", "sphere")),
     "briefing.morning": ("enum", ("off", "time", "wake")), "briefing.morning_time": ("hhmm", 5),
-    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "app.hotkey_opens": ("enum", ("mini", "main")), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None),
+    "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "app.hotkey_opens": ("enum", ("mini", "main")), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None), "app.worker_after_quit": ("bool", None),
     "app.check_updates": ("bool", None), "app.setup_done": ("bool", None), "app.update_url": ("str", 300),
 }
 RESTART_VOICE = {"voice.vosk_model", "voice.vad_sensitivity", "voice.interrupt_sensitivity", "voice.barge_in", "voice.enabled", "audio.input_device", "audio.output_device", "audio.mic_gain", "voice.wake_words", "voice.speaker_mode", "voice.wake_free"}

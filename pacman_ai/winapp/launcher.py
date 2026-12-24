@@ -69,6 +69,11 @@ class Runtime:
         if self._lock is None:                             # already running: just bring its window up
             self._show_existing()
             return False
+        try:                                               # a background worker from the last quit hands its jobs back
+            from . import worker as _worker
+            _worker.hand_over(paths.home())
+        except Exception:  # noqa: BLE001
+            pass
         from ..cli import make_app
         from ..interface.hud import HudServer
         from . import platform as P
@@ -252,8 +257,21 @@ class Runtime:
         self.app.audit.log("orb", ok=ok, note=self.orb.error)
 
     def quit(self) -> None:
+        spawn = False
+        try:
+            from . import worker as _worker
+            spawn = bool(self.app) and _worker.should_start(self.app)
+        except Exception:  # noqa: BLE001
+            spawn = False
         try:
             self.close()
+            if spawn:                                       # Settings: keep my scheduled jobs running after I quit
+                try:
+                    if self._lock is not None:
+                        self._lock.close()                 # the worker must see the app as gone
+                    self.app.audit.log("worker_spawned", pid=_worker.spawn())
+                except Exception as e:  # noqa: BLE001
+                    self.app.audit.log("worker_spawn_failed", error=str(e)[:160])
         finally:
             try:
                 from . import selfrepair
@@ -321,6 +339,15 @@ def main(argv: list[str] | None = None) -> int:
             return _run_tests(Path.cwd())
         from . import audio
         return audio.main(rest)
+    if "--pm-worker" in argv:                              # headless: your queued and scheduled jobs after you quit (winapp/worker.py)
+        if getattr(sys, "frozen", False):
+            try:
+                from .. import overlay, paths
+                overlay.install(paths.overlay_root())
+            except Exception:  # noqa: BLE001
+                pass
+        from . import worker
+        return worker.main()
     if getattr(sys, "frozen", False):                      # use any improved modules Pakman wrote for itself
         try:
             from .. import overlay, paths
