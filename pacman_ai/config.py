@@ -197,6 +197,9 @@ DEFAULTS: dict = {
     "overnight": {"start": "01:00", "end": "06:00", "max_per_night": 3, "minutes_per_job": 25},
     "activity": {"enabled": False, "interval": 10, "keep_days": 30, "idle_secs": 300, "paused": False},
     "eyes": {"local_only": True, "keep_shots": False},
+    "vision": {"cloud_region": "screen"},
+    "control": {"blocked_apps": [], "allowed_apps": []},    # per-app input permissions (winapp/apppolicy.py); empty allow-list = any app
+    "study": {"window_start": "16:00", "window_end": "21:00", "session_minutes": 45},   # study.plan (core/weekplan.py)                   # what a cloud model may see of a screenshot: screen | window (computer/screenshare.py)
     "jarvis": {"briefing": True, "last_briefing": "", "offered_enroll": False},
     "ui": {"default": "face", "core_style": "both"},          # what plain `pacman-ai` opens: face (full-screen, hands-free) | terminal
     "face": {"angle": 75, "captions": "alerts", "browser": "", "fullscreen": True, "size": ""},
