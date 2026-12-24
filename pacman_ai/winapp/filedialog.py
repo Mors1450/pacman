@@ -133,6 +133,8 @@ def fill(path: str, mode: str = "save", runner=None) -> str:
     before = _stat(p)
     if runner is None and os.name == "nt":
         _wait_for_dialog()
+        from . import desktop_win as _dw
+        _dw.guard_input(_dw.foreground(), "fill the file dialog of")    # per-app permissions: the dialog's owner app
     r = winps.run_json(PS, {"path": p}, timeout=30, runner=runner) or {}
     msg = explain(r, p, mode, before if before[0] else None, lambda: _stat(p))
     if not msg.startswith(("Saved ", "Opened ")):

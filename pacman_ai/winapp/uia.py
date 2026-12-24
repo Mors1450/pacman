@@ -220,6 +220,8 @@ def invoke(name: str, role: str = "") -> str:
     role = str(role or "").strip().lower()[:60]
     if not name:
         raise ValueError("a control name is required")
+    from . import desktop_win as _dw
+    _dw.guard_input(_dw.foreground(), "use controls in")          # per-app permissions (winapp/apppolicy.py)
     name64 = base64.b64encode(name.encode("utf-8")).decode("ascii")
     role64 = base64.b64encode(role.encode("utf-8")).decode("ascii")
     script = r"""
