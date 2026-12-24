@@ -87,7 +87,7 @@ _SCOPES = {
         "SPECIALIST: SOFTWARE ENGINEER. Read the existing code and its conventions first. Make the smallest complete change, add or "
         "update a test, run the tests, read failures and fix them. Never claim tests passed unless they ran. " + _COMMON_RULES,
         ("fs.read", "fs.list", "fs.search", "fs.info", "fs.write", "fs.append", "fs.mkdir", "dev.*", "code.*", "git.run",
-         "terminal.run", "terminal.explain_last", "error.explain", "sandbox.run", "doc.read", "tools.find", "memory.search", "kb.search", "project.test", "project.fix", "project.changes", "project.handoff", "backlog.add", "backlog.list", "backlog.work", "artifact.*", "review.*"),
+         "terminal.run", "terminal.explain_last", "error.explain", "sandbox.run", "doc.read", "tools.find", "memory.search", "kb.search", "project.test", "project.fix", "project.changes", "project.handoff", "project.scorecard", "backlog.add", "backlog.list", "backlog.work", "artifact.*", "review.*"),
         Budget(16, 40, 1800.0)),
     "research_agent": (
         "SPECIALIST: RESEARCH AGENT. Search authoritative, current sources; compare at least two independent ones; separate "

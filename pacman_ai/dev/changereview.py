@@ -154,3 +154,69 @@ def handoff(root, backlog=None, commits: int = 10) -> str:
     out.append("\n## Checks\n" + (f"Tests: {found[0]} (run them before changing anything)" if found else "Tests: none detected")
                + f"\nTODO/FIXME markers: {f['todos']}")
     return "\n".join(out)
+
+
+def _long_files(root: Path, limit: int = 600, cap: int = 2000) -> list[tuple[str, int]]:
+    from .scanner import LANGS, SKIP
+    out, seen = [], 0
+    for p in root.rglob("*"):
+        if any(x in p.parts for x in SKIP) or not p.is_file() or LANGS.get(p.suffix.lower()) in (None, "Markdown"):
+            continue
+        seen += 1
+        if seen > cap:
+            break
+        try:
+            n = p.read_text(encoding="utf-8", errors="ignore").count("\n") + 1
+        except OSError:
+            continue
+        if n > limit:
+            out.append((p.relative_to(root).as_posix(), n))
+    return sorted(out, key=lambda x: -x[1])
+
+
+def scorecard(root, test_result: tuple[bool | None, str] | None = None) -> str:
+    """Blueprint 233: a rule-based quality scorecard. Each area gets good / fair / needs work, with the facts behind it. It
+    gives no single number (that would claim a precision these rules don't have). `test_result` = (passed?, summary) when the
+    tests were actually run; otherwise the card says they weren't."""
+    from . import scanner, testrunner
+    root = Path(root)
+    f = scanner.facts(str(root))
+    rows = []
+    found = testrunner.detect(root)
+    if test_result is not None and test_result[0] is not None:
+        rows.append(("Tests", "good" if test_result[0] else "needs work", ("pass" if test_result[0] else "FAIL") + f" ({test_result[1]})"))
+    elif found:
+        rows.append(("Tests", "fair", f"{found[0]} tests exist but weren't run for this card (say 'run the tests of my project')"))
+    else:
+        rows.append(("Tests", "needs work", "no automated tests found"))
+    long_ = _long_files(root)
+    code_files = sum(n for lang, n in f["langs"].items() if lang != "Markdown")
+    todo_rate = f["todos"] / max(1, code_files)
+    m_level = "good" if not long_ and todo_rate < 1 else "fair" if len(long_) <= 3 and todo_rate < 3 else "needs work"
+    rows.append(("Maintainability", m_level, f"{len(long_)} file(s) over 600 lines" + (f" (longest {long_[0][0]}, {long_[0][1]} lines)" if long_ else "")
+                 + f"; {f['todos']} TODO/FIXME markers in {code_files} code file(s)"))
+    sec = []
+    if f["secrets"]:
+        sec.append("possible secrets in " + ", ".join(f["secrets"][:3]))
+    if (root / ".git").exists():
+        try:
+            lvl, flags = assess(changes(root))
+            if lvl == "high":
+                sec.append("uncommitted changes rate HIGH: " + flags[0][1][:80])
+        except RuntimeError:
+            pass
+    rows.append(("Security", "needs work" if sec else "good", "; ".join(sec) or "no secret-looking text found; no high-risk uncommitted changes"))
+    has_readme = any(p.name.lower().startswith("readme") for p in root.iterdir() if p.is_file())
+    has_license = any(p.name.lower().startswith(("license", "licence", "copying")) for p in root.iterdir() if p.is_file())
+    rows.append(("Docs", "good" if has_readme else "needs work", ("README present" if has_readme else "no README") + ("; licence present" if has_license else "; no licence file")))
+    g = f["git"]
+    if g is None:
+        rows.append(("Version control", "needs work", "not a git repository - no history or undo"))
+    else:
+        ignore = (root / ".gitignore").is_file()
+        changed = g["changed"]
+        rows.append(("Version control", "good" if ignore and changed in (0, None) else "fair",
+                     ("clean" if changed == 0 else f"{changed} uncommitted change(s)" if changed else "status unknown") + ("" if ignore else "; no .gitignore")))
+    out = [f"Quality scorecard: {root.name}"] + [f"  {area:<16} {lvl.upper():<11} {why}" for area, lvl, why in rows]
+    out.append("Rule-based facts, not a code review: they show where to look, not whether the code is right.")
+    return "\n".join(out)

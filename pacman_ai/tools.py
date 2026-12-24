@@ -1535,6 +1535,19 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name?": "project name"},
       lambda name="": __import__("pacman_ai.dev.changereview", fromlist=["handoff"]).handoff(_one_project(name)["path"], app.backlog), 0)
 
+    def _scorecard(name="", run_tests=False):
+        from .dev import changereview as _cr
+        p = _one_project(name)
+        result = None
+        if _truthy(run_tests):
+            out = str(testrunner.run_tests(app.sandbox, p["path"]))
+            result = (out.split(":", 1)[1].strip().startswith("PASSED"), out.split("\n", 1)[0][:120])
+        return _cr.scorecard(p["path"], result)
+    T("project.scorecard", "Quality scorecard for one of YOUR projects: tests, maintainability, security, docs, version control - "
+      "rule-based, with the facts behind each grade; run_tests=true also runs the tests in the sandbox",
+      {"name?": "project name", "run_tests?": "true to run the tests"}, _scorecard,
+      lambda a: _project_path_risk(a, False) if _truthy(a.get("run_tests")) else (0, "reads the project"))
+
     # coding backlog (dev/backlog.py): items start PROPOSED; only the user approves; the worker runs approved items one at a time
     def _bl_project(project=""):
         return _one_project(project)["path"]
