@@ -465,10 +465,11 @@ def _intent(text: str) -> dict | None:
         (r"^clean (?:up|out) (?:all )?(?:the )?(?:unnecessary|junk|temporary|temp|useless) files$", lambda m: _tool("cleanup.run", {})),
         (r"^research (.+?),? and (?:then )?(?:prepare|write|make|give me|create) (?:me )?(?:a |an )?(?:report|summary|write-?up)(?: on it| about it)?$",
          lambda m: _tool("research.run", {"topic": m.group(1).strip()})),
-        (r"^(?:open|set up|start|load) my (?:development|dev|coding|programming) (?:environment|setup|workspace)$",
-         lambda m: _tool("layout.list", {}, "These are your saved layouts - say 'restore my coding layout' (or save one with 'save this layout as coding')")),
+        (r"^(?:open|set up|start|load|get) (?:up )?my (?:development|dev|coding|programming) (?:environment|setup|workspace|stuff)(?: (?:for|on) (?:my |the )?([\w .'-]+?)(?: project)?)?$|"
+         r"^(?:set up|open) my workspace$",
+         lambda m: _tool("dev.environment", {"name": (m.group(1) or "").strip()})),
         # "what does my day look like" is my schedule, not a picture of "my day" (the image rule took it)
-        (r"^(?:what should i do today|plan (?:out )?my day|what(?:'s| is) my day (?:like|looking like)|what does my day look like|"
+        (r"^(?:what should i do today|plan (?:out )?my day|what(?:'s| is) my day (?:like|looking like|look like)|what does my day look like|"
          r"what(?:'s| is) on (?:for )?today|what do i have (?:on )?today)\??$", lambda m: _tool("briefing.run", {}, "Here's your day")),
         (r"^what does my (?:week|weekend) look like\??$|^what(?:'s| is) my week (?:like|looking like)\??$|"
          r"^(?:help me )?plan (?:out )?my week$|^(?:help me )?organi[sz]e my week$|^what(?:'s| is) (?:on )?(?:for )?this week\??$",

@@ -1597,6 +1597,29 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name": "project name, e.g. website", "app?": "editor to open it in, e.g. vs code (default: File Explorer)"},
       lambda name, app_name="", **kw: _projects.open_project(
           name, (lambda a: app.aliases.resolve(a) if a else "")(str(app_name or kw.get("app", "")).strip()), app.db), 1)
+    DEV_NAMES = ("coding", "coding mode", "coding setup", "development", "development environment", "dev", "dev environment",
+                 "dev setup", "programming", "workspace", "work setup")
+
+    def _dev_environment(name=""):
+        # "open my development environment": YOUR saved routine for it wins; otherwise your project in VS Code (asks which if
+        # you have several), then a saved coding layout is offered - nothing is guessed
+        from .intel.protocols import norm as _pnorm
+        for cand in DEV_NAMES:
+            if app.db.one("SELECT 1 AS x FROM protocols WHERE name=?", (_pnorm(cand),)):
+                return app.protocols.run(cand)
+        p = _one_project(name)
+        try:
+            out = _projects.open_project(p["path"], "vs code", app.db)
+        except FileNotFoundError:
+            out = _projects.open_project(p["path"], "", app.db) + " (VS Code isn't installed, so it opened in File Explorer.)"
+        layouts = [r["name"] for r in app.db.query("SELECT name FROM window_layouts")] if app.db.one(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='window_layouts'") else []
+        mine = next((n for n in layouts if n.lower() in DEV_NAMES), "")
+        tip = (f" Say 'restore my {mine} layout' once it's open to put your windows back." if mine else
+               " Tip: arrange your windows and say 'save this layout as coding', or save a routine called 'coding' with everything you open.")
+        return out + tip
+    T("dev.environment", "Open the user's development environment: their saved 'coding'/'dev' routine if they have one, otherwise "
+      "their project in VS Code (asks which project if several)", {"name?": "project name"}, _dev_environment, 1)
     T("app.running", "What am I doing: active window and all open windows", {}, lambda: desk.running(), 0)
     # ---- application & game manager (winapp/appmgr.py): install/uninstall always ask, with the exact target
     _app_plans: dict = {}
