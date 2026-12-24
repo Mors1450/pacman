@@ -2096,6 +2096,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda name, amount: app.money.goal_add(name, amount), 1)
     T("savings.list", "Savings goals with progress and how much a month is needed to reach each on time", {},
       lambda: app.money.goals_report(), 0)
+    T("money.export", "Save a month's ledger as an Excel spreadsheet (transactions + category summary), verified by reading it back",
+      {"month?": "this/last/YYYY-MM"}, lambda month="": app.money.export_xlsx(str(_paths.user_path("~/Documents/Pakman")), month or None), 1)
     T("money.subscriptions", "Find recurring charges (subscriptions) in the ledger", {}, lambda: app.money.subscriptions(), 0)
     T("invoice.create", "Create a Word invoice for a client and record it", {"client": "client name", "amount": "dollars", "description": "work done", "your_name?": "", "due_days?": "default 14"},
       lambda client, amount, description, your_name="", due_days=14: app.money.invoice_create(client, amount, description, str(_paths.sub("invoices")), _num(due_days, 14, int), your_name), 2)

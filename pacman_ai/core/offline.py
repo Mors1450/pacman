@@ -458,6 +458,9 @@ def _intent(text: str) -> dict | None:
         (r"^delete (?:my )?(?:journal|diary) entry #?(\d+)$", lambda m: _tool("journal.delete", {"id": m.group(1)})),
         (r"^(?:read|scan|check) (?:this |my |the )?receipt(?: (?:at|in|from))? (\S+\.(?:png|jpe?g|bmp|tiff?|webp))$",
          lambda m: _tool("receipt.read", {"path": m.group(1)})),
+        (r"^(?:export|save|put) my (?:spending|expenses|money|ledger|transactions)(?: for (this month|last month|\d{4}-\d{2}))? (?:to|as|in(?:to)?) (?:an? )?(?:excel|spreadsheet|xlsx)(?: file)?$|"
+         r"^make (?:me )?(?:a |an )?(?:spreadsheet|excel file) of my (?:spending|expenses|money)(?: for (this month|last month|\d{4}-\d{2}))?$",
+         lambda m: _tool("money.export", ({"month": (m.group(1) or m.group(2)).split()[0]} if (m.group(1) or m.group(2)) else {}))),
         # savings goals (intel/money.py) - tracking only
         (r"^(?:i want to |help me )?save (?:up )?\$?(\d[\d,.]*) (?:dollars |pounds |euros )?for (?:a |an |my |the )?([\w '-]+?)(?: by (.+))?$",
          lambda m: _tool("savings.set", {"target": m.group(1), "name": m.group(2).strip(), **({"by": m.group(3).strip()} if m.group(3) else {})})),

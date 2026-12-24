@@ -332,3 +332,24 @@ CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
                 line += f" - {money(left)} to go"
             out.append(line)
         return "\n".join(out)
+
+
+    # ---- spreadsheet export (blueprint 350): a real .xlsx, read back before it counts as done
+    def export_xlsx(self, folder: str, m: str | None = None) -> str:
+        from ..computer import xlsxwriter_min as X
+        key = month_key(m)
+        rows = self.month(m)
+        tx = [["Date", "Description", "Category", "Amount"]] + [[r["day"], r["descr"], r["category"] or "", round(r["cents"] / 100, 2)] for r in rows]
+        cats: dict[str, int] = {}
+        for r in rows:
+            if r["cents"] < 0:
+                cats[r["category"] or "other"] = cats.get(r["category"] or "other", 0) - r["cents"]
+        summary = [["Category", "Spent", "Budget"]] + [[c, round(v / 100, 2), round((self.db.one("SELECT cents FROM budgets WHERE category=?", (c,)) or {"cents": 0})["cents"] / 100, 2)]
+                                                      for c, v in sorted(cats.items(), key=lambda x: -x[1])]
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        path = Path(folder) / f"Money {key}.xlsx"
+        X.write(str(path), {"Transactions": tx, "Summary": summary})
+        back = X.verify(str(path))
+        if back.get("Transactions") != [[float(v) if isinstance(v, (int, float)) else v for v in row] for row in tx]:
+            raise RuntimeError("the spreadsheet didn't read back the same - it wasn't kept")
+        return f"Saved {path} - {len(tx) - 1} transaction(s) and a category summary for {key}; checked by reading it back."
