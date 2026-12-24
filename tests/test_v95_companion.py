@@ -29,13 +29,15 @@ class Clock:
         return self.t
 
 
-def wait_for(pred, secs=8.0):
+def wait_for(pred, secs=12.0, every=0.25):
+    # a quarter-second poll, like a phone app: polling every 30 ms tripped the server's real 120-requests-a-minute limit
+    # (HTTP 429) once a request took a few seconds on CI-Windows (run 51530064582)
     end = time.time() + secs
     while time.time() < end:
         v = pred()
         if v:
             return v
-        time.sleep(0.03)
+        time.sleep(every)
     return pred()
 
 
