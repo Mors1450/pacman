@@ -29,11 +29,11 @@ class WeekPlan(PMCase):
         app = self.make_app()
         app.reminders.add("tomorrow at 5pm", "buy a gift")
         app.goals.add("Finish the website")
-        out = app.registry.get("plan.week").fn()
+        out = app.registry.get("calendar.week").fn()
         self.assertIn("reminder: buy a gift", out)
         self.assertIn("Finish the website", out)
         self.assertIn("No calendar connected", out)
 
     def test_routes(self):
         for q in ("help me plan my week", "plan my week", "what does my week look like"):
-            self.assertEqual(offline.intent(q), {"tool": "plan.week", "args": {}}, q)
+            self.assertEqual(offline.intent(q), {"tool": "calendar.week", "args": {}}, q)
