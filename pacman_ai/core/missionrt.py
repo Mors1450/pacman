@@ -21,6 +21,7 @@ Emergency Stop cancels every queued, running and approval-waiting mission and re
 Approvals can only be given by the user (Agents page or a typed/spoken command), never by a model tool."""
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -1332,7 +1333,12 @@ class MissionRuntime:
             if (attempt == 1 and scope_only and refused_tools and sub.actions == actions_before
                     and not approver.needed and not cancel.is_set()):
                 candidates = [candidate for candidate in SP.SPECIALISTS.values()
-                              if candidate.id != sp.id and all(candidate.allows(name) for name in refused_tools)]
+                              if candidate.id != sp.id
+                              and all(candidate.allows(name) for name in refused_tools)
+                              and (scope.tools is None or all(
+                                  any(fnmatch.fnmatch(name, pattern) for pattern in scope.tools)
+                                  for name in refused_tools
+                              ))]
                 if candidates:
                     # Prefer the narrowest matching specialist contract; stable role order breaks ties.
                     replacement = min(candidates, key=lambda candidate: len(candidate.tools))
