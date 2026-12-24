@@ -2407,7 +2407,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda language, code, timeout=20, network=False: app.sandbox.run_code(language, code, _num(timeout, 20), _truthy(network)).text(),
       lambda a: (3, "sandbox with network access") if _truthy(a.get("network")) else ((3, "sandbox isolation is weak on this system") if app.sandbox.mode == "rlimit" else (2, "runs code in the sandbox")))
     T("git.run", "Run a git command", {"args": "e.g. 'status', 'diff', 'commit -m msg'", "path?": "repo folder"},
-      lambda args, path=".": gitops.run(app.tracker, args, path), lambda a: gitops.risk(a.get("args", "")))
+      lambda args, path=".": gitops.run(app.tracker, args, path),
+      lambda a: gitops.branch_risk(a.get("args", ""), a.get("path", ".") or ".", tuple(app.cfg.get("dev.protected_branches", gitops.PROTECTED))))
     T("self.improve", "Propose + test an improvement to one of Pakman's own modules (does NOT apply it)", {"goal": "what to improve", "file": "module path, e.g. core/context.py"},
       lambda goal, file: _self_improve(app, goal, file), 2)
     def _pace(change="faster"):

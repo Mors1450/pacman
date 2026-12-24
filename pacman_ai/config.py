@@ -199,7 +199,8 @@ DEFAULTS: dict = {
     "eyes": {"local_only": True, "keep_shots": False},
     "vision": {"cloud_region": "screen"},
     "control": {"blocked_apps": [], "allowed_apps": []},
-    "browser": {"history_access": False},                  # read Edge/Chrome/Firefox history only when YOU turn this on (computer/browserhistory.py)    # per-app input permissions (winapp/apppolicy.py); empty allow-list = any app
+    "browser": {"history_access": False},
+    "dev": {"protected_branches": ["main", "master", "release", "release/*", "production", "prod"]},   # git writes there ask (dev/gitops.py)                  # read Edge/Chrome/Firefox history only when YOU turn this on (computer/browserhistory.py)    # per-app input permissions (winapp/apppolicy.py); empty allow-list = any app
     "study": {"window_start": "16:00", "window_end": "21:00", "session_minutes": 45},   # study.plan (core/weekplan.py)                   # what a cloud model may see of a screenshot: screen | window (computer/screenshare.py)
     "jarvis": {"briefing": True, "last_briefing": "", "offered_enroll": False},
     "ui": {"default": "face", "core_style": "both"},          # what plain `pacman-ai` opens: face (full-screen, hands-free) | terminal

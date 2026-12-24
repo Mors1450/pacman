@@ -20,6 +20,11 @@ def shell_argv(command: str) -> list[str]:
 
 def clean_env(extra: dict | None = None) -> dict:
     env = {k: v for k, v in os.environ.items() if not _SECRET_ENV.search(k)}
+    if "GIT_CONFIG_COUNT" in env and any(k.startswith("GIT_CONFIG_KEY_") for k in os.environ) \
+            and not any(k.startswith("GIT_CONFIG_KEY_") for k in env):
+        # GIT_CONFIG_KEY_n looks like a secret name and was dropped: drop the rest of that set too, or git refuses to run
+        for k in [k for k in env if k == "GIT_CONFIG_COUNT" or k.startswith("GIT_CONFIG_VALUE_")]:
+            env.pop(k)
     env["TERM"] = env.get("TERM", "dumb")
     env["PACMAN_CHILD"] = "1"
     if extra:
