@@ -1705,6 +1705,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name": "installed app or game, e.g. 'fortnite'"}, _uninstall, _uninstall_risk)
     T("apps.progress", "How Steam downloads/installs are going (reads Steam's library files)", {"name?": "game"},
       lambda name="": _appmgr().progress(name), 0)
+    from .winapp import apppolicy as _apppolicy
+    T("control.apps", "Which apps Pakman may type into and click (per-app permissions), and which are blocked", {},
+      lambda: _apppolicy.describe(app.cfg), 0)
+    T("control.block_app", "Stop Pakman from typing into or clicking an app (e.g. discord)", {"app": "app or process name"},
+      lambda app_name="", **kw: _apppolicy.block(app.cfg, app_name or kw.get("app", "")), 1)
+    T("control.allow_app", "Let Pakman type into and click an app again (asks first; sign-in, security and password-manager windows "
+      "stay blocked)", {"app": "app or process name"},
+      lambda app_name="", **kw: _apppolicy.unblock(app.cfg, app_name or kw.get("app", "")),
+      lambda a: (3, f"lets Pakman control {short(str(a.get('app', '')), 40)}"))
     from .winapp import envdiag as _envdiag
     T("env.check", "Diagnose the Windows PATH (user and system): missing folders, duplicates, unset variables, length limits, and "
       "which python/git/node actually runs. Read-only", {}, lambda: _envdiag.report(), 0)

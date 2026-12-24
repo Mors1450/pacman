@@ -30,7 +30,7 @@ GLOBAL_DENY = ("mission.*", "plan.*", "autopilot.*", "bg.start", "agent.*", "op.
                "self.*", "evolve.*", "selftrain.*", "plugin.*", "skillpack.install", "vault.*", "memory.add", "memory.forget",
                "memory.correct", "pacman.quit", "estop.*", "mode.set", "alias.set",
                "memory.forget_last", "voice.listen", "privacy.mode", "ai.mode", "learning.approve", "learning.rollback", "skills.rollback", "admin.*",
-               "backlog.approve")
+               "backlog.approve", "control.allow_app", "control.block_app")
 
 PATH_KEYS = ("path", "src", "dst", "folder", "root", "file", "cwd", "filename",
              "file_path", "directory", "dir", "working_dir", "working_directory",

@@ -49,8 +49,17 @@ _DOWN = {1: 0x2, 2: 0x20, 3: 0x8}
 _UP = {1: 0x4, 2: 0x40, 3: 0x10}
 
 
+def _guard(x, y, what: str) -> None:
+    """Per-app permissions (winapp/apppolicy.py) for the window at (x, y); no point = under the mouse cursor."""
+    from ..winapp import desktop_win
+    if x is None:
+        x, y = _win_pos()
+    desktop_win.guard_input(desktop_win.window_at(x, y), what)
+
+
 def _win_click(x: int, y: int, button: int, double: bool) -> None:
     import time
+    _guard(x, y, "click")
     u = _u32()
     u.SetCursorPos(x, y)
     for _ in range(2 if double else 1):
@@ -62,6 +71,8 @@ def _win_click(x: int, y: int, button: int, double: bool) -> None:
 
 def _win_drag(x1: int, y1: int, x2: int, y2: int) -> None:
     import time
+    _guard(x1, y1, "drag from")
+    _guard(x2, y2, "drag onto")
     u = _u32()
     u.SetCursorPos(x1, y1)
     u.mouse_event(0x2, 0, 0, 0, 0)
@@ -73,6 +84,7 @@ def _win_drag(x1: int, y1: int, x2: int, y2: int) -> None:
 
 
 def _win_scroll(direction: str, amount: int) -> None:
+    _guard(None, None, "scroll")
     _u32().mouse_event(0x800, 0, 0, (120 if direction == "up" else -120) * amount & 0xFFFFFFFF, 0)
 
 

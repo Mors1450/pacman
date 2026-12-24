@@ -401,6 +401,14 @@ def _intent(text: str) -> dict | None:
         (r"^(?:make|build|create|give me|plan|help me (?:make|build|plan))(?: me)? (?:a |my )?study (?:plan|schedule)(?: for (?:this|the) week)?$|"
          r"^when should i (?:study|do my homework)\??$|^help me plan (?:my )?(?:studying|homework)$",
          lambda m: _tool("study.plan", {})),
+        # per-app input permissions (winapp/apppolicy.py)
+        (r"^(?:which|what) apps (?:can|may) (?:you|pakman) (?:control|type (?:in|into)|click(?: in)?)\??$|^(?:show|list) (?:the )?(?:app permissions|blocked apps)$",
+         lambda m: _tool("control.apps", {})),
+        (r"^(?:don'?t|do not|never) (?:let (?:pakman|yourself) )?(?:control|type (?:in|into)|click (?:in|on)|touch) ([\w .+-]+?)(?: again| any more| anymore)?$|"
+         r"^block (?:pakman|yourself) from (?:controlling |using )?([\w .+-]+?)$",
+         lambda m: _tool("control.block_app", {"app": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:allow|let) (?:pakman|yourself) (?:to )?(?:control|use|type (?:in|into)|click (?:in|on)) ([\w .+-]+?)(?: again)?$|^unblock ([\w .+-]+?) for pakman$",
+         lambda m: _tool("control.allow_app", {"app": (m.group(1) or m.group(2)).strip()})),
         # PATH / environment diagnostics (winapp/envdiag.py)
         (r"^(?:check|diagnose|fix|look at)(?: me)? (?:my |the )?(?:path|path variable|environment variables?|env vars?)(?: for problems)?$|"
          r"^(?:is|what(?:'s| is) wrong with) my path(?: (?:ok|okay|broken))?\??$",

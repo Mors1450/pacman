@@ -115,6 +115,8 @@ class PacMan:
         self.guardian = Guardian(self.cfg, self.audit, self.bus, self.permissions, self.tracker)
         from .winapp import desktop_win
         desktop_win.SHOULD_STOP = lambda: self.guardian.estopped     # Emergency Stop also halts key injection mid-way
+        from .winapp import apppolicy
+        desktop_win.INPUT_POLICY = lambda h: apppolicy.decide(desktop_win._proc_name(h), desktop_win.window_pid(h), self.cfg)
         self.broker = ApprovalBroker(self.cfg, self.bus, self.permissions, self.audit, notify=self.notifier)
         self.bus.subscribe(lambda ev: self.broker.revoke_task_trust() if ev.get("kind") == "estop" else None)
         self.registry = ToolRegistry()

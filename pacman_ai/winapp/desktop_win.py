@@ -319,7 +319,9 @@ def _tap(codes: list[int]) -> None:
 
 def press_key(combo: str) -> str:
     _need_windows()
-    _tap(parse_combo(combo))
+    codes = parse_combo(combo)
+    guard_input(foreground(), "press keys")
+    _tap(codes)
     return f"pressed {combo}"
 
 
@@ -345,6 +347,32 @@ def foreground_is_browser() -> tuple[bool, str]:
 
 
 SHOULD_STOP = lambda: False                                   # noqa: E731 - the app points this at Guardian's Emergency Stop
+INPUT_POLICY = lambda hwnd: ""                                # noqa: E731 - the app points this at winapp/apppolicy.py (per-app permissions)
+
+
+def window_pid(hwnd) -> int:
+    pid = ctypes.c_ulong()
+    ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(int(hwnd)), ctypes.byref(pid))
+    return int(pid.value)
+
+
+def window_at(x: int, y: int) -> int:
+    """The top-level window under a screen point (what a click there lands in)."""
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    u.WindowFromPoint.restype = ctypes.c_void_p
+    u.WindowFromPoint.argtypes = [wintypes.POINT]
+    u.GetAncestor.restype = ctypes.c_void_p
+    u.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    h = u.WindowFromPoint(wintypes.POINT(int(x), int(y)))
+    return int(u.GetAncestor(h, 2) or h or 0)                  # GA_ROOT
+
+
+def guard_input(hwnd, what: str) -> None:
+    """Per-app permissions (blueprint 124): refuse input into a window the policy doesn't allow. Raises PermissionError."""
+    why = INPUT_POLICY(int(hwnd or 0)) if hwnd else ""
+    if why:
+        raise PermissionError(f"Pakman won't {what} {why}")
 USER_TOOK_OVER = lambda: ""                                   # noqa: E731 - the app points this at the hands-off guard (winapp/takeover.py)
 
 
@@ -360,6 +388,7 @@ def type_text(text: str, delay_ms: int = 15) -> str:
     _need_windows()
     u = ctypes.windll.user32
     target = foreground()
+    guard_input(target, "type")
     sent = 0
     for unit in utf16_units(text.replace("\r\n", "\n").replace("\n", "\r")):   # Enter is \r for edit controls
         if SHOULD_STOP():
@@ -381,6 +410,7 @@ def type_text(text: str, delay_ms: int = 15) -> str:
 
 def click(x: int, y: int, button: int = 1) -> str:
     _need_windows()
+    guard_input(window_at(x, y), "click")
     u = ctypes.windll.user32
     u.SetCursorPos(int(x), int(y))
     down, up = {1: (0x2, 0x4), 2: (0x20, 0x40), 3: (0x8, 0x10)}.get(int(button), (0x2, 0x4))

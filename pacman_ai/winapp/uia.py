@@ -364,6 +364,8 @@ def act(action: str, sel: dict, hwnd: int | None = None, *, observed: dict | Non
             raise ValueError("expect.prop must be name, value, toggle or enabled")
         expect = dict(expect)
     seen = {"rid": observed.get("rid") or "", "rect": observed.get("rect")} if observed else None
+    from . import desktop_win as _dw
+    _dw.guard_input(int(hwnd or 0) or _dw.foreground(), "use controls in")     # per-app permissions (winapp/apppolicy.py)
     return _native("act", action, dict(sel), int(hwnd or 0), seen, str(value or "")[:4000], expect, max(0.0, min(float(wait), 15.0)), float(seconds))
 
 
