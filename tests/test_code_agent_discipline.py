@@ -1,0 +1,94 @@
+"""Coding-agent discipline (blueprint 202, 206, 210, 211, 214): project notes are read first, an existing project's tests run
+BEFORE any change (the model sees real failures; all-green means nothing to fix), unchanged files aren't rewritten, the tests are
+not re-run when the model changed nothing, failing tests are re-run first then the whole suite, and the end compares before/after.
+Model replies are SCRIPTED (labelled fakes); the tests and the sandbox runs are real."""
+import json
+from pathlib import Path
+
+from base import PMCase
+from pacman_ai.dev import codeagent
+from pacman_ai.dev.codeagent import failing_tests, snapshot
+
+TEST = ("import sys, unittest\nsys.path.insert(0, '.')\nfrom calc import add, sub\nclass T(unittest.TestCase):\n"
+        "    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n    def test_sub(self):\n        self.assertEqual(sub(5, 3), 2)\n")
+GOOD = "def add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n"
+BAD_SUB = "def add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a + b\n"
+BAD_ADD = "def add(a, b):\n    return a * b\n\ndef sub(a, b):\n    return a - b\n"
+
+
+class Discipline(PMCase):
+    def project(self, calc):
+        root = Path(self.home) / "Documents" / "PakmanProjects" / "calcproj"
+        (root / "tests").mkdir(parents=True)
+        (root / "calc.py").write_text(calc, encoding="utf-8")
+        (root / "tests" / "test_calc.py").write_text(TEST, encoding="utf-8")
+        return root
+
+    def test_notes_come_first_even_when_the_folder_is_big(self):
+        root = Path(self.home) / "big"
+        root.mkdir()
+        for i in range(40):
+            (root / f"a{i:02}.py").write_text("x = 1\n" * 100, encoding="utf-8")
+        (root / "README.md").write_text("Use tabs. Run tests with pytest.", encoding="utf-8")
+        snap = snapshot(root, limit=3000)
+        self.assertTrue(snap.startswith("--- README.md ---\nUse tabs."))
+        self.assertEqual(snap.count("README.md"), 1)
+
+    def test_a_green_project_is_left_alone_without_asking_the_model(self):
+        app = self.make_app()
+        root = self.project(GOOD)
+        b = self.script(app, [])
+        out = app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertIn("already pass - nothing to fix", out)
+        self.assertEqual(b.seen, [])
+        self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), GOOD)
+
+    def test_the_model_sees_the_real_failure_first_and_the_end_compares(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        b = self.script(app, [{"files": {"calc.py": GOOD, "tests/test_calc.py": TEST}, "notes": "fixed sub"}])
+        out = app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertIn("TEST RESULT BEFORE ANY CHANGE", b.seen[0])
+        self.assertIn("test_sub", b.seen[0])                           # the real failing test, not a guess
+        self.assertIn("Built it in 1 round(s)", out)
+        self.assertIn("Before the change the tests failed", out)
+        self.assertNotIn("test_calc.py", out.split("round 1: wrote ")[1].split("->")[0])    # the unchanged test file wasn't rewritten
+        self.assertFalse(app.backups.file_versions(root / "tests" / "test_calc.py"))
+
+    def test_no_change_means_no_rerun_and_an_honest_stop(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        reply = {"files": {"calc.py": BAD_ADD}, "notes": "try"}
+        self.script(app, [reply, reply, reply])
+        runs = []
+        real = app.code_agent._run
+        app.code_agent._run = lambda *a: runs.append(a[1]) or real(*a)
+        out = app.code_agent.run("fix it", str(root), rounds=4, fix_only=True)
+        self.assertIn("returned no changes, so the tests were not re-run", out)
+        self.assertIn("couldn't get all tests passing in 2 round(s)", out)
+        self.assertEqual(len(runs), 2)                                  # baseline + round 1, nothing for the identical round 2
+        if codeagent.testrunner.detect(root)[0] == "pytest":            # per-test names come from pytest's summary
+            self.assertIn("test_add", out.split("Newly failing:")[1])
+            self.assertIn("Fixed: tests/test_calc.py::T::test_sub", out)
+
+    def test_failed_tests_rerun_first_then_the_whole_suite(self):
+        try:
+            import pytest  # noqa: F401
+        except ImportError:
+            self.skipTest("targeted re-runs need pytest")
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        self.script(app, [{"files": {"calc.py": BAD_ADD + "\n"}}, {"files": {"calc.py": GOOD}}])
+        runs = []
+        real = app.code_agent._run
+        app.code_agent._run = lambda *a: runs.append(list(a[1])) or real(*a)
+        out = app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertIn("Built it in 2 round(s)", out)
+        targeted = [r for r in runs if any("::" in x for x in r)]
+        self.assertEqual(len(targeted), 1)
+        self.assertTrue(targeted[0][-1].endswith("test_calc.py::T::test_add"))
+        self.assertFalse(any("::" in x for x in runs[-1]))               # the pass is only counted after the WHOLE suite ran
+
+    def test_failing_ids_are_read_from_pytest_summary(self):
+        out = "FAILED tests/test_calc.py::T::test_add - AssertionError: 6 != 5\nERROR tests/test_x.py\n1 failed"
+        self.assertEqual(failing_tests(out), {"tests/test_calc.py::T::test_add", "tests/test_x.py"})

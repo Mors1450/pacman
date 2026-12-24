@@ -88,7 +88,7 @@ class FixAndTest(ProjectReview):
     def test_fix_asks_first_and_reaches_the_right_folder(self):
         app = self.make_app()
         calls = []
-        app.code_agent.run = lambda spec, path, *a: calls.append(path) or "tests PASSED"     # recorder
+        app.code_agent.run = lambda spec, path, *a, **k: calls.append(path) or "tests PASSED"     # recorder
         with mock.patch("pathlib.Path.home", return_value=self.uhome):
             t = app.registry.get("project.fix")
             self.assertGreaterEqual(t.risk({"name": "messy app"})[0], 3)                 # changes your code: asks first
