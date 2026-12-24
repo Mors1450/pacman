@@ -925,6 +925,48 @@ async function loadSystem(){
   pr.append(t);
 }
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{ clearInterval(sysTimer); sysTimer=null; if(b.dataset.tab==='health'){ loadSystem(); sysTimer=setInterval(loadSystem,3000) } }));
+// ---- network map (blueprint 413/434): internet -> router -> your devices; names are device-supplied text (textContent only)
+const SVGNS='http://www.w3.org/2000/svg';
+function svgEl(tag,attrs,cls){ const e=document.createElementNS(SVGNS,tag); for(const k in (attrs||{})) e.setAttribute(k,String(attrs[k])); if(cls) e.setAttribute('class',cls); return e }
+function nmLabel(d){ return d.nickname||d.name||(d.self?'This PC':d.router?'Router':d.ip) }
+function nmDetail(d){ const box=$('nm-detail'); clear(box); if(!d) return;
+  box.append(el('h4',null,nmLabel(d)));
+  factRows(box.appendChild(el('div')),[['Address',d.ip],['Hardware (MAC)',d.mac||'–'],['Name it gave',d.name||'none'],['Kind',d.self?'this PC':d.router?'router (your way to the internet)':'device'],
+    ['Private Wi-Fi address',d.random?'yes (usually a phone or tablet)':'no'],['First seen',d.first_seen?new Date(d.first_seen*1000).toLocaleString():'–'],['New since last look',d.new?'yes':'no',!d.new]]);
+  if(d.self) return;
+  const row=el('div','row'); const inp=el('input'); inp.placeholder='Nickname, e.g. Living room TV'; inp.value=d.nickname||''; inp.setAttribute('aria-label','Nickname for '+d.ip);
+  const save=el('button','mini','Save name'); save.onclick=async()=>{ save.disabled=true; try{ const r=await post('/api/app/lanmap',{action:'nick',ip:d.ip,nickname:inp.value}); toast(r.message); if(r.ok){ d.nickname=inp.value.trim(); drawNetMap(NM.last) } }catch(e){ toast(e.message) } save.disabled=false };
+  row.append(inp,save); box.append(row) }
+const NM={last:null,sel:''};
+function drawNetMap(d){ const box=$('nm-map'); clear(box); if(!d) return; NM.last=d;
+  const devs=d.devices||[]; const router=devs.find(x=>x.router); const others=devs.filter(x=>x!==router);
+  const W=640, H=Math.max(300, 230+Math.ceil(others.length/10)*40), cx=W/2, ry=110;
+  const svg=svgEl('svg',{viewBox:'0 0 '+W+' '+H,role:'group','aria-label':'Map of your network: '+devs.length+' device'+(devs.length===1?'':'s')});
+  const edges=svgEl('g'), nodes=svgEl('g'); svg.append(edges,nodes);
+  const node=(x,y,d,cls,icon)=>{ const g=svgEl('g',{transform:'translate('+x+','+y+')',tabindex:0,role:'button','aria-label':(d?nmLabel(d)+', '+d.ip:'The internet')},'nm-node '+cls);
+    g.append(svgEl('circle',{r:cls.includes('router')?22:17})); const ic=svgEl('text',{y:5},'nm-icon'); ic.textContent=icon; g.append(ic);
+    const t=svgEl('text',{y:(cls.includes('router')?38:32)}); t.textContent=(d?nmLabel(d):'Internet').slice(0,22); g.append(t);
+    if(d){ const pick=()=>{ NM.sel=d.ip; nodes.querySelectorAll('.nm-node').forEach(n=>n.classList.remove('sel')); g.classList.add('sel'); nmDetail(d) };
+      g.addEventListener('click',pick); g.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick() } });
+      if(NM.sel===d.ip) g.classList.add('sel') }
+    nodes.append(g); return g };
+  node(cx,34,null,'cloud','☁');
+  const rx=cx; edges.append(svgEl('line',{x1:cx,y1:34,x2:rx,y2:ry},'nm-edge up'));
+  if(router) node(rx,ry,router,'router'+(router.new?' new':''),'⌂');
+  const n=others.length, perRow=Math.min(10,Math.max(1,n)), gap=W/(perRow+1);
+  others.forEach((x,i)=>{ const row=Math.floor(i/perRow), col=i%perRow, inRow=Math.min(perRow,n-row*perRow); const xx=(W-(inRow-1)*gap)/2+col*gap, yy=210+row*70+(col%2?18:0);
+    edges.append(svgEl('line',{x1:rx,y1:ry,x2:xx,y2:yy},'nm-edge'));
+    node(xx,yy,x,(x.self?'self':'')+(x.new?' new':''),x.self?'▣':x.random?'▯':'●') });
+  box.append(svg);
+  const sel=devs.find(x=>x.ip===NM.sel); nmDetail(sel||null) }
+async function loadNetMap(action){ const st=$('nm-status'); const btns=[$('nm-load'),$('nm-sweep')]; btns.forEach(b=>b.disabled=true);
+  st.textContent=action==='sweep'?'Pinging your own network once, then reading the list…':'Reading the device list Windows keeps…';
+  try{ const d=await post('/api/app/lanmap',{action}); drawNetMap(d); const nw=(d.networks||[]).join(', ');
+    const fresh=(d.devices||[]).filter(x=>x.new).length;
+    st.textContent=(d.devices||[]).length+' device'+((d.devices||[]).length===1?'':'s')+(nw?' on '+nw:'')+(fresh?' · '+fresh+' new since last time':'')+(d.swept?' · looked harder':'')+'. Select a device for details.' }
+  catch(e){ st.textContent='Couldn\'t read your network: '+e.message }
+  btns.forEach(b=>b.disabled=false) }
+if($('nm-load')){ $('nm-load').onclick=()=>loadNetMap('map'); $('nm-sweep').onclick=()=>loadNetMap('sweep') }
 
 // ---- Capability Center: read-only inventory; policy edits remain in Security
 let capabilityRows = [];

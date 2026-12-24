@@ -345,3 +345,13 @@ dl.kv dd{margin:0}
 textarea{width:100%;box-sizing:border-box;font:inherit}
 
 #privacy.on{border-color:var(--accent);color:var(--accent);font-weight:700}
+
+/* network map (System page, blueprint 413/434) */
+.netmap{background:#050709;border:1px solid rgba(255,255,255,.08);border-radius:12px;margin:8px 0}.netmap:empty{display:none}
+.netmap svg{width:100%;height:auto;display:block}
+.nm-edge{stroke:rgba(43,212,255,.35);stroke-width:1.5}.nm-edge.up{stroke:rgba(255,79,216,.45);stroke-dasharray:4 4}
+.nm-node{cursor:pointer;outline:none}.nm-node circle{fill:#0b1a22;stroke:#2bd4ff;stroke-width:1.5}
+.nm-node.router circle{stroke:#ff4fd8;stroke-width:2}.nm-node.self circle{fill:#0f3446}.nm-node.new circle{stroke:#ffb020;stroke-width:2.5}
+.nm-node.cloud circle{fill:#14101c;stroke:#8a7aa8}.nm-node text{fill:#cfe3ea;font-size:11px;text-anchor:middle}
+.nm-node text.nm-icon{font-size:14px;fill:#e8f6fb}.nm-node:focus circle,.nm-node:hover circle,.nm-node.sel circle{stroke-width:3.5}
+.nm-detail .row{gap:6px;flex-wrap:wrap}.nm-detail input{min-width:200px}

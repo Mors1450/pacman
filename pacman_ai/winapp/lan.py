@@ -155,7 +155,8 @@ def describe(rows: list[dict], swept: bool) -> str:
     return "\n".join(lines)
 
 
-def scan(app, refresh: bool = False, runner=None, lookup=None) -> str:
+def read(app, refresh: bool = False, runner=None, lookup=None) -> tuple[list[dict], list[dict], bool]:
+    """(devices, this PC's networks, swept). Reads the neighbour table; refresh also pings your own /24 first."""
     from . import winps
     data = winps.run_json(NEIGHBORS_PS, {"sweep": bool(refresh)}, timeout=60, runner=runner) or {}
     data = {"nets": winps.as_list(data.get("nets")), "neighbors": winps.as_list(data.get("neighbors"))}
@@ -165,4 +166,24 @@ def scan(app, refresh: bool = False, runner=None, lookup=None) -> str:
     names = resolve_names([d["ip"] for d in found if not d["self"]], lookup=lookup)
     rows = LanBook(app.db).merge(found, names)
     app.audit.log("lan_scan", devices=len(rows), swept=bool(refresh))
-    return describe(rows, bool(refresh))
+    return rows, data["nets"], bool(refresh)
+
+
+def scan(app, refresh: bool = False, runner=None, lookup=None) -> str:
+    rows, _nets, swept = read(app, refresh, runner, lookup)
+    return describe(rows, swept)
+
+
+def map_data(app, refresh: bool = False, runner=None, lookup=None) -> dict:
+    """Blueprint 413/434: the topology of YOUR network for the map: internet -> router -> devices, this PC marked.
+    Names are untrusted text from the network; the page shows them with textContent only."""
+    rows, nets, swept = read(app, refresh, runner, lookup)
+    gateways = sorted({str(n.get("gateway") or "") for n in nets if n.get("gateway")})
+    out = []
+    for r in rows:
+        out.append({"ip": r["ip"], "mac": r.get("mac", ""), "name": str(r.get("name") or "")[:63],
+                    "nickname": str(r.get("nickname") or "")[:40], "router": bool(r.get("router")), "self": bool(r.get("self")),
+                    "random": bool(r.get("random")), "new": bool(r.get("new")),
+                    "first_seen": float(r.get("first_seen") or 0)})
+    return {"devices": out, "gateways": gateways, "swept": swept,
+            "networks": [f"{n.get('ip')}/{n.get('prefix')}" + (f" on {n.get('alias')}" if n.get("alias") else "") for n in nets]}

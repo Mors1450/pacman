@@ -477,6 +477,9 @@
         <div class="card"><h3>AI engine (Ollama)</h3><div id="sy-ai"></div></div>
         <div class="card"><h3>Pakman</h3><div id="sy-app"></div></div>
       </div>
+      <div class="card" id="netmap-card"><h3>Your network</h3><div class="dim small">Devices on your own home network, from the list Windows already keeps (no traffic is sent). "Look harder" pings each address of your own network once so quiet devices show up. Names come from the devices themselves.</div>
+        <div class="row"><button id="nm-load">Show my network</button><button id="nm-sweep" class="ghost">Look harder</button></div>
+        <div id="nm-status" class="dim small" role="status"></div><div id="nm-map" class="netmap"></div><div id="nm-detail" class="nm-detail"></div></div>
       <div class="card"><h3>Busiest programs</h3><div class="dim small">End asks you first. Windows system processes can't be ended from here.</div><div id="sy-procs"></div><pre id="sy-procs-out" class="toolout"></pre></div>
       <h3>Health check</h3><div class="row"><button id="health-run" class="primary">Check again</button><button id="fix-all" class="primary">Fix everything</button><button id="diag-copy">Copy diagnostics</button><button id="tool-run">Test every ability</button></div>
       <div class="row"><button id="exam-quick" class="primary">Pakman self-test (quick)</button><button id="exam-full">Full exam (AI picks every tool)</button><span id="exam-prog" class="small dim"></span></div><div id="examgrid"></div>

@@ -396,7 +396,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/trust": self.trust_action, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action, "/api/app/privacy": self.privacy_action, "/api/app/voicelog": self.voice_log, "/api/app/termpreview": self.terminal_preview}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/trust": self.trust_action, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action, "/api/app/privacy": self.privacy_action, "/api/app/voicelog": self.voice_log, "/api/app/termpreview": self.terminal_preview, "/api/app/lanmap": self.lan_map}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):
@@ -1611,6 +1611,18 @@ class GuiApi:
     PAGE_TOOLS = {"code.stop", "control.apps", "control.block_app", "control.allow_app", "project.changes", "backlog.add", "backlog.approve", "backlog.drop", "backlog.work", "fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
                   "app.open", "app.focus", "app.windows", "window.arrange", "system.settings", "system.volume", "code.undo", "startup.set", "system.checkup", "system.updates", "system.services", "battery.check", "system.events", "net.diagnose", "bluetooth.diagnose",
                   "system.theme", "system.brightness", "system.wifi", "system.bluetooth", "media.control", "media.now", "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "dev.scan_project", "dev.test", "fs.copy", "fs.move", "fs.mkdir", "fs.delete", "app.open_path", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
+
+    def lan_map(self, b: dict) -> dict:
+        """Blueprint 413/434: the map of your own network (System page). 'map' reads Windows' neighbour table (no traffic);
+        'sweep' also pings your own /24 once; 'nick' names a device."""
+        from . import lan
+        act = str(b.get("action") or "map")
+        if act == "nick":
+            msg = lan.LanBook(self.app.db).nickname(str(b.get("ip") or "")[:60], str(b.get("nickname") or "")[:40])
+            return {"ok": not msg.startswith("I haven't"), "message": msg}
+        if act not in ("map", "sweep"):
+            raise ValueError("unknown network map action")
+        return lan.map_data(self.app, refresh=act == "sweep")
 
     def terminal_preview(self, b: dict) -> dict:
         """Blueprint 596: what running this command would mean BEFORE it runs - Guardian's own risk level and reason."""
