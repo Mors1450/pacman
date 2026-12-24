@@ -464,6 +464,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                           prop=str(expect_prop).strip().lower(), equals=str(expect_equals))
         seen = _obs.observed_element(hwnd, sel)               # what was observed before, to detect a re-created/moved control
         try:
+            from .winapp import desktop_win as _dw
+            pid = _dw.window_pid(hwnd or _dw.foreground())
+            before = _uia.top_windows(pid)
+        except Exception:  # noqa: BLE001 - popup detection is a bonus, never a reason to fail the action
+            pid, before = None, None
+        try:
             res = _uia.act(str(action).strip().lower(), sel, hwnd, observed=seen, value=value, expect=expect)
         except _uia.UiaError as e:
             if e.code == "AMBIGUOUS":
@@ -472,6 +478,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             raise RuntimeError(f"{e.code}: {e}") from None
         _obs.observe(hwnd)                                        # re-observe after the action (blueprint 112): later steps see fresh state
         text = _uia.describe_act(res, action, sel)
+        if before is not None:                                    # blueprint 107: a menu / flyout / dropdown that just opened
+            try:
+                time.sleep(0.3)
+                pops = _uia.opened_popups(before, _uia.top_windows(pid))
+            except Exception:  # noqa: BLE001
+                pops = []
+            if pops:
+                text += "\nIt opened: " + "; ".join(f"a {p_['kind']}" + (f" '{p_['title']}'" if p_["title"] else "") + f" (window {p_['hwnd']})"
+                                                     for p_ in pops[:3]) + " - act inside it with window=<that number> or by its items' names."
         if expect is not None and not (res.get("expect") or {}).get("met"):
             raise RuntimeError(text)                              # the action ran but its result was not seen: never report success
         return text

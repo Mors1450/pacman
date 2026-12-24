@@ -272,6 +272,11 @@ def find_window(title: str = "", windows=None) -> int:
         if not h:
             raise RuntimeError("there is no window in front")
         return h
+    if title.isdigit():                                       # a window number Pakman reported (e.g. a menu that just opened)
+        from ..winapp import desktop_win
+        if not desktop_win.window_exists(int(title)):
+            raise RuntimeError(f"window {title} is gone (it may have closed)")
+        return int(title)
     if windows is None:
         from ..winapp import desktop_win
         windows = desktop_win._windows()

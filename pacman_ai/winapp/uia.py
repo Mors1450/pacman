@@ -425,3 +425,44 @@ def describe_act(res: dict, action: str, sel: dict) -> str:
         a = res.get("after") or {}
         parts.append("after: " + ", ".join(f"{k}={a[k]}" for k in ("name", "value", "toggle", "enabled") if k in a) if a else "after: control no longer found")
     return "; ".join(parts)
+
+
+# ---- blueprint 107: menus, dropdowns and flyouts open as NEW top-level windows
+POPUP_CLASSES = {"#32768": "menu", "Xaml_WindowedPopupClass": "flyout", "Windows.UI.Core.CoreWindow": "flyout",
+                 "DropDown": "dropdown", "ComboLBox": "dropdown list", "Popup": "popup", "tooltips_class32": ""}
+
+
+def top_windows(pid: int | None = None) -> dict[int, tuple[str, str]]:
+    """{hwnd: (class, title)} of visible top-level windows (of one process, when pid is given)."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    out: dict[int, tuple[str, str]] = {}
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def each(h, _lp):
+        if u.IsWindowVisible(h):
+            if pid is not None:
+                p = wintypes.DWORD()
+                u.GetWindowThreadProcessId(h, ctypes.byref(p))
+                if int(p.value) != int(pid):
+                    return True
+            c, t = ctypes.create_unicode_buffer(128), ctypes.create_unicode_buffer(256)
+            u.GetClassNameW(h, c, 128)
+            u.GetWindowTextW(h, t, 256)
+            out[int(h)] = (c.value, t.value)
+        return True
+    u.EnumWindows(proto(each), 0)
+    return out
+
+
+def opened_popups(before: dict, after: dict) -> list[dict]:
+    """Windows that appeared between two top_windows() snapshots and look like a menu / flyout / dropdown. Pure."""
+    found = []
+    for h in after.keys() - before.keys():
+        cls, title = after[h]
+        kind = POPUP_CLASSES.get(cls)
+        if kind == "":
+            continue                                              # a tooltip is not something to act in
+        found.append({"hwnd": h, "class": cls, "title": title, "kind": kind or "window"})
+    return found
