@@ -1284,6 +1284,12 @@ async function loadOps(){
         (s.question.labels||[]).forEach((lab,i)=>{ const b=el('button','mini','Use '+lab); b.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'answer',id:m.id,step:s.idx,choice:String(i+1)})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) }) }
       if(s.status==='uncertain'){
         for(const how of ['done','retry','skip']){ const b=el('button','mini ghost','It '+(how==='done'?'happened':how==='retry'?'didn\'t happen: retry':'skip')); b.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resolve',id:m.id,step:s.idx,how})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) } }
+      if(s.status==='pending'||s.status==='awaiting_approval'){
+        const pick=el('select','mini'); const first=el('option',null,'Reassign to…'); first.value=''; pick.append(first);
+        for(const [id,label] of [['software_engineer','Software Engineer'],['research_agent','Research Agent'],['windows_operator','Windows Operator'],['intelligence_analyst','Intelligence Analyst'],['verification_agent','Verification Agent'],['memory_context','Memory & Context']]){ const o=el('option',null,label); o.value=id; pick.append(o) }
+        const move=el('button','mini ghost','Reassign'); move.onclick=async()=>{ if(!pick.value){ toast('Choose a specialist first.'); return } move.disabled=true; try{ const q=await post('/api/app/opact',{action:'reassign',id:m.id,step:s.idx,agent:pick.value}); toast(q.message) }catch(e){ toast(e.message) } loadOps() };
+        row.append(pick,move)
+      }
       t.append(row) }
     card.append(t);
     if(['queued','running','verifying','awaiting_approval','paused','blocked','drafted'].includes(m.status)){ const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'cancel',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(c) }
