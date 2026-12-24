@@ -389,6 +389,13 @@ def _intent(text: str) -> dict | None:
         (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
          r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
          lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # recommendations from stated preferences (intel/mediarec.py)
+        (r"^(?:recommend|suggest)(?: me)?(?: (?:a|an|some|something|a good|some good))? ?(movie|film|show|series|tv show|song|songs|music|album|artist|book|books|game|games|podcast|podcasts|anime)s?"
+         r"(?: to (?:watch|listen to|read|play))?(?: (?:tonight|today|this weekend))?(?: (?:that(?:'s| is)|for when i'm|for) (.+))?$|"
+         r"^what (?:should|could|can) i (watch|listen to|read|play)(?: next| tonight| now| today| this weekend)?(?: (?:that(?:'s| is)|for when i'm|for) (.+))?\??$",
+         lambda m: _tool("media.recommend", {"kind": {"watch": "watch", "listen to": "music", "read": "book", "play": "game",
+                                                      "tv show": "show"}.get((m.group(1) or m.group(3) or "").lower(), (m.group(1) or m.group(3) or "").lower()),
+                                             "mood": (m.group(2) or m.group(4) or "").strip()})),
         # QR codes (util_qr.py); reading one stays eyes.codes ("scan the qr code")
         (r"^(?:make|create|generate|give me|show)(?: me)? (?:a )?(?:wi-?fi )?qr(?: code)? (?:for|to join) (?:my |the )?wi-?fi(?: network)?(?: (?:called|named) )?\s*['\"]?([^'\"]+?)['\"]?"
          r"(?:,? (?:with )?(?:the )?password(?: is)?:? ?['\"]?(\S+?)['\"]?)?$",

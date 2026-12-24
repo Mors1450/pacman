@@ -855,6 +855,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       _lang_wrap(lambda text, language, level="beginner": app.translator.correct(text, language, level)), 1)
     T("lang.chat", "Practise conversation in a language: I reply simply in it and add the English meaning plus a tip", {"text": "your message", "language": "e.g. french", "level?": "beginner|intermediate|advanced"},
       _lang_wrap(lambda text, language, level="beginner": app.translator.chat(text, language, level)), 1)
+    T("media.recommend", "Recommend films, shows, music, books, games or podcasts using ONLY what the user has told Pakman they "
+      "like or dislike (their preference memories); no history is read", {"kind?": "movie | show | music | book | game | podcast",
+                                                                          "mood?": "e.g. something light"},
+      lambda kind="", mood="", **kw: __import__("pacman_ai.intel.mediarec", fromlist=["recommend"]).recommend(app.router, app.memory, kind, mood), 1)
     from .intel import slides as _slides
     T("slides.draft", "Draft a PowerPoint presentation on a topic: slide titles, bullets and speaker notes sized to the talk length; "
       "saved as a .pptx (checked by reading it back) plus an outline", {"topic": "what it's about", "minutes?": "talk length",

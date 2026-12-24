@@ -98,6 +98,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("do i need to rebuild", {"project.needs_build"}),
     ("make a 5 minute presentation about recycling for my science class", {"slides.draft"}),
     ("make a qr code for https://example.com", {"qr.make"}),
+    ("what should i watch tonight", {"media.recommend"}),
     ("did the windows build pass", {"ci.status"}),
     ("why did the build fail", {"ci.log"}),
     ("rerun the failed jobs", {"ci.rerun"}),
