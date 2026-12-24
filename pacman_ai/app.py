@@ -224,6 +224,8 @@ class PacMan:
         self.code_agent.should_stop = lambda: "Emergency Stop is on" if self.guardian.estopped else ""
         from .dev.backlog import Backlog
         self.backlog = Backlog(self.db)
+        from .intel.journal import Journal
+        self.journal = Journal(self.db)
         self.study = Study(self.router, self.school)
         self.skills = Skills(self.db, self.cfg)
         from .intel.skillpack import SkillPack

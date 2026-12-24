@@ -2034,6 +2034,24 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path: app.money.import_csv(path), read_risk("path"))
     T("money.report", "Spending report for a month with budgets: this, last, or 2026-10", {"month?": "this/last/YYYY-MM"}, lambda month="": app.money.report(month or None), 0)
     T("money.budget", "Set a monthly budget for a category", {"category": "e.g. dining", "amount": "dollars"}, lambda category, amount: app.money.set_budget(category, amount), 1)
+    def _journal_add(text):
+        from .core.orchestrator import user_turn
+        said = user_turn()
+        if not str(text).strip() or str(text).strip().lower() not in said.lower():
+            raise PermissionError("the journal only takes your own words - say 'journal: ...' yourself")
+        return app.journal.add(text)
+
+    def _journal_read(days=7, query=""):
+        from .core.orchestrator import user_turn
+        if not __import__("re").search(r"journal|diary", user_turn().lower()):
+            raise PermissionError("I only read your journal when you ask me to yourself")
+        return app.journal.read(_num(days, 7, int) or 7, str(query or ""))
+    T("journal.add", "Write the user's own words in their private journal (only text they said themselves)", {"text": "the entry"},
+      _journal_add, 1)
+    T("journal.read", "Read the user's private journal (only when they ask for it themselves)", {"days?": "how far back (default 7)",
+      "query?": "words to look for"}, _journal_read, 1)
+    T("journal.prompt", "A reflection question for the journal", {}, lambda: app.journal.prompt(), 0)
+    T("journal.delete", "Delete one journal entry (asks first)", {"id": "entry number"}, lambda id: app.journal.delete(_num(id, 0, int)), 3)
     T("savings.set", "Set a savings goal to track (tracking only - nothing is moved)", {"name": "what it's for", "target": "amount",
       "by?": "target date, e.g. 2027-06-01", "saved?": "already saved"},
       lambda name, target, by="", saved=0: app.money.goal_set(name, target, by, saved), 1)

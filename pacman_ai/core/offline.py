@@ -448,6 +448,14 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("env.which", {"command": m.group(1) or m.group(2) or m.group(3)})),
         (r"^(?:list|show)(?: me)? (?:my |the |all )?environment variables$|^(?:list|show)(?: me)? (?:my |the )?env vars$",
          lambda m: _tool("env.vars", {})),
+        # private journal (intel/journal.py)
+        (r"^(?:journal|dear diary|diary|write in my (?:journal|diary)(?: that)?|add to my (?:journal|diary))[:,]?\s+(.+)$",
+         lambda m: _tool("journal.add", {"text": m.group(1).strip()})),
+        (r"^(?:read|show)(?: me)? my (?:journal|diary)(?: (?:from|for) (?:the )?(?:last|past) (\d+) days?| from (?:this|the last) week)?$",
+         lambda m: _tool("journal.read", {"days": m.group(1)} if m.group(1) else {})),
+        (r"^(?:give me )?(?:a )?(?:journal|reflection|journaling) (?:prompt|question)$|^what should i (?:journal|write) about(?: today)?\??$",
+         lambda m: _tool("journal.prompt", {})),
+        (r"^delete (?:my )?(?:journal|diary) entry #?(\d+)$", lambda m: _tool("journal.delete", {"id": m.group(1)})),
         # savings goals (intel/money.py) - tracking only
         (r"^(?:i want to |help me )?save (?:up )?\$?(\d[\d,.]*) (?:dollars |pounds |euros )?for (?:a |an |my |the )?([\w '-]+?)(?: by (.+))?$",
          lambda m: _tool("savings.set", {"target": m.group(1), "name": m.group(2).strip(), **({"by": m.group(3).strip()} if m.group(3) else {})})),

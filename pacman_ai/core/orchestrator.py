@@ -586,16 +586,17 @@ class Orchestrator:
                 self.history += [{"role": "user", "content": prompt},
                                  {"role": "assistant", "content": truncate(answer, 1500)}]
                 self._trim_history()
+        private = any(str(s.get("tool", "")).startswith("journal.") for s in steps)   # journal words: never remembered or traced
         try:
             task_elapsed = time.time() - t0
-            if self.traces:
+            if self.traces and not private:
                 self.traces.record_run(task.id, source, original, answer, ok, backend, model=model_used,
                                         agent=agent_choice.id, complexity=profile.complexity, domain=profile.domain,
                                         elapsed=task_elapsed, model_calls=calls, steps=steps, rule=rule, path="model")
             strategy = getattr(self.router, "strategy", None)
             if strategy is not None and backend and backend != "offline":
                 strategy.record_task_arm(profile.complexity, backend, ok, task_elapsed)
-            trusted_learning = source in LEARNING_SOURCES
+            trusted_learning = source in LEARNING_SOURCES and not private
             if trusted_learning:
                 self.memory.add_episode(source, prompt, answer, [s["tool"] for s in steps], ok)
                 if self.traces and ok and answer:
@@ -627,7 +628,8 @@ class Orchestrator:
                 self.dialog.observe(original, answer, steps, ok, source)
         except Exception:  # noqa: BLE001
             pass
-        if source in ("user", "voice", "chat", "desktop", "phone") and self.cfg.get("memory.notice", True):
+        journal = any(str((s or {}).get("tool", "")).startswith("journal.") for s in steps or [])
+        if source in ("user", "voice", "chat", "desktop", "phone") and self.cfg.get("memory.notice", True) and not journal:
             try:                                                   # "I live in Toronto" said in passing is remembered (core/notice.py)
                 from . import notice
                 notice.apply(original, self.memory, self.cfg, self.audit)
@@ -727,21 +729,22 @@ class Orchestrator:
             with self._hlock:
                 self.history += [{"role": "user", "content": prompt}, {"role": "assistant", "content": truncate(answer, 1500)}]
                 self._trim_history()
+        private = any(str(s_["tool"]).startswith("journal.") for s_ in steps) or str(tool).startswith("journal.")
         try:
-            if source in LEARNING_SOURCES:
+            if source in LEARNING_SOURCES and not private:     # journal words never become memories or training traces
                 self.memory.add_episode(source, prompt, answer, [s_["tool"] for s_ in steps] or [tool], res.ok)
         except Exception:  # noqa: BLE001
             pass
         total = time.time() - t0
         try:
-            if self.traces:
+            if self.traces and not private:
                 self.traces.record_run(task.id, source, prompt, answer, res.ok, "fast",
                                        agent="fastpath", complexity="simple", domain="fast",
                                        elapsed=total, model_calls=0, steps=steps, rule=rule, path=path)
         except Exception:  # noqa: BLE001 - telemetry must never break a completed user task
             pass
         self.latency.add(path=path, total=round(total, 3), calls=0)
-        if path != "carry" and len(steps) == 1:
+        if path != "carry" and len(steps) == 1 and not private:
             self._remember_phrase(prompt, steps, res.ok, path, total, source)
         self._after(prompt, eff or prompt, answer, steps, res.ok, path, total, source, rule=rule)
         self.bus.publish("answer", task_id=task.id, text=answer, ok=res.ok)
