@@ -87,6 +87,8 @@ CASES: list[tuple[str, set[str]]] = [
     ("who owns 8.8.8.8", {"ip.info"}),
     ("whois example.com", {"domain.info"}),
     ("who runs AS13335", {"asn.info"}),
+    ("check the reputation of C:\\Users\\me\\Downloads\\setup.exe", {"file.reputation"}),
+    ("is 44d88612fea8a8f36de82e1278abb02f malware", {"file.reputation"}),
     ("open my development environment", {"dev.environment"}),
     ("shut down in 30 minutes", {"system.power"}),
     ("cite https://example.com/article in apa", {"cite.make"}),

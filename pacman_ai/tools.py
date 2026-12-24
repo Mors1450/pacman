@@ -1839,6 +1839,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (3, f"lets Pakman control {short(str(a.get('app', '')), 40)}"))
     T("net.proxy", "Proxy settings, read-only: the app proxy (WinINET), Windows services' WinHTTP proxy and command-line proxy "
       "variables, and whether one looks unexpected", {}, lambda: __import__("pacman_ai.winapp.proxydiag", fromlist=["report"]).report(), 0)
+    T("file.reputation", "Is this file known malware or known-good? Looks up ONLY its hash (never the file) in CIRCL's known-good "
+      "database and, if a virustotal_api_key is in the Vault, VirusTotal. Unknown is never reported as safe",
+      {"target": "file path, or an MD5/SHA-1/SHA-256 hash"},
+      lambda target="", **kw: __import__("pacman_ai.security.hashrep", fromlist=["check"]).check(
+          target or kw.get("path", "") or kw.get("hash", ""), app.vault),
+      lambda a: (max(1, read_risk("target")(a)[0]) if not re.fullmatch(r"[0-9a-fA-F]{32,64}", str(a.get("target", "")).strip())
+                 else 1, "sends a file hash to reputation services"), untrusted=True)
     from .intel import netlookup as _nl
     T("net.public_ip", "This PC's public IP address as the internet sees it, with the APPROXIMATE area and network owner "
       "(asks api.ipify.org, ipinfo.io and the RDAP registry)", {}, lambda: _nl.report_ip(""), 1, untrusted=True)

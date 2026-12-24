@@ -441,6 +441,12 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("control.block_app", {"app": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:allow|let) (?:pakman|yourself) (?:to )?(?:control|use|type (?:in|into)|click (?:in|on)) ([\w .+-]+?)(?: again)?$|^unblock ([\w .+-]+?) for pakman$",
          lambda m: _tool("control.allow_app", {"app": (m.group(1) or m.group(2)).strip()})),
+        # hash reputation (security/hashrep.py): before file.check, which answers "is this file safe" locally
+        (r"^(?:is|check if|check whether) ([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}) (?:a )?(?:known )?(?:malware|malicious|bad|safe|clean)$|"
+         r"^(?:check|look ?up|virustotal|vt)(?: the)?(?: reputation of| hash)? ([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$|"
+         r"^(?:check the reputation of|virus ?total|look up the hash of|is) (.+?\.[a-z0-9]{2,5})(?: (?:known )?(?:malware|malicious|on virustotal))?$",
+         lambda m: (lambda t: _tool("file.reputation", {"target": t}) if t else None)(
+             (m.group(1) or m.group(2) or (m.group(3) if re.search(r"(?:reputation|virus ?total|hash of|malware|malicious)", m.group(0), re.I) else "") or "").strip())),
         # public IP, RDAP/WHOIS, ASN (intel/netlookup.py); "what's my ip" stays the local address
         (r"^(?:what(?:'s| is) )?my (?:public|external|internet|outside|wan) ip(?: address)?$|^what ip (?:does|do) (?:the internet|websites) see(?: for me)?$|"
          r"^where does my ip (?:say|show|put) (?:i am|i'm|me)$",
