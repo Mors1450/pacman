@@ -354,6 +354,9 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # "remind me about X when I'm back" is presence (blueprint 484), not a clock time: before the reminder rules
+        (r"^(?:tell me|remind me(?: about| to)? (.+?)) when i(?:'m| am| get)? (?:come )?back(?: (?:to|at) (?:my |the )?(?:pc|computer|desk))?$",
+         lambda m: _tool("watch.when", {"what": "back", **({"target": m.group(1).strip()} if m.group(1) else {})})),
         # "run a virus scan" used to go to the TERMINAL as the command "a virus scan". Pakman's own file scan (not Defender's).
         (r"^(?:run|do|start)(?: a)? (?:virus|malware) scan$|^scan (?:my |the )?(?:pc|computer|laptop|files)(?: for (?:viruses|malware))?$|^(?:virus|malware) scan$",
          lambda m: _tool("security.scan_files", {}, "Scanning your folders for suspicious files (Pakman's own check - Windows Defender runs separately)")),

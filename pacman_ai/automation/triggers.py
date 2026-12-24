@@ -14,7 +14,16 @@ import os
 import time
 
 KINDS = {"cpu_above", "cpu_below", "mem_above", "disk_above", "battery_below", "battery_above", "file_changed", "file_exists",
-         "process_started", "process_stopped", "alert"}
+         "process_started", "process_stopped", "alert", "user_returns"}
+
+
+def idle_seconds() -> float | None:
+    """Seconds since the last keyboard/mouse input (Windows), or None when it can't be read (then nothing fires)."""
+    try:
+        from ..computer.clipboard import idle_seconds as _idle
+        return float(_idle())
+    except Exception:  # noqa: BLE001
+        return None
 IN_PROGRESS = (".crdownload", ".part", ".partial", ".download", ".opdownload")
 
 
@@ -38,6 +47,7 @@ class TriggerEngine:
             action TEXT, payload TEXT, cooldown REAL DEFAULT 300, last_fired REAL DEFAULT 0, enabled INTEGER DEFAULT 1, fired INTEGER DEFAULT 0);""")
         self._state: dict[int, dict] = {}
         self.processes = running_processes                   # injectable (tests)
+        self.idle = idle_seconds                             # injectable (tests)
         bus.subscribe(self._on_event)
 
     def add(self, name: str, kind: str, params: dict, action: str, payload: str, cooldown: float = 300) -> int:
@@ -94,6 +104,16 @@ class TriggerEngine:
                 b = sample["battery"]
                 if b["percent"] >= float(p.get("pct", 100)) and not __import__("pacman_ai.computer.sysinfo", fromlist=["on_battery"]).on_battery(b):
                     self._fire(t, f"battery at {b['percent']}%")
+            elif k == "user_returns":
+                # blueprint 484 (opt-in: the user creates this routine): away for at least away_min minutes, then back at the
+                # keyboard/mouse. Local input timing only - no camera, no microphone.
+                idle = self.idle()
+                if idle is not None:
+                    if idle >= float(p.get("away_min", 10)) * 60:
+                        st["away"] = True
+                    elif st.get("away") and idle < 60:
+                        st["away"] = False
+                        self._fire(t, "you're back at your PC")
             elif k == "file_exists":
                 path = os.path.expanduser(p.get("path", ""))
                 if path and os.path.exists(path):

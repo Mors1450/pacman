@@ -2737,7 +2737,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             tid = app.triggers.add(f"when {os.path.basename(path)} appears", "file_exists", {"path": path, "once": True}, "notify",
                                    "{detail}.", 0)
             return f"I'll tell you when {path} appears. (watch #{tid})"
-        raise ValueError("I can watch for: a download finishing, an app closing, the battery (full / low), the CPU calming down, a file appearing.")
+        if what in ("back", "return", "returns", "user_returns", "i_am_back"):
+            # blueprint 484, opt-in by asking: away for a while, then back at the keyboard/mouse (input timing only, no camera)
+            mins = int(_num(target, 10) or 10)
+            tid = app.triggers.add("when you're back at your PC", "user_returns", {"away_min": mins, "once": True}, "notify",
+                                   (f"Welcome back - you asked me to remind you: {target}" if target and not str(target).strip().isdigit()
+                                    else "Welcome back."), 0)
+            return f"I'll greet you when you come back after at least {mins} minutes away (from keyboard and mouse activity only). (watch #{tid})"
+        raise ValueError("I can watch for: a download finishing, an app closing, the battery (full / low), the CPU calming down, a file appearing, you coming back.")
     T("watch.when", "Tell the user ONCE when something happens: a download finishes, an app closes, battery full/low, CPU back to normal, "
       "a file appears. Notifies only.", {"what": "download | app_closed | battery_full | battery_low | cpu_normal | storage_low | ci_failed | ci_done | file", "target?": "app name, % or file path"},
       _watch_when, 1)
