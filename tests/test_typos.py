@@ -37,3 +37,12 @@ class SpokenMath(PMCase):
         self.assertIsNone(offline.intent("what is love"))
         with self.assertRaises(Exception):
             m.calc("__import__('os') times 2")                                  # still the safe evaluator
+
+
+class SaysHowItReadATypo(PMCase):
+    """Blueprint 25: when the instant path acts on a typo-fixed reading, the answer says which reading it used."""
+    def test_reading_is_shown(self):
+        app = self.make_app()
+        out = app.ask("what tiem is it").answer
+        self.assertTrue(out.startswith('(I read that as "what time is it".)'), out)
+        self.assertNotIn("I read that as", app.ask("what time is it").answer)
