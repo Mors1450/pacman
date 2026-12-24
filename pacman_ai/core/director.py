@@ -170,6 +170,11 @@ TOPICS = (
     (r"\b(?:open|launch|start|run)\b", ("app.open", "service.go")),
     (r"\b(?:play|music|song|spotify|pause|volume)\b", ("media", "service", "audio")),
     (r"\b(?:type|write|click|press|fill)\b", ("app.type", "ui.act", "mouse.click", "app.key")),
+    # measured (qwen2.5:3b, CI run 51666812326): "check whether my firewall is on" got app.windows and verify.sources - no
+    # security tool was in the brief, so the model picked from what it was shown
+    (r"\b(?:firewall|defender|antivirus|virus|malware|uac|security|secure|hacked|ports?|vpn|proxy)\b",
+     ("security", "ports", "net.proxy", "file.reputation")),
+    (r"\b(?:e-?mails?|inbox|unread|mail)\b", ("mail",)),
 )
 CORE = {"windows_operator": ("app.open", "app.windows", "screen.observe"), "research_agent": ("research.run", "browser.search"),
         "software_engineer": ("code.run", "fs.read", "fs.write"), "intelligence_analyst": ("health.report", "disk.usage"),
@@ -332,6 +337,11 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
                             feedback=f"Your previous plan was refused: {problem}. Return a corrected plan as JSON only.",
                             previous=str(getattr(comp, "text", "") or "")[:2000])
                 steps, problem = _validate(comp, registry, request)
+                if steps is None and problem.startswith(UNREQUESTED):
+                    # measured (qwen2.5:3b, CI run 51666812326): "read my unread emails ... don't reply" planned app.open twice,
+                    # even after the correction. Nobody asked for a change, so the changing steps are DROPPED and the rest
+                    # (read-only) is kept - never the other way round.
+                    steps, problem = _validate(comp, registry, request, drop_unrequested=True)
                 if steps is None:
                     problem = f"{problem} (after one correction)"
     except Exception as e:  # noqa: BLE001
@@ -358,7 +368,11 @@ def _ask(router, request, brief, registry, used, feedback: str = "", previous: s
         "Reply with JSON only.", hint="normal", json_mode=True, max_tokens=1200)
 
 
-def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str]:
+UNREQUESTED = "the request doesn't ask to change anything"
+PADDING = ("app.open", "app.focus", "service.go", "browser.open", "browser.go", "window.focus", "window.maximize", "window.restore")
+
+
+def _validate(comp, registry, request: str = "", drop_unrequested: bool = False) -> tuple[list[dict] | None, str]:
     if getattr(comp, "backend", "") == "offline":
         return None, "no model is available to plan this"
     m = re.search(r"\{.*\}", comp.text or "", re.S)
@@ -528,8 +542,17 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
                             "summarise - use research.run (or browser.search) so the result can be read and summarised")
     if not problems and request and not asks_for_change(request):
         changing = [s["tool"] for s in steps if s.get("tool") and _changes(registry, s["tool"], s.get("args"))]
-        if changing:                                           # nobody asked for a change: never ship one (blueprint 189)
-            problems.append(f"the request doesn't ask to change anything, but the plan would use {', '.join(changing[:3])}")
+        if changing and drop_unrequested and all(t.startswith(PADDING) for t in changing):
+            # only navigation padding (opening / focusing an app or page) is dropped; a step that changes something else may be
+            # the model's wrong tool for a real part of the request (system.theme for 'remember dark mode'), so it still refuses
+            keep = [k for k, s in enumerate(steps, 1) if not (s.get("tool") and _changes(registry, s["tool"], s.get("args")))]
+            new_no = {old: new for new, old in enumerate(keep, 1)}
+            steps = [dict(steps[old - 1], depends_on=sorted(new_no[d] for d in steps[old - 1].get("depends_on") or [] if d in new_no))
+                     for old in keep]
+            if not steps:
+                problems.append(f"{UNREQUESTED}, and every step of the plan would ({', '.join(changing[:3])})")
+        elif changing:                                         # nobody asked for a change: never ship one (blueprint 189)
+            problems.append(f"{UNREQUESTED}, but the plan would use {', '.join(changing[:3])}")
     if problems:
         return None, "; ".join(problems[:5])
     return steps, ""
