@@ -569,7 +569,7 @@ class GuiApi:
         a, act = self.app, str(b.get("action") or "")
         rt, st = a.opmissions, a.standing
         step = int(b["step"]) if str(b.get("step") or "").isdigit() else None
-        if act in ("approve", "reject", "cancel", "resume", "resolve", "pause", "answer", "retry"):
+        if act in ("approve", "reject", "cancel", "resume", "resolve", "pause", "answer", "retry", "reassign"):
             mid = int(b.get("id"))
             if act == "answer":
                 msg = rt.answer(mid, step or 0, str(b.get("choice") or ""), by="user (Agents page)")
@@ -586,6 +586,11 @@ class GuiApi:
             elif act == "retry":
                 new_id, msg = rt.retry(mid, step=step, start=True)
                 return {"ok": new_id is not None, "mission_id": new_id, "message": msg}
+            elif act == "reassign":
+                if step is None:
+                    raise ValueError("choose a step to reassign")
+                msg = rt.reassign(mid, step, str(b.get("agent") or ""))
+                return {"ok": "now belongs to the" in msg, "message": msg}
             else:
                 msg = rt.resolve(mid, step or 0, str(b.get("how") or ""))
             return {"ok": True, "message": msg}
