@@ -1051,7 +1051,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:price history|is it a good price|is (?:the |my )?(.+?) a good (?:price|deal))(?:\s+(?:for|of)\s+(.+))?$", lambda m: _tool("shop.history", {"item": m.group(1) or m.group(2) or ""})),
         (r"^open\s+(?:my\s+)?(downloads|documents|desktop|pictures|music|videos|home)(?:\s+folder)?$", lambda m: _tool("app.open_path", {"path": m.group(1)}, f"Opening {m.group(1)}")),
         # "open notepad and write hello" is open + type, not two apps: a part that starts with an action word isn't an app name
-        (rf"^(?:open|launch|start)\s+(?!.*[./])(.+?)\s*(?:,|\band\b)\s*(?!\s*(?:then\s+)?{_ACTION}\b)(.+)$",
+        (rf"^(?:open|launch|start)\s+(?!.*[./])(?!.*(?:,|\band\b|\bthen\b)\s*(?:and\s+|then\s+)*{_ACTION}\b)(.+?)\s*(?:,|\band\b)\s*(.+)$",
          lambda m: _tool("app.open_many", {"names": m.group(1) + ", " + m.group(2)}, "Opening those")),
         (r"^(maximi[sz]e|minimi[sz]e|restore|full ?screen)(?:\s+(?:this|the|it|window|this window|the window))?$", lambda m: _tool("window.arrange", {"action": m.group(1).replace("maximise", "maximize").replace("minimise", "minimize").replace(" ", "")})),
         (r"^snap\s+(?:this\s+|the\s+)?(?:window\s+)?(?:to\s+)?(?:the\s+)?(left|right|top|bottom|center)(?:\s+(?:side|half))?$", lambda m: _tool("window.arrange", {"action": m.group(1)})),

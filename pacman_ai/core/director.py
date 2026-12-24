@@ -100,6 +100,10 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
             if w:
                 # bound to that app's window: Pakman focuses it, checks, and stops if another window comes forward
                 it = {"tool": "app.type", "args": {"text": w.group(1) or w.group(2), "window": steps[-1]["args"].get("name", "")}}
+        if (not it or it.get("tool") == "clipboard.copy_last") and steps and steps[-1]["tool"] == "app.type" \
+                and re.fullmatch(r"(?:and |then )*save (?:it|that|the file|this)\.?", part.strip(), re.I):
+            # "open notepad, write hi, and save it": Ctrl+S in the window that was just typed into
+            it = {"tool": "app.key", "args": {"combo": "ctrl+s", **({"window": steps[-1]["args"]["window"]} if steps[-1]["args"].get("window") else {})}}
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
         it = dict(it, args=dict(it.get("args") or {}))
