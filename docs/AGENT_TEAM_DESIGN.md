@@ -159,7 +159,8 @@ A board lists each active mission's steps with owner, state and what each step i
   - There is no separate process or sandbox per agent, so isolation is enforced by Scope paths and the store, not by the OS.
 - The quality of delegation depends on the model:
   - planning (`propose()`) is a single model call with a fallback;
-  - there is no automatic re-planning after a failed step.
+  - there is no model-driven re-planning after a failed step;
+  - the runtime has one bounded specialist handoff for a pure pre-action tool-scope refusal, and the Agents page explains safe next steps for failures and uncertain outcomes. Neither feature regenerates the mission plan or retries a possibly completed side effect.
 - Real-model end-to-end runs (a local or cloud model doing a full multi-agent mission) have not been benchmarked. The tests use scripted models.
 - Shared files are protected by the read-only attribute plus hash checks. A process running as the user can still change them, but the change is detected and the artifact is refused.
 
