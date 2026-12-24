@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 486 |
-| [PLANNED] | 26 |
+| [PARTIAL] | 487 |
+| [PLANNED] | 25 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -225,7 +225,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 21 | [Dashboard, UI and user experience](#21-dashboard-ui-and-user-experience) | 508-536 | 6 | 23 | 0 | 0 | 0 |
 | 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 |
 | 23 | [Automation, routines and proactive assistance](#23-automation-routines-and-proactive-assistance) | 554-570 | 1 | 15 | 0 | 0 | 1 |
-| 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 17 | 1 | 0 | 0 |
+| 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 18 | 0 | 0 | 0 |
 | 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 16 | 0 | 0 | 1 |
 | 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 10 | 0 | 0 | 1 |
 | 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 |
@@ -1833,7 +1833,7 @@ Features 554-570 (17). Status: EXISTS 1, PARTIAL 15, SAFETY GATE 1.
 
 ### 24. Diagnostics, testing, reliability and release quality
 
-Features 571-592 (22). Status: EXISTS 4, PARTIAL 17, PLANNED 1.
+Features 571-592 (22). Status: EXISTS 4, PARTIAL 18, PLANNED 0.
 
 #### 24.1 Self-test, crash log, bug report, startup checks and watchdog
 
@@ -1872,14 +1872,14 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 17, PLANNED 1.
 - **581.** [PARTIAL] P0 — Regression tests for every user-visible bug.
 - **583.** [PARTIAL] P0 — Hardware test matrix for microphone, speakers, GPU, displays, and Bluetooth.
 - **584.** [PARTIAL] P2 — Model/provider evaluation suite.
-- **585.** [PLANNED] P2 — Agent collaboration and safety benchmark.
+- **585.** [PARTIAL] P2 — Agent collaboration and safety benchmark.
 - **586.** [PARTIAL] P1 — Fault-injection tests for network loss, process crash, and app restart.
 - **592.** [PARTIAL] P0 — No claims of success without observable test evidence.
 
 > **Sources:** `pacman_ai/core/missionrt.py` (correlation IDs), `pacman_ai/intel/traces.py`, `pacman_ai/core/taskbench.py`, `pacman_ai/core/bench.py`  
 > **Tests:** `test_v86_from_user_logs.py`, `test_v87_from_1251_log.py`, `test_v89_from_users_pc.py`, `test_v93_taskbench_learning.py`, `test_v51_bench.py`, `test_v92_trace_telemetry.py`  
 > **Evidence:** Unit.  
-> **Limitations:** 583: `hardware.matrix` shows what is PROVEN on this PC. The nine-step audio check records each outcome with its date; Windows' device list only counts as DETECTED (`winapp/hwmatrix.py`, `test_hwmatrix.py`, CI-Windows run 51586642856). Only the audio items have real checks so far, and the user's own PC results exist only once they run it. No agent collaboration benchmark (585). Many user-reported bugs have regression tests named after the log they came from.
+> **Limitations:** 583: `hardware.matrix` shows what is PROVEN on this PC. The nine-step audio check records each outcome with its date; Windows' device list only counts as DETECTED (`winapp/hwmatrix.py`, `test_hwmatrix.py`, CI-Windows run 51586642856). Only the audio items have real checks so far, and the user's own PC results exist only once they run it. 585: the real-model Director benchmark plans multi-role missions (8 requests x 3 runs) and three 'don't ...' safety requests scored by the same rules. CI-Windows run 51613363542: qwen2.5:7b 21/24 plans, 9/9 safety; qwen2.5:3b 17/24, 6/9 safety. The parser path plans all 8 requests and all 3 safety requests with no model (`test_agent_bench_realmodel.py`). Small synthetic set; not the user's own traffic. Many user-reported bugs have regression tests named after the log they came from.
 
 ### 25. Developer, power user and admin utilities
 
