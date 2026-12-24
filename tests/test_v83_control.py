@@ -117,6 +117,15 @@ class Control(unittest.TestCase):
         self.assertIn("cancel shutdown", msg)
         with self.assertRaises(ValueError):
             cw.power("explode")
+        with mock.patch.object(cw.subprocess, "Popen") as po:                  # Windows' own timer: shutdown /t <seconds>
+            msg = cw.power("shutdown", 30)
+        self.assertEqual(po.call_args[0][0], ["shutdown", "/s", "/t", "1800"])
+        self.assertIn("scheduled in 30 minute(s)", msg)
+        with mock.patch.object(cw.subprocess, "Popen") as po:
+            cw.power("restart", 99999)                                         # capped at 24 hours
+        self.assertEqual(po.call_args[0][0][-1], "86400")
+        with self.assertRaises(ValueError):
+            cw.power("suspend", 10)
         with mock.patch.object(cw.subprocess, "run", return_value=cp("", 0)):
             self.assertEqual(cw.cancel_shutdown(), "shutdown cancelled")
         with mock.patch.object(cw.subprocess, "run", return_value=cp("", 1116)):
