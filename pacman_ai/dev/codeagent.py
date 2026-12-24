@@ -108,6 +108,17 @@ class EditConflict(RuntimeError):
     """A file the job is about to write changed on disk after the model read it (you, an editor, or another agent)."""
 
 
+import threading as _threading
+
+_BUSY_LOCK = _threading.Lock()
+_BUSY: dict[str, str] = {}                         # project folder -> what the job running there is doing (blueprint 226)
+
+
+def busy_projects() -> dict[str, str]:
+    with _BUSY_LOCK:
+        return dict(_BUSY)
+
+
 class CodeAgent:
     def __init__(self, router, sandbox, backups, audit=None, bus=None, changes=None):
         self.router, self.sandbox, self.backups, self.audit, self.bus = router, sandbox, backups, audit, bus
@@ -242,6 +253,18 @@ class CodeAgent:
         except OSError as e:
             raise PermissionError(f"Pakman can't create project folder {root}: {e}. Choose a writable folder under Documents\\PakmanProjects.") from e
         rounds = max(1, min(int(rounds), 8))
+        key = os.path.normcase(str(root.resolve()))
+        with _BUSY_LOCK:                            # one code job per project at a time: two would overwrite each other's files
+            if key in _BUSY:
+                raise RuntimeError(f"another code job is already changing {root.name} ({_BUSY[key][:80]}) - wait for it to finish")
+            _BUSY[key] = spec
+        try:
+            return self._run_locked(root, spec, test_cmd, rounds, lang, timeout, fix_only)
+        finally:
+            with _BUSY_LOCK:
+                _BUSY.pop(key, None)
+
+    def _run_locked(self, root, spec, test_cmd, rounds, lang, timeout, fix_only) -> str:
         system = SYSTEM.format(lang=lang)
         # An existing project's tests run BEFORE any change: the model sees the real failures instead of guessing, and the result
         # is the baseline the end compares against (blueprint 214).
