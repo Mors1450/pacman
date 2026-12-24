@@ -2067,6 +2067,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       "query?": "words to look for"}, _journal_read, 1)
     T("journal.prompt", "A reflection question for the journal", {}, lambda: app.journal.prompt(), 0)
     T("journal.delete", "Delete one journal entry (asks first)", {"id": "entry number"}, lambda id: app.journal.delete(_num(id, 0, int)), 3)
+    T("receipt.read", "Read a receipt picture: shop, date and total by OCR, with how sure it is. Records nothing - the user confirms first",
+      {"path": "the receipt image"}, lambda path: __import__("pacman_ai.intel.receipts", fromlist=["read"]).read(str(path)),
+      read_risk("path"), untrusted=True)
     T("savings.set", "Set a savings goal to track (tracking only - nothing is moved)", {"name": "what it's for", "target": "amount",
       "by?": "target date, e.g. 2027-06-01", "saved?": "already saved"},
       lambda name, target, by="", saved=0: app.money.goal_set(name, target, by, saved), 1)

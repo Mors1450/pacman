@@ -456,6 +456,8 @@ def _intent(text: str) -> dict | None:
         (r"^(?:give me )?(?:a )?(?:journal|reflection|journaling) (?:prompt|question)$|^what should i (?:journal|write) about(?: today)?\??$",
          lambda m: _tool("journal.prompt", {})),
         (r"^delete (?:my )?(?:journal|diary) entry #?(\d+)$", lambda m: _tool("journal.delete", {"id": m.group(1)})),
+        (r"^(?:read|scan|check) (?:this |my |the )?receipt(?: (?:at|in|from))? (\S+\.(?:png|jpe?g|bmp|tiff?|webp))$",
+         lambda m: _tool("receipt.read", {"path": m.group(1)})),
         # savings goals (intel/money.py) - tracking only
         (r"^(?:i want to |help me )?save (?:up )?\$?(\d[\d,.]*) (?:dollars |pounds |euros )?for (?:a |an |my |the )?([\w '-]+?)(?: by (.+))?$",
          lambda m: _tool("savings.set", {"target": m.group(1), "name": m.group(2).strip(), **({"by": m.group(3).strip()} if m.group(3) else {})})),
