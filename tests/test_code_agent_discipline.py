@@ -92,3 +92,32 @@ class Discipline(PMCase):
     def test_failing_ids_are_read_from_pytest_summary(self):
         out = "FAILED tests/test_calc.py::T::test_add - AssertionError: 6 != 5\nERROR tests/test_x.py\n1 failed"
         self.assertEqual(failing_tests(out), {"tests/test_calc.py::T::test_add", "tests/test_x.py"})
+
+
+class OverlappingEdits(PMCase):
+    """Blueprint 227: a file edited on disk while the model was working is never overwritten. The edit is SIMULATED by the
+    scripted model's reply hook (labelled); the files, change set and refusal are real."""
+    def test_an_edit_made_while_the_model_thinks_stops_the_job(self):
+        app = self.make_app()
+        root = Path(self.home) / "Documents" / "PakmanProjects" / "calcproj"
+        (root / "tests").mkdir(parents=True)
+        (root / "calc.py").write_text(BAD_SUB, encoding="utf-8")
+        (root / "tests" / "test_calc.py").write_text(TEST, encoding="utf-8")
+        b = self.script(app, [{"files": {"calc.py": GOOD}}])
+        real = b.complete
+
+        def user_edits_meanwhile(*a, **k):                              # SIMULATED: you save calc.py while the model works
+            (root / "calc.py").write_text("# my own fix in progress\n" + BAD_SUB, encoding="utf-8")
+            return real(*a, **k)
+        b.complete = user_edits_meanwhile
+        out = app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertIn("I stopped before round 1: calc.py changed on disk", out)
+        self.assertIn("didn't overwrite anything", out)
+        self.assertTrue((root / "calc.py").read_text(encoding="utf-8").startswith("# my own fix in progress"))
+
+    def test_files_the_job_wrote_itself_are_not_conflicts(self):
+        app = self.make_app()
+        root = Path(self.home) / "Documents" / "PakmanProjects" / "fresh"
+        self.script(app, [{"files": {"calc.py": BAD_SUB, "tests/test_calc.py": TEST}}, {"files": {"calc.py": GOOD}}])
+        out = app.code_agent.run("write add and sub", str(root))
+        self.assertIn("Built it in 2 round(s)", out)
