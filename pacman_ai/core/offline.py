@@ -389,6 +389,14 @@ def _intent(text: str) -> dict | None:
         (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
          r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
          lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # presentations (intel/slides.py); "presentation mode" scenes stay separate
+        (r"^(?:make|create|draft|write|build|prepare|put together)(?: me)? (?:a |an )?(?:(\d{1,3})[- ]minute )?(?:powerpoint|presentation|slide ?deck|slides|deck|talk)"
+         r"(?: (?:about|on|for)) (.+?)(?: for (?:an? |the |my )?([\w ]+?(?:class|team|meeting|students|managers|investors|customers|audience|kids|parents|board|clients)))?"
+         r"(?:,? (?:about |around )?(\d{1,3}) ?min(?:ute)?s?(?: long)?)?$",
+         lambda m: _tool("slides.draft", {"topic": m.group(2).strip(), "minutes": m.group(1) or m.group(4) or "10",
+                                          "audience": re.sub(r"^(?:an?|the|my) ", "", (m.group(3) or "").strip())})),
+        (r"^(?:turn|make|convert) (?:this|my|the) outline(?: in)?to (?:a )?(?:powerpoint|presentation|slides|deck)(?:[:\n]\s*([\s\S]+))?$",
+         lambda m: _tool("slides.from_outline", {"text": (m.group(1) or "").strip()}) if m.group(1) else None),
         # build the project / installer (dev/buildrun.py)
         (r"^(?:build|compile|package)(?: (?:my|the|this))? (?:app|project|code|program|release)(?: (?!and )(?:called |named )?([\w .'-]+?))?(?: and (?:the |its |an )?(installer))?$|"
          r"^(?:build|make|create)(?: (?:my|the|a|an|its))? (installer|setup(?: file)?)(?: for (?:my |the |this )?([\w .'-]+?)(?: project| app)?)?$|"

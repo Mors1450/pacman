@@ -855,6 +855,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       _lang_wrap(lambda text, language, level="beginner": app.translator.correct(text, language, level)), 1)
     T("lang.chat", "Practise conversation in a language: I reply simply in it and add the English meaning plus a tip", {"text": "your message", "language": "e.g. french", "level?": "beginner|intermediate|advanced"},
       _lang_wrap(lambda text, language, level="beginner": app.translator.chat(text, language, level)), 1)
+    from .intel import slides as _slides
+    T("slides.draft", "Draft a PowerPoint presentation on a topic: slide titles, bullets and speaker notes sized to the talk length; "
+      "saved as a .pptx (checked by reading it back) plus an outline", {"topic": "what it's about", "minutes?": "talk length",
+                                                                        "audience?": "who it's for", "slides?": "how many"},
+      lambda topic="", minutes=10, audience="", slides=0, **kw: _slides.make_draft(app.router, topic, _num(minutes, 10, float) or 10,
+                                                                                  audience, _num(slides, 0, int) or 0), 1)
+    T("slides.from_outline", "Turn your outline into a PowerPoint: '# Title' per slide, '- bullet' lines, 'Notes:' lines for "
+      "speaker notes. No AI involved", {"text?": "the outline", "path?": "or a text/markdown file with it"},
+      lambda text="", path="", **kw: _slides.make_from_outline(text, path), 1)
     T("deck.starter", "Add a starter vocabulary deck (spanish, french, german, japanese)", {"language": "which language"}, lambda language: app.cards.starter(language), 1)
     T("deck.add", "Add flashcards: one 'front = back' per line", {"deck": "deck name", "cards": "lines like 'hola = hello'"},
       lambda deck, cards: f"Added {app.cards.add_many(deck, cards)} card(s) to {deck}.", 1)
