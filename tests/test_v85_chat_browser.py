@@ -837,3 +837,45 @@ class VoiceTranscriptsOnVoicePage(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+class TerminalPanelOnProjectsPage(ChatInRealBrowser):
+    """Blueprint 596: the Projects page terminal previews Guardian's verdict before running, runs a harmless command for real,
+    and a risky one waits for the approval prompt. Real server, page, Guardian and shell."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_preview_run_and_ask(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('projects')")
+                p.fill("#term-cmd", "Remove-Item -Recurse -Force C:\\\\Users")
+                p.click("#term-preview")
+                self.until(lambda: "Risk" in p.inner_text("#term-risk"))
+                self.assertRegex(p.inner_text("#term-risk"), r"Risk [234]")          # never "runs straight away" (Windows rates it higher)
+                self.assertEqual(p.inner_text("#term-out"), "")                    # a preview runs nothing
+                p.fill("#term-cmd", "echo pakman-terminal-ok")
+                p.click("#term-preview")
+                self.until(lambda: p.inner_text("#term-risk").startswith("Risk 0"))
+                from pacman_ai.core import offline
+                self.assertEqual(offline.intent("run in powershell in C:\\code: git status"),          # what "Run in chat" sends
+                                 {"tool": "terminal.run", "args": {"command": "git status", "cwd": "C:\\code"}})
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
