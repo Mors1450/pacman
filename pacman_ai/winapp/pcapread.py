@@ -352,15 +352,36 @@ def _http(p: dict, b: bytes) -> None:
 
 
 # ------------------------------------------------------------------ reading and summarising
-def packets(path, limit: int = MAX_PACKETS):
+DUP_WINDOW = 0.005          # seconds: the same bytes again this soon is a second copy of one packet, not a new one
+
+
+def packets(path, limit: int = MAX_PACKETS, dedupe: bool = True, stats: dict | None = None):
+    """Decoded packets. Windows' pktmon logs one packet at several points in the network stack; identical frames within
+    DUP_WINDOW are dropped (and counted in stats['duplicates']) so they don't look like extra traffic or retransmissions."""
+    import hashlib
     f = Path(path)
     if not f.is_file():
         raise CaptureError(f"no capture file at {f}")
     data = f.read_bytes()
+    recent: dict = {}
+    dups = 0
     for i, (ts, orig, link, frame) in enumerate(_frames(data)):
         if i >= limit:
             break
+        if dedupe:
+            key = hashlib.blake2b(frame, digest_size=12).digest()
+            last = recent.get(key)
+            if last is not None and ts - last <= DUP_WINDOW:
+                dups += 1
+                recent[key] = ts
+                continue
+            recent[key] = ts
+            if len(recent) > 4096:
+                cutoff = ts - DUP_WINDOW
+                recent = {k: v for k, v in recent.items() if v >= cutoff}
         yield decode(ts, orig, link, frame)
+    if stats is not None:
+        stats["duplicates"] = dups
 
 
 def _mark_retransmissions(pkts: list[dict]) -> None:
@@ -376,14 +397,15 @@ def _mark_retransmissions(pkts: list[dict]) -> None:
                 seen[key].add(mark)
 
 
-def load(path, limit: int = MAX_PACKETS) -> list[dict]:
-    pkts = list(packets(path, limit))
+def load(path, limit: int = MAX_PACKETS, stats: dict | None = None) -> list[dict]:
+    pkts = list(packets(path, limit, stats=stats))
     _mark_retransmissions(pkts)
     return pkts
 
 
 def summarize(path, display_filter: str = "", limit: int = MAX_PACKETS) -> dict:
-    pkts = load(path, limit)
+    st: dict = {}
+    pkts = load(path, limit, st)
     total = len(pkts)
     unsupported: list[str] = []
     if display_filter.strip():
@@ -427,6 +449,7 @@ def summarize(path, display_filter: str = "", limit: int = MAX_PACKETS) -> dict:
         "tcp_resets": sum(1 for p in pkts if p.get("tcp.flags.reset")),
         "tcp_retransmissions": sum(1 for p in pkts if p.get("tcp.analysis.retransmission")),
         "malformed": sum(1 for p in pkts if p.get("_malformed")),
+        "duplicates": st.get("duplicates", 0),
     }
 
 
@@ -475,6 +498,8 @@ def describe(s: dict) -> str:
         health.append(f"{s['malformed']} packets I couldn't fully decode")
     if health:
         lines.append("Worth a look: " + "; ".join(health) + ".")
+    if s.get("duplicates"):
+        lines.append(f"Left out {s['duplicates']} duplicate copies (Windows' pktmon logs one packet at several points).")
     lines.append("This comes from packet headers only; encrypted content isn't read.")
     return "\n".join(lines)
 
