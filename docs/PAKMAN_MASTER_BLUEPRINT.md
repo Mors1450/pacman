@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 480 |
-| [PLANNED] | 32 |
+| [PARTIAL] | 483 |
+| [PLANNED] | 29 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -208,7 +208,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 23 | 1 | 0 | 2 |
 | 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 28 | 1 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
-| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 38 | 5 | 0 | 2 |
+| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 39 | 4 | 0 | 2 |
 | 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 16 | 0 | 0 | 1 |
 | 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 |
 | 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 |
@@ -221,13 +221,13 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 20 | 0 | 0 | 1 |
 | 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 11 | 2 | 0 | 2 |
 | 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 8 | 2 | 0 | 1 |
-| 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 12 | 2 | 0 | 2 |
+| 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 13 | 1 | 0 | 2 |
 | 21 | [Dashboard, UI and user experience](#21-dashboard-ui-and-user-experience) | 508-536 | 6 | 23 | 0 | 0 | 0 |
 | 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 |
 | 23 | [Automation, routines and proactive assistance](#23-automation-routines-and-proactive-assistance) | 554-570 | 1 | 15 | 0 | 0 | 1 |
 | 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 17 | 1 | 0 | 0 |
 | 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 15 | 1 | 0 | 1 |
-| 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 9 | 1 | 0 | 1 |
+| 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 10 | 0 | 0 | 1 |
 | 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 |
 
 Features currently audited as **[EXISTS]**: 14, 17, 30, 33, 52, 71, 72, 73, 77, 78, 82, 91, 94, 96, 97, 98, 100, 101, 106, 112, 113, 114, 119, 162, 163, 165, 166, 167, 169, 170, 171, 190, 243, 244, 246, 247, 250, 251, 252, 255, 259, 260, 263, 265, 268, 274, 306, 307, 349, 356, 357, 381, 382, 384, 393, 394, 395, 417, 420, 426, 438, 441, 442, 443, 445, 452, 490, 508, 511, 516, 520, 529, 530, 537, 550, 554, 571, 574, 582, 587.
@@ -859,7 +859,7 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 
 ### 7. Autonomous software development / PakMan coding agent
 
-Features 191-235 (45). Status: PARTIAL 38, PLANNED 5, SAFETY GATE 2.
+Features 191-235 (45). Status: PARTIAL 39, PLANNED 4, SAFETY GATE 2.
 
 #### 7.1 Code agent: write, test and fix in a sandbox
 
@@ -893,14 +893,14 @@ Features 191-235 (45). Status: PARTIAL 38, PLANNED 5, SAFETY GATE 2.
 - **215.** [PARTIAL] P2 — Generate code review summary and risk assessment.
 - **219.** [PARTIAL] P2 — Create commits only in the authorized development branch.
 - **225.** [PARTIAL] P3 — Generate changelog and developer handoff notes.
-- **226.** [PLANNED] P3 — Keep Claude and other coding agents coordinated through a shared task ledger and file ownership.
+- **226.** [PARTIAL] P3 — Keep Claude and other coding agents coordinated through a shared task ledger and file ownership.
 - **227.** [PARTIAL] P2 — Detect overlapping edits and request a merge/rebase plan rather than overwriting.
 - **233.** [PARTIAL] P3 — Code quality scorecards based on tests, maintainability, security, and performance.
 
 > **Sources:** `pacman_ai/automation/background.py`, `pacman_ai/dev/backlog.py`, `pacman_ai/dev/codeagent.py`  
 > **Tests:** `test_backlog.py`, `test_code_agent_discipline.py`  
 > **Evidence:** Unit (scripted model, real sandbox test runs); runs in CI-Windows full-suite.  
-> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven. 205: the model writes a short plan and checkable acceptance criteria before its code, in the same call, and they are reported (`test_code_agent_discipline.PlanFirst`). 219: git commit/merge/rebase/reset/push on main, master, release or production, or a push into one, always asks and names the branch (`dev/gitops.branch_risk`, `test_systems.ProtectedBranches` on a real repo). 233: `project.quality` grades tests, maintainability, security, docs and version control from facts, and counts tests as passing only when they ran (`dev/changereview.scorecard`, `test_change_review.Scorecard`). Emergency Stop ends a running code job before its next round (`test_code_agent_discipline.EmergencyStop`). All on CI-Windows run 51586642856. 215: `project.changes` reviews uncommitted changes with rule-based risk flags (secret-looking text, security/build code, deleted tests, code without tests, size, dependencies); it is not a semantic code review. 225: `project.handoff` writes notes from facts (branch/upstream, commits, uncommitted risk, backlog, tests, TODOs). 227: the code agent stops before overwriting a file that changed on disk after the model read it; it does not yet propose a merge. Tests `test_change_review.py`, `test_code_agent_discipline.OverlappingEdits` (real git repos and files), CI-Windows run 51558286985.
+> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven. 205: the model writes a short plan and checkable acceptance criteria before its code, in the same call, and they are reported (`test_code_agent_discipline.PlanFirst`). 219: git commit/merge/rebase/reset/push on main, master, release or production, or a push into one, always asks and names the branch (`dev/gitops.branch_risk`, `test_systems.ProtectedBranches` on a real repo). 233: `project.quality` grades tests, maintainability, security, docs and version control from facts, and counts tests as passing only when they ran (`dev/changereview.scorecard`, `test_change_review.Scorecard`). Emergency Stop ends a running code job before its next round (`test_code_agent_discipline.EmergencyStop`). 226: only one code job changes a project at a time; a second is refused with what the first is doing (`test_code_agent_discipline.OneJobPerProject`). The Claude/ChatGPT coordination ledger is `docs/PAKMAN_ENGINEERING_HANDOFF.md`, kept by hand. All on CI-Windows run 51586642856. 215: `project.changes` reviews uncommitted changes with rule-based risk flags (secret-looking text, security/build code, deleted tests, code without tests, size, dependencies); it is not a semantic code review. 225: `project.handoff` writes notes from facts (branch/upstream, commits, uncommitted risk, backlog, tests, TODOs). 227: the code agent stops before overwriting a file that changed on disk after the model read it; it does not yet propose a merge. Tests `test_change_review.py`, `test_code_agent_discipline.OverlappingEdits` (real git repos and files), CI-Windows run 51558286985.
 
 #### 7.3 Repository scope, git checks, workspaces and budgets
 
@@ -1634,7 +1634,7 @@ Features 480-491 (12). Status: EXISTS 1, PARTIAL 8, PLANNED 2, SAFETY GATE 1.
 
 ### 20. Finance, shopping and personal administration
 
-Features 492-507 (16). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 2.
+Features 492-507 (16). Status: PARTIAL 13, PLANNED 1, SAFETY GATE 2.
 
 #### 20.1 Money, invoices, leads and shopping
 
@@ -1646,7 +1646,7 @@ Features 492-507 (16). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 2.
 - **497.** [PARTIAL] P3 — Budget categories, monthly limits, and spending summaries.
 - **498.** [PARTIAL] P3 — Subscription list and renewal reminders.
 - **499.** [PLANNED] P3 — Receipt OCR and expense categorization.
-- **500.** [PLANNED] P3 — Savings goal tracker.
+- **500.** [PARTIAL] P3 — Savings goal tracker.
 - **501.** [PARTIAL] P3 — Product comparison by price, quality, warranty, and reviews.
 - **502.** [PARTIAL] P3 — Price alerts at user-defined thresholds.
 - **503.** [PARTIAL] P3 — Shopping list and purchase research.
@@ -1656,7 +1656,7 @@ Features 492-507 (16). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 2.
 > **Sources:** `pacman_ai/intel/money.py`, `pacman_ai/intel/crm.py`, `pacman_ai/intel/shopping.py`, `pacman_ai/intel/advisor.py`, `pacman_ai/intel/prices.py`  
 > **Tests:** `test_v27b.py` (Amounts, Ledger, Shop), `test_v76_stream_crm.py` (Business), `test_v87_prices.py`  
 > **Evidence:** Unit.  
-> **Limitations:** Local ledger only (manual entries and bank CSV import); no bank connections. No receipt OCR (499) or savings goals (500). Subscription renewals use only imported transactions.
+> **Limitations:** Local ledger only (manual entries and bank CSV import); no bank connections. No receipt OCR (499). 500: savings goals track progress and about how much a month is needed by the target date, with natural dates like 'by June'. Tracking only: nothing is moved (`intel/money.py`, `test_savings.py`, CI-Windows run 51593482165). Subscription renewals use only imported transactions.
 
 #### 20.2 Money movement gates
 
@@ -1912,14 +1912,14 @@ Features 593-609 (17). Status: PARTIAL 15, PLANNED 1, SAFETY GATE 1.
 
 ### 26. Personal support and well-being tools
 
-Features 610-620 (11). Status: PARTIAL 9, PLANNED 1, SAFETY GATE 1.
+Features 610-620 (11). Status: PARTIAL 10, PLANNED 0, SAFETY GATE 1.
 
 #### 26.1 Personal support and well-being
 
 - **610.** [PARTIAL] P3 — Private talk-through mode with local-only default.
 - **611.** [PARTIAL] P3 — Mood logging and simple mood reports.
 - **612.** [PARTIAL] P3 — Grounding, breathing, panic-calming, thought-check, and sleep exercises.
-- **613.** [PLANNED] P3 — User-controlled private journal and reflection prompts.
+- **613.** [PARTIAL] P3 — User-controlled private journal and reflection prompts.
 - **614.** [PARTIAL] P3 — Habit tracker and personal goals.
 - **615.** [PARTIAL] P3 — Sleep routine reminders and gentle wind-down mode.
 - **616.** [PARTIAL] P3 — Break reminders based on explicit preferences.
@@ -1931,7 +1931,7 @@ Features 610-620 (11). Status: PARTIAL 9, PLANNED 1, SAFETY GATE 1.
 > **Sources:** `pacman_ai/intel/companion.py`, `pacman_ai/core/mood.py`, `pacman_ai/intel/focus.py`, `pacman_ai/computer/presence.py`, `pacman_ai/core/goals.py`  
 > **Tests:** `test_v31.py` (Crisis, Talk, Mood, Advice), `test_v60_life.py` (Focus), `test_core.py`, `test_v86_morning.py` (GoodNight)  
 > **Evidence:** Unit.  
-> **Limitations:** Talk mode is local-only by default and excluded from recall (620). Mood hints from voice are ON by default (`mood.enabled`, `mood.audio`). No private journal (613). Crisis guidance exists but is not reviewed by a clinician.
+> **Limitations:** Talk mode is local-only by default and excluded from recall (620). Mood hints from voice are ON by default (`mood.enabled`, `mood.audio`). 613: a private journal takes only the user's own words, reads back only on their own request, and asks before deleting. Entries never become memories, noticed facts, learned phrases or training traces; no specialist may touch them (`intel/journal.py`, `test_journal.py`, CI-Windows run 51593482165). The chat transcript itself still holds what was typed. Crisis guidance exists but is not reviewed by a clinician.
 
 ### 27. Future / experimental capabilities
 
