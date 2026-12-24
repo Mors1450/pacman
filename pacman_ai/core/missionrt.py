@@ -109,7 +109,7 @@ class MissionRuntime:
         self.db.run("INSERT INTO op_journal(mission_id,step_id,ts,event,data) VALUES(?,?,?,?,?)",
                     (mid, sid, self.now(), event, redact(json.dumps(data, default=str))[:2000]))
         if self.bus is not None and event in ("step_started", "step_done", "step_failed", "step_retry", "awaiting_approval", "parallel",
-                                              "skipped", "step_uncertain", "agent_verified", "review_routed", "fix_routed", "needs_answer", "answered"):
+                                              "skipped", "step_uncertain", "agent_verified", "review_routed", "fix_routed", "needs_answer", "answered", "step_auto_reassigned"):
             try:                                     # real-time progress for the Agent Control Center and anything else listening
                 self.bus.publish("op_progress", mission=mid, step=sid, event=event)
             except Exception:  # noqa: BLE001
@@ -1348,7 +1348,7 @@ class MissionRuntime:
                     self._set_step(sid, spec=json.dumps(spec.to_dict()))
                     self._journal(mid, sid, "step_auto_reassigned", frm=previous.id, to=sp.id,
                                   reason="tool scope mismatch before any action ran", refused_tools=refused_tools)
-                    prompt += (f"\\n\\nPakman safely handed this task from {previous.label} to {sp.label}: "
+                    prompt += (f"\n\nPakman safely handed this task from {previous.label} to {sp.label}: "
                                "the previous role's tool scope rejected the required tool before any action ran. "
                                "Continue the same task within your own specialist scope.")
                     continue
