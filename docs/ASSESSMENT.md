@@ -43,6 +43,7 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- 2026-12-24 Windows foreground-awareness hardening: declared explicit pointer-sized signatures for `SetWinEventHook` / `UnhookWinEvent`, the Win32 message loop, `GetCurrentThreadId`, and the `PostThreadMessageW` shutdown path. Added a regression test for the hook and shutdown declarations alongside the existing >32-bit HWND/HANDLE tests. This is unit coverage; the live desktop hook still needs real-PC confirmation.
 - 2026-12-23 More of the owner's vision list:
   - "Check my projects and tell me what needs attention" (project.review), "Learn how this project works" (project.explain), "Fix the errors in my code" (project.fix, asks first) and project.test.
   - "Tell me when my download finishes / Chrome closes / my battery is full" (one-shot watches) and "warn me when my storage is low".
