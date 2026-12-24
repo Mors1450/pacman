@@ -1544,6 +1544,14 @@ class MissionRuntime:
             return {"summary": "This step is waiting for your approval.",
                     "next_step": "Review the requested action and approve or reject it.",
                     "safe_to_retry": False}
+        if status == SS.NEEDS_ANSWER:
+            return {"summary": "This step needs you to choose one option before it can go on.",
+                    "next_step": "Pick one of the offered options (a short reply like 'the second one' or the button on the Agents page).",
+                    "safe_to_retry": False}
+        if status == SS.WAITING_SERVICE:
+            return {"summary": "The network or AI service was unreachable before anything happened.",
+                    "next_step": "Nothing to do: Pakman tries again by itself. Resume to try now, or cancel the mission.",
+                    "safe_to_retry": True}
         if status != SS.FAILED:
             return None
         if error_kind == "verification":
