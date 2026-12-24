@@ -1545,6 +1545,17 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       "risk assessment (secrets, security code, deleted tests, no tests, size, dependencies). Read-only",
       {"name?": "project name"}, lambda name="": __import__("pacman_ai.dev.changereview", fromlist=["review"]).review(_one_project(name)["path"]), 0)
 
+    from .dev import ci as _ci
+    T("ci.status", "GitHub Actions for one of YOUR projects: did the latest run pass, which job and step failed, did the Windows "
+      "jobs pass, and is the run for your latest commit. Read-only", {"name?": "project name"},
+      lambda name="", **kw: _ci.status(_one_project(name)["path"], app.vault), 1, untrusted=True)
+    T("ci.log", "The end of the failed job's log from the latest GitHub Actions run of one of YOUR projects (needs a "
+      "github_token in the Vault)", {"name?": "project name"},
+      lambda name="", **kw: _ci.failing_log(_one_project(name)["path"], app.vault), 1, untrusted=True)
+    T("ci.rerun", "Re-run only the failed jobs of the latest failed GitHub Actions run of one of YOUR projects (asks)",
+      {"name?": "project name"}, lambda name="", **kw: _ci.rerun_failed(_one_project(name)["path"], app.vault),
+      lambda a: (3, f"starts a CI re-run on GitHub for {short(str(a.get('name', '') or 'your project'), 40)}"))
+
     T("project.handoff", "Developer handoff notes for one of YOUR projects: branch and upstream, recent commits, uncommitted changes "
       "and their risk, open backlog items, tests and TODOs. Read-only",
       {"name?": "project name"},

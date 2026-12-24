@@ -389,6 +389,16 @@ def _intent(text: str) -> dict | None:
         (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
          r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
          lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # GitHub Actions (dev/ci.py)
+        (r"^(?:how(?:'s| is)|check|what(?:'s| is)(?: the)?(?: status of)?|did) (?:the |my )?(?:ci|build|github actions|actions|pipeline|workflow)(?: run)?(?: for (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?(?: (?:pass|passing|go|doing|status|green))?\??$|"
+         r"^(?:did|has) (?:my |the )?(?:(?:windows )?(?:ci|build)|(?:windows )?tests? on github|windows tests?) (?:pass|passed|finish|finished|fail|failed)(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?\??$|"
+         r"^is (?:my |the )?(?:ci|build) (?:green|red|passing|failing|done)\??$",
+         lambda m: _tool("ci.status", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:why did|why is) (?:the |my )?(?:ci|build|workflow)(?: run)? (?:fail|failing|red)(?:ed)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?\??$|"
+         r"^(?:show|get)(?: me)? (?:the )?(?:ci|build) (?:log|error|failure)s?(?: (?:for|of) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$",
+         lambda m: _tool("ci.log", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:re-?run|retry|restart) (?:the )?(?:failed |failing )?(?:ci|build|jobs|workflow|checks)(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$",
+         lambda m: _tool("ci.rerun", {"name": (m.group(1) or "").strip()})),
         (r"^(?:review|check|look over) (?:my |the )?(?:uncommitted |latest |code )?changes(?: (?:in|to|for) (?:my |the |this )?([\w .'-]+?)(?: project| repo| code)?)?$|"
          r"^is (?:it|this|my code) safe to commit\??$|^what did i change(?: in (?:my |the )?([\w .'-]+?)(?: project| repo)?)?\??$",
          lambda m: _tool("project.changes", {"name": (m.group(1) or m.group(2) or "").strip()})),
