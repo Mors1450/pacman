@@ -62,6 +62,39 @@ class Book(PMCase):
         self.assertTrue(any(e.get("kind") == "lan_scan" for e in app.audit.tail(10)))
 
 
+class MapData(PMCase):
+    """Blueprint 413/434: the map's data and the System-page API (MOCK PowerShell, labelled)."""
+    def test_map_data_and_page_api(self):
+        app = self.make_app()
+        out = json.dumps(data(("192.168.1.1", "10-20-30-40-50-60"), ("192.168.1.80", "02-11-22-AA-BB-CC")))
+        fake = lambda *a, **k: types.SimpleNamespace(stdout=out, stderr="", returncode=0)   # MOCK PowerShell
+        if os.name != "nt":
+            from pacman_ai.winapp import winps
+            self.addCleanup(setattr, winps, "argv_for", winps.argv_for)
+            winps.argv_for = lambda s: ["powershell"]
+        d = L.map_data(app, runner=fake, lookup=lambda ip: "")
+        self.assertEqual(d["gateways"], ["192.168.1.1"])
+        self.assertTrue(d["networks"][0].startswith("192.168.1."))
+        by_ip = {x["ip"]: x for x in d["devices"]}
+        self.assertTrue(by_ip["192.168.1.1"]["router"])
+        self.assertTrue(by_ip["192.168.1.80"]["random"])
+        self.assertTrue(any(x["self"] for x in d["devices"]))
+        self.assertEqual(set(d["devices"][0]), {"ip", "mac", "name", "nickname", "router", "self", "random", "new", "first_seen"})
+        from unittest import mock
+        from pacman_ai.winapp.gui import GuiApi
+        api = GuiApi.__new__(GuiApi)
+        api.app = app
+        with mock.patch.object(L, "map_data", return_value={"devices": [], "gateways": [], "swept": True, "networks": []}) as m:
+            self.assertTrue(api.lan_map({"action": "sweep"})["swept"])
+            m.assert_called_once_with(app, refresh=True)
+        r = api.lan_map({"action": "nick", "ip": "192.168.1.80", "nickname": "Tablet"})
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(app.db.one("SELECT nickname FROM lan_devices WHERE ip=?", ("192.168.1.80",))["nickname"], "Tablet")
+        self.assertFalse(api.lan_map({"action": "nick", "ip": "10.9.9.9", "nickname": "x"})["ok"])
+        with self.assertRaises(ValueError):
+            api.lan_map({"action": "delete"})
+
+
 @unittest.skipUnless(os.name == "nt", "reads this Windows PC's real network neighbour table")
 class RealWindows(PMCase):
     def test_reads_the_neighbour_table(self):

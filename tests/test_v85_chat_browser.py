@@ -1,6 +1,7 @@
 """ACCEPTANCE: chat in a REAL browser against the REAL local server (no stubbed endpoints).
 Type -> Enter -> answer from a real tool -> follow-up -> reload -> restart the server -> history is back.
 Skipped (and reported as skipped) where Playwright/Chromium is not installed."""
+import os
 import types
 import unittest
 
@@ -875,6 +876,74 @@ class TerminalPanelOnProjectsPage(ChatInRealBrowser):
                 from pacman_ai.core import offline
                 self.assertEqual(offline.intent("run in powershell in C:\\code: git status"),          # what "Run in chat" sends
                                  {"tool": "terminal.run", "args": {"command": "git status", "cwd": "C:\\code"}})
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class NetworkMapOnSystemPage(ChatInRealBrowser):
+    """Blueprint 413/434: the System page draws your own network (internet -> router -> devices) from the real neighbour
+    table, device names stay text (no HTML runs), and a nickname saved from the map is stored. Real server and page."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_map_real_then_recorded(self):
+        from unittest import mock
+        from pacman_ai.winapp import lan
+        app = self.make_app()
+        app.voice = None
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.on("dialog", lambda d: (errs.append("dialog: " + d.message), d.dismiss()))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('health')")
+                if os.name == "nt":                             # the real neighbour table of this Windows machine
+                    p.click("#nm-load")
+                    self.until(lambda: "device" in p.inner_text("#nm-status") or "Couldn't" in p.inner_text("#nm-status"), 90)
+                    print("\nREAL NETWORK MAP: " + p.inner_text("#nm-status"))
+                    self.assertNotIn("Couldn't", p.inner_text("#nm-status"))
+                    self.assertGreaterEqual(p.locator("#nm-map .nm-node").count(), 1)
+                rows = [{"ip": "192.168.1.1", "mac": "aa:bb:cc:00:00:01", "router": True, "random": False, "self": False,
+                         "name": "router.lan", "nickname": "", "new": False, "first_seen": 1.7e9},
+                        {"ip": "192.168.1.20", "mac": "aa:bb:cc:00:00:20", "router": False, "random": False, "self": True,
+                         "name": "", "nickname": "", "new": False, "first_seen": 1.7e9},
+                        {"ip": "192.168.1.33", "mac": "da:bb:cc:00:00:33", "router": False, "random": True, "self": False,
+                         "name": "<img src=x onerror=alert(1)>", "nickname": "", "new": True, "first_seen": 1.7e9}]
+                app.db.script("CREATE TABLE IF NOT EXISTS lan_devices(mac TEXT PRIMARY KEY, ip TEXT, name TEXT, nickname TEXT, "
+                              "first_seen REAL, last_seen REAL)")
+                app.db.run("INSERT OR REPLACE INTO lan_devices(mac,ip,name,nickname,first_seen,last_seen) VALUES(?,?,?,?,?,?)",
+                           ("da:bb:cc:00:00:33", "192.168.1.33", "<img src=x onerror=alert(1)>", "", 1.7e9, 1.7e9))
+                nets = [{"ip": "192.168.1.20", "prefix": 24, "gateway": "192.168.1.1", "alias": "Wi-Fi"}]
+                with mock.patch.object(lan, "read", return_value=(rows, nets, False)):
+                    p.click("#nm-load")
+                    self.until(lambda: "3 devices on 192.168.1.20/24 on Wi-Fi" in p.inner_text("#nm-status"))
+                    self.assertIn("1 new since last time", p.inner_text("#nm-status"))
+                    self.assertEqual(p.locator("#nm-map .nm-node").count(), 4)            # internet + router + 2 devices
+                    self.assertEqual(p.locator("#nm-map .nm-node.router").count(), 1)
+                    self.assertEqual(p.locator("#nm-map .nm-node.self").count(), 1)
+                    self.assertEqual(p.locator("#nm-map .nm-node.new").count(), 1)
+                    self.assertEqual(p.locator("#nm-map img").count(), 0)                 # the device's 'name' stayed text
+                    node = p.locator("#nm-map .nm-node.new")
+                    node.focus()
+                    p.keyboard.press("Enter")                                             # keyboard works, not only the mouse
+                    self.until(lambda: "192.168.1.33" in p.inner_text("#nm-detail"))
+                    self.assertIn("usually a phone or tablet", p.inner_text("#nm-detail"))
+                    p.fill("#nm-detail input", "Sam's phone")
+                    p.click("#nm-detail button")
+                    self.until(lambda: app.db.one("SELECT nickname FROM lan_devices WHERE mac=?", ("da:bb:cc:00:00:33",))["nickname"] == "Sam's phone")
+                    self.until(lambda: "Sam's phone" in p.inner_text("#nm-map"))
                 self.assertEqual(errs, [])
                 b.close()
         finally:
