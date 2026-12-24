@@ -74,6 +74,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("check my path", {"env.check"}),
     ("don't let pakman control discord", {"control.block_app"}),
     ("search my browser history for rust", {"browser.history"}),
+    ("i think i've been hacked", {"security.incident"}),
     ("which python is being used", {"env.which"}),
     ("run a self test", {"selftest.run"}), ("what model are you using", {"ai.status"}),
     ("fix the errors in my code", {"project.fix"}), ("run the tests for my budget project", {"project.test"}),

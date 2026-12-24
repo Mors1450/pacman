@@ -2407,6 +2407,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("security.baseline", "Re-baseline file integrity (accept current state as good)", {}, lambda: f"baselined {app.filescan.integrity_baseline()} files", 2)
     T("security.alerts", "List open security alerts", {"all?": "true to include acknowledged"},
       lambda all=False: "\n".join(f"#{a['id']} [{a['sev']}] {iso(a['ts'])} {a['source']}: {a['message']}" for a in app.security.alerts(not _truthy(all), 30)) or "no alerts", 0)
+    T("security.incident", "'I think my PC has been hacked': run the read-only security checks, save them as a timestamped evidence "
+      "report (hash recorded in the audit log), and give the first steps. Changes nothing",
+      {}, lambda: __import__("pacman_ai.security.incident", fromlist=["run"]).run(
+          app.registry, _paths.user_path("~/Documents/Pakman/Security"), app.audit), 1)
     T("security.ack", "Acknowledge alert(s)", {"id?": "alert id, or omit for all"}, lambda id=None: f"acknowledged {app.security.ack(int(id) if id else None)}", 1)
     T("audit.verify", "Verify the audit trail has not been tampered with", {}, lambda: _audit_verify(app), 0)
     T("audit.tail", "Show recent audit entries", {"n?": "count"},
