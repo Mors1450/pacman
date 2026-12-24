@@ -911,7 +911,7 @@ class NetworkMapOnSystemPage(ChatInRealBrowser):
                 p.evaluate("showTab('health')")
                 if os.name == "nt":                             # the real neighbour table of this Windows machine
                     p.click("#nm-load")
-                    self.until(lambda: "device" in p.inner_text("#nm-status") or "Couldn't" in p.inner_text("#nm-status"), 90)
+                    self.until(lambda: "Select a device" in p.inner_text("#nm-status") or "Couldn't" in p.inner_text("#nm-status"), 90)
                     print("\nREAL NETWORK MAP: " + p.inner_text("#nm-status"))
                     self.assertNotIn("Couldn't", p.inner_text("#nm-status"))
                     self.assertGreaterEqual(p.locator("#nm-map .nm-node").count(), 1)
