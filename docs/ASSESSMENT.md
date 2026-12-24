@@ -305,3 +305,11 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
   - **Bug found by Windows CI:** `ports.stop` could run unasked when nothing was listening at preview time. Fixed: it always asks.
   - **New CI job:** `browser-ui` runs the real-browser page tests on Windows. On its first two runs, 99/101 passed. The failures were a POSIX-only test, a stale approval click, and a page race that a fix now handles.
   - **Evidence, CI-Windows run `51586642856`:** full suite OK (2,557 tests), plus build and desktop acceptance. Real-model Director: qwen2.5:7b 21/24 (88%), qwen2.5:3b 19/24 (79%, up from 58%).
+- **2026-12-24 late batch (blueprint 153/198/350/362/430/484/499/585/596/613/500/226):**
+  - **New tools:** per-app network troubleshooting; terminal preview panel; receipt OCR (it handles Windows OCR's one-line output); stopping code jobs from the dashboard; batch picture conversion; verified .xlsx export; the "when I get back" presence routine; journal; savings goals; one code job per project.
+  - **Real-model safety cases** were added to the benchmark.
+  - **First fully green run with the new browser-ui job: CI-Windows run `51619796292`.**
+    - All six jobs passed: build, desktop acceptance, full suite (2,587 tests), browser-ui (103 real-browser tests on Windows), and both real-model jobs.
+    - qwen2.5:7b: 20/24 plans, 9/9 safety.
+    - qwen2.5:3b: 18/24 plans, 4/9 safety. The 3B model's safety result varies run to run (6/9 the run before).
+    - The parser path plans 8/8 requests and 3/3 safety requests with no model.
