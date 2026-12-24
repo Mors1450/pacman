@@ -368,15 +368,17 @@ def window_at(x: int, y: int) -> int:
     return int(u.GetAncestor(h, 2) or h or 0)                  # GA_ROOT
 
 
+def window_exists(hwnd) -> bool:
+    try:
+        return bool(ctypes.windll.user32.IsWindow(ctypes.c_void_p(int(hwnd))))
+    except AttributeError:
+        return True                               # not Windows (unit tests with a fake identity): decide on what we were given
+
+
 def guard_input(hwnd, what: str) -> None:
     """Per-app permissions (blueprint 124): refuse input into a window the policy doesn't allow. Raises PermissionError."""
-    if not hwnd:
-        return
-    try:
-        if not ctypes.windll.user32.IsWindow(ctypes.c_void_p(int(hwnd))):
-            return                                # a closed window: no input can land; the action itself reports NO_WINDOW
-    except AttributeError:
-        pass                                      # not Windows (unit tests with a fake identity): decide on what we were given
+    if not hwnd or not window_exists(hwnd):
+        return                                    # a closed window: no input can land; the action itself reports NO_WINDOW
     why = INPUT_POLICY(int(hwnd))
     if why:
         raise PermissionError(f"Pakman won't {what} {why}")
