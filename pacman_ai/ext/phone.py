@@ -230,7 +230,11 @@ class PhoneBridge:
         chat = msg.get("chat") or {}
         text = (msg.get("text") or "").strip()
         cid = chat.get("id")
-        if not text or not isinstance(cid, int) or chat.get("type") != "private":
+        voice = msg.get("voice") if isinstance(msg.get("voice"), dict) else None
+        if not (text or voice) or not isinstance(cid, int) or chat.get("type") != "private":
+            return
+        if voice and not text:
+            self._voice_note(cid, voice)
             return
         low = text.lower()
         if low.startswith("/pair"):
@@ -294,6 +298,114 @@ class PhoneBridge:
         self._busy.add(cid)
         self.app.audit.log("phone_ask", device=dev, chars=len(text))
         threading.Thread(target=self._run, args=(cid, text), daemon=True, name="pacman-phone-task").start()
+
+    # ---- voice notes (blueprint 476): off by default; transcribed on this PC; the audio is deleted straight after
+    VOICE_MAX_SECONDS, VOICE_MAX_BYTES = 120, 5 * 1024 * 1024
+
+    def _voice_note(self, cid: int, voice: dict) -> None:
+        if cid not in self.chats():
+            self.app.audit.log("phone_unknown_chat", chat=cid)
+            return
+        dev = f"tg-{cid}"
+        if not self._rate_ok(cid):
+            self.send(cid, "Slow down a little.")
+            return
+        if not self.cfg.get("phone.voice_notes", False):
+            self.send(cid, "Voice notes are off. If you want them, turn on 'Voice notes from my phone' on the Phone page: "
+                           "they're turned into text on your PC and the recording is deleted straight away.")
+            return
+        if self.app.guardian.estopped:
+            self.send(cid, "Emergency stop is on. Resume at the PC.")
+            return
+        try:
+            secs, size = int(voice.get("duration") or 0), int(voice.get("file_size") or 0)
+        except (TypeError, ValueError):
+            secs, size = 0, 0
+        if secs > self.VOICE_MAX_SECONDS or size > self.VOICE_MAX_BYTES:
+            self.send(cid, f"That voice note is too long. Keep it under {self.VOICE_MAX_SECONDS // 60} minutes, or type it.")
+            return
+        if cid in self._busy:
+            self.send(cid, "Still working on your last message.")
+            return
+        self._busy.add(cid)
+        threading.Thread(target=self._voice_run, args=(cid, dev, str(voice.get("file_id") or ""), secs), daemon=True,
+                         name="pacman-phone-voice").start()
+
+    def _download_voice(self, file_id: str) -> str:
+        info = self._call("getFile", {"file_id": file_id}, timeout=20).get("result") or {}
+        fpath = str(info.get("file_path") or "")
+        if not re.fullmatch(r"[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*\.(?:oga|ogg|opus|m4a|mp3|wav)", fpath):
+            raise RuntimeError("telegram gave an unexpected file path")
+        if int(info.get("file_size") or 0) > self.VOICE_MAX_BYTES:
+            raise RuntimeError("voice note too large")
+        import tempfile
+        fd, local = tempfile.mkstemp(suffix="." + fpath.rsplit(".", 1)[1], prefix="pm-voice-")
+        try:
+            req = urllib.request.Request(f"{self.api_base}/file/bot{self.token}/{fpath}")
+            with urllib.request.urlopen(req, timeout=30) as r, os.fdopen(fd, "wb") as out:
+                left = self.VOICE_MAX_BYTES
+                while True:
+                    chunk = r.read(65536)
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+                    if left < 0:
+                        raise RuntimeError("voice note too large")
+                    out.write(chunk)
+        except (urllib.error.URLError, OSError, TimeoutError) as e:
+            self._remove(local)
+            raise RuntimeError(f"telegram download failed: {type(e).__name__}") from None   # never the URL: it holds the token
+        except RuntimeError:
+            self._remove(local)
+            raise
+        return local
+
+    @staticmethod
+    def _remove(path: str) -> None:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+    def _transcribe(self, path: str) -> str:
+        from ..interface.stt import WhisperEars, hear_file
+        ears = getattr(self, "_ears", None) or WhisperEars(self.cfg)
+        self._ears = ears
+        if not ears.available():
+            raise RuntimeError(ears.error or "speech recognition isn't available")
+        return hear_file(ears, path, self.VOICE_MAX_SECONDS)
+
+    def _voice_run(self, cid: int, dev: str, file_id: str, secs: int) -> None:
+        local = ""
+        try:
+            local = self._download_voice(file_id)
+            heard = self._transcribe(local)
+        except Exception as e:  # noqa: BLE001
+            self.send(cid, f"I couldn't turn that voice note into text ({short(str(e), 100)}). Try typing it.")
+            self._busy.discard(cid)
+            return
+        finally:
+            if local:
+                self._remove(local)
+        self.app.audit.log("phone_voice", device=dev, seconds=secs, chars=len(heard))
+        if not heard:
+            self.send(cid, "I couldn't make out any words in that voice note.")
+            self._busy.discard(cid)
+            return
+        self.send(cid, f"Heard: \u201c{heard}\u201d")
+        if re.fullmatch(r"(?:emergency )?stop(?: everything)?[.!]?", heard.strip().lower()):
+            r = self._remote()
+            (r.emergency_stop(dev) if r is not None else self.app.guardian.emergency_stop(f"phone {dev}"))
+            self.send(cid, "Emergency stop engaged. Everything halted. Resume at the PC.")
+            self._busy.discard(cid)
+            return
+        # A voice note is a request, never an approval, a command like /unpair, or a pairing code
+        if self.hub().pending(dev) and re.match(r"^(?:yes|no|approve|allow|deny|ok)\b", heard.strip().lower()):
+            self.send(cid, "Approvals can't be given by voice note: tap Allow or Deny under the question.")
+            self._busy.discard(cid)
+            return
+        self.app.audit.log("phone_ask", device=dev, chars=len(heard), via="voice")
+        self._run(cid, heard.lstrip("/"))
 
     def _revoke(self, dev: str, all_devices: bool) -> None:
         r = self._remote()

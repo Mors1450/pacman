@@ -144,6 +144,25 @@ class WhisperEars:
         return text
 
 
+def hear_file(ears: "WhisperEars", path: str, max_seconds: float = 120.0) -> str:
+    """Text of an audio file (a phone voice note: OGG/Opus, M4A, MP3, WAV), transcribed on this PC. faster-whisper decodes
+    the file itself (PyAV). Same hallucination and no-speech filters as live speech; '' when unsure or unavailable."""
+    if not ears.available():
+        return ""
+    segs, info = ears._load().transcribe(str(path), language="en", beam_size=1, best_of=1, temperature=0.0, vad_filter=True,
+                                         condition_on_previous_text=False, without_timestamps=True)
+    if getattr(info, "duration", 0) and float(info.duration) > max_seconds + 1:
+        return ""
+    segments = list(segs)
+    text = " ".join((x.text or "").strip() for x in segments).strip()
+    if not text or HALLUCINATIONS.match(text):
+        return ""
+    no_speech = [float(x.no_speech_prob) for x in segments if getattr(x, "no_speech_prob", None) is not None]
+    if no_speech and sum(no_speech) / len(no_speech) >= 0.60:
+        return ""
+    return text
+
+
 def pick(vosk_text: str, whisper_text: str) -> str:
     """Whisper's words when it heard something; Vosk's otherwise (and when Whisper only produced punctuation)."""
     w = (whisper_text or "").strip()

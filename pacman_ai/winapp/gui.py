@@ -1668,6 +1668,8 @@ class GuiApi:
         elif act == "settings":
             if "push" in b:
                 a.cfg.set("phone.push_notifications", bool(b.get("push")))
+            if "voice_notes" in b:                      # blueprint 476: off by default; local transcription, audio deleted
+                a.cfg.set("phone.voice_notes", bool(b.get("voice_notes")))
             if "briefing_time" in b:
                 t = str(b.get("briefing_time") or "").strip()
                 if t and not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", t):
@@ -1691,6 +1693,7 @@ class GuiApi:
         elif act != "status":
             raise ValueError("unknown phone action")
         return {"ok": True, "configured": ph.configured(), "paired": len(ph.chats()), "push": bool(a.cfg.get("phone.push_notifications", False)),
+                "voice_notes": bool(a.cfg.get("phone.voice_notes", False)),
                 "briefing_time": a.cfg.get("phone.briefing_time", "") or "", "running": bool(ph._thread)}
 
     def _remote_action(self, act: str, b: dict) -> dict:
