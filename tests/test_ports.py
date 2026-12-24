@@ -90,3 +90,24 @@ class RealWindowsPorts(PMCase):
         finally:
             if child.poll() is None:
                 child.kill()
+
+
+class AppNetwork(PMCase):
+    """Blueprint 430 on the recorded netstat sample plus labelled process names."""
+    def test_one_apps_connections(self):
+        sample = NETSTAT + "  TCP    192.168.1.20:52001     162.159.135.232:443    ESTABLISHED     5120\n" \
+                           "  TCP    192.168.1.20:52002     10.9.9.9:443           SYN_SENT        5120\n"
+        out = ports.app_network("node", sample, NAMES)
+        self.assertIn("node.exe: 2 process(es), 1 open connection(s) to 1 address(es)", out)
+        self.assertIn("162.159.135.232", out)
+        self.assertIn("stuck trying to connect", out)
+        self.assertIn("listening on port(s): 3000, 5173", out)
+        self.assertIn("isn't running", ports.app_network("discord", sample, NAMES))
+        quiet = ports.app_network("pakman", NETSTAT, NAMES)
+        self.assertIn("listening on port(s): 8765", quiet)
+        self.assertIn("no open connections right now", quiet)
+
+    def test_phrases(self):
+        self.assertEqual(offline.intent("why can't discord connect"), {"tool": "net.app", "args": {"name": "discord"}})
+        self.assertEqual(offline.intent("is spotify online"), {"tool": "net.app", "args": {"name": "spotify"}})
+        self.assertNotEqual((offline.intent("why isn't my internet working") or {}).get("tool"), "net.app")
