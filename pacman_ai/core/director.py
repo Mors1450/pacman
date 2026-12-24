@@ -470,6 +470,10 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
                 problems.append(f"step {i}: '{tool_name}' is outside the {sp.label}'s tools")
                 continue
             sp = SP.get(owner)
+        if tool_name.startswith(ANALYST_FIRST) and sp.id != "intelligence_analyst" and SP.get("intelligence_analyst").allows(tool_name):
+            # policy, not a guess: health and diagnostics belong to the read-only Analyst first (ANALYST_FIRST). Measured
+            # (qwen2.5:3b, CI run 51551572620): "check my PC health" planned on the Windows Operator, which can also read it.
+            sp = SP.get("intelligence_analyst")
         params = tool.all_args()
         if len(params) == 1 and len(args) == 1 and next(iter(args)) not in params:
             args = {params[0]: next(iter(args.values()))}      # a one-argument tool: the model's single value under another name
