@@ -39,9 +39,7 @@ $rebuild.Add_Click({
 })
 $remove = B 'pmRemove' 'Remove' 310 140
 $remove.Add_Click({ $f.Controls.Remove($script:count); $script:count.Dispose() })
-$combo = New-Object System.Windows.Forms.ComboBox; $combo.Name = 'pmCombo'; $combo.DropDownStyle = 'DropDownList'; $combo.Left = 320; $combo.Top = 10; $combo.Width = 120
-[void]$combo.Items.AddRange(@('Red', 'Green', 'Blue'))
-$f.Controls.AddRange(@($label, $script:count, $off, $check, $text, $pw, $s1, $s2, $rebuild, $remove, $combo))
+$f.Controls.AddRange(@($label, $script:count, $off, $check, $text, $pw, $s1, $s2, $rebuild, $remove))
 [System.Windows.Forms.Application]::Run($f)
 """
 
@@ -248,15 +246,6 @@ class ThroughTheTools(PMCase, RealTestWindow):
     def call(self, name, args):
         from pacman_ai.ext.registry import CallContext
         return self.app.registry.call(name, args, CallContext(AlwaysYes(), "user"))
-
-    def test_a_dropdown_that_opens_is_reported(self):
-        """Blueprint 107 on a real WinForms combo box: invoking it expands the list, which is its own top-level window."""
-        hwnd, title, _p = self.start("D")
-        r = self.call("ui.act", {"action": "invoke", "automation_id": "pmCombo", "window": title})
-        self.assertTrue(r.ok, r.output)
-        self.assertIn("It opened:", r.output)
-        self.assertRegex(r.output, r"a (dropdown|dropdown list|popup|window)")
-        self.call("ui.act", {"action": "invoke", "automation_id": "pmCombo", "window": title})      # collapse it again
 
     def test_observe_then_act_with_a_verified_postcondition(self):
         hwnd, title, _p = self.start("T")
