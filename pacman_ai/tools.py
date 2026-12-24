@@ -1606,6 +1606,20 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         if not nxt:
             return 1, "nothing approved is ready"
         return max(3, g.path_risk(nxt["project"], write=True)[0]), f"writes code in {short(nxt['project'], 60)} for backlog #{nxt['id']}"
+    def _batch_images(folder, to="jpg", max_side=0):
+        from .computer import batchimages
+        path = str(_paths.user_path(str(folder))) if str(folder).startswith("~") else str(folder)
+        try:
+            from .computer import desk as _desk
+            path = _desk.folder_path(str(folder).strip().lower()) or path
+        except Exception:  # noqa: BLE001 - not a known folder name: use what was given
+            pass
+        pub = (lambda i, n, name: app.bus.publish("batch_progress", done=i, total=n, item=name)) if app.bus else None
+        return batchimages.convert(path, str(to or "jpg"), _num(max_side, 0, int) or 0,
+                                   should_stop=lambda: "Emergency Stop is on" if app.guardian.estopped else "", progress=pub)
+    T("files.convert_images", "Convert or shrink every picture in a folder (copies go to a new 'converted-<format>' subfolder; originals untouched; "
+      "progress shown, Emergency Stop ends it between files)", {"folder": "folder", "to?": "jpg | png | webp | bmp", "max_side?": "longest side in pixels"},
+      _batch_images, lambda a: (max(2, g.path_risk(str(a.get("folder", "")), write=True)[0]), "writes converted copies"))
     T("code.stop", "Stop a running code job (on one project, or all) before its next round", {"project?": "project folder or name"},
       lambda project="": __import__("pacman_ai.dev.codeagent", fromlist=["request_stop"]).request_stop(
           _one_project(project)["path"] if str(project).strip() else ""), 1)

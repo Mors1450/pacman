@@ -493,6 +493,10 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("api.test", {"url": m.group(1) or m.group(3), **({"method": m.group(2).upper()} if m.group(2) else {})})),
         (r"^(?:stop|cancel|halt) (?:the |my |all )?(?:running )?(?:code|coding|build|dev) jobs?$|^stop (?:building|coding)$",
          lambda m: _tool("code.stop", {})),
+        (r"^(?:convert|change) (?:all )?(?:the )?(?:pictures|photos|images) in (?:my )?([\w :\\/.~-]+?) (?:to|into) (jpe?g|png|webp|bmp)s?$",
+         lambda m: _tool("files.convert_images", {"folder": m.group(1).strip(), "to": m.group(2)})),
+        (r"^(?:shrink|resize|make smaller) (?:all )?(?:the )?(?:pictures|photos|images) in (?:my )?([\w :\\/.~-]+?)(?: to (\d{3,4})(?: ?px| pixels)?)?$",
+         lambda m: _tool("files.convert_images", {"folder": m.group(1).strip(), "max_side": m.group(2) or "1600"})),
         # the coding backlog (dev/backlog.py)
         (r"^add (.+?) to (?:the |my )(?:coding |dev )?backlog(?: (?:for|of|in) (?:my |the )?([\w .'-]+?)(?: project)?)?$",
          lambda m: _tool("backlog.add", {"title": m.group(1).strip(), "project": (m.group(2) or "").strip()})),
