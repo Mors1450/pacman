@@ -1154,6 +1154,15 @@ function renderBacklog(list){ const box=$('backlog'); if(!box) return; clear(box
     if(it.status==='proposed' || it.status==='failed'){ const ab=el('button','mini','Approve'); ab.onclick=async()=>{ ab.disabled=true; try{ const x=await post('/api/app/tool',{tool:'backlog.approve',args:{id:String(it.id)}}); toast(x.output) }catch(e){ toast(e.message) } loadProjects() }; r.append(ab) }
     const db=el('button','mini ghost','Drop'); db.onclick=async()=>{ db.disabled=true; try{ const x=await post('/api/app/tool',{tool:'backlog.drop',args:{id:String(it.id)}}); toast(x.output) }catch(e){ toast(e.message) } loadProjects() }; r.append(db);
     row.append(r); box.append(row) } }
+// ---- terminal panel (blueprint 596): preview the risk, then run through the same Guardian as the assistant
+async function termPreview(){ const c=$('term-cmd').value.trim(); if(!c) return null; try{ const r=await post('/api/app/termpreview',{command:c});
+    $('term-risk').textContent='Risk '+r.level+': '+r.meaning+(r.reason?(' ('+r.reason+')'):''); $('term-risk').className='small'+(r.level>=3?' warn':''); return r }catch(e){ $('term-risk').textContent=e.message; return null } }
+if($('term-run')){ $('term-preview').onclick=termPreview;
+  // Running goes through the assistant (pages may not call terminal.run directly): same Guardian, and the output lands in the chat
+  $('term-run').onclick=async()=>{ const r=await termPreview(); if(!r) return; if(r.level>=4){ $('term-out').textContent='Not run: Guardian blocks this command.'; return }
+    const cwd=$('term-cwd').value.trim(); $('term-out').textContent='Sent to the assistant - the output appears in the chat.';
+    goChat('run in powershell'+(cwd?(' in '+cwd):'')+': '+$('term-cmd').value.trim()) };
+  $('term-cmd').addEventListener('keydown',e=>{ if(e.key==='Enter') $('term-run').click() }) }
 if($('bl-work')) $('bl-work').onclick=async()=>{ const b=$('bl-work'); b.disabled=true; await runTool('backlog.work',{},$('bl-out')); b.disabled=false; loadProjects() };
 async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } renderCodeChanges(d.code_changes||[]); renderBacklog(d.backlog||[]); const box=$('projectlist'); clear(box);
   if(!d.projects.length) box.append(el('div','dim','No projects yet. Create one above.'));

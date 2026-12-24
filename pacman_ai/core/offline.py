@@ -469,6 +469,9 @@ def _intent(text: str) -> dict | None:
          r"^is (?!(?:my|the|this|it|everything)\b)([\w .+-]+?) (?:connected|online|connecting)\??$|^(?:check|show) (?!(?:on|my|the|our|this|all)\b)([\w.+-]+?)(?:'s)? (?:network|connections?)$",
          lambda m: (lambda n: None if n.lower() in ("my", "the", "my internet", "the internet", "internet", "my pc", "my computer", "wifi", "my wifi")
                     else _tool("net.app", {"name": n}))((m.group(1) or m.group(2) or m.group(3)).strip())),
+        # the Projects-page terminal hands commands over as "run in powershell [in <folder>]: <command>"
+        (r"^run in powershell(?: in (.+?))?: (.+)$",
+         lambda m: _tool("terminal.run", {"command": m.group(2).strip(), **({"cwd": m.group(1).strip()} if m.group(1) else {})})),
         # local servers and ports (winapp/ports.py)
         (r"^(?:what(?:'s| is)|who(?:'s| is)|which (?:app|program|process) is) (?:running on|using|listening on|on) port (\d{1,5})\??$|^is (?:anything|something) (?:running|listening) on port (\d{1,5})\??$",
          lambda m: _tool("ports.list", {"port": m.group(1) or m.group(2)})),
