@@ -81,3 +81,25 @@ class StrictDirectorPlanValidation(PMCase):
 if __name__ == "__main__":
     import unittest
     unittest.main()
+
+
+class BuildAbsorbsItsTests(PMCase):
+    """Measured (qwen2.5:3b, CI run 51536182516): code.build then dev.test with no folder. code.build already runs its tests."""
+    def validate(self, steps):
+        app = self.make_app()
+        return director._validate(SimpleNamespace(backend="ollama", text=json.dumps({"steps": steps})), app.registry)
+
+    def test_a_folderless_test_step_after_a_build_folds_into_it_and_later_steps_renumber(self):
+        steps, problem = self.validate([
+            {"tool": "code.build", "args": {"spec": "a python script that prints hello"}},
+            {"tool": "dev.test", "args": {}, "depends_on": [1]},
+            {"tool": "system.info", "args": {}, "depends_on": [2]},
+        ])
+        self.assertEqual(problem, "", problem)
+        self.assertEqual([s["tool"] for s in steps], ["code.build", "system.info"])
+        self.assertEqual(steps[1]["depends_on"], [1])
+
+    def test_without_a_build_it_is_still_a_missing_folder(self):
+        steps, problem = self.validate([{"tool": "dev.test", "args": {}}])
+        self.assertIsNone(steps)
+        self.assertIn("missing arguments: path", problem)
