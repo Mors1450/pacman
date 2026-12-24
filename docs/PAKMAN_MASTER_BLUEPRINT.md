@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 453 |
-| [PLANNED] | 59 |
+| [PARTIAL] | 461 |
+| [PLANNED] | 51 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -208,14 +208,14 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 20 | 4 | 0 | 2 |
 | 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 26 | 3 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
-| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 32 | 11 | 0 | 2 |
+| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 35 | 8 | 0 | 2 |
 | 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 16 | 0 | 0 | 1 |
 | 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 |
 | 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 |
 | 11 | [Model providers, routing and performance](#11-model-providers-routing-and-performance) | 303-324 | 2 | 20 | 0 | 0 | 0 |
-| 12 | [Productivity, calendar, email and communication](#12-productivity-calendar-email-and-communication) | 325-346 | 0 | 18 | 2 | 0 | 2 |
+| 12 | [Productivity, calendar, email and communication](#12-productivity-calendar-email-and-communication) | 325-346 | 0 | 20 | 0 | 0 | 2 |
 | 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 14 | 2 | 0 | 0 |
-| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 11 | 3 | 0 | 1 |
+| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 12 | 2 | 0 | 1 |
 | 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 |
 | 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 12 | 12 | 0 | 3 |
 | 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 19 | 1 | 0 | 1 |
@@ -226,7 +226,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 |
 | 23 | [Automation, routines and proactive assistance](#23-automation-routines-and-proactive-assistance) | 554-570 | 1 | 15 | 0 | 0 | 1 |
 | 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 16 | 2 | 0 | 0 |
-| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 11 | 5 | 0 | 1 |
+| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 13 | 3 | 0 | 1 |
 | 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 9 | 1 | 0 | 1 |
 | 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 |
 
@@ -859,7 +859,7 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 
 ### 7. Autonomous software development / PakMan coding agent
 
-Features 191-235 (45). Status: PARTIAL 32, PLANNED 11, SAFETY GATE 2.
+Features 191-235 (45). Status: PARTIAL 35, PLANNED 8, SAFETY GATE 2.
 
 #### 7.1 Code agent: write, test and fix in a sandbox
 
@@ -890,17 +890,17 @@ Features 191-235 (45). Status: PARTIAL 32, PLANNED 11, SAFETY GATE 2.
 - **212.** [PLANNED] P3 — Build application and installer after relevant changes.
 - **213.** [PLANNED] P2 — Test real Windows workflows in Windows CI.
 - **214.** [PARTIAL] P2 — Compare behavior before/after and detect regressions.
-- **215.** [PLANNED] P2 — Generate code review summary and risk assessment.
+- **215.** [PARTIAL] P2 — Generate code review summary and risk assessment.
 - **219.** [PLANNED] P2 — Create commits only in the authorized development branch.
-- **225.** [PLANNED] P3 — Generate changelog and developer handoff notes.
+- **225.** [PARTIAL] P3 — Generate changelog and developer handoff notes.
 - **226.** [PLANNED] P3 — Keep Claude and other coding agents coordinated through a shared task ledger and file ownership.
-- **227.** [PLANNED] P2 — Detect overlapping edits and request a merge/rebase plan rather than overwriting.
+- **227.** [PARTIAL] P2 — Detect overlapping edits and request a merge/rebase plan rather than overwriting.
 - **233.** [PLANNED] P3 — Code quality scorecards based on tests, maintainability, security, and performance.
 
 > **Sources:** `pacman_ai/automation/background.py`, `pacman_ai/dev/backlog.py`, `pacman_ai/dev/codeagent.py`  
 > **Tests:** `test_backlog.py`, `test_code_agent_discipline.py`  
 > **Evidence:** Unit (scripted model, real sandbox test runs); runs in CI-Windows full-suite.  
-> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven.
+> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven. 215: `project.changes` reviews uncommitted changes with rule-based risk flags (secret-looking text, security/build code, deleted tests, code without tests, size, dependencies); it is not a semantic code review. 225: `project.handoff` writes notes from facts (branch/upstream, commits, uncommitted risk, backlog, tests, TODOs). 227: the code agent stops before overwriting a file that changed on disk after the model read it; it does not yet propose a merge. Tests `test_change_review.py`, `test_code_agent_discipline.OverlappingEdits` (real git repos and files), CI-Windows run 51558286985.
 
 #### 7.3 Repository scope, git checks, workspaces and budgets
 
@@ -1201,7 +1201,7 @@ Features 303-324 (22). Status: EXISTS 2, PARTIAL 20.
 
 ### 12. Productivity, calendar, email and communication
 
-Features 325-346 (22). Status: PARTIAL 18, PLANNED 2, SAFETY GATE 2.
+Features 325-346 (22). Status: PARTIAL 20, PLANNED 0, SAFETY GATE 2.
 
 #### 12.1 Reminders, briefings, to-dos and notes
 
@@ -1226,17 +1226,17 @@ Features 325-346 (22). Status: PARTIAL 18, PLANNED 2, SAFETY GATE 2.
 - **332.** [PARTIAL] P3 — Draft replies in the user’s preferred tone.
 - **333.** [PARTIAL] P3 — Send email only after preview and explicit confirmation.
 - **334.** [PARTIAL] P3 — Create, edit, and cancel calendar events with confirmation.
-- **335.** [PLANNED] P3 — Schedule meetings and detect conflicts.
+- **335.** [PARTIAL] P3 — Schedule meetings and detect conflicts.
 
 > **Sources:** `pacman_ai/intel/calendar.py` (.ics), `pacman_ai/computer/mailreader.py` (IMAP read-only), `pacman_ai/intel/mailtriage.py`, `pacman_ai/ext/connectors/google.py`, `pacman_ai/ext/connectors/microsoft.py`, `pacman_ai/ext/connectors/mailsmtp.py`, `pacman_ai/ext/connectors/setup.py`  
 > **Tests:** `test_jarvis_extras.py` (CalendarTests, MailTests), `test_v60_life.py` (Triage), `test_v92_connectors_events.py` (CalendarMailDrive, SmtpTests, OAuthTests)  
 > **Evidence:** Unit (fake HTTP/IMAP/SMTP).  
-> **Limitations:** Real Google/Microsoft accounts are unproven. Sending and calendar writes always ask with recipients/text preview. No meeting scheduling or conflict detection (335).
+> **Limitations:** Real Google/Microsoft accounts are unproven. Sending and calendar writes always ask with recipients/text preview. 335: `calendar.free` detects clashes for a proposed time and suggests the nearest free slot that day (`core/weekplan.py`, `test_weekplan.FreeCheck`); Pakman still cannot create meetings or send invitations through the read-only .ics calendar.
 
 #### 12.3 Projects, meetings, contacts and messaging
 
 - **338.** [PARTIAL] P3 — Project/task boards with owners, dependencies, and statuses.
-- **340.** [PLANNED] P3 — Meeting preparation packs with agenda, people, and relevant notes.
+- **340.** [PARTIAL] P3 — Meeting preparation packs with agenda, people, and relevant notes.
 - **341.** [PARTIAL] P3 — Meeting notes and action-item extraction from user-provided recordings/transcripts.
 - **342.** [PARTIAL] P3 — Contact lookup and user-approved communication.
 - **343.** [PARTIAL] P3 — SMS or messaging integrations only through supported authorized providers.
@@ -1245,7 +1245,7 @@ Features 325-346 (22). Status: PARTIAL 18, PLANNED 2, SAFETY GATE 2.
 > **Sources:** `pacman_ai/intel/crm.py`, `pacman_ai/intel/lectures.py`, `pacman_ai/ext/messaging.py`, `pacman_ai/intel/phone.py`, `pacman_ai/core/goals.py`  
 > **Tests:** `test_v76_stream_crm.py` (Business), `test_v70_lectures.py`, `test_v75_anything.py` (Messaging)  
 > **Evidence:** Unit.  
-> **Limitations:** Meeting notes come from the user's own recordings (offline transcription). Messaging relies on configured providers (Twilio, Telegram, email); real sends are unproven.
+> **Limitations:** Meeting notes come from the user's own recordings (offline transcription). Messaging relies on configured providers (Twilio, Telegram, email); real sends are unproven. 340: `meeting.prep` gives the next (or named) meeting's time, place, organiser/attendees and the invite's agenda, plus related memories and notes. The parser keeps DESCRIPTION/ORGANIZER/ATTENDEE (`test_weekplan.MeetingPrep`, real .ics through the real parser). No people profiles or email threads are gathered yet.
 
 #### 12.4 No impersonation; no unauthorised contact
 
@@ -1315,7 +1315,7 @@ Features 347-365 (19). Status: EXISTS 3, PARTIAL 14, PLANNED 2.
 
 ### 14. School, learning and study support
 
-Features 366-380 (15). Status: PARTIAL 11, PLANNED 3, SAFETY GATE 1.
+Features 366-380 (15). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 1.
 
 #### 14.1 School and study support
 
@@ -1327,7 +1327,7 @@ Features 366-380 (15). Status: PARTIAL 11, PLANNED 3, SAFETY GATE 1.
 - **371.** [PARTIAL] P3 — Step-by-step math and science tutoring.
 - **372.** [PARTIAL] P3 — Generate practice questions, flashcards, and quizzes.
 - **373.** [PARTIAL] P3 — Track mastery and topics that need review.
-- **374.** [PLANNED] P3 — Build study plans around deadlines and available time.
+- **374.** [PARTIAL] P3 — Build study plans around deadlines and available time.
 - **375.** [PARTIAL] P3 — Explain mistakes and provide hints before revealing answers.
 - **376.** [PARTIAL] P3 — Summarize class notes and create revision sheets.
 - **377.** [PLANNED] P3 — Citation and source help for research assignments.
@@ -1338,7 +1338,7 @@ Features 366-380 (15). Status: PARTIAL 11, PLANNED 3, SAFETY GATE 1.
 > **Sources:** `pacman_ai/intel/study.py`, `pacman_ai/intel/school.py`, `pacman_ai/intel/cards.py`, `pacman_ai/intel/lectures.py`, `pacman_ai/intel/focus.py`, `pacman_ai/computer/mathlab.py`, `pacman_ai/computer/webtask.py`  
 > **Tests:** `test_v28.py`, `test_school.py`, `test_v50_cards.py`, `test_v70_lectures.py`, `test_v40_workshop.py`, `test_agent_growth.py` (StudyTests), `test_v89_webtask.py`  
 > **Evidence:** Unit; Browser (school site errand).  
-> **Limitations:** Canvas sync is read-only and unproven against the user's school. Tutoring quality depends on the model. No mastery tracking, study planner, citation helper or slide drafting (373 is PARTIAL through SM-2 review scheduling only). 380 is enforced: no submit buttons are pressed.
+> **Limitations:** Canvas sync is read-only and unproven against the user's school. Tutoring quality depends on the model. No mastery tracking, citation helper or slide drafting (373 is PARTIAL through SM-2 review scheduling only). 374: `study.plan` places study sessions in free time before each homework deadline, around calendar events, and adds reminders only when asked (`core/weekplan.py`, `test_weekplan.StudyPlan`). It doesn't yet weigh effort or difficulty. 380 is enforced: no submit buttons are pressed.
 
 ### 15. System health, Windows settings and device control
 
@@ -1883,7 +1883,7 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 16, PLANNED 2.
 
 ### 25. Developer, power user and admin utilities
 
-Features 593-609 (17). Status: PARTIAL 11, PLANNED 5, SAFETY GATE 1.
+Features 593-609 (17). Status: PARTIAL 13, PLANNED 3, SAFETY GATE 1.
 
 #### 25.1 Developer and power-user utilities
 
@@ -1892,12 +1892,12 @@ Features 593-609 (17). Status: PARTIAL 11, PLANNED 5, SAFETY GATE 1.
 - **595.** [PARTIAL] P2 — Git status and developer workflow tools.
 - **596.** [PLANNED] P3 — Integrated terminal panel with command preview and output.
 - **597.** [PARTIAL] P2 — Explain shell commands before running them.
-- **598.** [PLANNED] P3 — Environment variable and PATH diagnostics without exposing secrets.
+- **598.** [PARTIAL] P3 — Environment variable and PATH diagnostics without exposing secrets.
 - **599.** [PARTIAL] P3 — Python/Node/Git/toolchain detection.
 - **600.** [PARTIAL] P3 — Project setup and dependency installation with approval.
 - **601.** [PARTIAL] P3 — IDE/editor integration and project opening.
 - **602.** [PARTIAL] P3 — Build/run/test workflows for supported languages.
-- **603.** [PLANNED] P3 — Local server start/stop and port visibility.
+- **603.** [PARTIAL] P3 — Local server start/stop and port visibility.
 - **604.** [PARTIAL] P3 — Log tailing and error explanation.
 - **605.** [PLANNED] P4 — Database inspection and migration preview.
 - **606.** [PLANNED] P4 — API testing against user-owned endpoints.
@@ -1908,7 +1908,7 @@ Features 593-609 (17). Status: PARTIAL 11, PLANNED 5, SAFETY GATE 1.
 > **Sources:** `pacman_ai/computer/terminal.py`, `pacman_ai/security/wincmd.py`, `pacman_ai/computer/termwatch.py`, `pacman_ai/dev/gitops.py`, `pacman_ai/dev/scanner.py`, `pacman_ai/dev/sandbox.py`, `pacman_ai/cli.py` (doctor), `pacman_ai/config.py` (atomic saves), `pacman_ai/dev/backup.py`  
 > **Tests:** `test_systems.py` (SandboxAndDev), `test_security.py` (CommandClassifier), `test_v70_termwatch.py`, `test_win_acceptance.py` (StructuredPowerShell), `test_agent_growth.py`  
 > **Evidence:** Unit; CI-Windows (structured PowerShell: hostile arguments stay data, timeout enforced).  
-> **Limitations:** No integrated terminal panel, env/PATH diagnostics, port viewer, database tools or API tester. Commands run through the Guardian risk classifier, which is defence in depth, not a jail.
+> **Limitations:** No integrated terminal panel, database tools or API tester. 598: `env.check`/`env.which`/`env.vars` read the user and system PATH from the registry and hide secret-looking values (`winapp/envdiag.py`, `test_envdiag.py`; real registry on CI-Windows run 51558286985). 603: `ports.list` shows listening ports with their program and network exposure. `ports.stop` ends the exact owning PID after approval, refuses Windows' own processes and Pakman, and checks the port is free (`winapp/ports.py`, `test_ports.RealWindowsPorts` stopped a real server on CI-Windows run 51558286985). Starting servers is still through the terminal tools. Commands run through the Guardian risk classifier, which is defence in depth, not a jail.
 
 ### 26. Personal support and well-being tools
 

@@ -271,3 +271,13 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
   - **Week overview:** `calendar.week` ("help me plan my week") lays out each day's events, reminders and homework, free days and goals.
   - **Routing:** storage health tools now belong to the Intelligence Analyst. A folderless test step after `code.build` folds into the build.
   - **Evidence:** tests `test_code_agent_discipline.py`, `test_backlog.py`, `test_weekplan.py` and `test_director_validation_strict.BuildAbsorbsItsTests`. These are unit tests with a scripted model and real sandbox test runs. Local full suite: 2,389 passed. Windows CI pending at the time of writing.
+- **2026-12-24 developer tools, planning and safety batch (blueprint 215/225/227/335/340/374/598/603):**
+  - **Review and handoff:** `project.changes` gives a pre-commit risk review. `project.handoff` writes handoff notes.
+  - **Overlapping edits:** the code agent never overwrites a file that changed while the model was working.
+  - **Calendar:** `calendar.free` checks for clashes and suggests the nearest free slot. `meeting.prep` builds a meeting pack.
+  - **Study:** `study.plan` places study sessions before each deadline.
+  - **PATH and environment:** `env.*` diagnostics, with secret-looking values hidden.
+  - **Local servers:** `ports.*` lists them and stops one by exact PID after approval, then verifies the port is free.
+  - **Downloads:** Pakman's downloads get the Mark of the Web.
+  - **Evidence:** CI-Windows run `51558286985` passed everything: build, desktop acceptance and full suite. Real Windows tests in that run: a real server was stopped, the real registry PATH was read, and a real NTFS Zone.Identifier stream was written. Real-model Director: qwen2.5:7b 20/24 (83%), qwen2.5:3b 14/24 (58%).
+  - **Next run (pending):** per-app input permissions (124), window-only cloud sharing (81), and the mission action trace (90/128).
