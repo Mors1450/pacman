@@ -68,6 +68,28 @@ def snapshot(root: Path, limit: int = 12000) -> str:
     return "".join(out) or "(empty folder)"
 
 
+SKIP_DIRS = (".git", "__pycache__", "node_modules", ".venv")
+
+
+def signatures(root: Path) -> dict[str, tuple[int, int]]:
+    """{relative path: (size, mtime_ns)} - cheap: no file is read."""
+    out = {}
+    for p in root.rglob("*"):
+        if any(x in p.parts for x in SKIP_DIRS):
+            continue
+        try:
+            if p.is_file():
+                st = p.stat()
+                out[p.relative_to(root).as_posix()] = (st.st_size, st.st_mtime_ns)
+        except OSError:
+            continue
+    return out
+
+
+class EditConflict(RuntimeError):
+    """A file the job is about to write changed on disk after the model read it (you, an editor, or another agent)."""
+
+
 class CodeAgent:
     def __init__(self, router, sandbox, backups, audit=None, bus=None, changes=None):
         self.router, self.sandbox, self.backups, self.audit, self.bus = router, sandbox, backups, audit, bus
@@ -125,7 +147,9 @@ class CodeAgent:
             raise RuntimeError("the model didn't return files in the expected format")
         return data
 
-    def _apply(self, root: Path, files: dict, cs: int | None = None) -> list[str]:
+    def _apply(self, root: Path, files: dict, cs: int | None = None, seen: dict | None = None) -> list[str]:
+        """`seen`: signatures of the project when the model read it. A file that changed since (or appeared since) is somebody
+        else's edit: the whole round is refused before anything is written (blueprint 227: never overwrite overlapping edits)."""
         if len(files) > MAX_FILES:
             raise ValueError(f"too many files ({len(files)})")
         checked = []
@@ -133,6 +157,18 @@ class CodeAgent:
             if not isinstance(content, str) or len(content.encode()) > MAX_BYTES:
                 raise ValueError(f"{rel}: content missing or too large")
             checked.append((rel, safe_target(root, rel), content))
+        if seen is not None:
+            moved = []
+            for rel, t, _c in checked:
+                key = t.relative_to(root.resolve()).as_posix()
+                try:
+                    now = (t.stat().st_size, t.stat().st_mtime_ns) if t.is_file() else None
+                except OSError:
+                    now = None
+                if now != seen.get(key):
+                    moved.append(key)
+            if moved:
+                raise EditConflict(", ".join(moved[:5]))
         written = []
         for rel, t, content in checked:
             try:
@@ -148,6 +184,11 @@ class CodeAgent:
                 t.parent.mkdir(parents=True, exist_ok=True)
                 t.write_text(content, encoding="utf-8")
             written.append(rel)
+            if seen is not None:
+                try:
+                    seen[t.relative_to(root.resolve()).as_posix()] = (t.stat().st_size, t.stat().st_mtime_ns)
+                except OSError:
+                    pass
         return written
 
     def _test(self, root: Path, cmd: str | None, timeout: float, only: set[str] | None = None) -> tuple[bool | None, str]:
@@ -189,10 +230,11 @@ class CodeAgent:
         if fix_only and base[0]:
             return f"All the tests in {root} already pass - nothing to fix, so nothing was changed.\n\n{short(base[1], 600)}"
         before = f"\n\nTEST RESULT BEFORE ANY CHANGE:\n{base[1][-3500:]}" if base[0] is not None else ""
+        seen = signatures(root)                           # what the model is about to read
         data = self._ask(system, f"REQUEST: {spec}\n\nEXISTING PROJECT FILES (data):\n{snapshot(root)}{before}")
         cs = self.changes.begin(root.resolve(), spec) if self.changes is not None else None
         try:
-            return self._rounds(root, spec, test_cmd, rounds, system, timeout, data, cs, base)
+            return self._rounds(root, spec, test_cmd, rounds, system, timeout, data, cs, base, seen)
         finally:
             if cs is not None:
                 self.changes.close(cs, "stopped")          # only if nothing closed it (an error or a cancel)
@@ -217,12 +259,21 @@ class CodeAgent:
             line += " Fixed: " + ", ".join(fixed[:6])
         return line
 
-    def _rounds(self, root, spec, test_cmd, rounds, system, timeout, data, cs, base=(None, "")) -> str:
+    def _rounds(self, root, spec, test_cmd, rounds, system, timeout, data, cs, base=(None, ""), seen=None) -> str:
         log = []
         out = ""
         only: set[str] = set()
         for r in range(1, rounds + 1):
-            written = self._apply(root, data["files"], cs)
+            try:
+                written = self._apply(root, data["files"], cs, seen)
+            except EditConflict as e:
+                if self.audit:
+                    self.audit.log("code_agent_conflict", path=str(root), files=str(e))
+                if cs is not None:
+                    self.changes.close(cs, "stopped: edited meanwhile")
+                return (f"I stopped before round {r}: {e} changed on disk after I read the project (you, an editor or another "
+                        "program edited it). I didn't overwrite anything. Save or commit your edit, then ask me again and I'll work "
+                        f"from the new version.\n" + "\n".join(log) + self._undo_note(cs))
             if not written and r > 1:
                 # blueprint 210: tests re-run only after a code change - the same code would give the same failures
                 log.append(f"round {r}: the model returned no changes, so the tests were not re-run")
@@ -241,11 +292,13 @@ class CodeAgent:
                 return (f"Built it in {r} round(s) at {root}.\n" + "\n".join(log) + self._compare(base, out)
                         + f"\n\nNotes: {data.get('notes', '')}\n\nTest output:\n{short(out, 600)}" + self._undo_note(cs))
             if passed is None and r == 1:
+                seen = signatures(root) if seen is not None else None
                 data = self._ask(system, f"The project has no automated tests yet. REQUEST: {spec}\nAdd tests (tests/test_*.py using unittest) and "
                                          f"any fixes. Current files:\n{snapshot(root)}")
                 continue
             if r == rounds:
                 break
+            seen = signatures(root) if seen is not None else None
             data = self._ask(system, f"REQUEST: {spec}\n\nThe tests FAILED (or errored). Fix the code (or the tests if they are wrong). "
                                      f"Return the FULL content of every file you change.\n\nTEST OUTPUT:\n{out[-3500:]}\n\nCURRENT FILES:\n{snapshot(root)}")
         if self.audit:
