@@ -1548,6 +1548,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name?": "project name", "run_tests?": "true to run the tests"}, _scorecard,
       lambda a: _project_path_risk(a, False) if _truthy(a.get("run_tests")) else (0, "reads the project"))
 
+    from .dev import dbinspect as _dbi
+    T("db.inspect", "Inspect a SQLite database file read-only: tables, columns, row counts and indexes", {"path": "the .db / .sqlite file"},
+      lambda path: _dbi.inspect(str(path)), read_risk("path"), untrusted=True)
+    T("db.preview_migration", "Preview a SQL migration on a COPY of a SQLite database: what would be added, dropped or changed "
+      "(the original is never written)", {"path": "the database file", "sql": "the migration .sql file"},
+      lambda path, sql: _dbi.preview(str(path), str(sql)), read_risk("path"), untrusted=True)
     from .dev import apitest as _apitest
     T("api.test", "Test one of YOUR APIs (this PC's servers or a public one): status, time, headers and body. GET/HEAD read; "
       "POST/PUT/PATCH/DELETE ask first and send only the JSON you give", {"url": "e.g. http://localhost:5000/health",

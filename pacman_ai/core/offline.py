@@ -457,6 +457,10 @@ def _intent(text: str) -> dict | None:
         (r"^(?:(force) )?(?:stop|kill|end|shut down|close) (?:the |my )?(?:server|program|app|process|thing|whatever(?:'s| is)?)? ?(?:running |listening )?on port (\d{1,5})$|"
          r"^(force )?(?:stop|kill|free(?: up)?) port (\d{1,5})$",
          lambda m: _tool("ports.stop", {"port": m.group(2) or m.group(4), **({"force": "true"} if (m.group(1) or m.group(3)) else {})})),
+        (r"^(?:preview|dry[- ]run|test) (?:the )?migration ([^\s]+\.sql) (?:on|against|for) ([^\s]+\.(?:db|sqlite3?))$",
+         lambda m: _tool("db.preview_migration", {"sql": m.group(1), "path": m.group(2)})),
+        (r"^(?:inspect|show|open|look (?:at|inside)|what(?:'s| is) in) (?:the |my )?(?:database |db )?([^\s]+\.(?:db|sqlite3?))\??$",
+         lambda m: _tool("db.inspect", {"path": m.group(1)})),
         (r"^(?:test|check|call|hit|ping) (?:my |the )?(?:api|endpoint|server)(?: at)? ((?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.(?:localhost|test))(?::\d+)?\S*)$|"
          r"^(get|head) ((?:https?://)?(?:localhost|127\.0\.0\.1)(?::\d+)?\S*)$",
          lambda m: _tool("api.test", {"url": m.group(1) or m.group(3), **({"method": m.group(2).upper()} if m.group(2) else {})})),
