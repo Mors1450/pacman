@@ -97,6 +97,8 @@ CASES: list[tuple[str, set[str]]] = [
     ("did the windows build pass", {"ci.status"}),
     ("why did the build fail", {"ci.log"}),
     ("rerun the failed jobs", {"ci.rerun"}),
+    ("read the numbers from this chart", {"eyes.read"}),
+    ("what does this diagram show", {"eyes.read"}),
     ("open my development environment", {"dev.environment"}),
     ("shut down in 30 minutes", {"system.power"}),
     ("cite https://example.com/article in apa", {"cite.make"}),

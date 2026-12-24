@@ -1057,6 +1057,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"question?": "what I want to know", "lookup?": "true to also search the web"},
       lambda question="", lookup=False: app.eyes.explain_this(question, str(lookup).lower() in ("true", "1", "yes")),
       lambda a: (1, "read the screen (OCR + local model)") if app.cfg.get("eyes.local_only", True) else (2, "screen contents are sent to the AI model (cloud if configured)"), untrusted=True)
+    T("eyes.read", "Read a chart, table, diagram or screenshot on my screen (or an image file) into data, checking every number "
+      "against the screen's text and saying which values are estimates", {"kind?": "chart | table | diagram | screenshot",
+                                                                          "question?": "what I want to know", "image?": "image file"},
+      lambda kind="", question="", image="", **kw: __import__("pacman_ai.intel.readvisual", fromlist=["read"]).read(
+          app.eyes, kind, question, image or None),
+      lambda a: (1, "read the screen (OCR + local model)") if app.cfg.get("eyes.local_only", True) else (2, "screen contents are sent to the AI model (cloud if configured)"), untrusted=True)
     def _eyes_get():
         if getattr(app, "eyesget", None) is None:
             from .intel.eyesget import EyesGetter

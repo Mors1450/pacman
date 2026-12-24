@@ -466,6 +466,12 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("scan.unauthorize", {"target": m.group(1)})),
         (r"^(?:what|which hosts) (?:can|may|are) you (?:allowed to )?scan$|^(?:show|list)(?: me)? (?:my|the) (?:nmap |port )?scan list$",
          lambda m: _tool("scan.authorized", {})),
+        # read charts/tables/diagrams into data with uncertainty (intel/readvisual.py)
+        (r"^(?:read|extract|copy|get|pull)(?: me)?(?: the)?(?: data| numbers| values)?(?: from| out of| off)? (?:this|that|the) (chart|graph|table|diagram|flowchart|spreadsheet|plot)(?: (?:on|from) (?:my |the )?screen)?(?: for me)?$|"
+         r"^what (?:does|do) (?:this|that|the) (chart|graph|table|diagram|flowchart|plot)(?: on (?:my |the )?screen)? (?:say|show|mean)\??$|"
+         r"^(?:turn|convert) (?:this|that|the) (chart|graph|table)(?: on (?:my |the )?screen)? into (?:data|numbers|a table)$",
+         lambda m: _tool("eyes.read", {"kind": {"graph": "chart", "plot": "chart", "flowchart": "diagram", "spreadsheet": "table"}.get(
+             (m.group(1) or m.group(2) or m.group(3)).lower(), (m.group(1) or m.group(2) or m.group(3)).lower())})),
         # hash reputation (security/hashrep.py): before file.check, which answers "is this file safe" locally
         (r"^(?:is|check if|check whether) ([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}) (?:a )?(?:known )?(?:malware|malicious|bad|safe|clean)$|"
          r"^(?:check|look ?up|virustotal|vt)(?: the)?(?: reputation of| hash)? ([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$|"
