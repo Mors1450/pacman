@@ -701,3 +701,48 @@ class BacklogOnProjectsPage(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+class AppPermissionsOnSecurityPage(ChatInRealBrowser):
+    """The Security page's 'Apps Pakman may control' card really blocks an app and, after the approval prompt, allows it again.
+    Real server, page, registry and Guardian."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_block_then_allow_through_the_prompt(self):
+        import os
+        import tempfile
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('security')")
+                self.until(lambda: "any app, except" in p.inner_text("#apps-policy"))
+                p.fill("#apps-name", "discord")
+                p.click("#apps-block")
+                self.until(lambda: "discord.exe" in app.cfg.get("control.blocked_apps", []))
+                self.until(lambda: "Blocked by you: discord.exe" in p.inner_text("#apps-policy"))
+                p.locator("#apps-card").screenshot(path=os.path.join(tempfile.gettempdir(), "pakman_app_permissions.png"))
+                p.fill("#apps-name", "discord")
+                p.click("#apps-allow")
+                p.wait_for_selector("#approvals .appr", timeout=10000)          # loosening asks first
+                p.click("#approvals .appr button.primary")
+                self.until(lambda: "discord.exe" not in app.cfg.get("control.blocked_apps", []))
+                self.until(lambda: "Blocked by you: none" in p.inner_text("#apps-policy"))
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
