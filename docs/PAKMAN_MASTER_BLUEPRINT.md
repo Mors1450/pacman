@@ -990,7 +990,7 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 - **254.** [PARTIAL] P2 — Evidence-based handoffs with files, diffs, citations, and test output.
 - **255.** [EXISTS] P2 — Agent status cards with actual live state, not fake activity.
 - **256.** [PARTIAL] P2 — Per-agent logs, cost, model, token, duration, and action counts.
-- **257.** [PARTIAL] P2 — Pause, cancel, retry, and reassign tasks. The Agents page now exposes a user-triggered retry for failed/partial missions; runtime still guards uncertain outcomes and creates a new linked mission. Reassignment and richer per-step recovery controls remain partial.
+- **257.** [PARTIAL] P2 — Pause, cancel, retry, and reassign tasks. The Agents page exposes user-triggered retry for failed/partial missions and now lets the user reassign a pending or approval-waiting step to a specialist. Runtime checks the target role's tool scope; an existing approval is revoked and must be granted again. Automatic re-planning and richer recovery controls remain open.
 - **258.** [PARTIAL] P2 — Role selection based on task requirements and risk.
 - **259.** [EXISTS] P2 — Avoid starting all seven agents for trivial requests.
 - **260.** [EXISTS] P0 — Shared cancellation token and Emergency Stop.
@@ -1003,8 +1003,8 @@ Features 236-262 (27). Status: EXISTS 10, PARTIAL 16, SAFETY GATE 1.
 > **Limitations:** Roles are scoped sub-tasks of one orchestrator in one process: real execution, real tool scopes and real handoffs, but no OS-level sandbox per agent or separate persistent model worker per role. The Director makes one bounded plan; automatic, unasked re-planning after a failure is still open. Real-model planning is now benchmarked, but the current 24-case CPU benchmark is small and scores vary by model/run; it is not evidence of general task reliability. Read-only delegated work can run in parallel; mutations remain serialised. Integrity rules audited 2026-12-18: the author can never review or approve its own artifact; a verdict needs a hash-checked read in the routed review task; the Verification Agent never verifies its own step and marks only artifacts it read as passed; corrections form one linear version chain; a delegated sub-task keeps the persona the Director assigned (it used to re-pick one from the task wording). The Memory & Context Agent is treated as not read-only (it proposes memory), so it never runs in parallel.
 > **Since 2026-12-19:**
 > - `op.retry` runs a failed or partial mission's failed and skipped steps as a NEW linked mission. The old record never changes, uncertain steps block a retry until they are settled, and another role can take them only if it has the tool.
-> - `op.reassign` hands a step that hasn't started to another role that has the tool; an approval already given is withdrawn and asked for again.
-> - `test_retry_reassign.py`.
+> - `op.reassign` hands a step that hasn't started to another role that has the tool; an approval already given is withdrawn and asked for again. The Agents page now exposes this action with a specialist selector, and the API returns the runtime's scope-check result.
+> - `test_retry_reassign.py` (runtime and desktop API reassignment coverage).
 > - Automatic (unasked) re-planning is still open.
 > **Since 2026-12-19:**
 > - Per-agent action counts: each mission step journals its tool calls and the role that made them (`step_actions`; a delegate's own counter, so it stays correct with parallel siblings).
@@ -2065,7 +2065,7 @@ Each milestone lists its scope, dependencies, acceptance criteria, required test
     - an Agent Control Center built from records.
   - Still to do:
     - an agent evaluation suite with real models (262, 585);
-    - automatic re-planning and reassignment (257, 258);
+    - automatic re-planning after specialist failure (257, 258);
     - an OS-level sandbox per agent;
     - Verification Agent acceptance runs that need more than read-only tools (217).
   - Coding: a repository-scoped backlog, isolated git worktrees, targeted-then-full test runs, a secret scan on diffs, automatic rollback when acceptance fails, and a reviewer pass.
