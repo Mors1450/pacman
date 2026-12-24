@@ -211,6 +211,7 @@ document.querySelector('[data-tab=devices]').addEventListener('click',loadHardwa
 async function loadDevices(){
   try{ voices = await api('/api/app/voices'); renderVoiceStatus(voices.status||{}) }catch(e){ return }
   try{ devices = await api('/api/app/devices') }catch(e){ return }
+  if(!S){ setTimeout(loadDevices, 500); return }       // the page's first state hasn't arrived yet: try again shortly
   const mark = d => ({value:d.name, label:d.name+(d.default?'  (Windows default)':'')});
   fillSelect($('s-audio.input_device'), devices.inputs.filter(d=>!d.virtual).map(mark), S.settings['audio.input_device'], 'Automatic (the one Windows uses)');
   fillSelect($('s-audio.output_device'), devices.outputs.filter(d=>!d.virtual).map(mark), S.settings['audio.output_device'], 'Automatic (the one Windows uses)');
