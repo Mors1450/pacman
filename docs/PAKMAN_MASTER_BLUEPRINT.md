@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 492 |
-| [PLANNED] | 20 |
+| [PARTIAL] | 510 |
+| [PLANNED] | 2 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -204,23 +204,23 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 |---|---|---|---|---|---|---|---|
 | 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 27 | 0 | 0 | 0 |
 | 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 2 | 34 | 1 | 0 | 1 |
-| 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 6 | 14 | 1 | 0 | 1 |
-| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 23 | 1 | 0 | 2 |
+| 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 6 | 15 | 0 | 0 | 1 |
+| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 24 | 0 | 0 | 2 |
 | 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 29 | 0 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
-| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 40 | 3 | 0 | 2 |
+| 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 43 | 0 | 0 | 2 |
 | 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 16 | 0 | 0 | 1 |
 | 9 | [Memory, context, knowledge and personalization](#9-memory-context-knowledge-and-personalization) | 263-284 | 4 | 18 | 0 | 0 | 0 |
 | 10 | [Learning, skills and self-improvement](#10-learning-skills-and-self-improvement) | 285-302 | 0 | 15 | 0 | 1 | 2 |
 | 11 | [Model providers, routing and performance](#11-model-providers-routing-and-performance) | 303-324 | 2 | 20 | 0 | 0 | 0 |
 | 12 | [Productivity, calendar, email and communication](#12-productivity-calendar-email-and-communication) | 325-346 | 0 | 20 | 0 | 0 | 2 |
 | 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 16 | 0 | 0 | 0 |
-| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 13 | 1 | 0 | 1 |
+| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 14 | 0 | 0 | 1 |
 | 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 |
-| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 15 | 9 | 0 | 3 |
+| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 23 | 1 | 0 | 3 |
 | 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 20 | 0 | 0 | 1 |
-| 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 11 | 2 | 0 | 2 |
-| 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 9 | 1 | 0 | 1 |
+| 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 13 | 0 | 0 | 2 |
+| 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 10 | 0 | 0 | 1 |
 | 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 14 | 0 | 0 | 2 |
 | 21 | [Dashboard, UI and user experience](#21-dashboard-ui-and-user-experience) | 508-536 | 6 | 23 | 0 | 0 | 0 |
 | 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 |
@@ -484,7 +484,7 @@ These requirements apply to every voice feature below (31-68). They describe the
 
 ### 3. Vision, screen awareness and multimodal input
 
-Features 69-90 (22). Status: EXISTS 6, PARTIAL 14, PLANNED 1, SAFETY GATE 1.
+Features 69-90 (22). Status: EXISTS 6, PARTIAL 15, PLANNED 0, SAFETY GATE 1.
 
 #### 3.1 Screenshots, vision models and OCR
 
@@ -543,12 +543,12 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 14, PLANNED 1, SAFETY GATE 1.
 
 #### 3.5 Charts, tables and diagrams from images
 
-- **85.** [PLANNED] P2 — Read charts, tables, UI screenshots, and diagrams with uncertainty warnings.
+- **85.** [PARTIAL] P2 — Read charts, tables, UI screenshots, and diagrams with uncertainty warnings.
 
-> **Sources:** `pacman_ai/intel/vision.py`  
-> **Tests:** `test_v71_eyes.py`  
+> **Sources:** `pacman_ai/intel/vision.py`, `pacman_ai/intel/readvisual.py` (85)  
+> **Tests:** `test_v71_eyes.py`, `test_readvisual.py` (85)  
 > **Evidence:** Unit (fake model).  
-> **Limitations:** No uncertainty labelling for chart/table reads.
+> **Limitations:** 85: `eyes.read` asks the (local by default) vision model for structured items with its own confidence, then checks every number against the screen's OCR text: printed numbers are confirmed, others are labelled as read from the picture (estimates for charts); low confidence and the model's own doubts are passed on. Without a vision model, tables fall back to OCR rows with the layout marked as guessed. Real vision-model reading is unproven on CI (no vision model there).
 
 #### 3.6 Camera
 
@@ -562,7 +562,7 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 14, PLANNED 1, SAFETY GATE 1.
 
 ### 4. Full Windows desktop control
 
-Features 91-128 (38). Status: EXISTS 12, PARTIAL 23, PLANNED 1, SAFETY GATE 2.
+Features 91-128 (38). Status: EXISTS 12, PARTIAL 24, PLANNED 0, SAFETY GATE 2.
 
 #### 4.1 Verified app launch, focus, typing, shortcuts, window state and native menus
 
@@ -609,12 +609,12 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 23, PLANNED 1, SAFETY GATE 2.
 - **103.** [PARTIAL] P2 — Save, name, and restore workspace/window layouts.
 - **104.** [PARTIAL] P2 — Move windows between monitors.
 - **105.** [PARTIAL] P2 — Control taskbar and supported system tray actions.
-- **107.** [PLANNED] P2 — Interact with modern Windows menus, dialogs, and flyouts.
+- **107.** [PARTIAL] P2 — Interact with modern Windows menus, dialogs, and flyouts.
 
-> **Sources:** `pacman_ai/winapp/workspaces.py`, `pacman_ai/intel/layouts.py`, `pacman_ai/winapp/displays.py` (window to display, MonitorFromWindow)  
-> **Tests:** `test_v92_devices.py` (Layouts, Displays)  
+> **Sources:** `pacman_ai/winapp/workspaces.py`, `pacman_ai/intel/layouts.py`, `pacman_ai/winapp/displays.py` (window to display, MonitorFromWindow), `pacman_ai/winapp/uia_native.py` (menu, 107)  
+> **Tests:** `test_v92_devices.py` (Layouts, Displays), `test_uia_menu_win.py` (107)  
 > **Evidence:** Unit (fake Windows layers).  
-> **Limitations:** Named layouts save/restore with read-back but never open missing apps. Moving windows between real monitors is unproven on the user's PC. 105: `taskbar.items`/`taskbar.click` read the taskbar and tray by UI Automation name (Windows 10/11 shell windows, plus the overflow while open) and invoke exactly one match, asking when a name matches several (`winapp/shelltray.py`, `test_shelltray.py`; the real runner taskbar was read on CI-Windows run 51586642856). Clicking a real tray icon is unproven on the user's PC. No specific handling of modern flyouts (107).
+> **Limitations:** Named layouts save/restore with read-back but never open missing apps. Moving windows between real monitors is unproven on the user's PC. 105: `taskbar.items`/`taskbar.click` read the taskbar and tray by UI Automation name (Windows 10/11 shell windows, plus the overflow while open) and invoke exactly one match, asking when a name matches several (`winapp/shelltray.py`, `test_shelltray.py`; the real runner taskbar was read on CI-Windows run 51586642856). Clicking a real tray icon is unproven on the user's PC. 107: `ui.menu` walks a menu path ('File > Save As') through UI Automation: each level resolved fresh in the app's own process, missing/ambiguous/greyed-out items refused, menus closed again on failure, and any dialog it opened reported so the next step can act in it; on CI-Windows run 51672783834 classic Notepad's Help > About Notepad (the dialog was found and closed with OK) and a WinForms MenuStrip (item, submenu, an item that opens a dialog) were driven. That run also showed a WinForms dropdown left open after a refused (greyed-out) item; the cleanup now closes any popup the walk opened, and is awaiting its next CI run. WinUI flyouts and the Windows 11 Notepad menu are unproven.
 
 #### 4.4 File picker dialogs
 
@@ -859,7 +859,7 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 
 ### 7. Autonomous software development / PakMan coding agent
 
-Features 191-235 (45). Status: PARTIAL 40, PLANNED 3, SAFETY GATE 2.
+Features 191-235 (45). Status: PARTIAL 43, PLANNED 0, SAFETY GATE 2.
 
 #### 7.1 Code agent: write, test and fix in a sandbox
 
@@ -880,15 +880,15 @@ Features 191-235 (45). Status: PARTIAL 40, PLANNED 3, SAFETY GATE 2.
 - **194.** [PARTIAL] P2 — Persistent coding backlog with priorities, dependencies, and acceptance criteria.
 - **195.** [PARTIAL] P2 — Autonomous developer worker that processes approved backlog items.
 - **196.** [PARTIAL] P2 — Work while PakMan is minimized or in the tray.
-- **197.** [PLANNED] P2 — Separate Windows service/worker for approved jobs that survive UI closure.
+- **197.** [PARTIAL] P2 — Separate Windows service/worker for approved jobs that survive UI closure.
 - **198.** [PARTIAL] P2 — Start/stop/pause development runs from dashboard.
 - **202.** [PARTIAL] P2 — Read project instructions, architecture, and contributor notes first.
 - **205.** [PARTIAL] P2 — Write a technical plan and acceptance criteria before large changes.
 - **206.** [PARTIAL] P2 — Edit files with minimal focused diffs.
 - **210.** [PARTIAL] P2 — Retry failed tests only after a code change or justified environment correction.
 - **211.** [PARTIAL] P2 — Run targeted tests first, then broader suites.
-- **212.** [PLANNED] P3 — Build application and installer after relevant changes.
-- **213.** [PLANNED] P2 — Test real Windows workflows in Windows CI.
+- **212.** [PARTIAL] P3 — Build application and installer after relevant changes.
+- **213.** [PARTIAL] P2 — Test real Windows workflows in Windows CI.
 - **214.** [PARTIAL] P2 — Compare behavior before/after and detect regressions.
 - **215.** [PARTIAL] P2 — Generate code review summary and risk assessment.
 - **219.** [PARTIAL] P2 — Create commits only in the authorized development branch.
@@ -897,10 +897,10 @@ Features 191-235 (45). Status: PARTIAL 40, PLANNED 3, SAFETY GATE 2.
 - **227.** [PARTIAL] P2 — Detect overlapping edits and request a merge/rebase plan rather than overwriting.
 - **233.** [PARTIAL] P3 — Code quality scorecards based on tests, maintainability, security, and performance.
 
-> **Sources:** `pacman_ai/automation/background.py`, `pacman_ai/dev/backlog.py`, `pacman_ai/dev/codeagent.py`  
-> **Tests:** `test_backlog.py`, `test_code_agent_discipline.py`  
-> **Evidence:** Unit (scripted model, real sandbox test runs); runs in CI-Windows full-suite.  
-> **Limitations:** 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven. 205: the model writes a short plan and checkable acceptance criteria before its code, in the same call, and they are reported (`test_code_agent_discipline.PlanFirst`). 219: git commit/merge/rebase/reset/push on main, master, release or production, or a push into one, always asks and names the branch (`dev/gitops.branch_risk`, `test_systems.ProtectedBranches` on a real repo). 233: `project.quality` grades tests, maintainability, security, docs and version control from facts, and counts tests as passing only when they ran (`dev/changereview.scorecard`, `test_change_review.Scorecard`). Emergency Stop ends a running code job before its next round (`test_code_agent_discipline.EmergencyStop`). 198: the Projects page lists running code jobs, and 'Stop running jobs' (or `code.stop`) ends one before its next round (`test_code_agent_discipline.StopFromDashboard`); pausing isn't offered. 226: only one code job changes a project at a time; a second is refused with what the first is doing (`test_code_agent_discipline.OneJobPerProject`). The Claude/ChatGPT coordination ledger is `docs/PAKMAN_ENGINEERING_HANDOFF.md`, kept by hand. All on CI-Windows run 51586642856. 215: `project.changes` reviews uncommitted changes with rule-based risk flags (secret-looking text, security/build code, deleted tests, code without tests, size, dependencies); it is not a semantic code review. 225: `project.handoff` writes notes from facts (branch/upstream, commits, uncommitted risk, backlog, tests, TODOs). 227: the code agent stops before overwriting a file that changed on disk after the model read it; it does not yet propose a merge. Tests `test_change_review.py`, `test_code_agent_discipline.OverlappingEdits` (real git repos and files), CI-Windows run 51558286985.
+> **Sources:** `pacman_ai/automation/background.py`, `pacman_ai/dev/backlog.py`, `pacman_ai/dev/codeagent.py`, `pacman_ai/winapp/worker.py` (197), `pacman_ai/dev/buildrun.py` (212), `pacman_ai/dev/ci.py` (213)  
+> **Tests:** `test_backlog.py`, `test_code_agent_discipline.py`, `test_worker.py` (197), `test_buildrun.py` (212), `test_ci.py` (213)  
+> **Evidence:** Unit (scripted model, real sandbox test runs); runs in CI-Windows full-suite. CI-Windows run 51672783834: a real headless worker process fired a due reminder and exited by itself (197); a real build.ps1 built and was verified through the Windows sandbox (212); this repository's real GitHub Actions runs were read (213).  
+> **Limitations:** 197: opt-in (Settings, off by default). After you quit, a headless worker runs only your own reminders, scheduled prompts/commands and never-started queued jobs; it refuses every approval, hands over when you open Pakman, and stops when nothing is due, on Emergency Stop or after 12 h. It is a per-user process, not a Windows service, and doesn't survive sign-out. 212: `project.build` runs the build the project already defines (build.ps1, npm, python -m build, dotnet, cargo, Inno Setup) in the sandbox with the network off, and reports NOT verified when no new build output appears; `project.needs_build` compares git changes since the last verified build. 213: `ci.status` reads GitHub Actions for the project: failed job and step, whether the Windows jobs passed, and whether the newest run is for your latest commit; logs and re-runs need a github_token. Only GitHub is supported. 196 is PARTIAL: background jobs keep running while the window is minimised. 194/195: a per-project backlog with priority, acceptance criteria and dependencies. Items start proposed, only the user approves them (the tool asks, and no specialist may call it), and `backlog.work` runs ONE approved, unblocked item through the code agent when asked. There is no unattended loop yet, and no dashboard page. 202: README/CLAUDE.md/AGENTS.md/CONTRIBUTING/ARCHITECTURE are read first, as data. 206: unchanged files are not rewritten, but the model still returns whole files, not diffs. 210: the tests are not re-run when the model changed nothing. 211: failing pytest tests re-run first, then the whole suite (other frameworks always run in full). 214: an existing project's tests run before any change, and the report names new failures and fixes (per-test names only with pytest). Real-model code quality is unproven. 205: the model writes a short plan and checkable acceptance criteria before its code, in the same call, and they are reported (`test_code_agent_discipline.PlanFirst`). 219: git commit/merge/rebase/reset/push on main, master, release or production, or a push into one, always asks and names the branch (`dev/gitops.branch_risk`, `test_systems.ProtectedBranches` on a real repo). 233: `project.quality` grades tests, maintainability, security, docs and version control from facts, and counts tests as passing only when they ran (`dev/changereview.scorecard`, `test_change_review.Scorecard`). Emergency Stop ends a running code job before its next round (`test_code_agent_discipline.EmergencyStop`). 198: the Projects page lists running code jobs, and 'Stop running jobs' (or `code.stop`) ends one before its next round (`test_code_agent_discipline.StopFromDashboard`); pausing isn't offered. 226: only one code job changes a project at a time; a second is refused with what the first is doing (`test_code_agent_discipline.OneJobPerProject`). The Claude/ChatGPT coordination ledger is `docs/PAKMAN_ENGINEERING_HANDOFF.md`, kept by hand. All on CI-Windows run 51586642856. 215: `project.changes` reviews uncommitted changes with rule-based risk flags (secret-looking text, security/build code, deleted tests, code without tests, size, dependencies); it is not a semantic code review. 225: `project.handoff` writes notes from facts (branch/upstream, commits, uncommitted risk, backlog, tests, TODOs). 227: the code agent stops before overwriting a file that changed on disk after the model read it; it does not yet propose a merge. Tests `test_change_review.py`, `test_code_agent_discipline.OverlappingEdits` (real git repos and files), CI-Windows run 51558286985.
 
 #### 7.3 Repository scope, git checks, workspaces and budgets
 
@@ -1315,7 +1315,7 @@ Features 347-365 (19). Status: EXISTS 3, PARTIAL 16, PLANNED 0.
 
 ### 14. School, learning and study support
 
-Features 366-380 (15). Status: PARTIAL 13, PLANNED 1, SAFETY GATE 1.
+Features 366-380 (15). Status: PARTIAL 14, PLANNED 0, SAFETY GATE 1.
 
 #### 14.1 School and study support
 
@@ -1331,14 +1331,14 @@ Features 366-380 (15). Status: PARTIAL 13, PLANNED 1, SAFETY GATE 1.
 - **375.** [PARTIAL] P3 — Explain mistakes and provide hints before revealing answers.
 - **376.** [PARTIAL] P3 — Summarize class notes and create revision sheets.
 - **377.** [PARTIAL] P3 — Citation and source help for research assignments.
-- **378.** [PLANNED] P3 — Presentation outlines, slide drafts, and speaker notes.
+- **378.** [PARTIAL] P3 — Presentation outlines, slide drafts, and speaker notes.
 - **379.** [PARTIAL] P3 — Time management and assignment planning.
 - **380.** [SAFETY GATE] P0 — Do not submit schoolwork, impersonate the student, or access school accounts beyond authorized read-only/approved functions.
 
-> **Sources:** `pacman_ai/intel/study.py`, `pacman_ai/intel/school.py`, `pacman_ai/intel/cards.py`, `pacman_ai/intel/lectures.py`, `pacman_ai/intel/focus.py`, `pacman_ai/computer/mathlab.py`, `pacman_ai/computer/webtask.py`  
-> **Tests:** `test_v28.py`, `test_school.py`, `test_v50_cards.py`, `test_v70_lectures.py`, `test_v40_workshop.py`, `test_agent_growth.py` (StudyTests), `test_v89_webtask.py`  
+> **Sources:** `pacman_ai/intel/study.py`, `pacman_ai/intel/school.py`, `pacman_ai/intel/cards.py`, `pacman_ai/intel/lectures.py`, `pacman_ai/intel/focus.py`, `pacman_ai/computer/mathlab.py`, `pacman_ai/computer/webtask.py`, `pacman_ai/intel/slides.py` (378)  
+> **Tests:** `test_v28.py`, `test_school.py`, `test_v50_cards.py`, `test_v70_lectures.py`, `test_v40_workshop.py`, `test_agent_growth.py` (StudyTests), `test_v89_webtask.py`, `test_slides.py` (378)  
 > **Evidence:** Unit; Browser (school site errand).  
-> **Limitations:** Canvas sync is read-only and unproven against the user's school. Tutoring quality depends on the model. No mastery tracking or slide drafting (373 is PARTIAL through SM-2 review scheduling only). 374: `study.plan` places study sessions in free time before each homework deadline, around calendar events, and adds reminders only when asked (`core/weekplan.py`, `test_weekplan.StudyPlan`). It doesn't yet weigh effort or difficulty. 377: `cite.make` builds APA 7 / MLA 9 / Harvard citations from a page's own metadata and names missing authors or dates instead of inventing them (`intel/cite.py`, `test_cite.py`, run 51573317488). 380 is enforced: no submit buttons are pressed.
+> **Limitations:** Canvas sync is read-only and unproven against the user's school. Tutoring quality depends on the model. 378: `slides.draft` drafts titles, bullets and speaker notes sized to the talk (about 130 spoken words a minute, unsure facts marked [check]); `slides.from_outline` turns your outline into slides with no model. A stdlib .pptx writer saves to Documents\Pakman\Presentations and the file is read back before success is reported; python-pptx and LibreOffice opened it in development. Opening in PowerPoint itself is unproven. No mastery tracking (373 is PARTIAL through SM-2 review scheduling only). 374: `study.plan` places study sessions in free time before each homework deadline, around calendar events, and adds reminders only when asked (`core/weekplan.py`, `test_weekplan.StudyPlan`). It doesn't yet weigh effort or difficulty. 377: `cite.make` builds APA 7 / MLA 9 / Harvard citations from a page's own metadata and names missing authors or dates instead of inventing them (`intel/cite.py`, `test_cite.py`, run 51573317488). 380 is enforced: no submit buttons are pressed.
 
 ### 15. System health, Windows settings and device control
 
@@ -1405,7 +1405,7 @@ Features 381-407 (27). Status: EXISTS 6, PARTIAL 20, SAFETY GATE 1.
 
 ### 16. Cybersecurity, networking and defensive OSINT
 
-Features 408-437 (30). Status: EXISTS 3, PARTIAL 15, PLANNED 9, SAFETY GATE 3.
+Features 408-437 (30). Status: EXISTS 3, PARTIAL 23, PLANNED 1, SAFETY GATE 3.
 
 #### 16.1 Security status, scans and monitoring
 
@@ -1435,23 +1435,23 @@ Features 408-437 (30). Status: EXISTS 3, PARTIAL 15, PLANNED 9, SAFETY GATE 3.
 
 #### 16.3 Packet capture, Nmap, OSINT tooling and maps
 
-- **413.** [PLANNED] P4 — Network topology map for authorized devices.
-- **414.** [PLANNED] P4 — Wireshark/tshark-compatible packet capture integration for authorized troubleshooting.
-- **415.** [PLANNED] P4 — Packet filters and protocol summaries for DNS, DHCP, TCP, UDP, HTTP(S) metadata, and local diagnostics.
-- **418.** [PLANNED] P4 — Nmap integration for authorized hosts and scoped networks only.
-- **423.** [PLANNED] P4 — Public IP geolocation shown as approximate, never as a precise person’s location.
-- **425.** [PLANNED] P3 — Malware/hash reputation checks using approved public services.
+- **413.** [PARTIAL] P4 — Network topology map for authorized devices.
+- **414.** [PARTIAL] P4 — Wireshark/tshark-compatible packet capture integration for authorized troubleshooting.
+- **415.** [PARTIAL] P4 — Packet filters and protocol summaries for DNS, DHCP, TCP, UDP, HTTP(S) metadata, and local diagnostics.
+- **418.** [PARTIAL] P4 — Nmap integration for authorized hosts and scoped networks only.
+- **423.** [PARTIAL] P4 — Public IP geolocation shown as approximate, never as a precise person’s location.
+- **425.** [PARTIAL] P3 — Malware/hash reputation checks using approved public services.
 - **428.** [PARTIAL] P3 — Defensive incident response checklist and evidence preservation.
-- **429.** [PLANNED] P4 — Wireshark display-filter helper and saved filter library.
+- **429.** [PARTIAL] P4 — Wireshark display-filter helper and saved filter library.
 - **430.** [PARTIAL] P4 — Per-application network troubleshooting for apps such as browsers, games, and chat clients using lawful local telemetry.
 - **431.** [PARTIAL] P3 — Proxy configuration diagnostics for the user’s own applications and network.
 - **433.** [PLANNED] P4 — Mapscii-style terminal network/world visualization for public or authorized data.
-- **434.** [PLANNED] P4 — Visual map of owned LAN devices and approved public infrastructure.
+- **434.** [PARTIAL] P4 — Visual map of owned LAN devices and approved public infrastructure.
 
-> **Sources:** `pacman_ai/security/incident.py`, `pacman_ai/winapp/proxydiag.py`  
-> **Tests:** `test_incident.py`, `test_proxydiag.py`  
-> **Evidence:** Unit; CI-Windows run 51573317488 (real WinINET registry and netsh for the proxy).  
-> **Limitations:** 428: 'I think I've been hacked' runs the read-only security checks and saves one timestamped evidence report (SHA-256 in the audit log), then gives the first steps. It changes nothing by itself. 431: `net.proxy` reports the app (WinINET), WinHTTP and command-line proxies, hides credentials and flags unexpected ones. 430: `net.app` shows one app's processes, open and stuck connections and listening ports from local facts (netstat by exact process name, no capture; `test_ports.AppNetwork`, CI-Windows run 51606927858). The rest of this group is not implemented. Any future scanner or capture must be scoped to owned or explicitly authorised targets (435-437).
+> **Sources:** `pacman_ai/security/incident.py`, `pacman_ai/winapp/proxydiag.py`, `pacman_ai/winapp/pcapread.py` (415), `pacman_ai/winapp/wsfilter.py` (429), `pacman_ai/winapp/tshark.py` (414), `pacman_ai/winapp/nmapscan.py` (418), `pacman_ai/intel/netlookup.py` (423), `pacman_ai/security/hashrep.py` (425), `pacman_ai/winapp/lan.py` (413, 434)  
+> **Tests:** `test_incident.py`, `test_proxydiag.py`, `test_pcap.py`, `test_nmapscan.py`, `test_netlookup.py`, `test_hashrep.py`, `test_lan.py` (MapData)  
+> **Evidence:** Unit; CI-Windows run 51573317488 (real WinINET registry and netsh for the proxy). CI-Windows runs 51666812326 and 51672783834: a real capture taken with Windows' pktmon and converted to pcapng was read, with pktmon's duplicate copies dropped (415); real RDAP and ipinfo lookups (423); a real CIRCL hash lookup (425); the network map drawn from the runner's real neighbour table in a real browser (413/434).  
+> **Limitations:** 413/434: the System page draws your own network (internet, router, devices; new and private-address devices marked; nicknames saved from the map) from Windows' neighbour table, optionally after one ping sweep of your own /24. Public infrastructure isn't mapped. 414: bounded tshark capture (one named adapter, max 5 min / 100k packets / 200 MB) that always asks; Pakman never installs Wireshark or Npcap, so real tshark capture is unproven. 415: stdlib reader for .pcap/.pcapng: protocols, conversations, DNS lookups/failures/servers, DHCP, TLS server names, plain HTTP hosts, resets and retransmissions, header-only (query strings dropped). 418: Nmap only on this PC, your own network (max /24) or targets you authorised by name; gentle fixed profiles, connect scans only, always asks; Nmap isn't on CI, so real scans are unproven. 423: approximate area and network owner for public IPs, never coordinates; private/CGNAT/documentation addresses are refused before anything is sent. 425: only the hash leaves the PC (CIRCL known-good list; VirusTotal with a Vault key); unknown is never called safe. 429: plain words to display filters, a checker for the classic mistakes (including BPF syntax, which it translates), a saved library, and the same filters applied to captures. 433 (terminal world map) is not built. 428: 'I think I've been hacked' runs the read-only security checks and saves one timestamped evidence report (SHA-256 in the audit log), then gives the first steps. It changes nothing by itself. 431: `net.proxy` reports the app (WinINET), WinHTTP and command-line proxies, hides credentials and flags unexpected ones. 430: `net.app` shows one app's processes, open and stuck connections and listening ports from local facts (netstat by exact process name, no capture; `test_ports.AppNetwork`, CI-Windows run 51606927858). The rest of this group is not implemented. Any future scanner or capture must be scoped to owned or explicitly authorised targets (435-437).
 
 #### 16.4 Domain/TLS checks, OSINT research, file hashes and event logs
 
@@ -1464,7 +1464,7 @@ Features 408-437 (30). Status: EXISTS 3, PARTIAL 15, PLANNED 9, SAFETY GATE 3.
 > **Sources:** `pacman_ai/dev/sitecheck.py`, `pacman_ai/winapp/filecheck.py`, `pacman_ai/winapp/eventlog.py`, `pacman_ai/intel/research.py`  
 > **Tests:** `test_sitecheck.py` (RealTls, RealLocalFetch), `test_filecheck.py` (RealWindows), `test_eventlog.py` (RealLogs)  
 > **Evidence:** Unit; CI-Windows (github.com TLS, notepad Authenticode, Mark of the Web, real event logs).  
-> **Limitations:** No WHOIS/RDAP/ASN/public-IP lookups. Event-log review gives verdicts, not an incident timeline.
+> **Limitations:** 421: RDAP (modern WHOIS) for domains, IPs and AS numbers and this PC's public IP (`domain.info`, `ip.info`, `asn.info`, `net.public_ip`; intel/netlookup.py, test_netlookup.py); registrant personal details are never shown. DNS record listing beyond A/AAAA isn't built. Event-log review gives verdicts, not an incident timeline.
 
 #### 16.5 Offensive-use restrictions
 
@@ -1559,7 +1559,7 @@ Features 438-464 (27). Status: EXISTS 6, PARTIAL 20, PLANNED 0, SAFETY GATE 1.
 
 ### 18. Phone companion, remote access and notifications
 
-Features 465-479 (15). Status: PARTIAL 11, PLANNED 2, SAFETY GATE 2.
+Features 465-479 (15). Status: PARTIAL 13, PLANNED 0, SAFETY GATE 2.
 
 #### 18.1 Phone companion and Telegram bridge
 
@@ -1570,23 +1570,23 @@ Features 465-479 (15). Status: PARTIAL 11, PLANNED 2, SAFETY GATE 2.
 - **469.** [PARTIAL] P3 — Fresh approval for sensitive remote actions.
 - **470.** [PARTIAL] P3 — Unpair, revoke, and panic controls.
 - **471.** [PARTIAL] P3 — Polished phone-friendly dashboard.
-- **472.** [PLANNED] P3 — QR pairing with device fingerprint verification.
+- **472.** [PARTIAL] P3 — QR pairing with device fingerprint verification.
 - **473.** [PARTIAL] P3 — Device management, rename, revoke, and session expiry.
 - **474.** [PARTIAL] P3 — Push notifications for task completion, approval requests, and critical alerts.
 - **475.** [PARTIAL] P3 — Remote task status and progress.
-- **476.** [PLANNED] P4 — Remote voice/text interaction with explicit privacy controls.
+- **476.** [PARTIAL] P4 — Remote voice/text interaction with explicit privacy controls.
 - **477.** [PARTIAL] P3 — Remote control limited to safe, visible, approval-gated actions.
 - **478.** [SAFETY GATE] P0 — Remote access disabled by default; no public exposure or remote shell by default.
 - **479.** [SAFETY GATE] P0 — Remote requests cannot silently schedule privileged work under the PC user’s identity.
 
-> **Sources:** `pacman_ai/ext/companion/auth.py`, `pacman_ai/ext/companion/server.py`, `pacman_ai/ext/companion/policy.py`, `pacman_ai/ext/companion/approvals.py`, `pacman_ai/ext/companion/tls.py`, `pacman_ai/ext/phone.py`, `pacman_ai/winapp/ui/phone.html`  
-> **Tests:** `test_v95_companion.py`, `test_v85_phone.py`, `test_v85_phone_setup.py`, `test_v50_phone_home.py` (Phone)  
-> **Evidence:** Unit (real TLS on 127.0.0.1). Real phone/Wi-Fi: Unproven on the user's PC.  
-> **Limitations:** Pairing uses one-time codes, not QR (472 PLANNED). Remote policy never allows shell/sandbox/admin/secret/deferred tools. Off by default (478). Remote voice is not implemented (476).
+> **Sources:** `pacman_ai/ext/companion/auth.py`, `pacman_ai/ext/companion/server.py`, `pacman_ai/ext/companion/policy.py`, `pacman_ai/ext/companion/approvals.py`, `pacman_ai/ext/companion/tls.py`, `pacman_ai/ext/phone.py`, `pacman_ai/winapp/ui/phone.html`, `pacman_ai/util_qr.py` (472)  
+> **Tests:** `test_v95_companion.py`, `test_v85_phone.py`, `test_v85_phone_setup.py`, `test_v50_phone_home.py` (Phone), `test_qr.py`, `test_phone_voice.py`  
+> **Evidence:** Unit (real TLS on 127.0.0.1). CI-Windows run 51672783834: a real browser opened the pairing QR link, paired over HTTPS and showed the same check code the PC lists (472). Real phone/Wi-Fi: Unproven on the user's PC.  
+> **Limitations:** 472: pairing shows a QR code (stdlib encoder, util_qr.py) of the page address with the one-time code in the URL fragment and the start of the certificate fingerprint; the phone page fills the code, shows the fingerprint to compare and refuses a pairing answered with a different one. Each paired phone gets a 6-digit check code that the PC lists and the phone computes from its own secret. A page can't pin a certificate, so this doesn't stop an active relay (docs/COMPANION.md). 476: Telegram voice notes (off by default) are transcribed on this PC by the bundled Whisper and deleted straight away; a voice note can ask or stop, never approve. Real phones are unproven. Remote policy never allows shell/sandbox/admin/secret/deferred tools. Off by default (478).
 
 ### 19. Smart home, media and personal environment
 
-Features 480-491 (12). Status: EXISTS 1, PARTIAL 9, PLANNED 1, SAFETY GATE 1.
+Features 480-491 (12). Status: EXISTS 1, PARTIAL 10, PLANNED 0, SAFETY GATE 1.
 
 #### 19.1 Smart home (Home Assistant)
 
@@ -1603,12 +1603,12 @@ Features 480-491 (12). Status: EXISTS 1, PARTIAL 9, PLANNED 1, SAFETY GATE 1.
 #### 19.2 Presence routines and media recommendations
 
 - **484.** [PARTIAL] P4 — Presence-aware routines only with explicit opt-in.
-- **488.** [PLANNED] P4 — Media recommendations based on explicit preferences.
+- **488.** [PARTIAL] P4 — Media recommendations based on explicit preferences.
 
-> **Sources:** `pacman_ai/automation/triggers.py` (user_returns)  
-> **Tests:** `test_watch_when.WhenIAmBack`  
+> **Sources:** `pacman_ai/automation/triggers.py` (user_returns), `pacman_ai/intel/mediarec.py` (488)  
+> **Tests:** `test_watch_when.WhenIAmBack`, `test_mediarec.py`  
 > **Evidence:** Unit (fake idle readings); CI-Windows run 51619796292.  
-> **Limitations:** 484: 'remind me about X when I get back' is created only by the user's request. It fires once after 10+ minutes without keyboard or mouse input, then input again; it uses no camera or microphone. Real idle timing on the user's PC is unproven. 488 is not implemented.
+> **Limitations:** 484: 'remind me about X when I get back' is created only by the user's request. It fires once after 10+ minutes without keyboard or mouse input, then input again; it uses no camera or microphone. Real idle timing on the user's PC is unproven. 488: `media.recommend` uses only the media preferences you stated (Memory page), no history; every pick must cite one of your statements, and picks near a stated dislike are dropped. Titles come from the model and are labelled as suggestions to check.
 
 #### 19.3 Media control, focus and scenes
 

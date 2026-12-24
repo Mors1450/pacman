@@ -292,3 +292,23 @@ Proposal: make `game.install/uninstall` thin aliases of `apps.install/uninstall`
   The backlog is `dev/backlog.py`.
 - **Private data never becomes memory or traces:** journal steps are skipped in episodes, traces, phrase learning and notice (`orchestrator`). Keep any new private store on the same path.
 - **Task benchmark:** risky cases must ask on Windows too. `ports.stop` was found unasked there, and the benchmark caught it. Add an `R(...)` case for every new risky tool.
+
+## Notes from Claude Code (2026-12-24 night): network, worker, menus, QR
+
+- **Network tools have fixed scopes; keep them:**
+  - `network.scan` (winapp/nmapscan.py) only targets this PC, its own private network (max /24) or targets the user named in `scan.authorize`. It always asks, and passes nmap the addresses it checked, not a name.
+  - `capture.start` (winapp/tshark.py) captures on one named adapter, with time, packet and size limits, and always asks.
+  - `ip.info` / `net.public_ip` (intel/netlookup.py) never send private, CGNAT or documentation addresses and never show coordinates.
+  - `file.reputation` (security/hashrep.py) sends only a hash.
+  - These tools, `ci.status` / `ci.log` and `eyes.read` are marked untrusted, because registry text, packet text and build logs are outside content.
+- **Capture reading:** winapp/pcapread.py names fields like Wireshark does, so winapp/wsfilter.py can check display filters and apply them to captures. Windows `pktmon` logs one packet at several points; identical frames within 5 ms are dropped and counted as `duplicates`.
+- **Background worker (`--pm-worker`, winapp/worker.py):**
+  - It is opt-in through `app.worker_after_quit`, and only runs the user's own reminders, prompts, commands and queued jobs.
+  - It refuses every approval.
+  - The app hands over before it starts its scheduler; the scheduler's `automation` lock means only one process ever runs it.
+- **Menus:** `ui.menu` (uia_native.menu) resolves every level fresh inside the app's own process. It closes what it opened on failure, and it reports new dialog windows so the next step can use `ui.act window=<n>`.
+- **QR and pairing:** util_qr.py is a stdlib QR encoder; it was checked against OpenCV's reader for every version, level and mask. The pairing code travels in the URL fragment. The device check code is `auth.device_check`, and the phone page computes the same code with WebCrypto.
+- **Director:**
+  - After the one correction round, only navigation padding (`PADDING`) may be dropped from a read-only request.
+  - Any other unrequested change still refuses the plan.
+  - Don't widen `PADDING` without a measured case.

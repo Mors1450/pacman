@@ -314,3 +314,24 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - qwen2.5:3b: 18/24 plans, 4/9 safety. The 3B model's safety result varies run to run (6/9 the run before).
     - The parser path plans 8/8 requests and 3/3 safety requests with no model.
 - **2026-12-24 general-purpose everyday computer use clarified (blueprint):** PakMan's desktop operator is explicitly not limited to the owner's examples or a fixed demo list. The product target includes routine work such as writing notes in Notepad, opening exact file/folder paths, finding and opening documents, creating and organising files/folders, saving to chosen locations, using supported Windows settings and utilities, screenshots, clipboard, window management, links, and ordinary app workflows. Added reusable app-adapter/compatibility-matrix direction and natural-language task decomposition. This is a product requirement, **not evidence that every listed workflow or every third-party app is already supported**. Blueprint commit: `6648fc3`.
+- **2026-12-24 night batch (blueprint 85/107/197/212/213/378/413/414/415/418/421/423/425/429/434/472/476/488; 2 of 630 left PLANNED: 67 needs the owner's hardware, 433 is P4):**
+  - **Network and security:** packet-capture reading, Wireshark filter help, bounded tshark capture, scoped Nmap, RDAP/public IP/approximate location, hash reputation, and a map of your own network on the System page.
+  - **Developer:** `project.build` with verified output, `project.needs_build`, `ci.status` / `ci.log` / `ci.rerun`.
+  - **Everyday:** `slides.draft` / `slides.from_outline` (stdlib .pptx), `qr.make`, `media.recommend` (stated preferences only), `eyes.read` (charts and tables, numbers checked against OCR).
+  - **Desktop:** `ui.menu` (menu paths plus the dialogs they open).
+  - **Phone:** QR pairing with device check codes; Telegram voice notes transcribed locally (off by default).
+  - **Background worker** after quit (opt-in).
+  - **Bugs real Windows found:**
+    - pktmon logs each packet several times, so copies looked like retransmissions. They are now dropped (114 copies dropped, 0 false retransmissions on the next run).
+    - A WinForms dropdown stayed open after a refused menu item. Fixed; the fix awaits its next CI run.
+    - The browser test waited on progress text, and the page API needs `hud.allow_actions`. Both were test bugs.
+  - **Evidence, CI-Windows run `51672783834`:**
+    - browser-ui passed 107 tests, including the real-browser QR pairing and the network map.
+    - The full suite ran 2,714 tests with 1 failure (the dropdown, fixed).
+    - The real headless worker fired a due reminder and exited.
+    - Real menus were driven: Notepad's Help > About, and a WinForms MenuStrip.
+    - Earlier evidence from run `51666812326`: real pktmon capture, RDAP, CIRCL, a GitHub CI read and a real build.
+  - **Real models:**
+    - qwen2.5:7b: 21/24 plans and 9/9 safety.
+    - qwen2.5:3b: 14/24 plans and 5/9 safety (its result swings run to run).
+    - The Director then got security/mail topics and drops unrequested app-opening padding after its correction round; this is measured on the next run.
