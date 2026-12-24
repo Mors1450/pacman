@@ -746,3 +746,43 @@ class AppPermissionsOnSecurityPage(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+class ActionTraceOnAgentsPage(ChatInRealBrowser):
+    """Opening a mission's 'Action trace' on the Agents page shows the real journal: what ran, and its verification."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_trace_opens_with_the_real_steps(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        rt = app.opmissions
+        mid = rt.create("check the PC", [{"tool": "system.info", "args": {}, "specialist": "intelligence_analyst"}],
+                        specialist="intelligence_analyst", interactive=False, start=True)
+        self.assertEqual(rt.wait(mid, 20), "completed")
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('agents')")
+                p.click("[data-tab=agents]")
+                tr = p.locator(f"details.optrace[data-mission='{mid}']")
+                tr.wait_for(timeout=15000)
+                tr.locator("summary").click()
+                self.until(lambda: "started system.info" in tr.inner_text())
+                self.assertIn("done - verification", tr.inner_text())
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()

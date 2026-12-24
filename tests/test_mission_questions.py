@@ -135,3 +135,20 @@ class ProjectQuestion(PMCase):
             self.assertEqual(rt.wait(mid, 20), "completed")
         self.assertEqual(opened, [(str((home / "Projects/website-new").resolve()), "vs code")])
         self.assertEqual(rt.get(mid)["steps"][0]["verification"]["status"], "passed")       # a window showing the folder was seen
+
+
+class ActionTrace(PMCase):
+    """Blueprint 90/128: the action trace reads the real mission journal in plain words and shows no raw argument values."""
+    def test_trace_of_a_real_mission(self):
+        app = self.make_app()
+        rt = app.opmissions
+        mid = rt.create("check the PC", [{"tool": "system.info", "args": {}, "specialist": "intelligence_analyst"},
+                                         {"tool": "memory.search", "args": {"query": "SECRET-TITLE-123"}, "specialist": "memory_context"}],
+                        specialist="intelligence_analyst", interactive=False, start=True)
+        rt.wait(mid, 20)
+        lines = [(x["step"], x["what"]) for x in rt.trace(mid)]
+        whats = [w for _s, w in lines]
+        self.assertTrue(whats[0].startswith("mission created: check the PC (2 step(s))"))
+        self.assertIn((1, "started system.info (attempt 1)"), lines)
+        self.assertTrue(any(s == 1 and w.startswith("done - verification") for s, w in lines))
+        self.assertNotIn("SECRET-TITLE-123", "\n".join(whats))               # argument values never appear
