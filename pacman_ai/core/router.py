@@ -144,7 +144,7 @@ class ModelRouter:
                 if images:                                  # screenshots: private windows and password boxes blacked out first
                     try:
                         from ..computer import screenshare
-                        imgs_used, note = screenshare.prepare(list(images), arm)
+                        imgs_used, note = screenshare.prepare(list(images), arm, str(self.cfg.get("vision.cloud_region", "screen")))
                     except Exception as e:  # noqa: BLE001 - fail closed: this picture does not go to this cloud provider
                         errors.append(f"{arm}: screenshot not sent - couldn't hide its private parts ({type(e).__name__}: {e})")
                         continue

@@ -27,7 +27,7 @@ KEEP = 64
 def note_capture(path: str, windows=None, identity=None, private_fn=None, password_boxes=None, origin=None) -> dict:
     """Record what to hide in the screenshot just taken. Injectable for tests; on Windows the defaults read the live desktop."""
     mask: list[tuple] = []
-    fg_title = ""
+    fg_title, fg_rect = "", None
     try:
         if origin is None:
             origin = _virtual_origin()
@@ -42,6 +42,7 @@ def note_capture(path: str, windows=None, identity=None, private_fn=None, passwo
         for hwnd, title, rect, foreground in windows():
             if foreground:
                 fg_title = title
+                fg_rect = (rect[0] - origin[0], rect[1] - origin[1], rect[2], rect[3])
             try:
                 exe = str(identity(hwnd).get("exe", ""))
             except Exception:  # noqa: BLE001
@@ -52,9 +53,9 @@ def note_capture(path: str, windows=None, identity=None, private_fn=None, passwo
         for x, y, w, h in (password_boxes() if password_boxes is not None else _password_boxes()):
             mask.append((x - ox, y - oy, w, h, "password box"))
     except Exception as e:  # noqa: BLE001 - recorded: prepare() then refuses to send this shot to the cloud
-        info = {"ts": time.time(), "foreground": fg_title, "mask": mask, "error": f"{type(e).__name__}: {e}"}
+        info = {"ts": time.time(), "foreground": fg_title, "fg_rect": fg_rect, "mask": mask, "error": f"{type(e).__name__}: {e}"}
     else:
-        info = {"ts": time.time(), "foreground": fg_title, "mask": mask}
+        info = {"ts": time.time(), "foreground": fg_title, "fg_rect": fg_rect, "mask": mask}
     with _LOCK:
         SHOTS[os.path.normcase(os.path.abspath(path))] = info
         while len(SHOTS) > KEEP:
@@ -67,9 +68,10 @@ def lookup(path: str) -> dict | None:
         return SHOTS.get(os.path.normcase(os.path.abspath(str(path))))
 
 
-def prepare(images: list, provider: str = "") -> tuple[list, str]:
+def prepare(images: list, provider: str = "", region: str = "screen") -> tuple[list, str]:
     """Images as they may go to a CLOUD provider, plus what is being shared, in plain words. Raises when a screenshot can't
-    be masked safely - the caller must then not send it."""
+    be masked safely - the caller must then not send it. region='window' (setting vision.cloud_region): only the window that
+    was in front is shared, cropped AFTER masking; with no known front window the shot stays home (fail closed)."""
     out, said = [], []
     for img in images or []:
         info = lookup(img)
@@ -80,11 +82,17 @@ def prepare(images: list, provider: str = "") -> tuple[list, str]:
         if info.get("error"):
             raise RuntimeError(f"couldn't check this screenshot for private parts ({info['error']})")
         what = f"a screenshot of your screen (in front: '{info['foreground'][:60]}')" if info.get("foreground") else "a screenshot of your screen"
+        crop = None
+        if region == "window":
+            if not info.get("fg_rect"):
+                raise RuntimeError("only the window in front may be shared, and no front window was recorded for this screenshot")
+            crop = info["fg_rect"]
+            what = f"only the window in front ('{info['foreground'][:60]}')"
         if not info["mask"]:
-            out.append(img)
+            out.append(masked_copy(img, [], crop) if crop else img)
             said.append(what + "; nothing private was visible")
             continue
-        out.append(masked_copy(img, info["mask"]))
+        out.append(masked_copy(img, info["mask"], crop))
         labels: dict[str, int] = {}
         for *_xywh, label in info["mask"]:
             labels[label] = labels.get(label, 0) + 1
@@ -92,7 +100,7 @@ def prepare(images: list, provider: str = "") -> tuple[list, str]:
     return out, (f"Shared with {provider}: " if provider else "Shared: ") + "; ".join(said) + "."
 
 
-def masked_copy(path: str, mask: list) -> str:
+def masked_copy(path: str, mask: list, crop: tuple | None = None) -> str:
     from PIL import Image, ImageDraw                          # ImportError -> the router refuses to send (fail closed)
     src = Path(path)
     with Image.open(src) as im:
@@ -100,6 +108,12 @@ def masked_copy(path: str, mask: list) -> str:
         d = ImageDraw.Draw(im)
         for x, y, w, h, _label in mask:
             d.rectangle([max(0, x), max(0, y), max(0, x + w - 1), max(0, y + h - 1)], fill=(0, 0, 0))
+        if crop:                                              # masked first, then cut: a private window overlapping it stays black
+            x, y, w, h = crop
+            box = (max(0, x), max(0, y), min(im.width, x + w), min(im.height, y + h))
+            if box[2] <= box[0] or box[3] <= box[1]:
+                raise RuntimeError("the window in front is off this screenshot")
+            im = im.crop(box)
         dst = src.with_name(src.stem + ".shared.png")
         im.save(dst, "PNG")
     return str(dst)
