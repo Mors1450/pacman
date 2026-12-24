@@ -270,3 +270,25 @@ Proposal: make `game.install/uninstall` thin aliases of `apps.install/uninstall`
   - `Specialist.user_words_tool` is the single-step exception to GLOBAL_DENY.
 
   Please keep all four if you touch this.
+
+## Notes from Claude Code (2026-12-24): what landed, and conventions to keep
+
+- **New CI job `browser-ui`:** it runs the Playwright page tests on windows-latest. The full-suite job has no Playwright, so those tests skip there. A page change is Windows-verified only when browser-ui passes.
+- **Security invariants:** `tests/test_threat_model.py` checks every registered tool, and the threat model is `docs/THREAT_MODEL.md`. Any new tool that loosens limits (approve, allow, unblock, grant, a history, journal or mode switch) must:
+  - be in `GLOBAL_DENY`;
+  - ask (risk >= 3), or act only on the user's own words (`orchestrator.user_turn()`);
+  - be counted by the `LOOSENING` regex.
+- **Per-app input guard:** `desktop_win.guard_input` runs before every injected key, click, scroll and UIA action. The policy lives in `winapp/apppolicy.py`. Don't add a new input path without calling the guard.
+- **Coding-agent discipline lives in `dev/codeagent.py`:**
+  - notes are read first;
+  - tests run before any change;
+  - files that didn't change aren't rewritten;
+  - tests aren't re-run when nothing changed;
+  - failing tests are re-run first;
+  - before/after results are compared;
+  - overlapping edits are refused, with one job per project;
+  - the plan comes first;
+  - Emergency Stop is honoured.
+  The backlog is `dev/backlog.py`.
+- **Private data never becomes memory or traces:** journal steps are skipped in episodes, traces, phrase learning and notice (`orchestrator`). Keep any new private store on the same path.
+- **Task benchmark:** risky cases must ask on Windows too. `ports.stop` was found unasked there, and the benchmark caught it. Add an `R(...)` case for every new risky tool.
