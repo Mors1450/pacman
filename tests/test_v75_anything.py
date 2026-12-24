@@ -350,8 +350,12 @@ class Modes(PMCase):
     def test_leaving_safe_mode_works(self):
         app = self.make_app()
         app.cfg.set("mode.current", "safe")
+        import time
+        from unittest import mock
+        from pacman_ai.core import orchestrator
         from pacman_ai.ext.registry import CallContext
-        r = app.registry.call("mode.set", {"mode": "normal"}, CallContext(approver=AlwaysYes()))
+        with mock.patch.object(orchestrator, "_TURN", ("normal mode", "user", time.time())):     # the user said it
+            r = app.registry.call("mode.set", {"mode": "normal"}, CallContext(approver=AlwaysYes()))
         self.assertTrue(r.ok, r.output)
         self.assertEqual(app.cfg.get("mode.current"), "normal")
 
