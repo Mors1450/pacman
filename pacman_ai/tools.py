@@ -1124,7 +1124,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         hw = app.school.open_items() if getattr(app, "school", None) is not None else []
         goals = app.goals.list("active") if getattr(app, "goals", None) is not None else []
         return plan_week(evs, rem, hw, goals, now, n, calendar_connected=bool(app.calendar.configured()))
-    T("plan.week", "Lay out the user's week: calendar events, reminders and homework per day, free days, and goals that need time "
+    T("calendar.week", "Lay out the user's week: calendar events, reminders and homework per day, free days, and goals that need time "
       "(organises what Pakman knows - doesn't invent a schedule)", {"days?": "how many days (default 7)"}, _week_plan, 0, untrusted=True)
 
     def _ai_status():
@@ -1447,6 +1447,49 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name?": "project name"}, _project_test, lambda a: _project_path_risk(a, False))
     T("project.fix", "Fix the errors in one of YOUR projects: run its tests, fix failures, re-test (asks first; changes can be undone)",
       {"name?": "project name"}, _project_fix, lambda a: _project_path_risk(a, True))
+
+    # coding backlog (dev/backlog.py): items start PROPOSED; only the user approves; the worker runs approved items one at a time
+    def _bl_project(project=""):
+        return _one_project(project)["path"]
+
+    def _bl_add(title, project="", criteria="", priority=3, after=""):
+        deps = [int(x) for x in re.findall(r"\d+", str(after or ""))]
+        n = app.backlog.add(_bl_project(project), title, criteria, _num(priority, 3, int) or 3, deps)
+        return f"Added backlog item #{n}: {title} (proposed - say 'approve backlog item {n}' when it should be worked on)."
+
+    def _bl_list(project=""):
+        return app.backlog.describe(_bl_project(project) if str(project).strip() else None)
+
+    def _bl_approve(id):
+        it = app.backlog.get(_num(id, 0, int))
+        if not it:
+            raise LookupError(f"there is no backlog item #{id}")
+        app.backlog.set_status(it["id"], "approved")
+        return f"Approved #{it['id']}: {it['title']}. Say 'work on the backlog' to start it."
+
+    def _bl_drop(id):
+        it = app.backlog.get(_num(id, 0, int))
+        if not it:
+            raise LookupError(f"there is no backlog item #{id}")
+        app.backlog.set_status(it["id"], "dropped")
+        return f"Dropped #{it['id']}: {it['title']}."
+
+    def _bl_work_risk(a):
+        nxt = app.backlog.next_ready(None)
+        if not nxt:
+            return 1, "nothing approved is ready"
+        return max(3, g.path_risk(nxt["project"], write=True)[0]), f"writes code in {short(nxt['project'], 60)} for backlog #{nxt['id']}"
+    T("backlog.add", "Add a work item to a project's coding backlog (starts as proposed)",
+      {"title": "what to build or fix", "project?": "project name", "criteria?": "acceptance criteria - when it counts as done",
+       "priority?": "1 (highest) - 5", "after?": "item number(s) it waits for"}, _bl_add, 1)
+    T("backlog.list", "Show the coding backlog: status, priority, what each item waits for, and what is ready next",
+      {"project?": "project name"}, _bl_list, 0)
+    T("backlog.approve", "Approve a backlog item so the worker may build it (the user decides; asks first)", {"id": "item number"},
+      _bl_approve, 3)
+    T("backlog.drop", "Drop a backlog item", {"id": "item number"}, _bl_drop, 1)
+    T("backlog.work", "Work on the next APPROVED backlog item whose dependencies are done: the code agent builds it, runs the tests "
+      "in the sandbox and records the result (asks first; changes can be undone)", {},
+      lambda: app.backlog.work_next(app.code_agent, lambda p: p), _bl_work_risk)
 
     def _project_explain(name=""):
         from .core.actions import needs_choice

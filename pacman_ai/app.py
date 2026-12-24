@@ -219,6 +219,8 @@ class PacMan:
         from .dev.changesets import ChangeSets
         self.code_changes = ChangeSets(self.db, audit=self.audit)
         self.code_agent = CodeAgent(self.router, self.sandbox, self.backups, self.audit, self.bus, self.code_changes)
+        from .dev.backlog import Backlog
+        self.backlog = Backlog(self.db)
         self.study = Study(self.router, self.school)
         self.skills = Skills(self.db, self.cfg)
         from .intel.skillpack import SkillPack

@@ -29,7 +29,8 @@ from urllib.parse import urlparse
 GLOBAL_DENY = ("mission.*", "plan.*", "autopilot.*", "bg.start", "agent.*", "op.*", "protocol.run", "schedule.add", "trigger.add",
                "self.*", "evolve.*", "selftrain.*", "plugin.*", "skillpack.install", "vault.*", "memory.add", "memory.forget",
                "memory.correct", "pacman.quit", "estop.*", "mode.set", "alias.set",
-               "memory.forget_last", "voice.listen", "privacy.mode", "ai.mode", "learning.approve", "learning.rollback", "skills.rollback", "admin.*")
+               "memory.forget_last", "voice.listen", "privacy.mode", "ai.mode", "learning.approve", "learning.rollback", "skills.rollback", "admin.*",
+               "backlog.approve")
 
 PATH_KEYS = ("path", "src", "dst", "folder", "root", "file", "cwd", "filename",
              "file_path", "directory", "dir", "working_dir", "working_directory",
@@ -86,7 +87,7 @@ _SCOPES = {
         "SPECIALIST: SOFTWARE ENGINEER. Read the existing code and its conventions first. Make the smallest complete change, add or "
         "update a test, run the tests, read failures and fix them. Never claim tests passed unless they ran. " + _COMMON_RULES,
         ("fs.read", "fs.list", "fs.search", "fs.info", "fs.write", "fs.append", "fs.mkdir", "dev.*", "code.*", "git.run",
-         "terminal.run", "terminal.explain_last", "error.explain", "sandbox.run", "doc.read", "tools.find", "memory.search", "kb.search", "project.test", "project.fix", "artifact.*", "review.*"),
+         "terminal.run", "terminal.explain_last", "error.explain", "sandbox.run", "doc.read", "tools.find", "memory.search", "kb.search", "project.test", "project.fix", "backlog.add", "backlog.list", "backlog.work", "artifact.*", "review.*"),
         Budget(16, 40, 1800.0)),
     "research_agent": (
         "SPECIALIST: RESEARCH AGENT. Search authoritative, current sources; compare at least two independent ones; separate "
@@ -133,7 +134,7 @@ _SCOPES = {
         "knowledge base) and summarise it with where each item came from. Propose memory updates in your answer; never write memory. "
         + _COMMON_RULES,
         ("memory.search", "memory.about_me", "memory.related", "kb.search", "note.search", "note.show", "note.list", "tools.find",
-         "chat.recall", "chat.last_session", "goal.list", "plan.week", "reminder.list", "history.recent", "history.search", "person.birthdays",
+         "chat.recall", "chat.last_session", "goal.list", "calendar.week", "reminder.list", "history.recent", "history.search", "person.birthdays",
          "school.homework", "school.grades", "mail.unread", "mail.read", "artifact.*", "review.*"),
         Budget(8, 15, 300.0)),
 }

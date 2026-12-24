@@ -382,6 +382,17 @@ def _intent(text: str) -> dict | None:
          r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
          lambda m: _tool("project.review", {})),
         (r"^(?:check|review)(?: on)? (?:my |the )([\w .'-]+?) project$", lambda m: _tool("project.review", {"name": m.group(1).strip()})),
+        # the coding backlog (dev/backlog.py)
+        (r"^add (.+?) to (?:the |my )(?:coding |dev )?backlog(?: (?:for|of|in) (?:my |the )?([\w .'-]+?)(?: project)?)?$",
+         lambda m: _tool("backlog.add", {"title": m.group(1).strip(), "project": (m.group(2) or "").strip()})),
+        (r"^(?:show|list|open)(?: me)? (?:the |my )(?:coding |dev )?backlog$|^what(?:'s| is) (?:next )?(?:in|on) (?:the |my )(?:coding |dev )?backlog\??$",
+         lambda m: _tool("backlog.list", {})),
+        (r"^approve (?:backlog )?item #?(\d+)(?: (?:in|on|from) the backlog)?$|^approve backlog #?(\d+)$",
+         lambda m: _tool("backlog.approve", {"id": m.group(1) or m.group(2)})),
+        (r"^(?:drop|remove|delete) (?:backlog )?item #?(\d+) (?:from|in) the backlog$|^(?:drop|remove) backlog item #?(\d+)$",
+         lambda m: _tool("backlog.drop", {"id": m.group(1) or m.group(2)})),
+        (r"^(?:work on|start on|do|process) (?:the |my )?(?:next )?(?:coding )?backlog(?: item)?$|^work on the next backlog item$",
+         lambda m: _tool("backlog.work", {})),
         (r"^(?:fix|debug|repair) (?:the |all the )?(?:errors|bugs|problems|failing tests) in (?:my |the |this )(?:([\w .'-]+?) )?(?:project|code|repo|app)$",
          lambda m: _tool("project.fix", {"name": (m.group(1) or "").strip()})),
         (r"^(?:run|test) (?:the )?(?:tests (?:for|in|of) )?(?:my |the |this )(?:([\w .'-]+?) )?(?:project|code|repo|app)(?:'s tests)?$",
@@ -400,7 +411,7 @@ def _intent(text: str) -> dict | None:
          r"what(?:'s| is) on (?:for )?today|what do i have (?:on )?today)\??$", lambda m: _tool("briefing.run", {}, "Here's your day")),
         (r"^what does my (?:week|weekend) look like\??$|^what(?:'s| is) my week (?:like|looking like)\??$|"
          r"^(?:help me )?plan (?:out )?my week$|^(?:help me )?organi[sz]e my week$|^what(?:'s| is) (?:on )?(?:for )?this week\??$",
-         lambda m: _tool("plan.week", {})),
+         lambda m: _tool("calendar.week", {})),
         # Media keys. "pause youtube" used to SEARCH YouTube for "pause"; "play the next episode" searched "the next episode".
         (r"^(?:pause|stop) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$",
          lambda m: _tool("media.control", {"action": "pause"})),
