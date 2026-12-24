@@ -145,3 +145,20 @@ class SecurityPhrases(PMCase):
         self.assertEqual(i("is windows defender on")["tool"], "security.scan")
         self.assertEqual(i("has anyone hacked my computer")["tool"], "security.processes")
         self.assertEqual(i("what's connecting to the internet")["tool"], "security.network")
+
+
+class ScreenshotTo(PMCase):
+    def test_save_to_a_known_folder_is_checked(self):
+        from unittest import mock
+        from pacman_ai import paths
+        from pacman_ai.computer import screenshot
+        app = self.make_app()
+        shot = Path(self.home) / "shot.png"
+        shot.write_bytes(b"\x89PNG fake")
+        desk_dir = Path(self.home) / "Desk"
+        desk_dir.mkdir()
+        with mock.patch.object(screenshot, "capture", lambda *a, **k: str(shot)), \
+                mock.patch.dict(paths._KNOWN_CACHE, {"desktop": str(desk_dir)}):      # capture is a recorder (no screen in CI)
+            out = app.registry.get("screen.capture").fn(save_to="desktop")
+        self.assertTrue((desk_dir / "shot.png").is_file(), out)
+        self.assertEqual(offline.intent("take a screenshot and save it to my desktop"), {"tool": "screen.capture", "args": {"save_to": "desktop"}})
