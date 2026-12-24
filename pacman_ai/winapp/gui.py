@@ -1194,7 +1194,15 @@ class GuiApi:
                         "count": len(c["files"])} for c in a.code_changes.recent(10)]
         except Exception:  # noqa: BLE001 - the page must still show projects
             pass
-        return {"projects": out, "code_changes": changes}
+        backlog = []
+        try:
+            for it in a.backlog.items(open_only=True):
+                backlog.append({"id": it["id"], "title": it["title"], "criteria": it["criteria"], "priority": it["priority"],
+                                "status": it["status"], "project": os.path.basename(str(it["project"]).rstrip("\\/")) or it["project"],
+                                "waits": a.backlog.blocked_by(it), "result": str(it.get("result") or "")[:300]})
+        except Exception:  # noqa: BLE001 - the page must still show projects
+            pass
+        return {"projects": out, "code_changes": changes, "backlog": backlog}
 
     def project_action(self, b: dict) -> dict:
         a, act = self.app, str(b.get("action") or "")
@@ -1561,7 +1569,7 @@ class GuiApi:
             self._save_chat()
         return {"ok": True}
 
-    PAGE_TOOLS = {"fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
+    PAGE_TOOLS = {"project.changes", "backlog.add", "backlog.approve", "backlog.drop", "backlog.work", "fs.list", "fs.search", "fs.info", "fs.read", "files.search", "browser.search", "browser.fetch", "browser.open", "disk.usage", "autopilot.status", "autopilot.cancel", "bg.list", "mission.status", "overnight.list",
                   "app.open", "app.focus", "app.windows", "window.arrange", "system.settings", "system.volume", "code.undo", "startup.set", "system.checkup", "system.updates", "system.services", "battery.check", "system.events", "net.diagnose", "bluetooth.diagnose",
                   "system.theme", "system.brightness", "system.wifi", "system.bluetooth", "media.control", "media.now", "app.kill", "bg.cancel", "calls.ai_call", "calls.status", "dev.scan_project", "dev.test", "fs.copy", "fs.move", "fs.mkdir", "fs.delete", "app.open_path", "browser.go", "browser.page", "browser.controls", "browser.click", "browser.type", "browser.enter", "browser.back", "browser.snap", "browser.close"}
 

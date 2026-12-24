@@ -1128,7 +1128,19 @@ function renderCodeChanges(list){ const box=$('codechanges'); if(!box) return; c
       b.onclick=async()=>{ b.disabled=true; try{ const r=await post('/api/app/tool',{tool:'code.undo',args:{id:String(c.id)}}); toast(r.output) }catch(e){ toast(e.message) } loadProjects() };
       row.append(el('div','row',null,b)) }
     box.append(row) } }
-async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } renderCodeChanges(d.code_changes||[]); const box=$('projectlist'); clear(box);
+function renderBacklog(list){ const box=$('backlog'); if(!box) return; clear(box);
+  if(!list.length){ box.append(el('div','dim','Nothing in the backlog. Add an item from a project card below, or say "add ... to the backlog for my ... project".')); return }
+  for(const it of list){ const row=el('div','card pjcard'+(it.status==='proposed'?' muted':'')); row.dataset.item=String(it.id);
+    row.append(el('div','pjhead',null,el('h3',null,'#'+it.id+'  '+it.title),el('span','dim small','P'+it.priority+' · '+it.status+' · '+it.project)));
+    if(it.criteria) row.append(el('div','small','Done when: '+it.criteria));
+    if(it.waits.length) row.append(el('div','warn small','Waits for #'+it.waits.join(', #')));
+    if(it.result) row.append(el('div','dim small',it.result));
+    const r=el('div','row');
+    if(it.status==='proposed' || it.status==='failed'){ const ab=el('button','mini','Approve'); ab.onclick=async()=>{ ab.disabled=true; try{ const x=await post('/api/app/tool',{tool:'backlog.approve',args:{id:String(it.id)}}); toast(x.output) }catch(e){ toast(e.message) } loadProjects() }; r.append(ab) }
+    const db=el('button','mini ghost','Drop'); db.onclick=async()=>{ db.disabled=true; try{ const x=await post('/api/app/tool',{tool:'backlog.drop',args:{id:String(it.id)}}); toast(x.output) }catch(e){ toast(e.message) } loadProjects() }; r.append(db);
+    row.append(r); box.append(row) } }
+if($('bl-work')) $('bl-work').onclick=async()=>{ const b=$('bl-work'); b.disabled=true; await runTool('backlog.work',{},$('bl-out')); b.disabled=false; loadProjects() };
+async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }catch(e){ return } renderCodeChanges(d.code_changes||[]); renderBacklog(d.backlog||[]); const box=$('projectlist'); clear(box);
   if(!d.projects.length) box.append(el('div','dim','No projects yet. Create one above.'));
   for(const p of d.projects){ const c=el('div','card pjcard'+(p.status!=='active'?' muted':'')); const done=p.tasks.filter(t=>t.done).length, tot=p.tasks.length;
     const head=el('div','pjhead'); head.append(el('h3',null,p.title), el('span','dim small',p.status+(tot?(' · '+done+'/'+tot+' tasks'):'')));
@@ -1143,8 +1155,13 @@ async function loadProjects(){ let d; try{ d=await api('/api/app/projects') }cat
     if(p.notes.length){ const det=el('details'); det.append(el('summary',null,'Notes ('+p.notes.length+')')); for(const n of p.notes) det.append(el('div','small',n)); c.append(det) }
     const fr=el('div','row'); if(p.folder){ fr.append(el('span','mono small',p.folder)); const out=el('pre','toolout');
       const sc=el('button','mini','Scan'); sc.onclick=()=>runTool('dev.scan_project',{path:p.folder},out); const tt=el('button','mini','Run tests'); tt.onclick=()=>runTool('dev.test',{path:p.folder},out);
+      const rv=el('button','mini','Review changes'); rv.onclick=()=>runTool('project.changes',{name:p.folder},out);
       const ask=el('button','mini ghost','Ask Pakman about it'); ask.onclick=()=>goChat('In my project at '+p.folder+' ('+p.title+'): ');
-      fr.append(sc,tt,ask); c.append(fr);
+      fr.append(sc,tt,rv,ask); c.append(fr);
+      const br=el('div','row'); const bi=el('input'); bi.placeholder='Backlog item for this project'; bi.setAttribute('aria-label','Backlog item for '+p.title);
+      const bc=el('input'); bc.placeholder='Done when… (optional)'; bc.setAttribute('aria-label','Acceptance criteria');
+      const bb2=el('button','mini','Add to backlog'); bb2.onclick=async()=>{ if(!bi.value.trim()) return; try{ const x=await post('/api/app/tool',{tool:'backlog.add',args:{title:bi.value,project:p.folder,criteria:bc.value}}); toast(x.output) }catch(e){ toast(e.message) } loadProjects() };
+      br.append(bi,bc,bb2); c.append(br);
       if(p.recent.length){ const rd=el('details'); rd.append(el('summary',null,'Recently changed files')); for(const r of p.recent) rd.append(el('div','small mono',new Date(r.ts*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})+'  '+r.path)); c.append(rd) }
       c.append(out) }
     else { const fi=el('input'); fi.placeholder='Link a folder, e.g. C:\\Users\\you\\code\\site'; const fb=el('button','mini','Link'); fb.onclick=async()=>{ try{ await post('/api/app/projact',{action:'folder',id:p.id,folder:fi.value}) }catch(e){ toast(e.message) } loadProjects() }; fr.append(fi,fb); c.append(fr) }
