@@ -87,8 +87,10 @@ class CodeAgentTests(PMCase):
         proj, outside = Path(self.home) / "jproj", Path(self.home) / "elsewhere"
         outside.mkdir()
         (outside / "mod.py").write_text("precious", encoding="utf-8")
-        self.script(app, [{"files": {"pkg/mod.py": "x = 1\n", "tests/test_x.py": "import unittest\nclass T(unittest.TestCase):\n    def test(self):\n        pass\n"}}])
-        app.code_agent.run("x", str(proj))
+        job = {"files": {"pkg/mod.py": "x = 1\n", "tests/test_x.py": "import unittest\nclass T(unittest.TestCase):\n    def test(self):\n        pass\n"}}
+        self.script(app, [job, job])                                  # a second identical reply ends a failed round cleanly
+        out = app.code_agent.run("x", str(proj))
+        self.assertIn("Built it", out, out)                           # if the sandboxed test run failed, say why (CI-Windows run 51593482165)
         import shutil as sh
         sh.rmtree(proj / "pkg")
         try:
