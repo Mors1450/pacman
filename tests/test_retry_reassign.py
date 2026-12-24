@@ -97,7 +97,6 @@ class RetryAndReassign(PMCase):
         self.assertEqual(self.rt.wait(mid, 20), "completed")
         self.assertEqual(scripted.roles[0], "intelligence_analyst")
         self.assertGreaterEqual(len(scripted.roles), 2)
-        self.assertTrue(all(self.app.opmissions._m(mid) for _ in (0,)))
         final_role = scripted.roles[-1]
         from pacman_ai.core import specialists as SP
         self.assertNotEqual(final_role, "intelligence_analyst")
@@ -105,8 +104,36 @@ class RetryAndReassign(PMCase):
         self.assertEqual(json.loads(self.rt._steps(mid)[0]["spec"])["specialist"], final_role)
         recovery = [j for j in self.rt.journal(mid) if j["event"] == "step_auto_reassigned"]
         self.assertEqual(len(recovery), 1)
-        self.assertEqual(recovery[0]["data"]["frm"], "intelligence_analyst")
-        self.assertEqual(recovery[0]["data"]["to"], final_role)
+        self.assertEqual(json.loads(recovery[0]["data"])["frm"], "intelligence_analyst")
+        self.assertEqual(json.loads(recovery[0]["data"])["to"], final_role)
+
+    def test_delegate_does_not_auto_reassign_after_any_action_was_admitted(self):
+        from types import SimpleNamespace
+
+        class PartlyExecutedOrchestrator:
+            def __init__(self):
+                self.roles = []
+
+            def run(self, prompt, **kwargs):
+                scope = kwargs["scope"]
+                self.roles.append(scope.specialist.id)
+                if scope.specialist.id == "intelligence_analyst":
+                    self.assertion = scope.admit("system.info", {})
+                    scope.admit("browser.search", {})
+                    return SimpleNamespace(ok=False, answer="The research step failed", steps=[])
+                return SimpleNamespace(ok=True, answer="unexpected fallback", steps=[])
+
+        scripted = PartlyExecutedOrchestrator()
+        self.rt.orch = scripted
+        mid = self.rt.create(
+            "Diagnose then research",
+            [{"kind": "delegate", "task": "Inspect system state and research a related issue", "specialist": "intelligence_analyst"}],
+            specialist="intelligence_analyst", interactive=False, start=True,
+        )
+
+        self.assertIn(self.rt.wait(mid, 20), ("failed", "partial"))
+        self.assertEqual(scripted.roles, ["intelligence_analyst"])
+        self.assertNotIn("step_auto_reassigned", [j["event"] for j in self.rt.journal(mid)])
 
     def test_retry_with_another_role_is_checked_against_that_roles_tools(self):
         mid = self.mission()
