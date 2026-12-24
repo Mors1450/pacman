@@ -1713,6 +1713,30 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name": "installed app or game, e.g. 'fortnite'"}, _uninstall, _uninstall_risk)
     T("apps.progress", "How Steam downloads/installs are going (reads Steam's library files)", {"name?": "game"},
       lambda name="": _appmgr().progress(name), 0)
+    def _history(query="", days=7):
+        from .computer import browserhistory
+        from .core.orchestrator import user_turn
+        if not app.cfg.get("browser.history_access", False):
+            return ("Reading your browser history is off. If you want it, say 'let Pakman read my browser history' - it stays on this PC "
+                    "and only runs when you ask.")
+        if not re.search(r"histor|visit|looked at|was (?:on|reading|looking)|that (?:page|site|article|video|link)", user_turn().lower()):
+            raise PermissionError("I only look in your browser history when you ask me to yourself")
+        return browserhistory.search(str(query or ""), _num(days, 7, int) or 7)
+
+    def _history_access(on=True):
+        from .core.orchestrator import user_turn
+        if not _truthy(on):
+            app.cfg.set("browser.history_access", False)
+            return "Okay - I won't read your browser history."
+        if "histor" not in user_turn().lower():                    # ON only from the user's own words
+            return "I only turn on browser-history access when you ask me yourself (say 'let Pakman read my browser history')."
+        app.cfg.set("browser.history_access", True)
+        app.audit.log("browser_history_access", on=True)
+        return "Browser history access is on. I'll look in it only when you ask, and it stays on this PC. Say 'stop reading my browser history' to turn it off."
+    T("browser.history", "Search the user's Edge/Chrome/Firefox history (only if the user turned it on, and only on their own request)",
+      {"query?": "words from the page title or site", "days?": "how far back (default 7)"}, _history, 1, untrusted=True)
+    T("browser.history_access", "Turn browser-history reading on (only when the user asks) or off", {"on?": "true or false"},
+      _history_access, lambda a: (3, "lets Pakman read your browser history") if _truthy(a.get("on", True)) else (0, "turns history reading off"))
     from .winapp import apppolicy as _apppolicy
     T("control.apps", "Which apps Pakman may type into and click (per-app permissions), and which are blocked", {},
       lambda: _apppolicy.describe(app.cfg), 0)

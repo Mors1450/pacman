@@ -401,6 +401,15 @@ def _intent(text: str) -> dict | None:
         (r"^(?:make|build|create|give me|plan|help me (?:make|build|plan))(?: me)? (?:a |my )?study (?:plan|schedule)(?: for (?:this|the) week)?$|"
          r"^when should i (?:study|do my homework)\??$|^help me plan (?:my )?(?:studying|homework)$",
          lambda m: _tool("study.plan", {})),
+        # browser history, opt-in (computer/browserhistory.py)
+        (r"^(?:let (?:pakman|yourself|you) (?:read|see|look (?:at|in)|search)|turn on|enable|allow) (?:my )?(?:browser|browsing|web) history(?: access)?$",
+         lambda m: _tool("browser.history_access", {"on": "true"})),
+        (r"^(?:stop reading|don'?t read|turn off|disable) (?:my )?(?:browser|browsing|web) history(?: access)?$",
+         lambda m: _tool("browser.history_access", {"on": "false"})),
+        (r"^(?:search|look (?:in|through)|check) my (?:browser |browsing |web )?history for (.+)$|^find (.+?) in my (?:browser |browsing |web )?history$",
+         lambda m: _tool("browser.history", {"query": (m.group(1) or m.group(2)).strip()})),
+        (r"^what was (?:that|the) (?:page|site|article|video|link)(?: about| on| for)? (.+?) (?:i|that i) (?:looked at|visited|was (?:on|reading|looking at)|read|watched)(?: (yesterday|today|last week|this week))?\??$",
+         lambda m: _tool("browser.history", {"query": m.group(1).strip(), **({"days": "2"} if m.group(2) in ("yesterday", "today") else {})})),
         # per-app input permissions (winapp/apppolicy.py)
         (r"^(?:which|what) apps (?:can|may) (?:you|pakman) (?:control|type (?:in|into)|click(?: in)?)\??$|^(?:show|list) (?:the )?(?:app permissions|blocked apps)$",
          lambda m: _tool("control.apps", {})),
