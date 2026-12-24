@@ -72,6 +72,24 @@ def _safe_name(name: str) -> str:
     return name[:120]
 
 
+def mark_of_the_web(path: str, url: str) -> bool:
+    """Tag a downloaded file as coming from the internet, as browsers do (NTFS Zone.Identifier stream, ZoneId 3). SmartScreen
+    then checks it before it runs, and Office opens it in Protected View. The query string and fragment are left out of HostUrl
+    because they can carry tokens. Returns False where there is no NTFS stream (a FAT/exFAT USB drive): the file stays
+    non-executable and the download is reported as untrusted either way."""
+    import os
+    if os.name != "nt":
+        return False
+    p = urllib.parse.urlsplit(url)
+    host_url = urllib.parse.urlunsplit((p.scheme, p.netloc.rsplit("@", 1)[-1], p.path, "", ""))
+    try:
+        with open(path + ":Zone.Identifier", "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(f"[ZoneTransfer]\nZoneId=3\nHostUrl={host_url}\n")
+        return True
+    except OSError:
+        return False
+
+
 def download(url: str, dest_dir: str, filename: str = "", max_bytes: int = 200 * 1024 * 1024, timeout: float = 30, allow_private: bool = False) -> dict:
     """Stream a file to disk safely: public hosts only (redirects re-checked), size cap, sanitized name, never overwrites, no exec bit.
     Returns {path, size, sha256, ctype, url}."""
@@ -118,6 +136,7 @@ def download(url: str, dest_dir: str, filename: str = "", max_bytes: int = 200 *
             os.chmod(tmp, 0o644)                                  # never executable
             os.replace(tmp, dest)
             tmp = None
+            mark_of_the_web(dest, r.geturl())
             return {"path": dest, "size": size, "sha256": h.hexdigest(), "ctype": ctype, "url": r.geturl()}
     except urllib.error.HTTPError as e:
         raise WebError(f"HTTP {e.code} for {url}") from e
