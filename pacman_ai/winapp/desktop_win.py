@@ -370,7 +370,14 @@ def window_at(x: int, y: int) -> int:
 
 def guard_input(hwnd, what: str) -> None:
     """Per-app permissions (blueprint 124): refuse input into a window the policy doesn't allow. Raises PermissionError."""
-    why = INPUT_POLICY(int(hwnd or 0)) if hwnd else ""
+    if not hwnd:
+        return
+    try:
+        if not ctypes.windll.user32.IsWindow(ctypes.c_void_p(int(hwnd))):
+            return                                # a closed window: no input can land; the action itself reports NO_WINDOW
+    except AttributeError:
+        pass                                      # not Windows (unit tests with a fake identity): decide on what we were given
+    why = INPUT_POLICY(int(hwnd))
     if why:
         raise PermissionError(f"Pakman won't {what} {why}")
 USER_TOOK_OVER = lambda: ""                                   # noqa: E731 - the app points this at the hands-off guard (winapp/takeover.py)
