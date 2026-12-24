@@ -1452,6 +1452,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       "risk assessment (secrets, security code, deleted tests, no tests, size, dependencies). Read-only",
       {"name?": "project name"}, lambda name="": __import__("pacman_ai.dev.changereview", fromlist=["review"]).review(_one_project(name)["path"]), 0)
 
+    T("project.handoff", "Developer handoff notes for one of YOUR projects: branch and upstream, recent commits, uncommitted changes "
+      "and their risk, open backlog items, tests and TODOs. Read-only",
+      {"name?": "project name"},
+      lambda name="": __import__("pacman_ai.dev.changereview", fromlist=["handoff"]).handoff(_one_project(name)["path"], app.backlog), 0)
+
     # coding backlog (dev/backlog.py): items start PROPOSED; only the user approves; the worker runs approved items one at a time
     def _bl_project(project=""):
         return _one_project(project)["path"]

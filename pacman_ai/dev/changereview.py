@@ -118,3 +118,39 @@ def review(root) -> str:
     out += [f"[{lv}] {why}" for lv, why in flags] or ["No risk flags: small, no secrets, no security code, tests in step."]
     out.append("These are rule-based flags to look closer at, not proof the change is correct - the tests are the check.")
     return "\n".join(out)
+
+
+def handoff(root, backlog=None, commits: int = 10) -> str:
+    """Developer handoff notes (blueprint 225): where the project stands, from facts. Branch and how far it is from its upstream,
+    recent commits, what is uncommitted and its risk, open backlog items, the test framework, and TODO count. Read-only."""
+    from . import scanner, testrunner
+    root = Path(root)
+    out = [f"# Handoff: {root.name}", f"Folder: {root}"]
+    if (root / ".git").exists():
+        try:
+            branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
+        except RuntimeError:
+            branch = "(no commits yet)"
+        line = f"Branch: {branch}"
+        try:
+            ahead, behind = _git(root, "rev-list", "--left-right", "--count", "HEAD...@{upstream}").split()
+            line += f" - {ahead} commit(s) not pushed, {behind} not pulled"
+        except (RuntimeError, ValueError):
+            line += " - no upstream branch"
+        out.append(line)
+        try:
+            log = _git(root, "log", f"-{int(commits)}", "--pretty=format:%h %ad %s", "--date=short").strip()
+        except RuntimeError:
+            log = ""
+        out.append("\n## Recent commits\n" + (log or "(none)"))
+        out.append("\n## Uncommitted\n" + review(root))
+    else:
+        out.append("Not a git repository - no history to hand over.")
+    if backlog is not None:
+        items = backlog.items(str(root))
+        out.append("\n## Backlog\n" + ("\n".join(f"#{i['id']} [{i['status']}] {i['title']}" for i in items) or "(nothing open)"))
+    found = testrunner.detect(root)
+    f = scanner.facts(str(root))
+    out.append("\n## Checks\n" + (f"Tests: {found[0]} (run them before changing anything)" if found else "Tests: none detected")
+               + f"\nTODO/FIXME markers: {f['todos']}")
+    return "\n".join(out)
