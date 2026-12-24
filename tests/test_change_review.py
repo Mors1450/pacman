@@ -85,3 +85,33 @@ class Handoff(RepoCase):
         self.assertIn("1 file(s) changed", out)
         self.assertIn("[proposed] add subtract", out)
         self.assertIn("Tests: ", out)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is needed")
+class Scorecard(RepoCase):
+    """Blueprint 233 on real temporary repos: grades come from facts, tests are only 'pass' when actually run."""
+    def test_healthy_and_neglected_projects(self):
+        good = self.repo({"README.md": "# calc\n", "LICENSE": "MIT\n", ".gitignore": "__pycache__/\n", "calc.py": "def add(a, b):\n    return a + b\n",
+                          "tests/test_calc.py": "from calc import add\n\ndef test_add():\n    assert add(2, 3) == 5\n"}, name="good")
+        out = CR.scorecard(good)
+        self.assertIn("Tests            FAIR", out)                         # exist, not run: never claimed to pass
+        self.assertIn("weren't run", out)
+        self.assertIn("Maintainability  GOOD", out)
+        self.assertIn("Security         GOOD", out)
+        self.assertIn("Docs             GOOD", out)
+        self.assertIn("Version control  GOOD", out)
+        self.assertIn("Tests            GOOD        pass (", CR.scorecard(good, (True, "pytest: PASSED (1 passed)")))
+        bad = Path(self.home) / "messy"
+        bad.mkdir()
+        (bad / "main.py").write_text("\n".join(f"x{i} = 1  # TODO fix" for i in range(700)) + "\nKEY = 'AKIA" + "ABCDEFGHIJKLMNOP'\n", encoding="utf-8")
+        out = CR.scorecard(bad)
+        self.assertIn("Tests            NEEDS WORK  no automated tests found", out)
+        self.assertIn("Maintainability  NEEDS WORK  1 file(s) over 600 lines (longest main.py, 702 lines)", out)
+        self.assertIn("Security         NEEDS WORK  possible secrets in main.py", out)
+        self.assertIn("Docs             NEEDS WORK  no README", out)
+        self.assertIn("Version control  NEEDS WORK  not a git repository", out)
+        self.assertNotIn("AKIA", out)
+
+    def test_phrases(self):
+        self.assertEqual(offline.intent("how good is my code"), {"tool": "project.scorecard", "args": {"name": ""}})
+        self.assertEqual(offline.intent("give me a quality scorecard for my calc project"), {"tool": "project.scorecard", "args": {"name": "calc"}})
