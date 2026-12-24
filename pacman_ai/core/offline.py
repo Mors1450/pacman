@@ -322,6 +322,8 @@ def intent(text: str) -> dict | None:
 
 # Rules that take ANY leftover text (an app called "my downlaods", a web search, a document, a site query): a typo landing here
 # is worth one retry with the typos fixed.
+_DEV_CMD = (r"(?:python3?|py|pip3?|git|node|npm|npx|pnpm|yarn|code|java|javac|dotnet|cargo|rustc|go|ruby|perl|php|pwsh|powershell|"
+            r"winget|choco|scoop|docker|kubectl|gh|ollama|gcc|clang|cmake|make|ffmpeg)(?:\.exe)?")
 _CATCH_ALL = {"app.open", "app.focus", "doc.read", "browser.search", "browser.pullup", "service.go", "app.open_many"}
 
 
@@ -388,6 +390,16 @@ def _intent(text: str) -> dict | None:
          r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
          lambda m: _tool("project.review", {})),
         (r"^(?:check|review)(?: on)? (?:my |the )([\w .'-]+?) project$", lambda m: _tool("project.review", {"name": m.group(1).strip()})),
+        # PATH / environment diagnostics (winapp/envdiag.py)
+        (r"^(?:check|diagnose|fix|look at)(?: me)? (?:my |the )?(?:path|path variable|environment variables?|env vars?)(?: for problems)?$|"
+         r"^(?:is|what(?:'s| is) wrong with) my path(?: (?:ok|okay|broken))?\??$",
+         lambda m: _tool("env.check", {})),
+        # developer commands only: "which one", "what app is running" mean something else
+        (rf"^(?:which|what) ({_DEV_CMD}) (?:is|am i) (?:being )?(?:used|running|run)\??$|^where is ({_DEV_CMD}) (?:installed|coming from|on my path)\??$|"
+         rf"^which ({_DEV_CMD})$",
+         lambda m: _tool("env.which", {"command": m.group(1) or m.group(2) or m.group(3)})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?environment variables$|^(?:list|show)(?: me)? (?:my |the )?env vars$",
+         lambda m: _tool("env.vars", {})),
         # local servers and ports (winapp/ports.py)
         (r"^(?:what(?:'s| is)|who(?:'s| is)|which (?:app|program|process) is) (?:running on|using|listening on|on) port (\d{1,5})\??$|^is (?:anything|something) (?:running|listening) on port (\d{1,5})\??$",
          lambda m: _tool("ports.list", {"port": m.group(1) or m.group(2)})),

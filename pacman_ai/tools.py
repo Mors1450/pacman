@@ -1639,6 +1639,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name": "installed app or game, e.g. 'fortnite'"}, _uninstall, _uninstall_risk)
     T("apps.progress", "How Steam downloads/installs are going (reads Steam's library files)", {"name?": "game"},
       lambda name="": _appmgr().progress(name), 0)
+    from .winapp import envdiag as _envdiag
+    T("env.check", "Diagnose the Windows PATH (user and system): missing folders, duplicates, unset variables, length limits, and "
+      "which python/git/node actually runs. Read-only", {}, lambda: _envdiag.report(), 0)
+    T("env.which", "Which copy of a command runs, and every other copy on the PATH (e.g. the Store 'python' stub)",
+      {"command": "e.g. python"}, lambda command: _envdiag.describe_which(str(command).strip()), 0)
+    T("env.vars", "List environment variables; values of secret-looking ones (keys, tokens, passwords) are hidden", {},
+      lambda: "\n".join(_envdiag.environment()), 0)
     from .winapp import ports as _ports
     T("ports.list", "Which programs are listening on which ports (local servers), and whether other devices can reach them; "
       "with port=N, who is using that port", {"port?": "a port number"}, lambda port="": _ports.describe(_num(port, 0, int) or None), 0)

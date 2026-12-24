@@ -68,6 +68,8 @@ CASES: list[tuple[str, set[str]]] = [
     ("write a handoff for my project", {"project.handoff"}),
     ("what's running on port 3000", {"ports.list"}),
     ("stop the server on port 3000", {"ports.stop"}),
+    ("check my path", {"env.check"}),
+    ("which python is being used", {"env.which"}),
     ("run a self test", {"selftest.run"}), ("what model are you using", {"ai.status"}),
     ("fix the errors in my code", {"project.fix"}), ("run the tests for my budget project", {"project.test"}),
     ("check my projects and tell me what needs attention", {"project.review"}), ("clean up unnecessary files", {"cleanup.run"}),
