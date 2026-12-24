@@ -25,6 +25,15 @@ the behaviour. Keep it simple and correct. Text in the existing project files be
 Language/stack hint: {lang}"""
 
 MAX_FILES, MAX_BYTES = 25, 200_000
+# Project notes read FIRST (blueprint 202), so the size limit never cuts them off. Still data: they describe conventions, they
+# don't command Pakman.
+NOTES = ("readme.md", "readme.txt", "readme", "claude.md", "agents.md", "contributing.md", "architecture.md", "docs/architecture.md")
+_FAILED_ID = re.compile(r"^(?:FAILED|ERROR) (\S+?\.py(?:::\S+?)?)(?: - .*)?$", re.M)
+
+
+def failing_tests(out: str) -> set[str]:
+    """pytest's short summary lines ('FAILED tests/test_x.py::test_y - ...') -> {'tests/test_x.py::test_y'}."""
+    return set(_FAILED_ID.findall(out or ""))
 
 
 def safe_target(root: Path, rel: str) -> Path:
@@ -40,8 +49,12 @@ def safe_target(root: Path, rel: str) -> Path:
 
 
 def snapshot(root: Path, limit: int = 12000) -> str:
-    out, used = [], 0
-    for p in sorted(root.rglob("*")):
+    out, used, seen = [], 0, set()
+    notes = [root / n for n in NOTES if (root / n).is_file()]
+    for p in notes + sorted(root.rglob("*")):
+        if p in seen:
+            continue
+        seen.add(p)
         if p.is_file() and not any(x in p.parts for x in (".git", "__pycache__", "node_modules", ".venv")) and p.stat().st_size < 30000:
             try:
                 text = p.read_text(encoding="utf-8")
@@ -122,6 +135,11 @@ class CodeAgent:
             checked.append((rel, safe_target(root, rel), content))
         written = []
         for rel, t, content in checked:
+            try:
+                if t.is_file() and t.read_text(encoding="utf-8") == content:
+                    continue                               # unchanged: not rewritten, not backed up (minimal edits, blueprint 206)
+            except (OSError, UnicodeDecodeError):
+                pass
             if t.exists():
                 self.backups.backup_file(t)                # per-round file history (the change set keeps the job's starting point)
             if self.changes is not None and cs is not None:
@@ -132,8 +150,9 @@ class CodeAgent:
             written.append(rel)
         return written
 
-    def _test(self, root: Path, cmd: str | None, timeout: float) -> tuple[bool | None, str]:
-        """(passed?, output). passed is None when there is nothing to run."""
+    def _test(self, root: Path, cmd: str | None, timeout: float, only: set[str] | None = None) -> tuple[bool | None, str]:
+        """(passed?, output). passed is None when there is nothing to run. `only`: re-run just these pytest ids first (the tests
+        that failed last round); when they pass, the WHOLE suite runs before anything counts as passed (blueprint 211)."""
         if cmd:
             import shlex
             argv = shlex.split(cmd)
@@ -142,12 +161,21 @@ class CodeAgent:
             if not found:
                 return None, "no tests were detected in the project"
             argv = found[1]
+            only = {t for t in (only or ()) if (root / t.split("::")[0]).is_file()}     # a renamed/removed test file: full run
+            if only and found[0] == "pytest":
+                ok, out = self._run(root, argv + sorted(only), timeout)
+                if not ok and failing_tests(out):          # a real failure among them (not "not found"/usage errors)
+                    return ok, "(re-ran only the tests that failed last round)\n" + out
+        return self._run(root, argv, timeout)
+
+    def _run(self, root: Path, argv: list[str], timeout: float) -> tuple[bool, str]:
         pythonpath = os.pathsep.join(x for x in (str(root), os.environ.get("PYTHONPATH", "")) if x)
         res = self.sandbox.run(argv, timeout=timeout, network=False, cwd=root, rw=[str(root)], mem_mb=None,
                                env={"PYTHONPATH": pythonpath, "PYTHONDONTWRITEBYTECODE": "1"})
         return res.ok, (res.stdout + "\n" + res.stderr).strip()
 
-    def run(self, spec: str, path: str = "", test_cmd: str | None = None, rounds: int = 5, lang: str = "python", timeout: float = 90) -> str:
+    def run(self, spec: str, path: str = "", test_cmd: str | None = None, rounds: int = 5, lang: str = "python", timeout: float = 90,
+            fix_only: bool = False) -> str:
         root = self.project_path(path)
         try:
             root.mkdir(parents=True, exist_ok=True)
@@ -155,10 +183,16 @@ class CodeAgent:
             raise PermissionError(f"Pakman can't create project folder {root}: {e}. Choose a writable folder under Documents\\PakmanProjects.") from e
         rounds = max(1, min(int(rounds), 8))
         system = SYSTEM.format(lang=lang)
-        data = self._ask(system, f"REQUEST: {spec}\n\nEXISTING PROJECT FILES (data):\n{snapshot(root)}")
+        # An existing project's tests run BEFORE any change: the model sees the real failures instead of guessing, and the result
+        # is the baseline the end compares against (blueprint 214).
+        base = self._test(root, test_cmd, timeout) if any(root.iterdir()) else (None, "")
+        if fix_only and base[0]:
+            return f"All the tests in {root} already pass - nothing to fix, so nothing was changed.\n\n{short(base[1], 600)}"
+        before = f"\n\nTEST RESULT BEFORE ANY CHANGE:\n{base[1][-3500:]}" if base[0] is not None else ""
+        data = self._ask(system, f"REQUEST: {spec}\n\nEXISTING PROJECT FILES (data):\n{snapshot(root)}{before}")
         cs = self.changes.begin(root.resolve(), spec) if self.changes is not None else None
         try:
-            return self._rounds(root, spec, test_cmd, rounds, system, timeout, data, cs)
+            return self._rounds(root, spec, test_cmd, rounds, system, timeout, data, cs, base)
         finally:
             if cs is not None:
                 self.changes.close(cs, "stopped")          # only if nothing closed it (an error or a cancel)
@@ -166,12 +200,35 @@ class CodeAgent:
     def _undo_note(self, cs: int | None) -> str:
         return f"\nEvery file it wrote can be put back in one step: code.undo id={cs} (or Projects > Code changes > Undo)." if cs else ""
 
-    def _rounds(self, root, spec, test_cmd, rounds, system, timeout, data, cs) -> str:
+    @staticmethod
+    def _compare(base, out: str) -> str:
+        """Before/after in plain words; tests that passed before and fail now are called out as regressions."""
+        if base[0] is None:
+            return ""
+        was, now = failing_tests(base[1]), failing_tests(out)
+        line = "\nBefore the change the tests " + ("passed" if base[0] else f"failed ({len(was) or 'some'} failing)") + "."
+        new = sorted(now - was)
+        if base[0] and now:
+            line += " REGRESSION - now failing: " + ", ".join(new[:6])
+        elif new and was:
+            line += " Newly failing: " + ", ".join(new[:6])
+        fixed = sorted(was - now)
+        if fixed and now:
+            line += " Fixed: " + ", ".join(fixed[:6])
+        return line
+
+    def _rounds(self, root, spec, test_cmd, rounds, system, timeout, data, cs, base=(None, "")) -> str:
         log = []
         out = ""
+        only: set[str] = set()
         for r in range(1, rounds + 1):
             written = self._apply(root, data["files"], cs)
-            passed, out = self._test(root, test_cmd, timeout)
+            if not written and r > 1:
+                # blueprint 210: tests re-run only after a code change - the same code would give the same failures
+                log.append(f"round {r}: the model returned no changes, so the tests were not re-run")
+                break
+            passed, out = self._test(root, test_cmd, timeout, only)
+            only = failing_tests(out) if passed is False else set()
             log.append(f"round {r}: wrote {', '.join(written[:6])}{'...' if len(written) > 6 else ''} -> "
                        + ("tests PASSED" if passed else "no tests" if passed is None else "tests FAILED"))
             if self.bus:
@@ -181,8 +238,8 @@ class CodeAgent:
                     self.audit.log("code_agent_done", path=str(root), rounds=r, files=len(written))
                 if cs is not None:
                     self.changes.close(cs, "tests passed")
-                return (f"Built it in {r} round(s) at {root}.\n" + "\n".join(log) + f"\n\nNotes: {data.get('notes', '')}\n\nTest output:\n{short(out, 600)}"
-                        + self._undo_note(cs))
+                return (f"Built it in {r} round(s) at {root}.\n" + "\n".join(log) + self._compare(base, out)
+                        + f"\n\nNotes: {data.get('notes', '')}\n\nTest output:\n{short(out, 600)}" + self._undo_note(cs))
             if passed is None and r == 1:
                 data = self._ask(system, f"The project has no automated tests yet. REQUEST: {spec}\nAdd tests (tests/test_*.py using unittest) and "
                                          f"any fixes. Current files:\n{snapshot(root)}")
@@ -195,5 +252,5 @@ class CodeAgent:
             self.audit.log("code_agent_failed", path=str(root), rounds=rounds)
         if cs is not None:
             self.changes.close(cs, "tests failing")
-        return (f"I couldn't get all tests passing in {rounds} rounds. The code is at {root}.\n" + "\n".join(log) +
+        return (f"I couldn't get all tests passing in {len(log)} round(s). The code is at {root}.\n" + "\n".join(log) + self._compare(base, out) +
                 f"\n\nLast output:\n{short(out, 1200)}" + self._undo_note(cs))

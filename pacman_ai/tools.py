@@ -1434,7 +1434,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         # the code agent: run the tests in the sandbox, fix failures, re-test (changes are tracked and can be undone: code.undo)
         p = _one_project(name)
         return app.code_agent.run("Find and fix the errors in this project: run its tests, fix what fails, keep behaviour the same.",
-                                  p["path"], None, 5, "python")
+                                  p["path"], None, 5, "python", fix_only=True)
 
     def _project_path_risk(a, write):
         try:
