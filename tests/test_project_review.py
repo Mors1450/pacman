@@ -102,3 +102,35 @@ class FixAndTest(ProjectReview):
         self.assertEqual(offline.intent("fix the bugs in my website project")["args"], {"name": "website"})
         self.assertEqual(offline.intent("run the tests for my budget project"), {"tool": "project.test", "args": {"name": "budget"}})
         self.assertEqual(offline.intent("run notepad")["tool"], "terminal.run")
+
+
+class DevEnvironment(PMCase):
+    """'Open my development environment': your own routine wins; otherwise the project in VS Code; never a guessed project.
+    Opening apps is a labelled FAKE (recorder); the routine store, project finder and routing are real."""
+    def setUp(self):
+        super().setUp()
+        self.uhome = Path(self.home) / "userhome"
+        (self.uhome / "Documents" / "GitHub" / "site").mkdir(parents=True)
+
+    def test_routine_first_then_project_in_vs_code(self):
+        app = self.make_app()
+        opened = []
+        with mock.patch("pathlib.Path.home", return_value=self.uhome), \
+             mock.patch("pacman_ai.computer.desk.open_app", lambda a, arg="": opened.append((a, arg)) or f"launched {a}"):
+            out = app.registry.get("dev.environment").fn()
+            self.assertEqual(opened, [("vs code", str((self.uhome / "Documents" / "GitHub" / "site").resolve()))])
+            self.assertIn("in vs code", out)
+            self.assertIn("save this layout as coding", out)
+            ran = []
+            app.protocols.save("coding", "open notepad")
+            with mock.patch.object(app.protocols, "run", lambda name, approver=None: ran.append(name) or "ran coding"):
+                self.assertEqual(app.registry.get("dev.environment").fn(), "ran coding")
+            self.assertEqual(ran, ["coding"])
+
+    def test_two_projects_ask_which(self):
+        app = self.make_app()
+        (self.uhome / "Documents" / "GitHub" / "game").mkdir(parents=True)
+        with mock.patch("pathlib.Path.home", return_value=self.uhome):
+            with self.assertRaises(Exception) as e:
+                app.registry.get("dev.environment").fn()
+        self.assertIn("Which project?", str(e.exception))
