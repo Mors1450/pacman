@@ -4,6 +4,7 @@ Everything comes from the user's own calendar / reminders / homework / goals. Pu
 from __future__ import annotations
 
 import datetime as dt
+import re
 import time
 
 BUSY_DAY = 4          # events on a day before it counts as busy
@@ -116,4 +117,49 @@ def describe_study(sessions, problems, window) -> str:
                    f"{time.strftime('%I:%M %p', time.localtime(s['end'])).lstrip('0')}  {s['title']}")
     out += [f"Doesn't fit: {p}" for p in problems]
     out.append("Nothing was added. Say 'add the study plan as reminders' to get a reminder for each session.")
+    return "\n".join(out)
+
+
+def _duration(text: str, default: int = 60) -> int:
+    """'for an hour' / 'for 30 minutes' / 'for 2 hours' / '90 min' -> minutes."""
+    low = (text or "").lower()
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|m|min|mins|minutes?)\b", low)
+    if m:
+        n = float(m.group(1))
+        return max(5, int(n * 60 if m.group(2).startswith("h") else n))
+    if re.search(r"\b(?:an|one) hour\b", low):
+        return 60
+    if re.search(r"\bhalf an hour\b", low):
+        return 30
+    return default
+
+
+def free_check(events, start: float, minutes: int, label: str = "", search_hours=(8, 22)) -> str:
+    """Blueprint 335 (conflict half): is [start, start+minutes) free? If not, what clashes and the nearest free slot that day."""
+    end = start + minutes * 60
+    span = lambda e: (float(e["start"]), float(e.get("end") or float(e["start"]) + 3600))   # noqa: E731
+    clashes = [e for e in events if span(e)[0] < end and span(e)[1] > start]
+    when = label or (time.strftime("%a %b %d ", time.localtime(start)) + time.strftime("%I:%M %p", time.localtime(start)).lstrip("0"))
+    if not clashes:
+        return f"You're free {when} for {minutes} minutes - nothing on your calendar then."
+    out = [f"Not free {when}: " + "; ".join(f"{e.get('summary', 'event')} "
+                                            f"({time.strftime('%I:%M %p', time.localtime(span(e)[0])).lstrip('0')}-"
+                                            f"{time.strftime('%I:%M %p', time.localtime(span(e)[1])).lstrip('0')})" for e in clashes[:4])]
+    day = dt.datetime.fromtimestamp(start).replace(hour=0, minute=0, second=0, microsecond=0)
+    lo, hi = day.replace(hour=search_hours[0]).timestamp(), day.replace(hour=search_hours[1]).timestamp()
+    best = None
+    t = lo
+    while t + minutes * 60 <= hi:
+        busy = next((span(e) for e in events if span(e)[0] < t + minutes * 60 and span(e)[1] > t), None)
+        if busy:
+            t = busy[1]
+            continue
+        if best is None or abs(t - start) < abs(best - start):
+            best = t
+        t += 900
+    if best is not None:
+        out.append(f"Nearest free {minutes} minutes that day: {time.strftime('%I:%M %p', time.localtime(best)).lstrip('0')}.")
+    else:
+        out.append("That day has no free slot that long between "
+                   f"{search_hours[0]}:00 and {search_hours[1]}:00.")
     return "\n".join(out)

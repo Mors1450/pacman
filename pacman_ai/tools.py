@@ -1127,6 +1127,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("calendar.week", "Lay out the user's week: calendar events, reminders and homework per day, free days, and goals that need time "
       "(organises what Pakman knows - doesn't invent a schedule)", {"days?": "how many days (default 7)"}, _week_plan, 0, untrusted=True)
 
+    def _calendar_free(when, minutes=""):
+        from .automation.timeparse import parse_when
+        from .core.weekplan import _duration, free_check
+        p = parse_when(str(when))
+        if not p or not p.spec.startswith("at:"):
+            raise ValueError("say a specific time, e.g. 'tomorrow at 3pm' or 'friday at 10am'")
+        if not app.calendar.configured():
+            return "No calendar is connected, so I can't tell whether you're free. Connect one (an .ics link) on the Settings page."
+        mins = _num(minutes, 0, int) or _duration(p.rest + " " + str(when))
+        start = float(p.spec[3:])
+        evs = app.calendar.events(start - 86400, start + 2 * 86400)
+        return free_check(evs, start, mins, p.label)
+    T("calendar.free", "Am I free at a given time? Checks the calendar for clashes and suggests the nearest free slot that day",
+      {"when": "e.g. 'tomorrow at 3pm'", "minutes?": "how long (default from the request, else 60)"}, _calendar_free, 0, untrusted=True)
+
     def _study_plan(days=7, remind=False):
         from .core.weekplan import describe_study, study_slots
         n = _num(days, 7, int) or 7
