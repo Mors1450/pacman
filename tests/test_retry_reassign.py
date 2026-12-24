@@ -55,6 +55,22 @@ class RetryAndReassign(PMCase):
         self.assertEqual(self.rt._m(result["mission_id"])["origin"], f"retry:{mid}")
         self.assertEqual(self.rt.wait(result["mission_id"], 20), "completed")
 
+    def test_agents_page_reassign_action_uses_runtime_tool_scope(self):
+        mid = self.mission(start=False)
+        from pacman_ai.winapp.gui import GuiApi
+        api = object.__new__(GuiApi)
+        api.app = self.app
+
+        denied = api.opmissions_action({"action": "reassign", "id": mid, "step": 2, "agent": "research_agent"})
+        self.assertFalse(denied["ok"])
+        self.assertIn("can't use app.windows", denied["message"])
+        self.assertEqual(json.loads(self.rt._steps(mid)[1]["spec"])["specialist"], "windows_operator")
+
+        moved = api.opmissions_action({"action": "reassign", "id": mid, "step": 2, "agent": "intelligence_analyst"})
+        self.assertTrue(moved["ok"], moved["message"])
+        self.assertIn("now belongs to the Intelligence Analyst", moved["message"])
+        self.assertEqual(json.loads(self.rt._steps(mid)[1]["spec"])["specialist"], "intelligence_analyst")
+
     def test_retry_with_another_role_is_checked_against_that_roles_tools(self):
         mid = self.mission()
         self.rt.wait(mid, 20)
