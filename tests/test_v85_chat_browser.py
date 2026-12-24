@@ -327,7 +327,10 @@ class FilesPageInRealBrowser(ChatInRealBrowser):
                 p.click(r2 + " button:has-text('Really delete?')")
                 p.wait_for_selector("#approvals .appr", timeout=10000)
                 p.click("#approvals .appr button.primary")
-                self.until(lambda: not os.path.exists(os.path.join(work, "renamed.txt")))
+                try:
+                    self.until(lambda: not os.path.exists(os.path.join(work, "renamed.txt")), secs=30)
+                except AssertionError:                                      # say WHY (the tool's own answer), not just "timed out"
+                    self.fail("the delete didn't happen; the page said: " + p.inner_text("#f-out")[:400])
                 self.assertEqual(errs, [])
                 b.close()
         finally:
