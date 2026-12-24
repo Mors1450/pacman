@@ -1316,6 +1316,10 @@ async function loadOps(){
       }
       t.append(row) }
     card.append(t);
+    const tr=el('details','optrace'); tr.dataset.mission=String(m.id); tr.append(el('summary','dim small','Action trace'));
+    tr.addEventListener('toggle',async()=>{ if(!tr.open||tr.dataset.loaded) return; tr.dataset.loaded='1';
+      try{ const q=await post('/api/app/opact',{action:'trace',id:m.id}); for(const x of q.trace){ tr.append(el('div','small mono',new Date(x.ts*1000).toLocaleTimeString()+'  '+(x.step?('step '+x.step+'  '):'')+x.what)) } if(!q.trace.length) tr.append(el('div','dim small','Nothing recorded yet.')) }catch(e){ tr.append(el('div','warn small',e.message)) } });
+    card.append(tr);
     if(['queued','running','verifying','awaiting_approval','paused','blocked','drafted'].includes(m.status)){ const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'cancel',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(c) }
     if(m.status==='paused'){ const r=el('button','mini','Resume'); r.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resume',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(r) }
     if(m.status==='failed'||m.status==='partial'){ const r=el('button','mini primary','Retry unfinished steps'); r.onclick=async()=>{ r.disabled=true; try{ const q=await post('/api/app/opact',{action:'retry',id:m.id}); toast(q.message); }catch(e){ toast(e.message) } loadOps() }; card.append(r) }

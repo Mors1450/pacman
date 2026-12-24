@@ -569,6 +569,8 @@ class GuiApi:
         a, act = self.app, str(b.get("action") or "")
         rt, st = a.opmissions, a.standing
         step = int(b["step"]) if str(b.get("step") or "").isdigit() else None
+        if act == "trace":                                       # read-only: the journal in plain words
+            return {"ok": True, "trace": rt.trace(int(b.get("id")))}
         if act in ("approve", "reject", "cancel", "resume", "resolve", "pause", "answer", "retry", "reassign"):
             mid = int(b.get("id"))
             if act == "answer":

@@ -1611,6 +1611,36 @@ class MissionRuntime:
     def journal(self, mid: int, limit: int = 100) -> list[dict]:
         return self.db.query("SELECT ts,step_id,event,data FROM op_journal WHERE mission_id=? ORDER BY id DESC LIMIT ?", (int(mid), int(limit)))
 
+    def trace(self, mid: int, limit: int = 200) -> list[dict]:
+        """The action trace (blueprint 90/128), oldest first, in plain words: what each step ran, its result, approvals and
+        questions, and its verification evidence. Read from the mission journal, which keeps tool names and argument
+        FINGERPRINTS, never raw argument values, so nothing is replayed or revealed by showing it."""
+        idx = {r["id"]: r["idx"] for r in self.db.query("SELECT id, idx FROM op_steps WHERE mission_id=?", (int(mid),))}
+        out = []
+        for r in reversed(self.journal(mid, limit)):
+            try:
+                d = json.loads(r["data"] or "{}")
+            except ValueError:
+                d = {}
+            ev = r["event"]
+            if ev == "created":
+                what = f"mission created: {short(str(d.get('objective', '')), 120)} ({d.get('steps', '?')} step(s))"
+            elif ev == "state":
+                what = f"mission {d.get('frm', '?')} -> {d.get('to', '?')}" + (f" ({short(str(d['note']), 100)})" if d.get("note") else "")
+            elif ev == "step_started":
+                what = f"started {d.get('tool') or 'delegated work'} (attempt {d.get('attempt', 1)})"
+            elif ev == "step_executed":
+                what = f"action finished in {d.get('secs', '?')} s - now checking the result"
+            elif ev == "step_done":
+                what = f"done - verification {d.get('verification', '?')}" + (f": {short(str(d['evidence']), 200)}" if d.get("evidence") else "")
+            elif ev == "step_failed":
+                what = f"failed ({d.get('kind', 'error')}): {short(str(d.get('why', '')), 200)}"
+            else:
+                bits = ", ".join(f"{k}={short(str(v), 60)}" for k, v in d.items() if k not in ("fp", "mission", "step"))
+                what = ev.replace("_", " ") + (f": {bits}" if bits else "")
+            out.append({"ts": r["ts"], "step": idx.get(r["step_id"]), "what": what})
+        return out
+
     def status_text(self, mid: int | None = None) -> str:
         if mid in (None, ""):
             rows = self.db.query("SELECT id,objective,status,specialist FROM op_missions ORDER BY id DESC LIMIT 8")
