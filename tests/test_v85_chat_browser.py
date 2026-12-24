@@ -948,3 +948,51 @@ class NetworkMapOnSystemPage(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+class CompanionQRPairing(ChatInRealBrowser):
+    """Blueprint 472: the phone page opened from the pairing QR link fills in the code, removes it from the address bar,
+    shows the expected certificate fingerprint, pairs, and shows the same check code the PC lists for that phone.
+    Real companion HTTPS server, real phone page in Chromium, real WebCrypto."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_qr_link_pairs_and_check_codes_match(self):
+        try:
+            import cryptography  # noqa: F401
+        except ImportError:
+            self.skipTest("the companion's certificate needs the cryptography package")
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("remote.enabled", True)
+        app.cfg.set("remote.bind", "127.0.0.1")
+        app.cfg.set("remote.port", 0)
+        rc = app.remote
+        self.assertTrue(rc.start()["running"])
+        try:
+            pairing = rc.new_pair_code()
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(ignore_https_errors=True, viewport={"width": 400, "height": 800})   # self-signed, like a phone's first visit
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(pairing["link"])
+                self.until(lambda: p.input_value("#p-code") == pairing["code"])
+                self.assertNotIn("#", p.url)                                          # the code left the address bar
+                self.assertIn(rc.fp[:23], p.inner_text("#p-fp"))                       # 'AB:CD:...' prefix shown to compare
+                p.fill("#p-name", "Test phone")
+                p.click("#p-go")
+                self.until(lambda: "Check code:" in p.inner_text("#p-out"), 20)
+                shown = p.inner_text("#p-out").split("Check code: ")[1][:7]
+                listed = [d for d in rc.devices() if d["name"] == "Test phone"]
+                self.assertEqual(len(listed), 1)
+                self.assertEqual(shown, listed[0]["check"])
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            rc.stop()
