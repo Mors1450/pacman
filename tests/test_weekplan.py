@@ -79,3 +79,28 @@ class StudyPlan(PMCase):
         self.assertEqual(offline.intent("make me a study plan"), {"tool": "study.plan", "args": {}})
         self.assertEqual(offline.intent("when should i study"), {"tool": "study.plan", "args": {}})
         self.assertEqual(offline.intent("add the study plan as reminders"), {"tool": "study.plan", "args": {"remind": "true"}})
+
+
+class FreeCheck(PMCase):
+    """Blueprint 335 (conflicts): calendar events are labelled test data."""
+    def test_free_busy_and_the_nearest_slot(self):
+        from pacman_ai.core.weekplan import _duration, free_check
+        day = dt.datetime(2026, 12, 22)
+        evs = [{"start": day.replace(hour=15).timestamp(), "end": day.replace(hour=16).timestamp(), "summary": "Dentist"},
+               {"start": day.replace(hour=16).timestamp(), "end": day.replace(hour=17).timestamp(), "summary": "Call"}]
+        self.assertIn("You're free", free_check(evs, day.replace(hour=11).timestamp(), 60))
+        out = free_check(evs, day.replace(hour=15, minute=30).timestamp(), 60)
+        self.assertIn("Not free", out)
+        self.assertIn("Dentist (3:00 PM-4:00 PM)", out)
+        self.assertIn("Call (4:00 PM-5:00 PM)", out)
+        self.assertIn("Nearest free 60 minutes that day: 2:00 PM", out)          # 2:00-3:00 (2:30 would overlap the dentist)
+        self.assertEqual((_duration("for an hour"), _duration("for 30 minutes"), _duration("2 hours"), _duration("")), (60, 30, 120, 60))
+
+    def test_routes_need_a_time(self):
+        self.assertEqual(offline.intent("am i free tomorrow at 3pm"), {"tool": "calendar.free", "args": {"when": "tomorrow at 3pm"}})
+        self.assertEqual(offline.intent("do i have anything on friday at 10am"), {"tool": "calendar.free", "args": {"when": "friday at 10am"}})
+        self.assertNotEqual((offline.intent("am i free") or {}).get("tool"), "calendar.free")
+
+    def test_without_a_calendar_it_says_so(self):
+        app = self.make_app()
+        self.assertIn("No calendar is connected", app.registry.get("calendar.free").fn("tomorrow at 3pm"))
