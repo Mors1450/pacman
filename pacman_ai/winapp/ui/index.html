@@ -340,6 +340,10 @@
           <div id="sec-quick"></div>
           <label class="check"><input id="sec-safe" type="checkbox"> Safe mode: read-only, Pakman can't change anything</label>
           <div class="dim small" id="sec-vault"></div></div>
+        <div class="card" id="apps-card"><h3>Apps Pakman may control</h3>
+          <div class="dim small">Where Pakman may type, click and use controls. Pakman's own window, Windows sign-in and security prompts, and password managers are always off limits.</div>
+          <pre id="apps-policy" class="toolout small"></pre>
+          <div class="row"><input id="apps-name" placeholder="App, e.g. discord" autocomplete="off" aria-label="App name"><button id="apps-block" class="mini">Block</button><button id="apps-allow" class="mini ghost">Allow again</button></div></div>
         <div class="card" id="trust-card"><h3>Trust &amp; access right now</h3>
           <div class="dim small">Everything that currently lets Pakman skip a question. Revoking takes back all of it at once; your "ask"/"deny" rules stay.</div>
           <div id="trust-list" class="small"></div>

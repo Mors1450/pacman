@@ -503,8 +503,12 @@ $('ollama-start').onclick = async()=>{ const r=await post('/api/app/ollama',{act
 $('pull-eyes').onclick=()=>{ $('pullname').value='qwen2.5vl:3b'; $('pullbtn').click() };
 $('pullbtn').onclick = async()=>{ const m=$('pullname').value.trim(); if(!m) return; try{ const r=await post('/api/app/ollama',{action:'pull',model:m}); if(!r.ok) toast(r.message) }catch(e){toast(e.message)} poll() };
 
+// ---- per-app input permissions (winapp/apppolicy.py)
+async function loadAppPolicy(){ const out=$('apps-policy'); if(!out) return; try{ const r=await post('/api/app/tool',{tool:'control.apps',args:{}}); out.textContent=r.output }catch(e){ out.textContent=e.message } }
+async function appPolicy(tool){ const n=$('apps-name').value.trim(); if(!n) return; try{ const r=await post('/api/app/tool',{tool,args:{app:n}}); toast(r.output); if(r.ok) $('apps-name').value='' }catch(e){ toast(e.message) } loadAppPolicy() }
+if($('apps-block')){ $('apps-block').onclick=()=>appPolicy('control.block_app'); $('apps-allow').onclick=()=>appPolicy('control.allow_app') }
 // ---- permissions
-async function loadPerms(){
+async function loadPerms(){ loadAppPolicy();
   const p = await api('/api/app/permissions'); const box=$('perms'); clear(box);
   const k=Object.keys(p.overrides); if(!k.length) box.append(el('div','dim small','No custom rules – the autonomy level decides.'));
   for(const pat of k){ const row=el('div','perm'); row.append(el('span','mono small',pat+'  →  '+p.overrides[pat]));

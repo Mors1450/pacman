@@ -42,7 +42,7 @@ def decide(process: str, pid: int, cfg=None, own_pid: int | None = None) -> str:
         return f"into {name}: sign-in, security and password-manager windows are never controlled by Pakman"
     blocked = _names(cfg.get("control.blocked_apps", []) if cfg is not None else [])
     if name in blocked:
-        return f"into {name}: it's on your blocked list (Settings > Security, or say 'allow Pakman to control {name[:-4]}')"
+        return f"into {name}: it's on your blocked list (say 'allow Pakman to control {name[:-4]}' to lift it)"
     allowed = _names(cfg.get("control.allowed_apps", []) if cfg is not None else [])
     if allowed and name not in allowed:
         return f"into {name}: only these apps are allowed - {', '.join(sorted(allowed))}"
