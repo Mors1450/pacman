@@ -39,6 +39,11 @@ class Receipts(PMCase):
         self.assertIn("a GUESS", R.read("r.png", ocr=lambda p: UNLABELLED))
         self.assertIn("couldn't find an amount", R.read("r.png", ocr=lambda p: "blurry"))
 
+    def test_one_line_ocr(self):
+        # what the real Windows OCR returned for the rendered receipt (CI-Windows run 51613363542)
+        r = R.parse("FRESHMART GROCERY 2026-12-20 Milk 3.49 Bread 2.99 TAX 0.52 TOTAL 7.00")
+        self.assertEqual((r["merchant"], r["date"], r["total"], r["confidence"]), ("FRESHMART GROCERY", "2026-12-20", 7.00, "high"))
+
     def test_ocr_spacing_and_letter_o(self):
         self.assertEqual(R.parse("SHOP\nTOTAL 7. 00")["total"], 7.00)
         self.assertEqual(R.parse("SHOP\nTOTAL 1O.5O")["total"], 10.50)

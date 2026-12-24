@@ -25,8 +25,14 @@ def parse(text: str) -> dict:
     """{merchant, date (YYYY-MM-DD or ''), total (float or None), total_line, confidence: high|medium|low}. Pure."""
     # OCR reads a zero as the letter O next to digits ("7.0O", "1O.50"): put the digit back before looking for amounts
     text = re.sub(r"(?<=\d)[Oo]|[Oo](?=\d)", "0", text or "")
+    if len(text.splitlines()) <= 2 and len(AMOUNT.findall(text)) > 1:
+        # Windows OCR can return the whole receipt as ONE line (measured on CI-Windows run 51613363542): a line ends after each amount
+        text = re.sub(r"(\d\s?[.,]\s?\d{2})(?!\d)\s+", r"\1\n", text)
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     merchant = next((ln for ln in lines[:4] if re.search(r"[A-Za-z]{3,}", ln) and not AMOUNT.search(ln)), "")
+    if not merchant and lines:                                # the name in front of the first date/amount on the first line
+        m = re.match(r"([A-Za-z][A-Za-z '&.-]{2,40}?)(?=\s+\d|$)", lines[0])
+        merchant = m.group(1).strip() if m else ""
     total, total_line, conf = None, "", "low"
     for ln in reversed(lines):                                # the total is near the bottom; the LAST labelled total wins
         if TOTAL_WORDS.search(ln) and not SKIP_WORDS.search(ln):
