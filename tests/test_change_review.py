@@ -10,8 +10,8 @@ from pacman_ai.dev import changereview as CR
 
 
 class RepoCase(PMCase):
-    def repo(self, files):
-        root = Path(self.home) / "repo"
+    def repo(self, files, name="repo"):
+        root = Path(self.home) / name
         root.mkdir()
         g = lambda *a: subprocess.run(["git", *a], cwd=root, check=True, capture_output=True)   # noqa: E731
         g("init", "-q")
@@ -53,9 +53,7 @@ class ChangeReview(RepoCase):
         self.assertIn("Risk: MEDIUM", out)
         self.assertIn("tests deleted or shrunk: tests/test_calc.py", out)
         self.assertIn("notes.md (new)  +2 -0", out)
-        root2 = Path(self.home) / "repo"
-        shutil.rmtree(root2)
-        root = self.repo({"calc.py": "def add(a, b):\n    return a + b\n", "tests/test_calc.py": "assert 1\n"})
+        root = self.repo({"calc.py": "def add(a, b):\n    return a + b\n", "tests/test_calc.py": "assert 1\n"}, name="repo2")
         (root / "calc.py").write_text("def add(a, b):\n    return b + a\n", encoding="utf-8")
         (root / "tests" / "test_calc.py").write_text("assert 1\nassert 2\n", encoding="utf-8")
         out = CR.review(root)
