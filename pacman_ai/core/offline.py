@@ -405,6 +405,8 @@ def _intent(text: str) -> dict | None:
          r"^(?:is|was) my (?:pc|computer|laptop) (?:hacked|compromised)\??$|^(?:check|find out) if (?:i(?:'ve| have) been|my (?:pc|computer) (?:has been|was|is)) hacked$|"
          r"^(?:someone|somebody) (?:is|has been|was) (?:in|inside|on|controlling) my (?:pc|computer|laptop)\??!?$",
          lambda m: _tool("security.incident", {})),
+        (r"^(?:check|show|what(?:'s| is| are))(?: me)? (?:my |the )?proxy(?: settings?| config(?:uration)?)?\??$|^am i (?:using|behind) a proxy\??$|^is (?:there )?a proxy (?:set|on|enabled)\??$",
+         lambda m: _tool("net.proxy", {})),
         # browser history, opt-in (computer/browserhistory.py)
         (r"^(?:let (?:pakman|yourself|you) (?:read|see|look (?:at|in)|search)|turn on|enable|allow) (?:my )?(?:browser|browsing|web) history(?: access)?$",
          lambda m: _tool("browser.history_access", {"on": "true"})),

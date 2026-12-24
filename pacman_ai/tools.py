@@ -1746,6 +1746,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       "stay blocked)", {"app": "app or process name"},
       lambda app_name="", **kw: _apppolicy.unblock(app.cfg, app_name or kw.get("app", "")),
       lambda a: (3, f"lets Pakman control {short(str(a.get('app', '')), 40)}"))
+    T("net.proxy", "Proxy settings, read-only: the app proxy (WinINET), Windows services' WinHTTP proxy and command-line proxy "
+      "variables, and whether one looks unexpected", {}, lambda: __import__("pacman_ai.winapp.proxydiag", fromlist=["report"]).report(), 0)
     from .winapp import envdiag as _envdiag
     T("env.check", "Diagnose the Windows PATH (user and system): missing folders, duplicates, unset variables, length limits, and "
       "which python/git/node actually runs. Read-only", {}, lambda: _envdiag.report(), 0)

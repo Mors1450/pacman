@@ -13,7 +13,8 @@ from pathlib import Path
 
 CHECKS = (("PC security audit", "security.scan"), ("Open security alerts", "security.alerts"),
           ("Notable processes", "security.processes"), ("Listening ports (and who owns them)", "ports.list"),
-          ("Network services and connections", "security.network"), ("What starts at sign-in", "startup.list"),
+          ("Network services and connections", "security.network"), ("Proxy settings (traffic redirection)", "net.proxy"),
+          ("What starts at sign-in", "startup.list"),
           ("Pakman's audit trail", "audit.verify"))
 
 STEPS = (
