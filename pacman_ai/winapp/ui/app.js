@@ -1276,6 +1276,9 @@ async function loadOps(){
     for(const s of m.steps){
       const row=el('div','small'); const v=s.verification?(' · '+s.verification.status):'';
       row.append(el('span',null,s.idx+'. ['+s.status+v+'] '+s.label+(s.error?' - '+s.error:'')));
+      if(s.recovery){
+        row.append(el('div','dim small', 'Recovery: '+s.recovery.summary+' '+s.recovery.next_step));
+      }
       if(s.status==='awaiting_approval'){
         const ok=el('button','mini primary','Approve'); ok.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'approve',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
         const no=el('button','mini ghost','Reject'); no.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'reject',id:m.id,step:s.idx})).message) }catch(e){ toast(e.message) } loadOps() };
