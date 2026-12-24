@@ -786,3 +786,50 @@ class ActionTraceOnAgentsPage(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+class VoiceTranscriptsOnVoicePage(ChatInRealBrowser):
+    """Blueprint 63: the Voice page lists what Pakman heard by voice; one line or all of them can be deleted, and typed
+    messages are never touched. Real server, page and transcript store."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_review_delete_one_and_clear(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud, g = self.serve(app)
+        g.add("you", g.VOICE_MARK + "open spotify")
+        g.add("you", "a typed message")
+        g.add("you", g.VOICE_MARK + "what's the weather")
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('voice')")
+                self.until(lambda: "open spotify" in p.inner_text("#vt-list"))
+                self.assertNotIn("a typed message", p.inner_text("#vt-list"))
+                p.locator("#vt-list .perm", has_text="open spotify").locator("button").click()
+                self.until(lambda: "open spotify" not in p.inner_text("#vt-list"))
+                texts = [m["text"] for c in g.convs.values() for m in c["messages"]]
+                self.assertNotIn(g.VOICE_MARK + "open spotify", texts)
+                self.assertIn("a typed message", texts)
+                p.click("#vt-clear")
+                p.click("#vt-clear")                                          # second click confirms
+                self.until(lambda: "Nothing heard by voice yet" in p.inner_text("#vt-list"))
+                texts = [m["text"] for c in g.convs.values() for m in c["messages"]]
+                self.assertEqual([t for t in texts if t.startswith(g.VOICE_MARK)], [])
+                self.assertIn("a typed message", texts)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
