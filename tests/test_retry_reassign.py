@@ -135,6 +135,31 @@ class RetryAndReassign(PMCase):
         self.assertEqual(scripted.roles, ["intelligence_analyst"])
         self.assertNotIn("step_auto_reassigned", [j["event"] for j in self.rt.journal(mid)])
 
+    def test_delegate_recovery_respects_mission_wide_tool_allow_list(self):
+        from types import SimpleNamespace
+
+        class RestrictedOrchestrator:
+            def __init__(self):
+                self.roles = []
+
+            def run(self, prompt, **kwargs):
+                scope = kwargs["scope"]
+                self.roles.append(scope.specialist.id)
+                reason = scope.admit("browser.search", {})
+                return SimpleNamespace(ok=False, answer=f"REFUSED: {reason}", steps=[])
+
+        scripted = RestrictedOrchestrator()
+        self.rt.orch = scripted
+        mid = self.rt.create(
+            "Research within the mission's tool restrictions",
+            [{"kind": "delegate", "task": "Search for official requirements", "specialist": "intelligence_analyst"}],
+            specialist="intelligence_analyst", tools=["system.info"], interactive=False, start=True,
+        )
+
+        self.assertIn(self.rt.wait(mid, 20), ("failed", "partial"))
+        self.assertEqual(scripted.roles, ["intelligence_analyst"])
+        self.assertNotIn("step_auto_reassigned", [j["event"] for j in self.rt.journal(mid)])
+
     def test_retry_with_another_role_is_checked_against_that_roles_tools(self):
         mid = self.mission()
         self.rt.wait(mid, 20)
