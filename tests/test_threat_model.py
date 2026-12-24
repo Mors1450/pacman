@@ -17,7 +17,7 @@ from pacman_ai.core import specialists as SP
 from pacman_ai.core.director import _changes
 
 LOOSENING = re.compile(r"(approve|\.allow|unblock|grant|^vault\.|^estop\.resume|permission|autonomy\.set|^privacy\.mode$|^mode\.set$|"
-                       r"freedom|trust\.(?!revoke)|^ai\.mode$|^voice\.listen$|^browser\.history)")
+                       r"freedom|trust\.(?!revoke)|^ai\.mode$|^voice\.listen$|^browser\.history|^journal\.(?:add|read))")
 APPROVALS = re.compile(r"(?:^|\.)(?:approve|allow_app)$")
 EXTERNAL = re.compile(r"^(?:browser\.(?:page|fetch|read|text|search)|web\.(?!login)|mail\.(?:read|unread)|news\.|"
                       r"calendar\.(?:today|upcoming|week|free)|meeting\.prep|kb\.search|doc\.read|research\.)")
