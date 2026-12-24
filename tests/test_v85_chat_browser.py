@@ -321,12 +321,13 @@ class FilesPageInRealBrowser(ChatInRealBrowser):
                 p.wait_for_selector("#approvals .appr", timeout=10000)                   # moving/renaming asks first
                 p.click("#approvals .appr button.primary")
                 self.until(lambda: os.path.exists(os.path.join(work, "renamed.txt")))
+                self.until(lambda: p.locator("#approvals .appr").count() == 0)          # the rename prompt is gone before the next
                 p.wait_for_selector(".fbrow:has-text('renamed.txt')", timeout=10000)
                 r2 = ".fbrow:has-text('renamed.txt')"
                 p.click(r2 + " button:has-text('Delete')")
                 p.click(r2 + " button:has-text('Really delete?')")
-                p.wait_for_selector("#approvals .appr", timeout=10000)
-                p.click("#approvals .appr button.primary")
+                p.wait_for_selector("#approvals .appr:has-text('delete')", timeout=10000)   # the DELETE prompt, not a stale one
+                p.click("#approvals .appr:has-text('delete') button.primary")
                 try:
                     self.until(lambda: not os.path.exists(os.path.join(work, "renamed.txt")), secs=30)
                 except AssertionError:                                      # say WHY (the tool's own answer), not just "timed out"
