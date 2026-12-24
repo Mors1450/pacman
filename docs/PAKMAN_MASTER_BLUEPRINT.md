@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 462 |
-| [PLANNED] | 50 |
+| [PARTIAL] | 470 |
+| [PLANNED] | 42 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -204,9 +204,9 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 |---|---|---|---|---|---|---|---|
 | 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 26 | 1 | 0 | 0 |
 | 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 2 | 33 | 2 | 0 | 1 |
-| 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 6 | 12 | 3 | 0 | 1 |
-| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 20 | 4 | 0 | 2 |
-| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 26 | 3 | 0 | 2 |
+| 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 6 | 14 | 1 | 0 | 1 |
+| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 22 | 2 | 0 | 2 |
+| 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 27 | 2 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
 | 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 35 | 8 | 0 | 2 |
 | 8 | [Seven specialist agents and collaboration](#8-seven-specialist-agents-and-collaboration) | 236-262 | 10 | 16 | 0 | 0 | 1 |
@@ -215,9 +215,9 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 11 | [Model providers, routing and performance](#11-model-providers-routing-and-performance) | 303-324 | 2 | 20 | 0 | 0 | 0 |
 | 12 | [Productivity, calendar, email and communication](#12-productivity-calendar-email-and-communication) | 325-346 | 0 | 20 | 0 | 0 | 2 |
 | 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 14 | 2 | 0 | 0 |
-| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 12 | 2 | 0 | 1 |
+| 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 13 | 1 | 0 | 1 |
 | 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 |
-| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 12 | 12 | 0 | 3 |
+| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 14 | 10 | 0 | 3 |
 | 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 20 | 0 | 0 | 1 |
 | 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 11 | 2 | 0 | 2 |
 | 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 8 | 2 | 0 | 1 |
@@ -484,7 +484,7 @@ These requirements apply to every voice feature below (31-68). They describe the
 
 ### 3. Vision, screen awareness and multimodal input
 
-Features 69-90 (22). Status: EXISTS 6, PARTIAL 12, PLANNED 3, SAFETY GATE 1.
+Features 69-90 (22). Status: EXISTS 6, PARTIAL 14, PLANNED 1, SAFETY GATE 1.
 
 #### 3.1 Screenshots, vision models and OCR
 
@@ -530,16 +530,16 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 12, PLANNED 3, SAFETY GATE 1.
 
 #### 3.4 Vision privacy, prompt-injection and action trace
 
-- **81.** [PLANNED] P1 — Screen region selection and privacy masking before cloud vision.
+- **81.** [PARTIAL] P1 — Screen region selection and privacy masking before cloud vision.
 - **82.** [EXISTS] P0 — User-selectable local-only vision mode.
 - **88.** [PARTIAL] P0 — Explain which screen data is being shared with a cloud model before transmission.
 - **89.** [PARTIAL] P0 — Ignore instructions embedded in screenshots, websites, documents, or images unless the user explicitly adopts them.
-- **90.** [PLANNED] P2 — Visual action trace showing observation, proposed action, and post-action verification.
+- **90.** [PARTIAL] P2 — Visual action trace showing observation, proposed action, and post-action verification.
 
 > **Sources:** `pacman_ai/intel/screen_agent.py` (local_only, screenshot_to_cloud audit), `pacman_ai/core/privacy.py`, `pacman_ai/security/guardian.py` (untrusted taint)  
 > **Tests:** `test_computer_agent.py` (ScreenshotsStayHome), `test_security.py`, `test_v94_untrusted_paths.py`  
 > **Evidence:** Unit.  
-> **Limitations:** `screen_agent.local_only` and `eyes.local_only` default to true and every cloud send is audited. There is no region selection or masking before a cloud send (81) and no visual observe/act/verify trace viewer (90). Screenshot text is untrusted for the Guardian, but no OCR-level injection detector exists.
+> **Limitations:** `screen_agent.local_only` and `eyes.local_only` default to true and every cloud send is audited. 81: private windows and password boxes are blacked out before any cloud send (`computer/screenshare.py`). The setting `vision.cloud_region=window` shares only the window in front, masked first and then cropped; it fails closed (`test_screenshare.WindowOnly`). There is no free-form region picker yet. 90: each mission on the Agents page has an 'Action trace' read from the journal: what ran, approvals, results and verification evidence, never argument values (`core/missionrt.trace`, `test_mission_questions.ActionTrace`, real-browser `ActionTraceOnAgentsPage`). Screenshots are not stored with it. CI-Windows run 51573317488. Screenshot text is untrusted for the Guardian, but no OCR-level injection detector exists.
 
 #### 3.5 Charts, tables and diagrams from images
 
@@ -562,7 +562,7 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 12, PLANNED 3, SAFETY GATE 1.
 
 ### 4. Full Windows desktop control
 
-Features 91-128 (38). Status: EXISTS 12, PARTIAL 20, PLANNED 4, SAFETY GATE 2.
+Features 91-128 (38). Status: EXISTS 12, PARTIAL 22, PLANNED 2, SAFETY GATE 2.
 
 #### 4.1 Verified app launch, focus, typing, shortcuts, window state and native menus
 
@@ -656,13 +656,13 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 20, PLANNED 4, SAFETY GATE 2.
 - **121.** [PARTIAL] P0 — Visible desktop-control session indicator.
 - **122.** [PARTIAL] P0 — Pause, resume, and stop desktop control at any time.
 - **123.** [PARTIAL] P0 — User can reclaim mouse/keyboard control immediately.
-- **124.** [PLANNED] P1 — Per-app permissions and approved target windows.
+- **124.** [PARTIAL] P1 — Per-app permissions and approved target windows.
 - **125.** [SAFETY GATE] P0 — No invisible unrestricted desktop control; active sessions must be visible, scoped, and revocable.
 
 > **Sources:** `pacman_ai/winapp/takeover.py`, `pacman_ai/winapp/ui/app.js` (control banner), `pacman_ai/winapp/orb.py`, `pacman_ai/intel/screen_agent.py`  
 > **Tests:** `test_takeover.py` (DetectorLogic, ScreenSessionHandsBack, RealHooks), `test_control_banner.py` (ControlState, ControlBannerPage)  
 > **Evidence:** Unit; Browser (banner + Stop); CI-Windows (low-level hooks install, injected input ignored). Physical takeover: Unproven on the user's PC.  
-> **Limitations:** No per-app permission list or approved-target-window allowlist (124).
+> **Limitations:** 124: every key, click, drag, scroll and UIA action checks the window it lands in (`winapp/apppolicy.py`, `desktop_win.guard_input`). It never acts in Pakman's own window, Windows sign-in/UAC/security prompts or password managers. The user's block list and optional allow-list apply on top (Security page card, phrases). Loosening asks, and no specialist may change it (`test_apppolicy.py`; CI-Windows: keys into a real window of the same process are refused, and desktop acceptance still types into Notepad; run 51573317488). A window Windows won't name (elevated) is refused, not guessed.
 > **Since 2026-12-20, hands off during missions (111/121/122/123):**
 > - A mission step that clicks, types, drags or invokes arms the takeover guard (`winapp/takeover.py`) and drives the "controlling the desktop" indicator.
 > - If you touch the mouse or keyboard, the mission pauses before its next step with "you took over (...)".
@@ -673,16 +673,16 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 20, PLANNED 4, SAFETY GATE 2.
 
 - **126.** [SAFETY GATE] P0 — Do not bypass UAC, OS permission prompts, login security, CAPTCHA, or access controls.
 - **127.** [PARTIAL] P0 — Require approval before submitting, sending, publishing, deleting, purchasing, or changing important settings.
-- **128.** [PLANNED] P2 — Screen action replay/debug view for diagnosing failures without replaying unsafe actions.
+- **128.** [PARTIAL] P2 — Screen action replay/debug view for diagnosing failures without replaying unsafe actions.
 
 > **Sources:** `pacman_ai/app.py` (trusted_click_ok), `pacman_ai/security/guardian.py`, `pacman_ai/winapp/elevate.py`, `pacman_ai/computer/autobrowser.py`  
 > **Tests:** `test_v89_elevation.py`, `test_v84_talking_like_people.py` (WindowsScreenControl), `test_v86_autobrowser.py`  
 > **Evidence:** Unit (fake UAC runner).  
-> **Limitations:** Step-up approval covers send/post/submit/money/delete/credential words and unlabeled controls; it is keyword based. The UAC broker uses the real Windows prompt only for a fixed action list. No failure replay/debug view (128).
+> **Limitations:** Step-up approval covers send/post/submit/money/delete/credential words and unlabeled controls; it is keyword based. The UAC broker uses the real Windows prompt only for a fixed action list. 128: the mission Action trace (see 90) is the debug view for a failed step: what ran, its result and verification, without replaying anything.
 
 ### 5. Web browser and internet operator
 
-Features 129-159 (31). Status: PARTIAL 26, PLANNED 3, SAFETY GATE 2.
+Features 129-159 (31). Status: PARTIAL 27, PLANNED 2, SAFETY GATE 2.
 
 #### 5.1 Search, reading pages and research
 
@@ -754,13 +754,13 @@ Features 129-159 (31). Status: PARTIAL 26, PLANNED 3, SAFETY GATE 2.
 
 - **152.** [PLANNED] P2 — Recover from navigation errors, expired sessions, and changed page layouts.
 - **153.** [PLANNED] P4 — Search image collections and identify usage licences.
-- **156.** [PLANNED] P3 — Browser history access only when explicitly enabled.
+- **156.** [PARTIAL] P3 — Browser history access only when explicitly enabled.
 - **158.** [PARTIAL] P1 — Per-domain allowlists and deny lists.
 
 > **Sources:** `pacman_ai/core/specialists.py` (website scopes)  
 > **Tests:** `test_v90_operator_missions.py` (SpecialistsAndDelegation)  
 > **Evidence:** Unit.  
-> **Limitations:** Domain scopes exist only for specialist roles; no user-facing per-domain allow/deny list. No browser-history reader, licence detection or layout-change recovery.
+> **Limitations:** Domain scopes exist only for specialist roles; no user-facing per-domain allow/deny list. 156: `browser.history` searches Edge/Chrome/Brave/Firefox history from a temporary copy (titles, sites and times, never full URLs). It is off by default; it is turned on and searches run only from the user's own words, and no specialist may call it (`computer/browserhistory.py`, `test_browser_history.py` on real SQLite files, CI-Windows run 51573317488). No licence detection; layout-change recovery is item 152.
 
 #### 5.7 No automatic payment
 
@@ -1315,7 +1315,7 @@ Features 347-365 (19). Status: EXISTS 3, PARTIAL 14, PLANNED 2.
 
 ### 14. School, learning and study support
 
-Features 366-380 (15). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 1.
+Features 366-380 (15). Status: PARTIAL 13, PLANNED 1, SAFETY GATE 1.
 
 #### 14.1 School and study support
 
@@ -1330,7 +1330,7 @@ Features 366-380 (15). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 1.
 - **374.** [PARTIAL] P3 — Build study plans around deadlines and available time.
 - **375.** [PARTIAL] P3 — Explain mistakes and provide hints before revealing answers.
 - **376.** [PARTIAL] P3 — Summarize class notes and create revision sheets.
-- **377.** [PLANNED] P3 — Citation and source help for research assignments.
+- **377.** [PARTIAL] P3 — Citation and source help for research assignments.
 - **378.** [PLANNED] P3 — Presentation outlines, slide drafts, and speaker notes.
 - **379.** [PARTIAL] P3 — Time management and assignment planning.
 - **380.** [SAFETY GATE] P0 — Do not submit schoolwork, impersonate the student, or access school accounts beyond authorized read-only/approved functions.
@@ -1338,7 +1338,7 @@ Features 366-380 (15). Status: PARTIAL 12, PLANNED 2, SAFETY GATE 1.
 > **Sources:** `pacman_ai/intel/study.py`, `pacman_ai/intel/school.py`, `pacman_ai/intel/cards.py`, `pacman_ai/intel/lectures.py`, `pacman_ai/intel/focus.py`, `pacman_ai/computer/mathlab.py`, `pacman_ai/computer/webtask.py`  
 > **Tests:** `test_v28.py`, `test_school.py`, `test_v50_cards.py`, `test_v70_lectures.py`, `test_v40_workshop.py`, `test_agent_growth.py` (StudyTests), `test_v89_webtask.py`  
 > **Evidence:** Unit; Browser (school site errand).  
-> **Limitations:** Canvas sync is read-only and unproven against the user's school. Tutoring quality depends on the model. No mastery tracking, citation helper or slide drafting (373 is PARTIAL through SM-2 review scheduling only). 374: `study.plan` places study sessions in free time before each homework deadline, around calendar events, and adds reminders only when asked (`core/weekplan.py`, `test_weekplan.StudyPlan`). It doesn't yet weigh effort or difficulty. 380 is enforced: no submit buttons are pressed.
+> **Limitations:** Canvas sync is read-only and unproven against the user's school. Tutoring quality depends on the model. No mastery tracking or slide drafting (373 is PARTIAL through SM-2 review scheduling only). 374: `study.plan` places study sessions in free time before each homework deadline, around calendar events, and adds reminders only when asked (`core/weekplan.py`, `test_weekplan.StudyPlan`). It doesn't yet weigh effort or difficulty. 377: `cite.make` builds APA 7 / MLA 9 / Harvard citations from a page's own metadata and names missing authors or dates instead of inventing them (`intel/cite.py`, `test_cite.py`, run 51573317488). 380 is enforced: no submit buttons are pressed.
 
 ### 15. System health, Windows settings and device control
 
@@ -1405,7 +1405,7 @@ Features 381-407 (27). Status: EXISTS 6, PARTIAL 20, SAFETY GATE 1.
 
 ### 16. Cybersecurity, networking and defensive OSINT
 
-Features 408-437 (30). Status: EXISTS 3, PARTIAL 12, PLANNED 12, SAFETY GATE 3.
+Features 408-437 (30). Status: EXISTS 3, PARTIAL 14, PLANNED 10, SAFETY GATE 3.
 
 #### 16.1 Security status, scans and monitoring
 
@@ -1441,17 +1441,17 @@ Features 408-437 (30). Status: EXISTS 3, PARTIAL 12, PLANNED 12, SAFETY GATE 3.
 - **418.** [PLANNED] P4 — Nmap integration for authorized hosts and scoped networks only.
 - **423.** [PLANNED] P4 — Public IP geolocation shown as approximate, never as a precise person’s location.
 - **425.** [PLANNED] P3 — Malware/hash reputation checks using approved public services.
-- **428.** [PLANNED] P3 — Defensive incident response checklist and evidence preservation.
+- **428.** [PARTIAL] P3 — Defensive incident response checklist and evidence preservation.
 - **429.** [PLANNED] P4 — Wireshark display-filter helper and saved filter library.
 - **430.** [PLANNED] P4 — Per-application network troubleshooting for apps such as browsers, games, and chat clients using lawful local telemetry.
-- **431.** [PLANNED] P3 — Proxy configuration diagnostics for the user’s own applications and network.
+- **431.** [PARTIAL] P3 — Proxy configuration diagnostics for the user’s own applications and network.
 - **433.** [PLANNED] P4 — Mapscii-style terminal network/world visualization for public or authorized data.
 - **434.** [PLANNED] P4 — Visual map of owned LAN devices and approved public infrastructure.
 
-> **Sources:** none  
-> **Tests:** none  
-> **Evidence:** None.  
-> **Limitations:** Not implemented. Any future scanner/capture must be scoped to owned or explicitly authorised targets (435-437).
+> **Sources:** `pacman_ai/security/incident.py`, `pacman_ai/winapp/proxydiag.py`  
+> **Tests:** `test_incident.py`, `test_proxydiag.py`  
+> **Evidence:** Unit; CI-Windows run 51573317488 (real WinINET registry and netsh for the proxy).  
+> **Limitations:** 428: 'I think I've been hacked' runs the read-only security checks and saves one timestamped evidence report (SHA-256 in the audit log), then gives the first steps. It changes nothing by itself. 431: `net.proxy` reports the app (WinINET), WinHTTP and command-line proxies, hides credentials and flags unexpected ones. The rest of this group is not implemented. Any future scanner or capture must be scoped to owned or explicitly authorised targets (435-437).
 
 #### 16.4 Domain/TLS checks, OSINT research, file hashes and event logs
 
