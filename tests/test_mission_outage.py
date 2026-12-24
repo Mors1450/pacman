@@ -123,3 +123,12 @@ class Unreached(PMCase):
             self.assertTrue(unreached(msg), msg)
         for msg in ("timed out", "HTTP 504 Gateway Timeout", "502 Bad Gateway", "file not found", "Connection reset by peer"):
             self.assertFalse(unreached(msg), msg)
+
+
+class WaitingStatesExplainThemselves(MissionOutage):
+    def test_waiting_and_question_steps_carry_recovery_advice(self):
+        mid = self.mission()
+        self.rt.wait(mid, 20)
+        rec = self.rt.get(mid)["steps"][0]["recovery"]
+        self.assertTrue(rec["safe_to_retry"])
+        self.assertIn("tries again by itself", rec["next_step"])
