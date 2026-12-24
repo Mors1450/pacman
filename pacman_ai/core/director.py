@@ -364,6 +364,8 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
         return None, "the model's plan has more than 8 steps"
 
     steps, problems = [], []
+    raw_of: list[int] = []                                     # raw step number of each accepted step
+    folded: dict[int, int] = {}                                # raw step absorbed -> the raw step that already does it
 
     def dependencies(value, index):
         if value is None:
@@ -423,6 +425,7 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
                 problems.append(f"step {i}: the delegated task '{task.strip()[:80]}' isn't part of what was asked")
                 continue
             steps.append({"kind": "delegate", "task": task.strip()[:1000], "specialist": sp.id, "depends_on": deps})
+            raw_of.append(i)
             continue
         if not isinstance(tool_name, str) or not tool_name.strip():
             problems.append(f"step {i}: provide a tool or a delegated task")
@@ -478,6 +481,12 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
         # The repair round needs the ALLOWED names: qwen2.5:7b (run 50957681167) repeated research.notes' 'open_sources' on
         # research.run three times when told only that it was unknown.
         accepts = f" ({tool_name} accepts only: {', '.join(params) or 'no arguments'})"
+        builds = [raw_of[k] for k, st in enumerate(steps) if st.get("tool") in ABSORBED]
+        if missing == ["path"] and tool_name in ("dev.test", "project.test") and builds:
+            # measured (qwen2.5:3b, CI run 51536182516): "write a script, run its test" planned code.build THEN dev.test with no
+            # folder. code.build already runs the tests it wrote and reports them (dev/codeagent.py), so that step is the build's.
+            folded[i] = builds[-1]
+            continue
         if missing:
             problems.append(f"step {i}: '{tool_name}' is missing arguments: {', '.join(missing)}{accepts}")
             continue
@@ -486,6 +495,12 @@ def _validate(comp, registry, request: str = "") -> tuple[list[dict] | None, str
             continue
         steps.append({"tool": tool_name, "args": dict(args), "specialist": sp.id,
                       "depends_on": deps, "expect": str(s.get("expect") or "")[:200]})
+        raw_of.append(i)
+    if folded and not problems:
+        pos = {raw: k + 1 for k, raw in enumerate(raw_of)}
+        pos.update({raw: pos[into] for raw, into in folded.items()})
+        for k, st in enumerate(steps, 1):                       # step numbers shift once a step is folded away
+            st["depends_on"] = sorted({pos[d] for d in st.get("depends_on") or [] if pos[d] != k})
     if not problems and request and _WANTS_DIGEST.search(request):
         # measured (qwen2.5 3B AND 7B, CI run 50944547259): "search the web for X and summarise them" planned as browser.google,
         # which only OPENS a page in the user's browser - Pakman gets no text back, so there is nothing to summarise.
