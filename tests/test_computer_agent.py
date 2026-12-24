@@ -77,10 +77,13 @@ class FakeUser32:
 class MouseTools(unittest.TestCase):
     def test_bounds_and_buttons_validated_before_running(self):
         u = FakeUser32()
-        orig = mouse._u32
+        orig, orig_guard = mouse._u32, mouse._guard
         mouse._u32 = lambda: u
+        guarded = []
+        mouse._guard = lambda x, y, what: guarded.append((x, y, what))      # FAKE per-app check (the real one is test_apppolicy)
         try:
             self.assertIn("clicked left", mouse.click(10, 20))
+            self.assertEqual(guarded, [(10, 20, "click")])                    # checked before anything was sent
             self.assertEqual(u.calls[:3], [("pos", 10, 20), ("ev", 0x2), ("ev", 0x4)])
             self.assertIn("clicked left", mouse.click(-1000, 20))             # second monitor left of the primary is on screen
             self.assertIn("double-clicked right", mouse.click(10, 20, button=3, double=True))
@@ -96,7 +99,7 @@ class MouseTools(unittest.TestCase):
             self.assertIn("scrolled down 30", mouse.scroll("down", 500))
             self.assertEqual(u.calls[-1], ("ev", 0x800, 0, 0, (-120 * 30) & 0xFFFFFFFF))
         finally:
-            mouse._u32 = orig
+            mouse._u32, mouse._guard = orig, orig_guard
 
 
 class ScreenAgentLoop(PMCase):
