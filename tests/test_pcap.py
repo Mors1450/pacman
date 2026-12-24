@@ -218,6 +218,20 @@ class Reading(unittest.TestCase):
         s = pcapread.summarize(self.dir / "bad.pcap")
         self.assertEqual(s["packets"], 2)
 
+    def test_pktmon_style_copies_are_not_retransmissions(self):
+        hello = eth(ipv4(PC, WEB, 6, tcp(50100, 443, client_hello("example.com"), seq=2)))
+        f = self.dir / "dup.pcapng"
+        write_pcapng(f, [hello, hello, hello], tsresol=9)            # same bytes 1 s apart: a real retransmission
+        self.assertEqual(pcapread.summarize(f)["tcp_retransmissions"], 2)
+        g = self.dir / "copies.pcap"
+        out = struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 1)
+        for usec in (100, 101, 102):                                # same bytes within microseconds: copies of one packet
+            out += struct.pack("<IIII", 1_700_000_000, usec, len(hello), len(hello)) + hello
+        g.write_bytes(out)
+        s = pcapread.summarize(g)
+        self.assertEqual((s["packets"], s["tcp_retransmissions"], s["duplicates"]), (1, 0, 2))
+        self.assertIn("Left out 2 duplicate copies", pcapread.describe(s))
+
     def test_dns_pointer_loop_is_bounded(self):
         loop = struct.pack("!HHHHHH", 1, 0x0100, 1, 0, 0, 0) + b"\xc0\x0c"
         write_pcap(self.dir / "loop.pcap", [eth(ipv4(PC, DNS, 17, udp(1, 53, loop)))])
@@ -449,7 +463,8 @@ class RealWindowsCapture(unittest.TestCase):
         self.assertEqual(conv.returncode, 0, conv.stdout + conv.stderr)
         s = pcapread.summarize(out)
         print(f"\nREAL CAPTURE: {s['packets']} packets, protocols {dict(list(s['protocols'].items())[:8])}, "
-              f"dns {s['dns_queries'][:3]}, tls {s['tls_servers'][:3]}")
+              f"dns {s['dns_queries'][:3]}, tls {s['tls_servers'][:3]}, duplicate copies dropped {s['duplicates']}, "
+              f"retransmissions {s['tcp_retransmissions']}")
         self.assertGreater(s["packets"], 0)
         self.assertTrue({"ip", "ipv6"} & set(s["protocols"]))
         names = {n for n, _ in s["dns_queries"]} | {n for n, _ in s["tls_servers"]}
