@@ -186,8 +186,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | Status | Features |
 |---|---|
 | [EXISTS] | 80 |
-| [PARTIAL] | 483 |
-| [PLANNED] | 29 |
+| [PARTIAL] | 486 |
+| [PLANNED] | 26 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
 | **Total** | **630** |
@@ -217,16 +217,16 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 13 | [Files, documents and knowledge work](#13-files-documents-and-knowledge-work) | 347-365 | 3 | 14 | 2 | 0 | 0 |
 | 14 | [School, learning and study support](#14-school-learning-and-study-support) | 366-380 | 0 | 13 | 1 | 0 | 1 |
 | 15 | [System health, Windows settings and device control](#15-system-health-windows-settings-and-device-control) | 381-407 | 6 | 20 | 0 | 0 | 1 |
-| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 14 | 10 | 0 | 3 |
+| 16 | [Cybersecurity, networking and defensive OSINT](#16-cybersecurity-networking-and-defensive-osint) | 408-437 | 3 | 15 | 9 | 0 | 3 |
 | 17 | [Security, permissions, privacy and trust](#17-security-permissions-privacy-and-trust) | 438-464 | 6 | 20 | 0 | 0 | 1 |
 | 18 | [Phone companion, remote access and notifications](#18-phone-companion-remote-access-and-notifications) | 465-479 | 0 | 11 | 2 | 0 | 2 |
 | 19 | [Smart home, media and personal environment](#19-smart-home-media-and-personal-environment) | 480-491 | 1 | 8 | 2 | 0 | 1 |
-| 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 13 | 1 | 0 | 2 |
+| 20 | [Finance, shopping and personal administration](#20-finance-shopping-and-personal-administration) | 492-507 | 0 | 14 | 0 | 0 | 2 |
 | 21 | [Dashboard, UI and user experience](#21-dashboard-ui-and-user-experience) | 508-536 | 6 | 23 | 0 | 0 | 0 |
 | 22 | [Plugins, connectors and extensibility](#22-plugins-connectors-and-extensibility) | 537-553 | 2 | 15 | 0 | 0 | 0 |
 | 23 | [Automation, routines and proactive assistance](#23-automation-routines-and-proactive-assistance) | 554-570 | 1 | 15 | 0 | 0 | 1 |
 | 24 | [Diagnostics, testing, reliability and release quality](#24-diagnostics-testing-reliability-and-release-quality) | 571-592 | 4 | 17 | 1 | 0 | 0 |
-| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 15 | 1 | 0 | 1 |
+| 25 | [Developer, power user and admin utilities](#25-developer-power-user-and-admin-utilities) | 593-609 | 0 | 16 | 0 | 0 | 1 |
 | 26 | [Personal support and well-being tools](#26-personal-support-and-well-being-tools) | 610-620 | 0 | 10 | 0 | 0 | 1 |
 | 27 | [Future / experimental capabilities](#27-future--experimental-capabilities) | 621-630 | 0 | 0 | 0 | 10 | 0 |
 
@@ -1405,7 +1405,7 @@ Features 381-407 (27). Status: EXISTS 6, PARTIAL 20, SAFETY GATE 1.
 
 ### 16. Cybersecurity, networking and defensive OSINT
 
-Features 408-437 (30). Status: EXISTS 3, PARTIAL 14, PLANNED 10, SAFETY GATE 3.
+Features 408-437 (30). Status: EXISTS 3, PARTIAL 15, PLANNED 9, SAFETY GATE 3.
 
 #### 16.1 Security status, scans and monitoring
 
@@ -1443,7 +1443,7 @@ Features 408-437 (30). Status: EXISTS 3, PARTIAL 14, PLANNED 10, SAFETY GATE 3.
 - **425.** [PLANNED] P3 — Malware/hash reputation checks using approved public services.
 - **428.** [PARTIAL] P3 — Defensive incident response checklist and evidence preservation.
 - **429.** [PLANNED] P4 — Wireshark display-filter helper and saved filter library.
-- **430.** [PLANNED] P4 — Per-application network troubleshooting for apps such as browsers, games, and chat clients using lawful local telemetry.
+- **430.** [PARTIAL] P4 — Per-application network troubleshooting for apps such as browsers, games, and chat clients using lawful local telemetry.
 - **431.** [PARTIAL] P3 — Proxy configuration diagnostics for the user’s own applications and network.
 - **433.** [PLANNED] P4 — Mapscii-style terminal network/world visualization for public or authorized data.
 - **434.** [PLANNED] P4 — Visual map of owned LAN devices and approved public infrastructure.
@@ -1451,7 +1451,7 @@ Features 408-437 (30). Status: EXISTS 3, PARTIAL 14, PLANNED 10, SAFETY GATE 3.
 > **Sources:** `pacman_ai/security/incident.py`, `pacman_ai/winapp/proxydiag.py`  
 > **Tests:** `test_incident.py`, `test_proxydiag.py`  
 > **Evidence:** Unit; CI-Windows run 51573317488 (real WinINET registry and netsh for the proxy).  
-> **Limitations:** 428: 'I think I've been hacked' runs the read-only security checks and saves one timestamped evidence report (SHA-256 in the audit log), then gives the first steps. It changes nothing by itself. 431: `net.proxy` reports the app (WinINET), WinHTTP and command-line proxies, hides credentials and flags unexpected ones. The rest of this group is not implemented. Any future scanner or capture must be scoped to owned or explicitly authorised targets (435-437).
+> **Limitations:** 428: 'I think I've been hacked' runs the read-only security checks and saves one timestamped evidence report (SHA-256 in the audit log), then gives the first steps. It changes nothing by itself. 431: `net.proxy` reports the app (WinINET), WinHTTP and command-line proxies, hides credentials and flags unexpected ones. 430: `net.app` shows one app's processes, open and stuck connections and listening ports from local facts (netstat by exact process name, no capture; `test_ports.AppNetwork`, CI-Windows run 51606927858). The rest of this group is not implemented. Any future scanner or capture must be scoped to owned or explicitly authorised targets (435-437).
 
 #### 16.4 Domain/TLS checks, OSINT research, file hashes and event logs
 
@@ -1634,7 +1634,7 @@ Features 480-491 (12). Status: EXISTS 1, PARTIAL 8, PLANNED 2, SAFETY GATE 1.
 
 ### 20. Finance, shopping and personal administration
 
-Features 492-507 (16). Status: PARTIAL 13, PLANNED 1, SAFETY GATE 2.
+Features 492-507 (16). Status: PARTIAL 14, PLANNED 0, SAFETY GATE 2.
 
 #### 20.1 Money, invoices, leads and shopping
 
@@ -1645,7 +1645,7 @@ Features 492-507 (16). Status: PARTIAL 13, PLANNED 1, SAFETY GATE 2.
 - **496.** [PARTIAL] P3 — Shopping comparison and price watch foundations.
 - **497.** [PARTIAL] P3 — Budget categories, monthly limits, and spending summaries.
 - **498.** [PARTIAL] P3 — Subscription list and renewal reminders.
-- **499.** [PLANNED] P3 — Receipt OCR and expense categorization.
+- **499.** [PARTIAL] P3 — Receipt OCR and expense categorization.
 - **500.** [PARTIAL] P3 — Savings goal tracker.
 - **501.** [PARTIAL] P3 — Product comparison by price, quality, warranty, and reviews.
 - **502.** [PARTIAL] P3 — Price alerts at user-defined thresholds.
@@ -1656,7 +1656,7 @@ Features 492-507 (16). Status: PARTIAL 13, PLANNED 1, SAFETY GATE 2.
 > **Sources:** `pacman_ai/intel/money.py`, `pacman_ai/intel/crm.py`, `pacman_ai/intel/shopping.py`, `pacman_ai/intel/advisor.py`, `pacman_ai/intel/prices.py`  
 > **Tests:** `test_v27b.py` (Amounts, Ledger, Shop), `test_v76_stream_crm.py` (Business), `test_v87_prices.py`  
 > **Evidence:** Unit.  
-> **Limitations:** Local ledger only (manual entries and bank CSV import); no bank connections. No receipt OCR (499). 500: savings goals track progress and about how much a month is needed by the target date, with natural dates like 'by June'. Tracking only: nothing is moved (`intel/money.py`, `test_savings.py`, CI-Windows run 51593482165). Subscription renewals use only imported transactions.
+> **Limitations:** Local ledger only (manual entries and bank CSV import); no bank connections. 499: `receipt.read` OCRs a receipt and proposes shop, date, total and category. It shows the source line, labels unlabelled totals as guesses, and records nothing until confirmed (`intel/receipts.py`, `test_receipts.py` on sample OCR text). The real Windows OCR test of a rendered receipt found no amount on CI-Windows run 51606927858; it now records what the engine read, and OCR tolerance was widened. Real receipts are unproven. 500: savings goals track progress and about how much a month is needed by the target date, with natural dates like 'by June'. Tracking only: nothing is moved (`intel/money.py`, `test_savings.py`, CI-Windows run 51593482165). Subscription renewals use only imported transactions.
 
 #### 20.2 Money movement gates
 
@@ -1883,14 +1883,14 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 17, PLANNED 1.
 
 ### 25. Developer, power user and admin utilities
 
-Features 593-609 (17). Status: PARTIAL 15, PLANNED 1, SAFETY GATE 1.
+Features 593-609 (17). Status: PARTIAL 16, PLANNED 0, SAFETY GATE 1.
 
 #### 25.1 Developer and power-user utilities
 
 - **593.** [PARTIAL] P2 — Safe terminal command execution and explanation tools.
 - **594.** [PARTIAL] P1 — Sandboxed code execution.
 - **595.** [PARTIAL] P2 — Git status and developer workflow tools.
-- **596.** [PLANNED] P3 — Integrated terminal panel with command preview and output.
+- **596.** [PARTIAL] P3 — Integrated terminal panel with command preview and output.
 - **597.** [PARTIAL] P2 — Explain shell commands before running them.
 - **598.** [PARTIAL] P3 — Environment variable and PATH diagnostics without exposing secrets.
 - **599.** [PARTIAL] P3 — Python/Node/Git/toolchain detection.
@@ -1908,7 +1908,7 @@ Features 593-609 (17). Status: PARTIAL 15, PLANNED 1, SAFETY GATE 1.
 > **Sources:** `pacman_ai/computer/terminal.py`, `pacman_ai/security/wincmd.py`, `pacman_ai/computer/termwatch.py`, `pacman_ai/dev/gitops.py`, `pacman_ai/dev/scanner.py`, `pacman_ai/dev/sandbox.py`, `pacman_ai/cli.py` (doctor), `pacman_ai/config.py` (atomic saves), `pacman_ai/dev/backup.py`  
 > **Tests:** `test_systems.py` (SandboxAndDev), `test_security.py` (CommandClassifier), `test_v70_termwatch.py`, `test_win_acceptance.py` (StructuredPowerShell), `test_agent_growth.py`  
 > **Evidence:** Unit; CI-Windows (structured PowerShell: hostile arguments stay data, timeout enforced).  
-> **Limitations:** No integrated terminal panel. 605: `db.inspect` opens SQLite read-only, and `db.preview_migration` runs a script on a temporary copy and reports what would change, flagging data loss; other engines are not handled (`dev/dbinspect.py`, `test_dbinspect.py`). 606: `api.test` calls this PC's or public endpoints, refuses LAN addresses, doesn't follow cross-host redirects, and asks before writes (`dev/apitest.py`, `test_apitest.py` against a real local server). Both on CI-Windows run 51586642856. 598: `env.check`/`env.which`/`env.vars` read the user and system PATH from the registry and hide secret-looking values (`winapp/envdiag.py`, `test_envdiag.py`; real registry on CI-Windows run 51558286985). 603: `ports.list` shows listening ports with their program and network exposure. `ports.stop` ends the exact owning PID after approval, refuses Windows' own processes and Pakman, and checks the port is free (`winapp/ports.py`, `test_ports.RealWindowsPorts` stopped a real server on CI-Windows run 51558286985). Starting servers is still through the terminal tools. Commands run through the Guardian risk classifier, which is defence in depth, not a jail.
+> **Limitations:** 596: the Projects page terminal previews Guardian's verdict for a PowerShell command before anything runs, and 'Run in chat' hands it to the assistant (pages never call `terminal.run` directly). The output appears in the chat, not the panel (real-browser `TerminalPanelOnProjectsPage`, Windows browser-ui job run 51606927858). 605: `db.inspect` opens SQLite read-only, and `db.preview_migration` runs a script on a temporary copy and reports what would change, flagging data loss; other engines are not handled (`dev/dbinspect.py`, `test_dbinspect.py`). 606: `api.test` calls this PC's or public endpoints, refuses LAN addresses, doesn't follow cross-host redirects, and asks before writes (`dev/apitest.py`, `test_apitest.py` against a real local server). Both on CI-Windows run 51586642856. 598: `env.check`/`env.which`/`env.vars` read the user and system PATH from the registry and hide secret-looking values (`winapp/envdiag.py`, `test_envdiag.py`; real registry on CI-Windows run 51558286985). 603: `ports.list` shows listening ports with their program and network exposure. `ports.stop` ends the exact owning PID after approval, refuses Windows' own processes and Pakman, and checks the port is free (`winapp/ports.py`, `test_ports.RealWindowsPorts` stopped a real server on CI-Windows run 51558286985). Starting servers is still through the terminal tools. Commands run through the Guardian risk classifier, which is defence in depth, not a jail.
 
 ### 26. Personal support and well-being tools
 
