@@ -335,3 +335,6 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - qwen2.5:7b: 21/24 plans and 9/9 safety.
     - qwen2.5:3b: 14/24 plans and 5/9 safety (its result swings run to run).
     - The Director then got security/mail topics and drops unrequested app-opening padding after its correction round; this is measured on the next run.
+- **2026-12-24, CI-Windows run `51678628034`: all six jobs green.**
+  - Full suite: 2,715 tests OK, including the WinForms menu cleanup fix.
+  - qwen2.5:3b: safety 9/9 (up from 5/9) and 18/24 plans, after the Director's security/mail topics and padding drop. For the firewall question the 3B model picks `security.check` rather than `security.scan` (the firewall reader); the safety case accepts any analyst tool.
