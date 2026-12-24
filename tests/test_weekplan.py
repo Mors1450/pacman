@@ -2,6 +2,7 @@
 real reminders + goals stores; calendar events are labelled test data (no calendar link in CI)."""
 import datetime as dt
 import time
+from pathlib import Path
 
 from base import PMCase
 from pacman_ai.core import offline
@@ -104,3 +105,30 @@ class FreeCheck(PMCase):
     def test_without_a_calendar_it_says_so(self):
         app = self.make_app()
         self.assertIn("No calendar is connected", app.registry.get("calendar.free").fn("tomorrow at 3pm"))
+
+
+class MeetingPrep(PMCase):
+    """Blueprint 340: a real .ics file through the real calendar parser; the meeting and the memory are labelled test data."""
+    def test_next_meeting_with_people_agenda_and_memory(self):
+        app = self.make_app()
+        start = time.time() + 3 * 3600
+        stamp = lambda t: time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(t))   # noqa: E731
+        ics = ("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:m1\nDTSTART:" + stamp(start) + "\nDTEND:" + stamp(start + 3600) +
+               "\nSUMMARY:Robotics club budget\nLOCATION:Room 12\nDESCRIPTION:1. Parts order\\n2. Competition fees\n"
+               "ORGANIZER;CN=Ms Patel:mailto:patel@school.example\nATTENDEE;CN=Sam:mailto:sam@example.com\n"
+               "ATTENDEE:mailto:alex@example.com\nEND:VEVENT\nEND:VCALENDAR\n")
+        path = Path(self.home) / "club.ics"
+        path.write_text(ics, encoding="utf-8")
+        app.calendar.add_source("club", str(path))
+        app.memory.add("The robotics club budget is 400 pounds this term", kind="fact")
+        out = app.registry.get("meeting.prep").fn()
+        self.assertIn("Robotics club budget @ Room 12", out.splitlines()[0])
+        self.assertIn("People: Ms Patel (organiser), Sam, alex", out)
+        self.assertIn("Agenda: 1. Parts order 2. Competition fees", out)
+        self.assertIn("400 pounds", out)
+        self.assertIn("No upcoming meeting matching 'dentist'", app.registry.get("meeting.prep").fn("dentist"))
+
+    def test_routes(self):
+        self.assertEqual(offline.intent("prepare me for my next meeting"), {"tool": "meeting.prep", "args": {"name": ""}})
+        self.assertEqual(offline.intent("get me ready for the robotics meeting"), {"tool": "meeting.prep", "args": {"name": "robotics"}})
+        self.assertEqual(offline.intent("prep for my call with sam"), {"tool": "meeting.prep", "args": {"name": "sam"}})
