@@ -1548,6 +1548,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"name?": "project name", "run_tests?": "true to run the tests"}, _scorecard,
       lambda a: _project_path_risk(a, False) if _truthy(a.get("run_tests")) else (0, "reads the project"))
 
+    from .dev import apitest as _apitest
+    T("api.test", "Test one of YOUR APIs (this PC's servers or a public one): status, time, headers and body. GET/HEAD read; "
+      "POST/PUT/PATCH/DELETE ask first and send only the JSON you give", {"url": "e.g. http://localhost:5000/health",
+      "method?": "GET (default) | HEAD | POST | PUT | PATCH | DELETE", "body?": "JSON body for POST/PUT/PATCH"},
+      lambda url, method="GET", body="": _apitest.call(str(url), str(method or "GET"), str(body or "")), _apitest.risk, untrusted=True)
+
     # coding backlog (dev/backlog.py): items start PROPOSED; only the user approves; the worker runs approved items one at a time
     def _bl_project(project=""):
         return _one_project(project)["path"]
