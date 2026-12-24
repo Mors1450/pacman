@@ -1112,6 +1112,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("profile.set", "Remember how to treat the user: their name, what to call them ('boss', 'sir'...), or the language to reply in",
       {"name?": "the user's name", "address?": "what to call them", "language?": "reply language, e.g. French"}, _profile_set, 1)
 
+    def _week_plan(days=7):
+        from .core.weekplan import plan_week
+        n = _num(days, 7, int) or 7
+        now = time.time()
+        try:
+            evs = app.calendar.events(now, now + n * 86400) if app.calendar.configured() else []
+        except Exception:  # noqa: BLE001 - a broken calendar link: plan without it, and say so below
+            evs = []
+        rem = [{"next_run": r["next_run"], "text": r["payload"].get("text", r["name"])} for r in app.scheduler.list() if r["kind"] == "reminder"]
+        hw = app.school.open_items() if getattr(app, "school", None) is not None else []
+        goals = app.goals.list("active") if getattr(app, "goals", None) is not None else []
+        return plan_week(evs, rem, hw, goals, now, n, calendar_connected=bool(app.calendar.configured()))
+    T("plan.week", "Lay out the user's week: calendar events, reminders and homework per day, free days, and goals that need time "
+      "(organises what Pakman knows - doesn't invent a schedule)", {"days?": "how many days (default 7)"}, _week_plan, 0, untrusted=True)
+
     def _ai_status():
         from . import __version__
         c = app.cfg

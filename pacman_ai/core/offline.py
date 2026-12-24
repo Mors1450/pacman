@@ -398,8 +398,9 @@ def _intent(text: str) -> dict | None:
         # "what does my day look like" is my schedule, not a picture of "my day" (the image rule took it)
         (r"^(?:what should i do today|plan (?:out )?my day|what(?:'s| is) my day (?:like|looking like)|what does my day look like|"
          r"what(?:'s| is) on (?:for )?today|what do i have (?:on )?today)\??$", lambda m: _tool("briefing.run", {}, "Here's your day")),
-        (r"^what does my (?:week|weekend) look like\??$|^what(?:'s| is) my week (?:like|looking like)\??$",
-         lambda m: _tool("calendar.upcoming", {"days": 7})),
+        (r"^what does my (?:week|weekend) look like\??$|^what(?:'s| is) my week (?:like|looking like)\??$|"
+         r"^(?:help me )?plan (?:out )?my week$|^(?:help me )?organi[sz]e my week$|^what(?:'s| is) (?:on )?(?:for )?this week\??$",
+         lambda m: _tool("plan.week", {})),
         # Media keys. "pause youtube" used to SEARCH YouTube for "pause"; "play the next episode" searched "the next episode".
         (r"^(?:pause|stop) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$",
          lambda m: _tool("media.control", {"action": "pause"})),
