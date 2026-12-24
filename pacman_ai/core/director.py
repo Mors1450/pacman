@@ -67,8 +67,16 @@ def role_for_tool(tool: str) -> str | None:
     return None
 
 
+NOT_CLAUSE = re.compile(r"(?:\s*[,;\u2013\u2014-]\s*|\s+)(?:but\s+|and\s+)?(?:please\s+)?(?:don'?t|do not|never|without)\b[^.]*\.?$", re.I)
+
+
 def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None:
     """Steps from the offline parser, or None when any part needs judgment (then a model plans it, or the chat path does)."""
+    # a closing "..., but don't reply to anyone" / "- don't change anything" is a CONSTRAINT, not a step: the parser plans the
+    # rest, and the constraint still holds because parser steps never add changes the request didn't ask for
+    rest = NOT_CLAUSE.sub("", str(request or "")).strip()
+    if rest and rest != str(request).strip():
+        request = rest
     if split is None:
         from .fastpath import split as _split
         split = _split

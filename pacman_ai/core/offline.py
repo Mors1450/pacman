@@ -472,6 +472,9 @@ def _intent(text: str) -> dict | None:
         # the Projects-page terminal hands commands over as "run in powershell [in <folder>]: <command>"
         (r"^run in powershell(?: in (.+?))?: (.+)$",
          lambda m: _tool("terminal.run", {"command": m.group(2).strip(), **({"cwd": m.group(1).strip()} if m.group(1) else {})})),
+        (r"^(?:check|see|find out) (?:whether|if) (?:my |the )?(?:windows )?firewall is (?:on|enabled|working)\??$", lambda m: _tool("security.scan", {})),
+        (r"^read (?:me )?my (?:unread |new )?e?mails?(?: and (?:summari[sz]e|sum up) them)?$", lambda m: _tool("mail.unread", {})),
+        (r"^(?:look at|check) what(?:'s| is) on my screen(?: and (?:describe|explain) it| and tell me(?: about it)?)?$", lambda m: _tool("eyes.explain", {})),
         # local servers and ports (winapp/ports.py)
         (r"^(?:what(?:'s| is)|who(?:'s| is)|which (?:app|program|process) is) (?:running on|using|listening on|on) port (\d{1,5})\??$|^is (?:anything|something) (?:running|listening) on port (\d{1,5})\??$",
          lambda m: _tool("ports.list", {"port": m.group(1) or m.group(2)})),
