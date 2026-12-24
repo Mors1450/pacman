@@ -273,6 +273,41 @@ class GuiApi:
             pass
         return {"ok": True, "id": self.active}
 
+    VOICE_MARK = "\U0001f3a4 "
+
+    def voice_log(self, b: dict | None = None) -> dict:
+        """Blueprint 63: every line Pakman heard by voice (they carry the mic mark), newest first, across conversations.
+        action=delete removes one line (conv + id); action=clear removes them all. Typed messages are never touched."""
+        b = b or {}
+        act = str(b.get("action") or "list")
+        with self.lock:
+            if act == "delete":
+                conv = self.convs.get(str(b.get("conv")))
+                mid = int(b.get("id")) if str(b.get("id") or "").lstrip("-").isdigit() else None
+                if conv is None or mid is None:
+                    raise ValueError("that line is gone")
+                before = len(conv["messages"])
+                conv["messages"][:] = [m for m in conv["messages"] if not (m.get("id") == mid and m["who"] == "you"
+                                                                           and str(m["text"]).startswith(self.VOICE_MARK))]
+                if len(conv["messages"]) == before:
+                    raise ValueError("that line is gone")
+                self._save_chat()
+                self.app.audit.log("voice_transcript_deleted", count=1)
+                return {"ok": True, "deleted": 1}
+            if act == "clear":
+                n = 0
+                for c in self.convs.values():
+                    keep = [m for m in c["messages"] if not (m["who"] == "you" and str(m["text"]).startswith(self.VOICE_MARK))]
+                    n += len(c["messages"]) - len(keep)
+                    c["messages"][:] = keep
+                self._save_chat()
+                self.app.audit.log("voice_transcript_deleted", count=n)
+                return {"ok": True, "deleted": n}
+            out = [{"conv": cid, "conv_title": c["title"], "id": m.get("id"), "ts": m["ts"], "text": str(m["text"])[len(self.VOICE_MARK):]}
+                   for cid, c in self.convs.items() for m in c["messages"]
+                   if m["who"] == "you" and str(m["text"]).startswith(self.VOICE_MARK)]
+        return {"lines": sorted(out, key=lambda x: -x["ts"])[:200]}
+
     def add(self, who: str, text: str) -> None:
         text = redact(str(text))[:4000]
         if not text.strip():
@@ -288,7 +323,7 @@ class GuiApi:
     def _on_event(self, ev: dict) -> None:
         k = ev.get("kind")
         if k == "voice_heard":
-            self.add("you", f"🎤 {ev.get('text', '')}")
+            self.add("you", self.VOICE_MARK + str(ev.get("text", "")))
         elif k == "answer":
             self.add("pacman", ev.get("text", ""))
         elif k == "alert":
@@ -361,7 +396,7 @@ class GuiApi:
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
               "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
-              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/trust": self.trust_action, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action, "/api/app/privacy": self.privacy_action}.get(path)
+              "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/trust": self.trust_action, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action, "/api/app/privacy": self.privacy_action, "/api/app/voicelog": self.voice_log}.get(path)
         if fn is None:
             return None
         if not self.hud.actions and path not in ("/api/app/window",):

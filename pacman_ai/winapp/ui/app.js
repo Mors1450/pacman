@@ -15,7 +15,7 @@ function showTab(name){
   $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
-  if(name==='voice') loadDevices(); if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad(); tbTargets(); suLoad() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
+  if(name==='voice'){ loadDevices(); loadVoiceLog() } if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad(); tbTargets(); suLoad() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
   if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
@@ -503,6 +503,16 @@ $('ollama-start').onclick = async()=>{ const r=await post('/api/app/ollama',{act
 $('pull-eyes').onclick=()=>{ $('pullname').value='qwen2.5vl:3b'; $('pullbtn').click() };
 $('pullbtn').onclick = async()=>{ const m=$('pullname').value.trim(); if(!m) return; try{ const r=await post('/api/app/ollama',{action:'pull',model:m}); if(!r.ok) toast(r.message) }catch(e){toast(e.message)} poll() };
 
+// ---- voice transcripts (blueprint 63): review and delete what Pakman heard
+async function loadVoiceLog(){ const box=$('vt-list'); if(!box) return; let d; try{ d=await post('/api/app/voicelog',{action:'list'}) }catch(e){ box.textContent=e.message; return } clear(box);
+  if(!d.lines.length){ box.append(el('div','dim','Nothing heard by voice yet.')); return }
+  for(const ln of d.lines){ const row=el('div','perm'); row.dataset.line=ln.conv+':'+ln.id;
+    row.append(el('span','small',new Date(ln.ts*1000).toLocaleString()+'  '+ln.text));
+    const del=el('button','mini ghost','Delete'); del.onclick=async()=>{ del.disabled=true; try{ await post('/api/app/voicelog',{action:'delete',conv:ln.conv,id:ln.id}) }catch(e){ toast(e.message) } loadVoiceLog() };
+    row.append(del); box.append(row) } }
+if($('vt-refresh')){ $('vt-refresh').onclick=loadVoiceLog;
+  $('vt-clear').onclick=async()=>{ const b=$('vt-clear'); if(b.dataset.armed!=='1'){ b.dataset.armed='1'; b.textContent='Click again to delete them all'; setTimeout(()=>{ b.dataset.armed=''; b.textContent='Delete all voice transcripts' },5000); return }
+    b.dataset.armed=''; b.textContent='Delete all voice transcripts'; try{ const r=await post('/api/app/voicelog',{action:'clear'}); toast('Deleted '+r.deleted+' line(s).') }catch(e){ toast(e.message) } loadVoiceLog() } }
 // ---- per-app input permissions (winapp/apppolicy.py)
 async function loadAppPolicy(){ const out=$('apps-policy'); if(!out) return; try{ const r=await post('/api/app/tool',{tool:'control.apps',args:{}}); out.textContent=r.output }catch(e){ out.textContent=e.message } }
 async function appPolicy(tool){ const n=$('apps-name').value.trim(); if(!n) return; try{ const r=await post('/api/app/tool',{tool,args:{app:n}}); toast(r.output); if(r.ok) $('apps-name').value='' }catch(e){ toast(e.message) } loadAppPolicy() }
