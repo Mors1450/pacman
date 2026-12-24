@@ -1551,6 +1551,18 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       "risk assessment (secrets, security code, deleted tests, no tests, size, dependencies). Read-only",
       {"name?": "project name"}, lambda name="": __import__("pacman_ai.dev.changereview", fromlist=["review"]).review(_one_project(name)["path"]), 0)
 
+    from .dev import buildrun as _buildrun
+
+    def _project_build(name="", installer=False):
+        p = _one_project(name)
+        return _buildrun.run(app.sandbox, p["path"], _buildrun.BuildLog(app.db), installer=_truthy(installer))
+    T("project.build", "Build one of YOUR projects with the build it already defines (build.ps1, npm run build, python -m build, "
+      "dotnet, cargo; installer=true also runs its Inno Setup script) in the sandbox, and verify new build output appeared. Asks",
+      {"name?": "project name", "installer?": "true to build the installer too"}, _project_build,
+      lambda a: (3, f"runs the build of {short(str(a.get('name', '') or 'your project'), 40)}" + (" and its installer" if _truthy(a.get("installer", False)) else "")))
+    T("project.needs_build", "Does one of YOUR projects need rebuilding? Compares git changes with the last verified build. Read-only",
+      {"name?": "project name"}, lambda name="": (lambda p: (lambda r: ("Yes: " if r[0] else "No: ") + r[1])(
+          _buildrun.needs_build(Path(os.path.expanduser(p["path"])).resolve(), _buildrun.BuildLog(app.db))))(_one_project(name)), 0)
     from .dev import ci as _ci
     T("ci.status", "GitHub Actions for one of YOUR projects: did the latest run pass, which job and step failed, did the Windows "
       "jobs pass, and is the run for your latest commit. Read-only", {"name?": "project name"},

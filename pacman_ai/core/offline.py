@@ -389,6 +389,15 @@ def _intent(text: str) -> dict | None:
         (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
          r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
          lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # build the project / installer (dev/buildrun.py)
+        (r"^(?:build|compile|package)(?: (?:my|the|this))? (?:app|project|code|program|release)(?: (?!and )(?:called |named )?([\w .'-]+?))?(?: and (?:the |its |an )?(installer))?$|"
+         r"^(?:build|make|create)(?: (?:my|the|a|an|its))? (installer|setup(?: file)?)(?: for (?:my |the |this )?([\w .'-]+?)(?: project| app)?)?$|"
+         r"^(?:build|compile) ([\w.'-]+) (?:project|app)$",
+         lambda m: _tool("project.build", {"name": (m.group(1) or m.group(4) or m.group(5) or "").strip(),
+                                           "installer": "true" if (m.group(2) or m.group(3)) else "false"})),
+        (r"^(?:do i|does (?:my |the |this )?([\w .'-]+?)) need (?:a |to )?(?:re-?build|build)(?:ing)?(?: (?:my |the |this )?([\w .'-]+?)(?: project| app)?)?\??$|"
+         r"^is (?:my |the )?build (?:up to date|current|stale|out of date)\??$",
+         lambda m: _tool("project.needs_build", {"name": (m.group(1) or m.group(2) or "").strip()})),
         # GitHub Actions (dev/ci.py)
         (r"^(?:how(?:'s| is)|check|what(?:'s| is)(?: the)?(?: status of)?|did) (?:the |my )?(?:ci|build|github actions|actions|pipeline|workflow)(?: run)?(?: for (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?(?: (?:pass|passing|go|doing|status|green))?\??$|"
          r"^(?:did|has) (?:my |the )?(?:(?:windows )?(?:ci|build)|(?:windows )?tests? on github|windows tests?) (?:pass|passed|finish|finished|fail|failed)(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?\??$|"

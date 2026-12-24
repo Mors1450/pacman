@@ -94,6 +94,8 @@ CASES: list[tuple[str, set[str]]] = [
     ("authorise myserver.example.com for scanning", {"scan.authorize"}),
     ("what can you scan", {"scan.authorized"}),
     ("how's the ci", {"ci.status"}),
+    ("build my project and the installer", {"project.build"}),
+    ("do i need to rebuild", {"project.needs_build"}),
     ("did the windows build pass", {"ci.status"}),
     ("why did the build fail", {"ci.log"}),
     ("rerun the failed jobs", {"ci.rerun"}),
