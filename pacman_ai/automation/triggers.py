@@ -19,16 +19,14 @@ IN_PROGRESS = (".crdownload", ".part", ".partial", ".download", ".opdownload")
 
 
 def running_processes() -> set[str]:
-    """Lower-case image names of running processes (Windows tasklist; empty set if it can't be read - never a guess)."""
-    import csv
-    import io
-    import subprocess
+    """Lower-case image names of running processes - the event system's Toolhelp32 snapshot (no subprocess every 5 s).
+    An empty set means it couldn't be read (never a guess). Kept apart from the process.stopped EVENT on purpose: one of
+    Chrome's many processes exiting is not "Chrome closed" - an app is closed when no process with its name is left."""
     try:
-        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=10,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-    except (OSError, subprocess.SubprocessError):
+        from ..intel.events import process_snapshot
+        return {str(name).lower() for name, _parent in process_snapshot().values()}
+    except Exception:  # noqa: BLE001 - not on Windows / snapshot failed
         return set()
-    return {row[0].strip().lower() for row in csv.reader(io.StringIO(out or "")) if row}
 ACTIONS = {"notify", "prompt", "command"}
 SEV = {"info": 0, "low": 1, "medium": 2, "high": 3}
 
