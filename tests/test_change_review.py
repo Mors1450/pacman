@@ -113,5 +113,5 @@ class Scorecard(RepoCase):
         self.assertNotIn("AKIA", out)
 
     def test_phrases(self):
-        self.assertEqual(offline.intent("how good is my code"), {"tool": "project.scorecard", "args": {"name": ""}})
-        self.assertEqual(offline.intent("give me a quality scorecard for my calc project"), {"tool": "project.scorecard", "args": {"name": "calc"}})
+        self.assertEqual(offline.intent("how good is my code"), {"tool": "project.quality", "args": {"name": ""}})
+        self.assertEqual(offline.intent("give me a quality scorecard for my calc project"), {"tool": "project.quality", "args": {"name": "calc"}})

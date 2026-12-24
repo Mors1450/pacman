@@ -69,7 +69,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("work on the backlog", {"backlog.work"}),
     ("review my changes", {"project.changes"}),
     ("write a handoff for my project", {"project.handoff"}),
-    ("how good is my code", {"project.scorecard"}),
+    ("how good is my code", {"project.quality"}),
     ("what's running on port 3000", {"ports.list"}),
     ("stop the server on port 3000", {"ports.stop"}),
     ("check my path", {"env.check"}),

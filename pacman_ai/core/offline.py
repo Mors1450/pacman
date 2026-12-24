@@ -382,7 +382,7 @@ def _intent(text: str) -> dict | None:
         # "Clean up unnecessary files", "Research this topic and prepare a report", "Open my development environment"
         (r"^(?:how good is|rate|grade|score) (?:my |the |this )?(?:code|project|repo)(?: (?:for|in|of) (?:my |the )?([\w .'-]+?)(?: project)?)?\??$|"
          r"^(?:give me |show me |make )?(?:a )?(?:code )?quality (?:scorecard|report|score)(?: (?:for|of) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$",
-         lambda m: _tool("project.scorecard", {"name": (m.group(1) or m.group(2) or "").strip()})),
+         lambda m: _tool("project.quality", {"name": (m.group(1) or m.group(2) or "").strip()})),
         (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
          r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
          lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),

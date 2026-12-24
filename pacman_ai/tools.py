@@ -1543,7 +1543,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             out = str(testrunner.run_tests(app.sandbox, p["path"]))
             result = (out.split(":", 1)[1].strip().startswith("PASSED"), out.split("\n", 1)[0][:120])
         return _cr.scorecard(p["path"], result)
-    T("project.scorecard", "Quality scorecard for one of YOUR projects: tests, maintainability, security, docs, version control - "
+    T("project.quality", "Quality scorecard for one of YOUR projects: tests, maintainability, security, docs, version control - "
       "rule-based, with the facts behind each grade; run_tests=true also runs the tests in the sandbox",
       {"name?": "project name", "run_tests?": "true to run the tests"}, _scorecard,
       lambda a: _project_path_risk(a, False) if _truthy(a.get("run_tests")) else (0, "reads the project"))
