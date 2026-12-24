@@ -23,6 +23,38 @@ class FakeCall:
 
 
 class AwarenessWin32HandleTests(unittest.TestCase):
+    def test_event_hook_and_shutdown_apis_have_explicit_handle_signatures(self):
+        api = SimpleNamespace(
+            SetWinEventHook=FakeCall(0x1234567887654321),
+            UnhookWinEvent=FakeCall(1),
+            GetMessageW=FakeCall(0),
+            TranslateMessage=FakeCall(1),
+            DispatchMessageW=FakeCall(0),
+            GetCurrentThreadId=FakeCall(77),
+            PostThreadMessageW=FakeCall(1),
+        )
+        callback_type = ctypes.CFUNCTYPE(None)
+        awareness._configure_hook_apis(api, api, callback_type)
+        awareness._configure_post_thread_message(api)
+
+        self.assertEqual(api.SetWinEventHook.argtypes, [
+            wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE, callback_type,
+            wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+        ])
+        self.assertIs(api.SetWinEventHook.restype, wintypes.HANDLE)
+        self.assertEqual(api.UnhookWinEvent.argtypes, [wintypes.HANDLE])
+        self.assertIs(api.UnhookWinEvent.restype, wintypes.BOOL)
+        self.assertEqual(api.GetMessageW.argtypes, [
+            ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT
+        ])
+        self.assertEqual(api.GetCurrentThreadId.argtypes, [])
+        self.assertIs(api.GetCurrentThreadId.restype, wintypes.DWORD)
+        self.assertEqual(api.PostThreadMessageW.argtypes, [
+            wintypes.DWORD, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+        ])
+        self.assertIs(api.PostThreadMessageW.restype, wintypes.BOOL)
+
+
     def test_window_info_preserves_pointer_sized_handles_and_declares_signatures(self):
         hwnd = 0x1234567887654321
         process_handle = 0x2345678998765432
