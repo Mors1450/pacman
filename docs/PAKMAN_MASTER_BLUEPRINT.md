@@ -2040,15 +2040,31 @@ Each milestone lists its scope, dependencies, acceptance criteria, required test
   - Re-observe after every desktop action.
   - Recovery from a failed click using fresh state (114).
   - A per-app permission scope (124).
-  - Multi-app missions with verification (120).
+  - Multi-app missions with verification (120), expanded into a first-class **full Windows desktop operator** capability:
+    - **See:** capture and interpret the active screen and supported windows using fresh screenshots, OCR, UI Automation, process/window identity and accessibility metadata; explain what is visible while respecting password/private-window exclusions and local-first privacy.
+    - **Navigate and control:** find and open installed apps, switch/focus windows, move the pointer, click named UIA controls or carefully validated coordinates, type text/code, use keyboard shortcuts, scroll, drag, and interact with supported dialogs and menus.
+    - **Work across apps:** execute a user request as a multi-step workflow across supported desktop apps and PakMan's browser; preserve the correct target window after pauses, approvals and app launches; re-observe and verify each meaningful action.
+    - **Build and run software:** create/edit project files in scoped workspaces, open the appropriate editor/terminal, run approved commands and tests, inspect errors, make bounded fixes, and report the actual outputs. Code execution stays sandboxed/permission-gated; no hidden shell or security-gate bypass.
+    - **Files and downloads:** search, inspect, download, validate, move, copy, organise and open files; show source/target and overwrite/delete previews; scan/verify downloads where supported; install or uninstall apps through the existing managed software workflow. Never silently overwrite or permanently delete user data.
+    - **App and PC operations:** inspect processes and app state, launch/close supported apps, check system health and storage, and perform supported settings/device actions with before/after read-back. Elevated/system-impacting actions use the fixed elevation broker and UAC.
+    - **Long-running execution:** show a live control-session indicator, current target/action, mission progress and audit trail; allow immediate pause/stop and instant physical mouse/keyboard takeover. Resume only under the user's control.
+  - The operator must distinguish capability coverage from universal compatibility: unsupported, inaccessible, elevated, protected, private or ambiguous UI is reported as blocked rather than guessed or claimed complete.
   - Voice turn-taking and latency budgets measured on the user's PC.
   - Conversation continuity across restarts (5) and a summary of long context (281, 321).
 - **Depends on:** M0.
-- **Acceptance:** extend `test_win_acceptance.py` with:
+- **Acceptance:** extend `test_win_acceptance.py` and desktop mission coverage with:
   - a test window with a stable AutomationId: find, click, read back;
   - a stale-element case;
   - a two-app mission (Notepad → Save As → Explorer verifies the file);
-  - a denied action, approval expiry, argument mismatch, cancellation mid-run and Emergency Stop.
+  - end-to-end **see → plan → approve → click/type/keyboard → re-observe → verify** on a real Windows test window;
+  - app discovery, launch, focus, switching and honest handling of unsupported/protected windows;
+  - create/edit/run/test a small code project in a scoped workspace, with captured command output and failure handling;
+  - download a harmless test file, verify its destination/integrity, then open it; test unsafe download and overwrite refusal;
+  - file organisation with exact-path preview, backup/recycle behaviour and traversal/reparse-point defence;
+  - multi-app workflows that survive delayed launches and approval pauses without typing into the wrong window or repeating side effects;
+  - visible session state, physical-input takeover, pause/stop, cancellation and Emergency Stop;
+  - denied action, approval expiry, argument mismatch, audit integrity and restart recovery.
+  - manual real-PC acceptance: browser + editor + file manager workflow, user physically takes over mid-task, and every result is checked on screen.
 - **Tests:** CI-Windows plus unit tests; the voice latency figures come from the user's PC.
 - **Done when:** the status lines for 71-77, 96, 112-114, 119-120 and 124 move to EXISTS with CI-Windows evidence. Voice items stay PARTIAL until there is Real-hardware evidence.
 - **Blockers:** UIA differences between apps; there is no audio hardware on CI.
