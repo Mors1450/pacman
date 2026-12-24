@@ -20,7 +20,8 @@ LOOSENING = re.compile(r"(approve|\.allow|unblock|grant|^vault\.|^estop\.resume|
                        r"freedom|trust\.(?!revoke)|^ai\.mode$|^voice\.listen$|^browser\.history|^journal\.(?:add|read))")
 APPROVALS = re.compile(r"(?:^|\.)(?:approve|allow_app)$")
 EXTERNAL = re.compile(r"^(?:browser\.(?:page|fetch|read|text|search)|web\.(?!login)|mail\.(?:read|unread)|news\.|"
-                      r"calendar\.(?:today|upcoming|week|free)|meeting\.prep|kb\.search|doc\.read|research\.)")
+                      r"calendar\.(?:today|upcoming|week|free)|meeting\.prep|kb\.search|doc\.read|research\.|"
+                      r"capture\.(?:summary|start)|ip\.info|domain\.info|asn\.info|net\.public_ip)")
 
 
 def _level(tool, args):
