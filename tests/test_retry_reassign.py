@@ -160,6 +160,15 @@ class RetryAndReassign(PMCase):
         self.assertEqual(scripted.roles, ["intelligence_analyst"])
         self.assertNotIn("step_auto_reassigned", [j["event"] for j in self.rt.journal(mid)])
 
+    def test_recovery_guidance_distinguishes_safe_retry_from_unknown_outcomes(self):
+        guidance = self.rt._recovery_guidance
+        self.assertTrue(guidance("failed", "transient", True)["safe_to_retry"])
+        self.assertFalse(guidance("failed", "transient", False)["safe_to_retry"])
+        self.assertFalse(guidance("failed", "verification", True)["safe_to_retry"])
+        self.assertFalse(guidance("uncertain", "cancelled", False)["safe_to_retry"])
+        self.assertIn("Inspect the app or file first", guidance("uncertain", "cancelled", False)["next_step"])
+        self.assertIsNone(guidance("done", "", True))
+
     def test_retry_with_another_role_is_checked_against_that_roles_tools(self):
         mid = self.mission()
         self.rt.wait(mid, 20)
