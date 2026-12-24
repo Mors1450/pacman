@@ -37,3 +37,45 @@ class WeekPlan(PMCase):
     def test_routes(self):
         for q in ("help me plan my week", "plan my week", "what does my week look like"):
             self.assertEqual(offline.intent(q), {"tool": "calendar.week", "args": {}}, q)
+
+
+class StudyPlan(PMCase):
+    """Blueprint 374: study sessions in free time before deadlines. Calendar events and homework are labelled test data."""
+    def test_sessions_avoid_events_deadlines_and_the_past(self):
+        from pacman_ai.core.weekplan import study_slots
+        now = dt.datetime(2026, 12, 21, 17, 10).timestamp()                       # Monday 5:10 pm
+        mon = dt.datetime(2026, 12, 21)
+        evs = [{"start": mon.replace(hour=17, minute=30).timestamp(), "end": mon.replace(hour=19).timestamp(), "summary": "Football"}]
+        hw = [{"due": (mon + dt.timedelta(days=2)).replace(hour=9).timestamp(), "title": "Essay", "course": "English"},
+              {"due": (mon + dt.timedelta(days=1)).replace(hour=8).timestamp(), "title": "Maths sheet"}]
+        sessions, problems = study_slots(hw, evs, now, 7, ("16:00", "21:00"), 45)
+        starts = [(dt.datetime.fromtimestamp(s["start"]).strftime("%a %H:%M"), s["title"]) for s in sessions]
+        self.assertEqual(starts[0], ("Mon 19:00", "Maths sheet"))                 # after football, earliest deadline first
+        self.assertIn(("Mon 19:45", "Essay (English)"), starts)
+        self.assertIn(("Tue 16:00", "Essay (English)"), starts)
+        self.assertEqual(problems, ["Maths sheet: only 1 of 2 sessions fit in your free time before it's due"])
+        for s in sessions:
+            self.assertGreaterEqual(s["start"], now)
+            self.assertFalse(any(s["start"] < e["end"] and s["end"] > e["start"] for e in evs))
+
+    def test_tool_suggests_then_adds_reminders_only_when_asked(self):
+        app = self.make_app()
+        if getattr(app, "school", None) is None:
+            self.skipTest("no homework store")
+        due = time.time() + 3 * 86400
+        app.db.run("INSERT INTO homework(course,title,due,status) VALUES (?,?,?,?)", ("Science", "Lab report", due, "open"))
+        before = len([r for r in app.scheduler.list() if r["kind"] == "reminder"])
+        out = app.registry.get("study.plan").fn()
+        self.assertIn("Lab report (Science)", out)
+        self.assertIn("Nothing was added", out)
+        self.assertEqual(len([r for r in app.scheduler.list() if r["kind"] == "reminder"]), before)
+        out = app.registry.get("study.plan").fn(remind="true")
+        added = [r for r in app.scheduler.list() if r["kind"] == "reminder"]
+        self.assertEqual(len(added), before + 2)
+        self.assertIn("Added 2 reminder(s)", out)
+        self.assertTrue(all(r["payload"]["text"].startswith("Study: Lab report") for r in added[-2:]))
+
+    def test_routes(self):
+        self.assertEqual(offline.intent("make me a study plan"), {"tool": "study.plan", "args": {}})
+        self.assertEqual(offline.intent("when should i study"), {"tool": "study.plan", "args": {}})
+        self.assertEqual(offline.intent("add the study plan as reminders"), {"tool": "study.plan", "args": {"remind": "true"}})
