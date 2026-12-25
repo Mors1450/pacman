@@ -392,6 +392,7 @@ class RecordedModelFailures(PMCase):
         self.assertEqual([(h["role"], h.get("tool"), h.get("task")) for h in hints],
                          [("intelligence_analyst", "health.report", None), ("memory_context", "", "remember that I prefer dark mode")])
         self.assertEqual(D.clause_hints("run its test and open it in Notepad"), [])      # terminal.run catch-all and 'it'
+        self.assertEqual(D.clause_hints("Search the web for the latest Python release notes and summarise them"), [])
         self.assertEqual(D.clause_hints("remember that I like tea, but don't tell anyone")[0]["role"], "memory_context")
 
     def test_opening_an_app_nobody_asked_for_is_dropped_after_the_correction(self):

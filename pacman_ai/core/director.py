@@ -350,8 +350,10 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
 
 
 # Readings the instant parser is NOT trusted for as hints: catch-alls that take any leftover words ("run its test" -> terminal.run)
-WEAK_HINTS = ("terminal.run", "web.search", "browser.google", "research.run", "chat.", "ask.", "app.type", "app.key", "ui.act",
-              "ui.click", "mouse.")
+# browser.search too (measured, CI run 51744564687): 'search the web for ... and summarise' reads as the VISIBLE browser search,
+# and the hint pulled qwen2.5:3b onto the Windows Operator 3/3 times; web research is the Research Agent's.
+WEAK_HINTS = ("terminal.run", "web.search", "browser.google", "browser.search", "research.run", "chat.", "ask.", "app.type", "app.key",
+              "ui.act", "ui.click", "mouse.")
 _SPLIT = re.compile(r"\s*(?:,\s*)?\b(?:and then|then|and also|after that|and)\b\s+|\s*[;]\s*|(?<=[a-z])\.\s+", re.I)
 
 
