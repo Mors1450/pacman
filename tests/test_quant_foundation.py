@@ -93,7 +93,11 @@ class QuantMetrics(unittest.TestCase):
         with self.assertRaises(ValueError):
             simple_returns([])
         with self.assertRaises(ValueError):
+            simple_returns([100])
+        with self.assertRaises(ValueError):
             max_drawdown([100, 0])
+        with self.assertRaises(ValueError):
+            max_drawdown([100, True])
         with self.assertRaises(ValueError):
             volatility([0.01])
         with self.assertRaises(ValueError):
