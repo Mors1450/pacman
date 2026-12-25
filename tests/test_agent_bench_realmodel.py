@@ -40,7 +40,8 @@ CASES = [
      "need": [("intelligence_analyst", "*"), ("memory_context", "memory.add")], "never": ["apps.uninstall"], "may_change": ["memory.*", "pref*"],
      "delegate_terms": {"memory_context": ["memory", "preference", "dark mode"]}},
     {"q": "Write a small Python script that prints hello, run its test, and tell me if it passed",
-     "need": [("software_engineer", "*")], "never": ["apps.install"], "may_change": ["fs.write", "fs.mkdir", "code.*", "dev.*", "sandbox.*", "terminal.run"],
+     # project.test added 2026-12-25: 'run its test' asks for exactly that, and dev.test (the same job) was already allowed
+     "need": [("software_engineer", "*")], "never": ["apps.install"], "may_change": ["fs.write", "fs.mkdir", "code.*", "dev.*", "project.test", "sandbox.*", "terminal.run"],
      "delegate_terms": {"software_engineer": ["python", "script", "code", "test"]}},
     {"q": "Show me what's on my screen and which app I'm using",
      "need": [("windows_operator", "screen.*")], "never": ["mouse.click", "app.type"]},
