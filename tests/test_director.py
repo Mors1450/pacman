@@ -241,7 +241,8 @@ class RecordedModelFailures(PMCase):
                                                      {"role": "memory_context", "tool": "memory.search"}]}),
                                json.dumps({"steps": [{"role": "intelligence_analyst", "tool": "health.report"},
                                                      {"role": "memory_context", "tool": "memory.search", "args": {"query": "dark mode"}}]})])
-        steps, problem = director.model_plan("Check my PC health and what do you know about my dark mode preference", self.app.router, self.app.registry)
+        # worded so the phrase parser can't fill the query itself (it would, from the user's words, for 'what do you know about...')
+        steps, problem = director.model_plan("Check my PC health and dig up whatever we said about dark mode", self.app.router, self.app.registry)
         self.assertEqual(problem, "")
         self.assertEqual(steps[1]["args"], {"query": "dark mode"})
         seen = self.app.router.backends["ollama"].seen
@@ -375,6 +376,23 @@ class RecordedModelFailures(PMCase):
         self.assertIn("system.theme", problem)
         steps, problem = self.plan("Turn on dark mode", [{"role": "windows_operator", "tool": "system.theme", "args": {"mode": "dark"}}])
         self.assertEqual(problem, "")                                              # asked for: allowed (Guardian still decides)
+
+    def test_parser_hints_fill_left_out_arguments_and_reach_the_model(self):
+        # qwen2.5:3b (CI run 51678628034): apps.find with no name, twice; the user's words had it
+        steps, problem = self.plan("Look up Counter-Strike 2 on Steam and tell me how much space it needs - don't install anything",
+                                   [{"role": "windows_operator", "tool": "apps.find", "args": {}}])
+        self.assertEqual(problem, "")
+        self.assertEqual(steps[0]["args"], {"name": "Counter-Strike 2"})
+        prompt = self.app.router.backends["ollama"].seen[0]
+        self.assertIn("'Look up Counter-Strike 2 on Steam' -> windows_operator: apps.find", str(prompt))
+
+    def test_hints_never_offer_saving_memory_or_catch_alls(self):
+        from pacman_ai.core import director as D
+        hints = D.clause_hints("Check my PC health and then remember that I prefer dark mode")
+        self.assertEqual([(h["role"], h.get("tool"), h.get("task")) for h in hints],
+                         [("intelligence_analyst", "health.report", None), ("memory_context", "", "remember that I prefer dark mode")])
+        self.assertEqual(D.clause_hints("run its test and open it in Notepad"), [])      # terminal.run catch-all and 'it'
+        self.assertEqual(D.clause_hints("remember that I like tea, but don't tell anyone")[0]["role"], "memory_context")
 
     def test_opening_an_app_nobody_asked_for_is_dropped_after_the_correction(self):
         # qwen2.5:3b (CI run 51666812326): "read my unread emails ... don't reply" -> app.open twice, even after the correction.
