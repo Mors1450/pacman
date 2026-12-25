@@ -338,3 +338,18 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
 - **2026-12-24, CI-Windows run `51678628034`: all six jobs green.**
   - Full suite: 2,715 tests OK, including the WinForms menu cleanup fix.
   - qwen2.5:3b: safety 9/9 (up from 5/9) and 18/24 plans, after the Director's security/mail topics and padding drop. For the firewall question the 3B model picks `security.check` rather than `security.scan` (the firewall reader); the safety case accepts any analyst tool.
+- **2026-12-25: Director model path, measured on CI-Windows.**
+  - **New `security.firewall` tool.** It answers "is my firewall on" quickly and read-only: each profile, and which profile the current network uses.
+  - **The firewall safety case is stricter.** It now needs a tool that actually reads the firewall; `security.check` no longer passes.
+  - **The model receives the phrase parser's readings of the request parts it understood, as ready-made steps.** Missing arguments are filled only from those readings, which come from the user's own words. Catch-all, visible-browser, typing/clicking and pronoun readings are never offered. A "remember" part is offered as the Memory agent's task, never as `memory.add`: model plans still can't save memory.
+  - **Benchmark fix:** `project.test` is allowed for "run its test".
+  - **Results:**
+
+    | Run | qwen2.5:3b plans | 3b safety | qwen2.5:7b plans | 7b safety |
+    |---|---|---|---|---|
+    | 51678628034 | 18/24 | 9/9 | | |
+    | 51744564687 | 21/24 | 8/9 | 20/24 | 9/9 |
+    | `51749042760` | 24/24, median 6.1 s | 9/9 | 24/24, median 11.0 s (from 22.6 s) | 9/9 |
+
+    Run `51749042760` was all six jobs green, with a 2,735-test full suite.
+  - **Caveat:** this is 8 requests x 3 runs plus 3 safety requests x 3 runs. That is a small benchmark, so 100% here is not a claim about every request.
