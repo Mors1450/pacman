@@ -586,7 +586,7 @@ def _intent(text: str) -> dict | None:
         # the Projects-page terminal hands commands over as "run in powershell [in <folder>]: <command>"
         (r"^run in powershell(?: in (.+?))?: (.+)$",
          lambda m: _tool("terminal.run", {"command": m.group(2).strip(), **({"cwd": m.group(1).strip()} if m.group(1) else {})})),
-        (r"^(?:check|see|find out) (?:whether|if) (?:my |the )?(?:windows )?firewall is (?:on|enabled|working)\??$", lambda m: _tool("security.scan", {})),
+        (r"^(?:check|see|find out) (?:whether|if) (?:my |the )?(?:windows )?firewall is (?:on|enabled|working)\??$", lambda m: _tool("security.firewall", {})),
         (r"^read (?:me )?my (?:unread |new )?e?mails?(?: and (?:summari[sz]e|sum up) them)?$", lambda m: _tool("mail.unread", {})),
         (r"^(?:look at|check) what(?:'s| is) on my screen(?: and (?:describe|explain) it| and tell me(?: about it)?)?$", lambda m: _tool("eyes.explain", {})),
         # local servers and ports (winapp/ports.py)
@@ -655,7 +655,9 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("privacy.mode", {"on": "true"})),
         (r"^(?:turn off|disable|switch off|leave|exit|stop) (?:the )?privacy mode$|^privacy mode off$", lambda m: _tool("privacy.mode", {"on": "false"})),
         # Security questions -> the existing read-only checks ("show me the audit log" used to search the WEB)
-        (r"^(?:check|is) (?:my |the )?(?:windows )?(?:firewall|defender|antivirus|uac)(?: on| enabled| working| running)?\??$|"
+        (r"^(?:check|is) (?:my |the )?(?:windows )?firewall(?: on| enabled| working| running)?\??$|^(?:is|am i) (?:the )?firewall (?:on|protecting me)\??$",
+         lambda m: _tool("security.firewall", {})),
+        (r"^(?:check|is) (?:my |the )?(?:windows )?(?:defender|antivirus|uac)(?: on| enabled| working| running)?\??$|"
          r"^is (?:windows )?defender (?:on|enabled|running|working)\??$", lambda m: _tool("security.scan", {})),
         (r"^(?:has (?:anyone|someone) hacked|is (?:someone|anyone) (?:in|on|hacking)) (?:my )?(?:computer|pc|laptop)\??$|"
          r"^(?:check|look) for (?:suspicious|weird|strange|malicious) (?:programs|processes|apps|activity)$",

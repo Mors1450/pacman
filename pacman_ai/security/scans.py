@@ -139,3 +139,71 @@ def format_audit(findings_: list[dict]) -> str:
         if x["fix"]:
             lines.append(f"         fix: {x['fix']}")
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ the firewall on its own: quick and read-only
+_FW_PS = r"""
+$ErrorActionPreference = 'SilentlyContinue'
+$o = [ordered]@{}
+$o.profiles = @(Get-NetFirewallProfile | ForEach-Object { @{ name = [string]$_.Name; on = [bool]($_.Enabled -eq 'True' -or $_.Enabled -eq 1 -or $_.Enabled -eq $true);
+                 inbound = [string]$_.DefaultInboundAction; outbound = [string]$_.DefaultOutboundAction } })
+$o.networks = @(Get-NetConnectionProfile | ForEach-Object { @{ name = [string]$_.Name; category = [string]$_.NetworkCategory; alias = [string]$_.InterfaceAlias } })
+$o | ConvertTo-Json -Depth 4 -Compress
+"""
+
+
+def read_firewall(timeout: float = 25, runner=None) -> dict:
+    """Windows Firewall profiles and which profile each connected network uses. Read-only; {} when unavailable."""
+    from ..compat import CREATE_NO_WINDOW
+    try:
+        if runner is not None:
+            out = runner(_FW_PS)
+        else:
+            r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", _FW_PS], capture_output=True,
+                               text=True, timeout=timeout, creationflags=CREATE_NO_WINDOW)
+            out = r.stdout
+        data = json.loads((out or "").strip() or "{}")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+    for k in ("profiles", "networks"):
+        v = data.get(k)
+        data[k] = [v] if isinstance(v, dict) else [x for x in (v or []) if isinstance(x, dict)]
+    return data
+
+
+_CATEGORY = {"domainauthenticated": "Domain", "private": "Private", "public": "Public", "0": "Public", "1": "Private", "2": "Domain"}
+_ACTION = {"block": "blocks", "allow": "allows", "notconfigured": "blocks", "0": "blocks", "1": "allows", "2": "blocks", "4": "blocks"}
+
+
+def describe_firewall(data: dict) -> str:
+    """Pure. Says first whether the firewall protects the network(s) this PC is on right now."""
+    profiles = {str(p.get("name", "")).lower(): p for p in data.get("profiles") or []}
+    if not profiles:
+        return "I couldn't read Windows Firewall (the firewall service may be stopped or another firewall manages it)."
+    lines, active_off = [], []
+    for n in data.get("networks") or []:
+        prof = _CATEGORY.get(str(n.get("category", "")).replace(" ", "").lower(), "")
+        p = profiles.get(prof.lower())
+        if p is None:
+            continue
+        state = "ON" if p.get("on") else "OFF"
+        if not p.get("on"):
+            active_off.append(n.get("name") or n.get("alias") or prof)
+        lines.append(f"Your network '{n.get('name') or n.get('alias')}' uses the {prof} profile: firewall {state}.")
+    if not lines:
+        lines.append("No connected network was found, so no profile is in use right now.")
+    for name in ("domain", "private", "public"):
+        p = profiles.get(name)
+        if p is None:
+            continue
+        inbound = _ACTION.get(str(p.get("inbound", "")).replace(" ", "").lower(), "uses its default for")
+        lines.append(f"  - {name.capitalize()}: {'on' if p.get('on') else 'OFF'}" + (f", {inbound} unexpected incoming connections" if p.get("on") else ""))
+    if active_off:
+        lines.insert(0, "Windows Firewall is OFF for the network you're on (" + ", ".join(active_off) + "). Turn it on in Windows Security > "
+                        "Firewall & network protection; I didn't change anything.")
+    elif all(p.get("on") for p in profiles.values()):
+        lines.insert(0, "Windows Firewall is on for every profile.")
+    else:
+        off = [k.capitalize() for k, p in profiles.items() if not p.get("on")]
+        lines.insert(0, f"Windows Firewall protects the network you're on, but it is off for: {', '.join(off)}.")
+    return "\n".join(lines)

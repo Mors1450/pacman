@@ -117,7 +117,7 @@ _SCOPES = {
         ("system.info", "system.processes", "system.cleanup_report", "disk.usage", "health.*", "hardware.check", "diag.*", "status.overview",
          "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "net.ip", "ports.list", "net.app", "net.proxy", "capture.summary", "capture.status", "wireshark.filter", "wireshark.check", "ip.info", "domain.info", "asn.info", "net.public_ip", "file.reputation", "hardware.matrix", "security.incident", "env.check", "env.which", "env.vars", "system.updates", "system.processes",
          "activity.now", "activity.summary", "activity.timeline", "activity.search", "activity.status", "net.diagnose", "security.check",
-         "security.scan", "system.checkup", "system.services", "system.events", "service.status", "speed.report", "bluetooth.diagnose",
+         "security.scan", "security.firewall", "system.checkup", "system.services", "system.events", "service.status", "speed.report", "bluetooth.diagnose",
          "storage.drives", "storage.largest", "storage.duplicates", "storage.recycle_bin", "startup.list", "mistakes.report",
          "focus.stats", "status.report",
          "audit.tail", "backup.list", "tools.find", "artifact.*", "review.*"),
