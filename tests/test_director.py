@@ -384,7 +384,8 @@ class RecordedModelFailures(PMCase):
         self.assertEqual(problem, "")
         self.assertEqual(steps[0]["args"], {"name": "Counter-Strike 2"})
         prompt = self.app.router.backends["ollama"].seen[0]
-        self.assertIn("'Look up Counter-Strike 2 on Steam' -> windows_operator: apps.find", str(prompt))
+        self.assertIn('\'Look up Counter-Strike 2 on Steam\' -> {"role": "windows_operator", "tool": "apps.find", "args": {"name": "Counter-Strike 2"}}',
+                      prompt[0][-1]["content"] if isinstance(prompt, tuple) else str(prompt))
 
     def test_hints_never_offer_saving_memory_or_catch_alls(self):
         from pacman_ai.core import director as D

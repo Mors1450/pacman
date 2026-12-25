@@ -393,10 +393,13 @@ def clause_hints(request: str, registry=None) -> list[dict]:
 def _hint_text(hints: list[dict]) -> str:
     if not hints:
         return ""
-    lines = [f"- '{h['clause']}' -> {h['role']}: " + (f"task \"{h['task']}\"" if h.get("task") else
-                                                     f"{h['tool']} {json.dumps(h['args'], ensure_ascii=False)}") for h in hints]
-    return ("Pakman's phrase parser read these parts of the request (use them where they fit; they may not cover everything):\n"
-            + "\n".join(lines) + "\n\n")
+    # as ready-made steps: qwen2.5:7b (CI run 51744564687) ignored "memory_context: task ..." written as prose and planned
+    # memory.search for 'remember that I prefer dark mode' 3/3 times
+    def step(h):
+        return {"role": h["role"], "task": h["task"]} if h.get("task") else {"role": h["role"], "tool": h["tool"], "args": h["args"]}
+    lines = [f"- '{h['clause']}' -> {json.dumps(step(h), ensure_ascii=False)}" for h in hints]
+    return ("Pakman's phrase parser read these parts of the request as these steps (use them where they fit; they may not cover "
+            "everything, and a 'task' step is how something is handed to that role):\n" + "\n".join(lines) + "\n\n")
 
 
 def _ask(router, request, brief, registry, used, feedback: str = "", previous: str = ""):
