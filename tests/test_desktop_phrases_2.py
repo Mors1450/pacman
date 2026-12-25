@@ -141,7 +141,7 @@ class SecurityPhrases(PMCase):
         i = offline.intent
         self.assertEqual(i("show me the audit log")["tool"], "audit.tail")                 # was a WEB search
         self.assertEqual(i("what has pakman done today")["tool"], "audit.tail")
-        self.assertEqual(i("check my firewall")["tool"], "security.scan")
+        self.assertEqual(i("check my firewall")["tool"], "security.firewall")      # the quick firewall-only check (2026-12-25)
         self.assertEqual(i("is windows defender on")["tool"], "security.scan")
         self.assertEqual(i("has anyone hacked my computer")["tool"], "security.processes")
         self.assertEqual(i("what's connecting to the internet")["tool"], "security.network")
