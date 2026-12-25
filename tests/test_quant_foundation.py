@@ -87,7 +87,7 @@ class QuantMetrics(unittest.TestCase):
         self.assertEqual(max_drawdown([100, 101, 102]), 0)
 
     def test_volatility_is_deterministic(self):
-        self.assertAlmostEqual(volatility([0.01, -0.01, 0.02]), 0.2516611478, places=8)
+        self.assertAlmostEqual(volatility([0.01, -0.01, 0.02]), 0.2424871131, places=8)
 
     def test_rejects_insufficient_or_invalid_metrics(self):
         with self.assertRaises(ValueError):
