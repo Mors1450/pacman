@@ -349,10 +349,59 @@ def model_plan(request: str, router, registry) -> tuple[list[dict] | None, str]:
     return steps, problem
 
 
+# Readings the instant parser is NOT trusted for as hints: catch-alls that take any leftover words ("run its test" -> terminal.run)
+WEAK_HINTS = ("terminal.run", "web.search", "browser.google", "research.run", "chat.", "ask.", "app.type", "app.key", "ui.act",
+              "ui.click", "mouse.")
+_SPLIT = re.compile(r"\s*(?:,\s*)?\b(?:and then|then|and also|after that|and)\b\s+|\s*[;]\s*|(?<=[a-z])\.\s+", re.I)
+
+
+def clause_hints(request: str, registry=None) -> list[dict]:
+    """The instant parser's reading of each part of a request it could NOT plan whole: [{'clause', 'tool', 'args', 'role'}].
+    Pure apart from the parser. Used as hints for the model and to fill arguments it leaves out - always from the user's own
+    words, never a guess. Measured (CI run 51678628034): qwen2.5 3b/7b planned memory.search for 'remember that I prefer dark
+    mode' and dropped apps.find's name for 'Look up Counter-Strike 2 on Steam'; the parser reads both exactly."""
+    from . import offline
+    text = NOT_CLAUSE.sub("", request or "").strip()
+    out = []
+    for clause in _SPLIT.split(text):
+        clause = clause.strip(" ,.")
+        if len(clause) < 4:
+            continue
+        try:
+            r = offline.intent(clause)
+        except Exception:  # noqa: BLE001 - a parser hiccup must not stop planning
+            r = None
+        tool = (r or {}).get("tool")
+        if not tool or tool.startswith(WEAK_HINTS) or (registry is not None and registry.get(tool) is None):
+            continue
+        args = dict((r or {}).get("args") or {})
+        if any(isinstance(v, str) and re.match(r"^(?:it|them|that|this|those|these)\b", v.strip(), re.I) for v in args.values()):
+            continue                                           # 'open it in Notepad' -> app 'it in Notepad': not a reading to pass on
+        if tool in USER_WORDS_TOOLS:
+            # a model-written plan can never save memory (only the user's own words through the parser can), so the hint is the
+            # Memory agent's task, which proposes the memory for the user to confirm
+            out.append({"clause": clause, "tool": "", "args": {}, "role": "memory_context", "task": clause})
+            continue
+        role = role_for_tool(tool)
+        if role:
+            out.append({"clause": clause, "tool": tool, "args": args, "role": role})
+    return out[:6]
+
+
+def _hint_text(hints: list[dict]) -> str:
+    if not hints:
+        return ""
+    lines = [f"- '{h['clause']}' -> {h['role']}: " + (f"task \"{h['task']}\"" if h.get("task") else
+                                                     f"{h['tool']} {json.dumps(h['args'], ensure_ascii=False)}") for h in hints]
+    return ("Pakman's phrase parser read these parts of the request (use them where they fit; they may not cover everything):\n"
+            + "\n".join(lines) + "\n\n")
+
+
 def _ask(router, request, brief, registry, used, feedback: str = "", previous: str = ""):
     extra = ([{"role": "assistant", "content": previous}, {"role": "user", "content": feedback}] if feedback else [])
+    hints = _hint_text(clause_hints(request, registry))
     return router.complete(
-        [{"role": "user", "content": f"Request: {request}\n\nTeam roles and the ONLY tools each may use, with their EXACT argument "
+        [{"role": "user", "content": f"Request: {request}\n\n{hints}Team roles and the ONLY tools each may use, with their EXACT argument "
                                      f"names (? = optional):\n{brief}\n\n"
                                      "Write the FEWEST steps that do exactly what was asked - most requests need 1 to 3, never more than 8. "
                                      "Put the tool name alone in \"tool\" and its arguments by name in \"args\". 'Remember' or 'note' "
@@ -513,6 +562,14 @@ def _validate(comp, registry, request: str = "", drop_unrequested: bool = False)
             # folder. code.build already runs the tests it wrote and reports them (dev/codeagent.py), so that step is the build's.
             folded[i] = builds[-1]
             continue
+        if missing:
+            # the user said it; the model left it out (qwen2.5:3b, run 51678628034: apps.find with no name, after the correction
+            # too). Fill ONLY missing values, ONLY from the parser's reading of a part of the request that names the same tool.
+            for h in clause_hints(request, registry):
+                if h["tool"] == tool_name and all(k in h["args"] for k in missing):
+                    args = dict(args, **{k: h["args"][k] for k in missing})
+                    missing = []
+                    break
         if missing:
             problems.append(f"step {i}: '{tool_name}' is missing arguments: {', '.join(missing)}{accepts}")
             continue
