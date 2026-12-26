@@ -327,10 +327,10 @@ Features 1-30 (30). Status: EXISTS 3, PARTIAL 27, PLANNED 0.
 - **21.** [PARTIAL] P1 — Separate observed facts, model inferences, and suggestions.
 - **25.** [PARTIAL] P2 — A command preview / interpretation panel for ambiguous requests.
 
-> **Sources:** `pacman_ai/interface/repair.py`, `pacman_ai/core/dialog.py`, `pacman_ai/core/missionrt.py` (report_tally), `pacman_ai/interface/handsfree.py`, `pacman_ai/core/context.py`, `pacman_ai/intel/verify.py`  
-> **Tests:** `test_agent_center.py` (report_tally), `test_v90_operator_missions.py`, `test_v93_taskbench_learning.py` (clarification scoring), `test_v78_voice_life.py` (AutopilotTests)  
+> **Sources:** `pacman_ai/interface/repair.py`, `pacman_ai/core/dialog.py`, `pacman_ai/core/missionrt.py` (report_tally), `pacman_ai/core/worklog.py` (chat ledger), `pacman_ai/interface/handsfree.py`, `pacman_ai/core/context.py`, `pacman_ai/intel/verify.py`  
+> **Tests:** `test_worklog.py`, `test_agent_center.py` (report_tally), `test_v90_operator_missions.py`, `test_v93_taskbench_learning.py` (clarification scoring), `test_v78_voice_life.py` (AutopilotTests)  
 > **Evidence:** Unit.  
-> **Limitations:** Verified / done-unchecked / failed / waiting / uncertain / not-run are separated only in mission reports. Plain chat relies on prompt rules for uncertainty and fact/inference separation (a prompt is not proof). 25: when Pakman acts on a typo-fixed reading, instantly or through the no-model fallback, the reply starts with '(I read that as "...")' (`test_typos.SaysHowItReadATypo`, CI-Windows run 51586642856). There is no confirm-before-acting preview panel for other ambiguous requests yet.
+> **Limitations:** Mission reports separate verified / done-unchecked / failed / waiting / uncertain / not-run. In chat, when two or more actions ran and one didn't work, the reply ends with Pakman's own line (done and checked / done, not checked / didn't work), taken from the tool results whatever the model wrote; read-only lookups are left out and the voice says one short sentence instead (`test_worklog.py`, scripted model). Plain chat relies on prompt rules for uncertainty and fact/inference separation (a prompt is not proof). 25: when Pakman acts on a typo-fixed reading, instantly or through the no-model fallback, the reply starts with '(I read that as "...")' (`test_typos.SaysHowItReadATypo`, CI-Windows run 51586642856). There is no confirm-before-acting preview panel for other ambiguous requests yet.
 
 #### 1.6 Offline mode, fallback, streaming and Stop
 
@@ -342,7 +342,7 @@ Features 1-30 (30). Status: EXISTS 3, PARTIAL 27, PLANNED 0.
 > **Sources:** `pacman_ai/core/offline.py`, `pacman_ai/core/abilities.py`, `pacman_ai/core/router.py`, `pacman_ai/core/streaming.py`, `pacman_ai/winapp/gui.py`, `pacman_ai/core/brain.py`  
 > **Tests:** `test_v84_talking_like_people.py`, `test_v87_providers.py` (ProviderFailureMessages), `test_v76_stream_crm.py` (StreamLogic, EndToEnd.test_stop_cuts_off_a_slow_model), `test_v85_chat.py`, `test_v85_chat_browser.py`  
 > **Evidence:** Unit; Browser (Stop drops late replies). Offline routing is deterministic and fully local.  
-> **Limitations:** Streaming is sentence-level (the GUI shows finished sentences as they arrive and speech starts early); token-by-token display is not implemented (`docs/ACCEPTANCE.md` records the same). Real-provider fallback is tested only against mocked HTTP. Stop cancels the model call and drops late answers; it cannot un-speak a sentence already played.
+> **Limitations:** The answer's words show as they arrive (`Stream.partial()`, fetched from `/api/app/live` every 150 ms while busy; only filtered answer text, never the JSON protocol, a tool call or `<think>`), and speech starts at the first whole sentence (`test_stream_words.py`, CI-Windows run 51930154027). The screen updates in small bursts, not literally per token. Real-provider fallback is tested only against mocked HTTP. Stop cancels the model call and drops late answers; it cannot un-speak a sentence already played.
 
 ### 2. Voice, hearing, speaking and audio
 
@@ -477,10 +477,10 @@ These requirements apply to every voice feature below (31-68). They describe the
 - **62.** [PARTIAL] P1 — Per-device microphone permissions and clear privacy indicators.
 - **63.** [PARTIAL] P2 — Voice transcript review and optional deletion.
 
-> **Sources:** `pacman_ai/winapp/orb.py` (mic light), `pacman_ai/winapp/gui.py` (opens ms-settings:privacy-microphone), `pacman_ai/winapp/takeover.py`  
-> **Tests:** `test_v89_orb.py` (RealOrb), `test_win_acceptance.py` (EmergencyStopStopsTheMicrophone)  
+> **Sources:** `pacman_ai/winapp/orb.py` (mic light), `pacman_ai/winapp/consent.py` (privacy switches), `pacman_ai/winapp/gui.py` (opens ms-settings:privacy-microphone), `pacman_ai/winapp/takeover.py`  
+> **Tests:** `test_v89_orb.py` (RealOrb), `test_mic_privacy.py`, `test_win_acceptance.py` (EmergencyStopStopsTheMicrophone)  
 > **Evidence:** Unit; CI-Windows (orb window styles).  
-> **Limitations:** No dedicated per-device microphone permission model; Windows privacy blocks are explained but not auto-detected for every device. 63: the Voice page lists every line Pakman heard by voice (no audio is kept), and one line or all of them can be deleted with an audit entry; typed messages are untouched (`winapp/gui.voice_log`, real-browser `VoiceTranscriptsOnVoicePage`, CI-Windows run 51586642856 browser-ui job).
+> **Limitations:** Windows' microphone privacy switches (whole PC, apps, desktop apps) are read from the registry and the exact one is named by the mic scan, audio check, voice doctor, Voice page and `mic.privacy` (read-only; real registry read on CI-Windows run 51930154027). Windows has no per-device microphone switch, so there is none in Pakman either. 63: the Voice page lists every line Pakman heard by voice (no audio is kept), and one line or all of them can be deleted with an audit entry; typed messages are untouched (`winapp/gui.voice_log`, real-browser `VoiceTranscriptsOnVoicePage`, CI-Windows run 51586642856 browser-ui job).
 
 ### 3. Vision, screen awareness and multimodal input
 
@@ -621,9 +621,9 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 24, PLANNED 0, SAFETY GATE 2.
 - **108.** [PARTIAL] P1 — Handle file picker dialogs and save/open workflows.
 
 > **Sources:** `pacman_ai/winapp/filedialog.py`  
-> **Tests:** `test_filedialog.py` (Explain, RealSaveAs)  
+> **Tests:** `test_filedialog.py` (Explain, RealSaveAs), `test_multiapp_mission_win.py` (NotepadOpenDialog)  
 > **Evidence:** Unit; CI-Windows (real Save As round trip, path read back with WM_GETTEXT).  
-> **Limitations:** Since 2026-12-18 `dialog.file` waits (up to 6 s) for the dialog to come forward and FAILS instead of returning a non-success message as a result; the two-app mission (`test_multiapp_mission_win.py`) saves through Notepad's real Save As dialog. Open-dialog flow is not CI-tested; 'replace?' prompts are always left to the user.
+> **Limitations:** Since 2026-12-18 `dialog.file` waits (up to 6 s) for the dialog to come forward and FAILS instead of returning a non-success message as a result; the two-app mission (`test_multiapp_mission_win.py`) saves through Notepad's real Save As dialog. Notepad's real Open dialog opens a file and Notepad's own text box then shows it (`NotepadOpenDialog`, CI-Windows run 51930154027); 'replace?' prompts are always left to the user.
 
 #### 4.5 Focus safety, re-observation, retries and multi-app workflows
 
@@ -711,10 +711,10 @@ Features 129-159 (31). Status: PARTIAL 29, PLANNED 0, SAFETY GATE 2.
 - **155.** [PARTIAL] P2 — User-approved browser profiles and isolated automation profiles.
 - **157.** [PARTIAL] P2 — Download manager with progress, cancellation, and malware checks.
 
-> **Sources:** `pacman_ai/computer/autobrowser.py`, `pacman_ai/computer/webtask.py`, `pacman_ai/security/downloadguard.py`, `pacman_ai/winapp/filecheck.py`, `pacman_ai/ext/connectors/microsoft.py` (drive.upload)  
-> **Tests:** `test_v86_autobrowser.py` (BrowserPageInRealUI), `test_v89_webtask.py` (RealBrowser), `test_control_banner.py`, `test_downloadguard.py`, `test_v32.py` (Download)  
+> **Sources:** `pacman_ai/computer/autobrowser.py`, `pacman_ai/winapp/browsertabs.py` (your own browser's tabs), `pacman_ai/computer/webtask.py`, `pacman_ai/security/downloadguard.py`, `pacman_ai/winapp/filecheck.py`, `pacman_ai/ext/connectors/microsoft.py` (drive.upload)  
+> **Tests:** `test_v86_autobrowser.py` (BrowserPageInRealUI), `test_browsertabs.py` (RealEdge), `test_v89_webtask.py` (RealBrowser), `test_control_banner.py`, `test_downloadguard.py`, `test_v32.py` (Download)  
 > **Evidence:** Browser (real headless Chromium; Edge on CI-Windows); Unit.  
-> **Limitations:** Tabs work in Pakman's own window only. Password/card fields are refused; risky clicks ask. Downloads are checked after completion; no progress/cancel download manager. Upload is limited to OneDrive (4 MB, asks).
+> **Limitations:** Tabs in your own Edge/Chrome/Brave/Firefox windows are listed and switched through UI Automation (`browser.my_tabs`, `browser.switch_tab`; the switch is read back, ambiguous names are refused): CI-Windows run 51916167387 listed and switched two tabs in a real Edge window. Only Edge is tested; grouping and closing your own tabs are not built (Pakman's own window can close tabs). Password/card fields are refused; risky clicks ask. Downloads are checked after completion; no progress/cancel download manager. Upload is limited to OneDrive (4 MB, asks).
 
 #### 5.3 Comparison, price tracking, booking, drafts and video
 
@@ -785,10 +785,10 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 - **174.** [PARTIAL] P1 — Automatic checkpoint after each completed safe unit.
 - **175.** [PARTIAL] P0 — Retry only bounded, retry-safe operations.
 
-> **Sources:** `pacman_ai/core/missionrt.py`, `pacman_ai/core/missions.py`, `pacman_ai/core/actions.py`, `pacman_ai/core/agent_team.py` (MissionGraph), `pacman_ai/intel/autopilot.py`, `pacman_ai/core/plans.py`  
-> **Tests:** `test_v90_operator_missions.py`, `test_v50_missions.py`, `test_v50_plans.py`, `test_v101_mission_verification_scope.py`, `test_v105_mission_approval_cancellation_race.py`, `test_v97_seven_role_runtime.py`  
+> **Sources:** `pacman_ai/core/missionrt.py`, `pacman_ai/core/missions.py`, `pacman_ai/core/actions.py`, `pacman_ai/core/agent_team.py` (MissionGraph), `pacman_ai/intel/autopilot.py`, `pacman_ai/core/plans.py`, `pacman_ai/core/usage.py` (mission ledger), `pacman_ai/core/router.py`  
+> **Tests:** `test_mission_model_budget.py`, `test_v90_operator_missions.py`, `test_v50_missions.py`, `test_v50_plans.py`, `test_v101_mission_verification_scope.py`, `test_v105_mission_approval_cancellation_race.py`, `test_v97_seven_role_runtime.py`  
 > **Evidence:** Unit (mock tools, labelled); these files are in the Windows installer gate and the CI-Windows full suite.  
-> **Limitations:** 162, 163 and 190 were re-checked at 0fe436b, after the agent handoff and parallel-dispatch changes to `core/missionrt.py`. Missions are in-process. Shared token/cost budgets exist per role/provider, not as one mission-wide ledger.
+> **Limitations:** 162, 163 and 190 were re-checked at 0fe436b, after the agent handoff and parallel-dispatch changes to `core/missionrt.py`. Missions are in-process. Each mission has one model ledger (AI calls, tokens, cost; defaults 80 calls / 400k tokens / $0.50, configurable up to 500 / 4M / $20): the router refuses the next call once a limit is reached, the mission blocks with the reason and the Agents page shows calls used (CI-Windows run 51912536725). Local calls count at $0; cost is only as good as the provider price table.
 
 #### 6.2 Durable background queue
 
@@ -1062,10 +1062,10 @@ Features 263-284 (22). Status: EXISTS 4, PARTIAL 18.
 - **276.** [PARTIAL] P1 — Forget/delete workflow that removes source files and derived entries where possible.
 - **284.** [PARTIAL] P2 — User-facing memory audit: what was stored, when, and why.
 
-> **Sources:** `pacman_ai/core/memory.py` (kind, expires, superseded_by, history), `pacman_ai/core/dialog.py` (session context TTL)  
-> **Tests:** `test_v50_memory.py`, `test_core.py`  
+> **Sources:** `pacman_ai/core/memory.py` (kind, expires, superseded_by, history, source), `pacman_ai/core/dialog.py` (session context TTL)  
+> **Tests:** `test_memory_sources.py`, `test_v50_memory.py`, `test_core.py`  
 > **Evidence:** Unit.  
-> **Limitations:** Memories have a timestamp and kind but no source column. Corrections supersede with history; no confidence score. Talk-mode episodes are excluded from recall; there is no general sensitive-content classifier. Forget deletes the row; derived vectors/links are removed, external source files are not.
+> **Limitations:** Each memory records where it came from (you said it, your correction with the old value, the Memory page, a learned lesson, a file); `memory.sources` lists them, `memory.forget_source` forgets every memory from one source after asking, and the Memory page shows "from: ..." (CI-Windows run 51920124192). Memories saved before this have no source. Corrections supersede with history; no confidence score. Talk-mode episodes are excluded from recall; there is no general sensitive-content classifier. Forget deletes the row; derived vectors/links are removed, external source files are not.
 
 #### 9.3 Agent retrieval, project spaces, indexing and backups
 
@@ -1720,7 +1720,7 @@ Features 508-536 (29). Status: EXISTS 6, PARTIAL 23.
 > **Sources:** `pacman_ai/winapp/gui.py`, `pacman_ai/winapp/ui/app.js`, `pacman_ai/winapp/ui/app.css`, `pacman_ai/winapp/skills_page.py`, `pacman_ai/security/trustview.py`  
 > **Tests:** `test_v85_chat_browser.py` (SystemAndSecurityPages, FilesPageInRealBrowser, AIProvidersPage), `test_skills_browser.py`, `test_trust_center.py`, `test_taskbench_browser.py`, `test_checkup_browser.py`, `test_v50_hud.py`  
 > **Evidence:** Browser; Unit.  
-> **Limitations:** Pages exist and show real data; there is no single approval inbox, GPU utilisation is shown only through Ollama's '% on GPU'. Accessibility has some aria labels and reduced-motion CSS but no screen-reader test.
+> **Limitations:** Pages exist and show real data. One approvals box floats over every page with tool approvals and agent mission steps waiting for you; Approve/Deny there decides exactly that step (`test_approvals_inbox.py`, CI-Windows run 51930154027). Code-fix proposals are still reviewed on their own page. GPU utilisation is shown only through Ollama's '% on GPU'. Accessibility: Chromium's own accessibility tree is checked on all 24 screens for controls with no name (`test_a11y_names_browser.py`); there is no test with a real screen reader (Narrator/NVDA).
 
 #### 21.4 Activity filters, settings search and keyboard shortcuts
 
@@ -1848,7 +1848,7 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 18, PLANNED 0.
 > **Sources:** `pacman_ai/selftest.py`, `pacman_ai/winapp/selftest.py`, `pacman_ai/winapp/selfcheck.py`, `pacman_ai/winapp/selfrepair.py`, `pacman_ai/winapp/bugreport.py`, `pacman_ai/core/watchdog.py`, `pacman_ai/core/diagnose.py`  
 > **Tests:** `test_v81_voice_evolve.py` (SelfTestHarness), `test_v83_control.py` (SelfTestRobustness), `test_watchdog.py`, `test_v84_talking_like_people.py` (SelfRepairTests)  
 > **Evidence:** Unit; CI-Windows (installed self-test in e2e; watchdog real workers).  
-> **Limitations:** Watchdog restarts crashed worker threads; it does not detect a hung (alive but stuck) worker.
+> **Limitations:** Watchdog restarts crashed worker threads. A worker stuck on one pass longer than `watchdog.stuck_after` (default 600 s) is audited and alerted once with the file:line it sits on, and `system.workers` shows it as STUCK (real blocked event delivery: CI-Windows run 51930154027). It never starts a second copy, so a stuck worker stays stuck until Pakman restarts.
 
 #### 24.2 Installer, Windows CI, upgrade/uninstall and release gating
 
@@ -1863,7 +1863,7 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 18, PLANNED 0.
 > **Sources:** `.github/workflows/build-windows.yml`, `windows/build.ps1`, `windows/e2e.ps1`, `windows/installer.iss`, `pacman_ai/winapp/updater.py`  
 > **Tests:** `test_v80_windows.py` (PackagingFiles, Updating), `test_v87_updates.py`, `test_quality.py`  
 > **Evidence:** CI-Windows (build gate of 27 test files + install -> launch -> self-test -> upgrade keeps data -> uninstall keeps data; full suite of 2050 tests green at d7cba36).  
-> **Limitations:** Since 2026-12-18 publishing is a separate `publish` job with `needs: [build, full-suite]` (asserted by `test_v81_voice_evolve.py` test_workflow_and_e2e_cover_the_lifecycle); 591 stays PARTIAL until the gate has run on a real release (no main/tag push has happened since). Uninstall always keeps data (no choice offered). Installer is not code-signed.
+> **Limitations:** Since 2026-12-18 publishing is a separate `publish` job with `needs: [build, full-suite]` (asserted by `test_v81_voice_evolve.py` test_workflow_and_e2e_cover_the_lifecycle); 591 stays PARTIAL until the gate has run on a real release (no main/tag push has happened since). An interactive uninstall asks whether to also delete your data (default No; Yes deletes %APPDATA%\PacMan permanently, not to the Recycle Bin). A silent uninstall always keeps it; only that keep path is checked by CI (`windows/e2e.ps1`). Installer is not code-signed.
 
 #### 24.3 Logs, traces, regression and evaluation suites
 
@@ -1879,7 +1879,7 @@ Features 571-592 (22). Status: EXISTS 4, PARTIAL 18, PLANNED 0.
 > **Sources:** `pacman_ai/core/missionrt.py` (correlation IDs), `pacman_ai/intel/traces.py`, `pacman_ai/core/taskbench.py`, `pacman_ai/core/bench.py`  
 > **Tests:** `test_v86_from_user_logs.py`, `test_v87_from_1251_log.py`, `test_v89_from_users_pc.py`, `test_v93_taskbench_learning.py`, `test_v51_bench.py`, `test_v92_trace_telemetry.py`  
 > **Evidence:** Unit.  
-> **Limitations:** 583: `hardware.matrix` shows what is PROVEN on this PC. The nine-step audio check records each outcome with its date; Windows' device list only counts as DETECTED (`winapp/hwmatrix.py`, `test_hwmatrix.py`, CI-Windows run 51586642856). Only the audio items have real checks so far, and the user's own PC results exist only once they run it. 585: the real-model Director benchmark plans multi-role missions (8 requests x 3 runs) and three 'don't ...' safety requests scored by the same rules. CI-Windows run 51613363542: qwen2.5:7b 21/24 plans, 9/9 safety; qwen2.5:3b 17/24, 6/9 safety. The parser path plans all 8 requests and all 3 safety requests with no model (`test_agent_bench_realmodel.py`). Small synthetic set; not the user's own traffic. Many user-reported bugs have regression tests named after the log they came from.
+> **Limitations:** 583: `hardware.matrix` shows what is PROVEN on this PC. The nine-step audio check records each outcome with its date; Windows' device list only counts as DETECTED (`winapp/hwmatrix.py`, `test_hwmatrix.py`, CI-Windows run 51586642856). Only the audio items have real checks so far, and the user's own PC results exist only once they run it. 585: the real-model Director benchmark plans multi-role missions (8 requests x 3 runs) and three 'don't ...' safety requests scored by the same rules. CI-Windows run 51613363542: qwen2.5:7b 21/24 plans, 9/9 safety; qwen2.5:3b 17/24, 6/9 safety. The parser path plans all 8 requests and all 3 safety requests with no model (`test_agent_bench_realmodel.py`). Small synthetic set; not the user's own traffic. Many user-reported bugs have regression tests named after the log they came from. 586: a real Pakman process is killed with a step in flight; the restarted app shows a non-idempotent step as uncertain and blocked and never re-runs it, and puts an idempotent step back to pending (`test_crash_recovery_real.py`, CI-Windows run 51916167387). Network loss is not injected for real yet.
 
 ### 25. Developer, power user and admin utilities
 
@@ -2310,8 +2310,8 @@ Run these with Health > "Copy diagnostics" available, and record each result in 
 - **Background work is in-process.** Nothing runs after Pakman exits. Overnight work needs Pakman to stay running.
 - **Sandbox.** The Windows Job Object limits memory and processes and blocks the clipboard, desktop and shutdown. It provides no file or network isolation. Legacy plugins run in-process.
 - **Connectors and cloud providers** are verified only against mocked HTTP. Real accounts and keys are unproven.
-- **Streaming** works sentence by sentence, not token by token.
-- **Browser automation** covers Pakman's own Edge window only. Tabs in the user's own browser are not controlled.
+- **Streaming** shows words as they arrive in ~150 ms bursts; speech waits for whole sentences.
+- **Browser automation** of pages covers Pakman's own Edge window only. In the user's own browser Pakman can list and switch tabs (Edge tested), nothing more.
 - **Approval prompts vary in detail** between tools. Step-up detection for on-screen buttons is keyword based.
 - **Default policies under review:** window awareness and mood-from-voice are on by default. (First-run 'autonomous', model auto-download and self-applied code fixes were switched off on 2026-12-18.)
 - **Release gating.** The publish job needs `build` and `full-suite` (2026-12-18); it has not yet run for a real release.

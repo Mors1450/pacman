@@ -353,3 +353,26 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
 
     Run `51749042760` was all six jobs green, with a 2,735-test full suite.
   - **Caveat:** this is 8 requests x 3 runs plus 3 safety requests x 3 runs. That is a small benchmark, so 100% here is not a claim about every request.
+- **2026-12-26: reliability and honesty batch, measured on CI-Windows.**
+  - **Runs:** `51916167387` (crash test, browser tabs) and `51920124192` (memory sources) were all green. `51920124192`: 2,751 tests; qwen2.5:3b and qwen2.5:7b both 24/24 plans and 9/9 safety. `51930154027` (the batch below) was all six jobs green: 2,784 tests; qwen2.5:7b 24/24 plans and 9/9 safety; qwen2.5:3b 22/24 and 8/9 this time (run-to-run variance on a small benchmark).
+  - **Proven on real Windows:**
+    - A real Pakman process is killed mid-step. After the restart, the non-idempotent step is shown as uncertain and blocked, and it is never re-run. The idempotent step goes back to pending.
+    - Pakman lists and switches tabs in a real Edge window.
+    - A blocked event-delivery worker is found and named by file:line.
+    - The microphone privacy switches are read from the real registry.
+  - **Bugs found and fixed:**
+    - Since 80b0f70, the `live`, `ai` and `dash` keys of the app state were inside a code comment. Streamed text, the Home page's AI status and recent activity never reached the page.
+    - "Approve step 2" could also approve the step whose database id was 2.
+    - `dialog.file` filled the wrong box in Open dialogs (found by the new real Open-dialog test).
+    - The approvals box showed a mission that had just been cancelled.
+    - Seven controls had no accessible name.
+  - **New:**
+    - Memories record where they came from; you can list them by source and forget one source.
+    - Each mission has one model budget (calls, tokens, cost).
+    - The watchdog reports a worker stuck on one pass and never starts a second copy.
+    - Mission steps waiting for approval appear in the same approvals box as everything else.
+    - Words appear as they are written.
+    - A Chromium accessibility-tree check runs on all 24 screens.
+    - Microphone privacy switches are named exactly, and `mic.privacy` answers "is Windows blocking my microphone".
+    - When an action in a chat turn fails, the reply ends with the tools' own account of what happened.
+  - **Still unproven on the user's PC:** physical microphone, speakers and barge-in. No real screen reader (Narrator/NVDA) has been tested.
