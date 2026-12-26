@@ -757,7 +757,8 @@ class Voice:
             self._turn_full.append(text)
         st = self._style()
         from .voiceprofile import choose, load_lexicon, speakable
-        text = clean_for_speech(text, int(st.max_chars if st else self.cfg.get("voice.max_spoken_chars", 400)))
+        from ..core.worklog import spoken as _ledger_spoken
+        text = clean_for_speech(_ledger_spoken(text), int(st.max_chars if st else self.cfg.get("voice.max_spoken_chars", 400)))
         text = speakable(text, load_lexicon(self.cfg.get("voice.pronunciations", "")))
         sentences = split_sentences(text) if text else []
         if not sentences or self.engine() == "none":

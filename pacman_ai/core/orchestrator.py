@@ -572,6 +572,11 @@ class Orchestrator:
                 answer, ok = "Done: " + steps[-1]["summary"], True
             else:
                 answer, ok = abilities.fallback(self.registry, prompt, "My AI brain didn't answer that." if not steps else "That didn't work: " + steps[-1]["summary"]), False
+        if steps and not self.guardian.estopped:
+            from .worklog import ledger
+            line = ledger(steps, self.registry)
+            if line and line not in str(answer):
+                answer = str(answer).rstrip() + "\n\n" + line          # the tool results' own account, not the model's
         if steps:
             try:
                 self.audit.log("did", note=f"I used {', '.join(dict.fromkeys(s_['tool'] for s_ in steps))} because you said: {short(original, 100)}")
