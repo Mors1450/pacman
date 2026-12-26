@@ -78,11 +78,13 @@ def verify(path: str) -> dict[str, list[list]]:
     import xml.etree.ElementTree as ET
     ns = {"m": _NS}
     with zipfile.ZipFile(path) as z:
-        wb = ET.fromstring(z.read("xl/workbook.xml"))
+        from ..util import ZIP_MEMBER_LIMIT, zip_read
+        budget = [ZIP_MEMBER_LIMIT]
+        wb = ET.fromstring(zip_read(z, "xl/workbook.xml", budget=budget))
         names = [s.get("name") for s in wb.find("m:sheets", ns)]
         out = {}
         for i, name in enumerate(names):
-            root = ET.fromstring(z.read(f"xl/worksheets/sheet{i + 1}.xml"))
+            root = ET.fromstring(zip_read(z, f"xl/worksheets/sheet{i + 1}.xml", budget=budget))
             rows = []
             for row in root.find("m:sheetData", ns):
                 vals = []

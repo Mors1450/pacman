@@ -205,8 +205,10 @@ def read_back(path) -> list[dict]:
         slides = sorted((n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)), key=lambda n: int(re.findall(r"\d+", n)[0]))
         p = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
         a = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        from ..util import ZIP_MEMBER_LIMIT, zip_read
+        budget = [ZIP_MEMBER_LIMIT]
         for n in slides:
-            root = ET.fromstring(z.read(n))
+            root = ET.fromstring(zip_read(z, n, budget=budget))
             title, bullets = "", []
             for sp in root.iter(p + "sp"):
                 ph = sp.find(f"{p}nvSpPr/{p}nvPr/{p}ph")
@@ -217,7 +219,7 @@ def read_back(path) -> list[dict]:
                     bullets += [x for x in paras if x]
             idx = re.findall(r"\d+", n)[0]
             nn = f"ppt/notesSlides/notesSlide{idx}.xml"
-            notes = "\n".join(x for x in _texts(z.read(nn)) if x) if nn in names else ""
+            notes = "\n".join(x for x in _texts(zip_read(z, nn, budget=budget)) if x) if nn in names else ""
             out.append({"title": title, "bullets": bullets, "notes": notes})
     return out
 

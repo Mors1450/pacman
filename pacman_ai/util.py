@@ -103,3 +103,22 @@ def human_bytes(n: float) -> str:
 def short(obj, n: int = 160) -> str:
     s = str(obj).replace("\n", " ")
     return s if len(s) <= n else s[: n - 1] + "…"
+
+
+ZIP_MEMBER_LIMIT = 64 * 1024 * 1024
+
+
+def zip_read(z, member, limit: int = ZIP_MEMBER_LIMIT, budget: list | None = None) -> bytes:
+    """Read one member of a .docx/.pptx/.xlsx (a zip) without letting a zip bomb expand into gigabytes (blueprint 365).
+    The size the member declares is checked first (CPython's zipfile never returns more than that), and `budget`, a
+    one-item list of bytes still allowed, caps the total over several members."""
+    info = member if hasattr(member, "file_size") else z.getinfo(member)
+    if info.file_size > limit:
+        raise ValueError(f"'{info.filename}' inside this file would expand to {info.file_size // (1024 * 1024)} MB - "
+                         "too big to open safely (it may be a zip bomb)")
+    if budget is not None:
+        if info.file_size > budget[0]:
+            raise ValueError("this file's parts would expand to more than "
+                             f"{ZIP_MEMBER_LIMIT // (1024 * 1024)} MB in total - too big to open safely (it may be a zip bomb)")
+        budget[0] -= info.file_size
+    return z.read(info)

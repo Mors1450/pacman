@@ -8,6 +8,8 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from ..util import ZIP_MEMBER_LIMIT, zip_read
+
 MAX_BYTES = 40 * 1024 * 1024
 
 
@@ -32,11 +34,13 @@ def read(path: str, max_chars: int = 12000) -> str:
             text = html_to_text(text)[1]
     elif ext == ".docx":
         with zipfile.ZipFile(p) as z:
-            text = _xml_text(z.read("word/document.xml").decode("utf8", "replace"))
+            text = _xml_text(zip_read(z, "word/document.xml").decode("utf8", "replace"))
     elif ext == ".pptx":
         with zipfile.ZipFile(p) as z:
             slides = sorted((n for n in z.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n)), key=lambda n: int(re.findall(r"\d+", n)[0]))
-            text = "\n\n".join(f"--- slide {i} ---\n" + _xml_text(z.read(n).decode("utf8", "replace")) for i, n in enumerate(slides, 1))
+            budget = [ZIP_MEMBER_LIMIT]
+            text = "\n\n".join(f"--- slide {i} ---\n" + _xml_text(zip_read(z, n, budget=budget).decode("utf8", "replace"))
+                               for i, n in enumerate(slides, 1))
     elif ext == ".pdf":
         from .pdftext import pdf_text
         text = pdf_text(p)
@@ -128,7 +132,7 @@ def compare(path_a: str, path_b: str, max_items: int = 15) -> str:
 def tables_from_docx(path: str) -> list[list[list[str]]]:
     import html as _h
     with zipfile.ZipFile(path) as z:
-        xml = z.read("word/document.xml").decode("utf8", "replace")
+        xml = zip_read(z, "word/document.xml").decode("utf8", "replace")
     out = []
     for tbl in re.findall(r"<w:tbl>.*?</w:tbl>", xml, re.S):            # nested tables are rare; each top-level one is a table
         rows = []
