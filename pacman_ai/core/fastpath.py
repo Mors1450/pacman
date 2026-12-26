@@ -32,7 +32,7 @@ FAST_TOOLS = frozenset({
     "app.open_path", "app.open_many", "news.headlines", "translate", "eyes.explain", "eyes.get", "audio.check", "system.theme", "window.side_by_side", "price.get", "sports.score", "sports.set_team",
     # device control: read-only listings, plus keep/undo of a trial display change (they must not wait for a model: the change reverts in 20 s)
     "display.list", "display.keep", "display.undo", "window.to_display", "layout.list", "layout.restore", "layout.save", "audio.devices", "audio.test_tone",
-    "bluetooth.devices", "printer.list", "printer.jobs", "scanner.list", "camera.list", "storage.drives", "storage.recycle_bin",
+    "bluetooth.devices", "printer.list", "printer.jobs", "scanner.list", "camera.list", "mic.privacy", "storage.drives", "storage.recycle_bin",
 })
 DIRECT = FAST_TOOLS | {"news.headlines", "mission.status", "autopilot.status", "autopilot.checkpoints", "evolve.run", "plan.status", "health.report", "mood.report", "security.status"}
 

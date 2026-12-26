@@ -36,19 +36,9 @@ def _value(reg, hive, path: str, name: str):
 
 def privacy(reg=None) -> dict:
     """{'pc': Allow|Deny|None, 'user': ..., 'desktop_apps': ..., 'blocked': bool, 'why': str}. None = not set (Windows treats it as Allow)."""
-    if reg is None:
-        import winreg as reg
-    pc = _value(reg, reg.HKEY_LOCAL_MACHINE, CONSENT, "Value")
-    user = _value(reg, reg.HKEY_CURRENT_USER, CONSENT, "Value")
-    desk = _value(reg, reg.HKEY_CURRENT_USER, CONSENT + r"\NonPackaged", "Value")
-    why = ""
-    if str(pc).lower() == "deny":
-        why = "Camera access is OFF for this whole PC (Settings > Privacy & security > Camera > 'Camera access'; changing it needs an administrator)."
-    elif str(user).lower() == "deny":
-        why = "'Let apps access your camera' is OFF (Settings > Privacy & security > Camera)."
-    elif str(desk).lower() == "deny":
-        why = "'Let desktop apps access your camera' is OFF, and Pakman is a desktop app (Settings > Privacy & security > Camera, at the bottom)."
-    return {"pc": pc, "user": user, "desktop_apps": desk, "blocked": bool(why), "why": why}
+    from .consent import read
+    d = read("webcam", reg)
+    return {k: d[k] for k in ("pc", "user", "desktop_apps", "blocked", "why")}
 
 
 def in_use(reg=None) -> list[str]:

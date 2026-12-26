@@ -722,6 +722,17 @@ class GuiApi:
         except (OSError, ValueError):
             return {}
 
+    def _mic_block(self) -> str:
+        """Windows' microphone privacy switch (registry, read-only), cached for 5 s because the page polls often."""
+        if os.name != "nt":
+            return ""
+        t, why = getattr(self, "_mic_block_cache", (0.0, ""))
+        if time.time() - t > 5:
+            from .consent import mic_block
+            why = mic_block()
+            self._mic_block_cache = (time.time(), why)
+        return why
+
     def voice_status(self) -> dict:
         a, v = self.app, self.app.voice
         running = bool(v and getattr(v, "_thread", None) and v._thread.is_alive())
@@ -733,8 +744,11 @@ class GuiApi:
             ok, why = v.check()
         if not ok:
             problems.append(why)
+        block = self._mic_block()
+        if block:
+            problems.insert(0, "Windows is blocking the microphone: " + block)
         lvl = self.mic_level()
-        if running and (not lvl or lvl.get("age", 99) > 5):
+        if running and (not lvl or lvl.get("age", 99) > 5) and not block:
             problems.append("the microphone isn't delivering audio (check Windows Settings > Privacy > Microphone, then press 'Restart voice')")
         err = ""
         try:

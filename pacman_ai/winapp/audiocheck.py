@@ -47,6 +47,13 @@ class Hooks:
             return audio.list_devices()
         return {"inputs": [], "outputs": []}                  # Pakman's audio check is for the Windows app
 
+    def mic_block(self) -> str:
+        """Windows' own privacy switch for the microphone, read from the registry (blueprint 62); '' = not blocked."""
+        if os.name != "nt":
+            return ""
+        from .consent import mic_block
+        return mic_block()
+
     def record(self, secs: float) -> tuple[bytes, str]:
         """(raw 16 kHz mono audio, error). Uses Pakman's own recorder command."""
         cmd = self.voice()._recorder()
@@ -172,14 +179,20 @@ class AudioCheck:
             devs = {"inputs": [], "outputs": [], "error": str(e)}
         ins = [d for d in devs.get("inputs", []) if not d.get("virtual")]
         outs = [d for d in devs.get("outputs", []) if not d.get("virtual")]
+        try:
+            block = getattr(h, "mic_block", lambda: "")() or ""
+        except Exception:  # noqa: BLE001 - can't tell: fall back to the general advice
+            block = ""
         self._set(1, PASS if ins else FAIL, ", ".join(d["name"] for d in ins[:4]) if ins else
+                  ("Windows is blocking the microphone: " + block) if block else
                   "Windows reports no microphone. Plug one in, or check Settings > Privacy > Microphone.")
         # 2-4: open, capture, level (one real recording)
         if ins:
             self.prompt = "Checking the microphone - make some noise or talk for 3 seconds."
             pcm, err = h.record(3.0)
             self._set(2, PASS if pcm else FAIL, "it opened and sent audio" if pcm else (err or "it wouldn't open") +
-                      ". Another app may be using it exclusively, or microphone access is off for desktop apps.")
+                      (". Windows is blocking it: " + block if block else
+                       ". Another app may be using it exclusively, or microphone access is off for desktop apps."))
             secs = len(pcm) / 32000
             self._set(3, PASS if secs >= 2.0 else FAIL if not pcm else WARN, f"{secs:.1f} of 3 seconds of audio arrived")
             pk = peak_of(pcm)

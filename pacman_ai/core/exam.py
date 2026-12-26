@@ -23,7 +23,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("what do you know about me", {"memory.about_me", "memory.search"}), ("remember that i like green tea", {"memory.add"}),
     ("what can you do", {"abilities.list", "tools.find"}), ("test your tools", {"tools.selftest"}),
     ("check my security", {"security.status", "security.check", "security.alerts"}), ("any threats on my pc", {"security.alerts", "security.status", "security.check"}),
-    ("fix my mic", {"mic.autoconfig"}), ("you can't hear me", {"mic.autoconfig"}), ("i can't hear you", {"voice.doctor"}),
+    ("fix my mic", {"mic.autoconfig"}), ("is windows blocking my microphone", {"mic.privacy"}), ("you can't hear me", {"mic.autoconfig"}), ("i can't hear you", {"voice.doctor"}),
     ("do not disturb", {"system.dnd"}), ("quiet mode", {"voice.quiet"}), ("improve yourself", {"evolve.run"}),
     ("run ipconfig in the terminal", {"terminal.run"}), ("make me a website for my bakery", {"site.build", "code.build"}),
     ("while i'm away check my email", {"autopilot.start"}), ("what's the news", {"news.headlines"}),

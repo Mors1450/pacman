@@ -2586,6 +2586,18 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 pass
         return r["message"]
     T("mic.autoconfig", "Fix the microphone: listen on every mic for 3 seconds while the user talks, pick the one that hears them, and set it up", {}, _find_mic, 1)
+    def _mic_privacy():
+        if os.name != "nt":
+            return "Windows' microphone and camera privacy switches can only be read on Windows."
+        from .winapp import consent
+        out = []
+        for cap, noun in (("microphone", "microphone"), ("webcam", "camera")):
+            d = consent.read(cap)
+            out.append(f"{noun.capitalize()}: BLOCKED - {d['why']}" if d["blocked"] else
+                       f"{noun.capitalize()}: Windows allows desktop apps like Pakman to use it.")
+        return "\n".join(out) + "\nI only read these switches; changing them is up to you (Settings > Privacy & security)."
+    T("mic.privacy", "Is Windows' privacy setting blocking Pakman from the microphone or camera? Reads the switches (never changes them)", {},
+      _mic_privacy, 0)
     def _exam(brain=False):
         from .core import exam
         return exam.run(app, brain=str(brain).lower() in ("true", "1", "yes"))["summary"]

@@ -354,6 +354,12 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # Windows privacy switches for the mic/camera (blueprint 62): read-only, before the microphone-fixing rules
+        # (camera questions stay with camera.list, which also says who is using the camera)
+        (r"^(?:is |are )?(?:windows |my (?:privacy )?settings? |privacy settings? )?(?:blocking|blocked from) (?:my |the )?(?:mic|microphone)s?$"
+         r"|^(?:is |are )?(?:my |the )?(?:mic|microphone)s? blocked(?: by (?:windows|privacy(?: settings)?))?$"
+         r"|^(?:check |show )?(?:my |the )?(?:mic|microphone) (?:privacy|permissions?)(?: settings?)?$",
+         lambda m: _tool("mic.privacy", {})),
         # "remind me about X when I'm back" is presence (blueprint 484), not a clock time: before the reminder rules
         (r"^(?:tell me|remind me(?: about| to)? (.+?)) when i(?:'m| am| get)? (?:come )?back(?: (?:to|at) (?:my |the )?(?:pc|computer|desk))?$",
          lambda m: _tool("watch.when", {"what": "back", **({"target": m.group(1).strip()} if m.group(1) else {})})),
