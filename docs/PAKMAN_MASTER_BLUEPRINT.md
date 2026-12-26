@@ -391,7 +391,7 @@ These requirements apply to every voice feature below (31-68). They describe the
 > **Sources:** `pacman_ai/interface/voice.py`, `pacman_ai/winapp/audio.py`, `pacman_ai/winapp/hotkey.py`, `pacman_ai/interface/wakefree.py`, `pacman_ai/winapp/orb.py`  
 > **Tests:** `test_v51_voice.py`, `test_v78_voice_life.py`, `test_v82_voice_pipeline.py`, `test_v80_windows.py` (WindowsVoice), `test_v87_mic_and_speaker.py` (MicStaysOn), `test_v60_desk.py`  
 > **Evidence:** Unit (fake sound library/processes); Unproven on the user's PC.  
-> **Limitations:** No physical microphone on CI. Hold-to-talk key is not implemented (one-shot push-to-talk and Ctrl+Alt+Space / Ctrl+K exist). Voice command coverage equals the routing coverage of domain 1.
+> **Limitations:** No physical microphone on CI. Hold-to-talk: hold the hotkey (Ctrl+Alt+Space) and Pakman listens until you let go, pauses included; a tap still summons. The real hotkey tap/hold with injected keys passed on CI-Windows run 51988588949; speech while holding is unproven without a microphone. Voice command coverage equals the routing coverage of domain 1.
 
 #### 2.2 Offline speech recognition and synthesis
 
@@ -714,7 +714,7 @@ Features 129-159 (31). Status: PARTIAL 29, PLANNED 0, SAFETY GATE 2.
 > **Sources:** `pacman_ai/computer/autobrowser.py`, `pacman_ai/winapp/browsertabs.py` (your own browser's tabs), `pacman_ai/computer/webtask.py`, `pacman_ai/security/downloadguard.py`, `pacman_ai/winapp/filecheck.py`, `pacman_ai/ext/connectors/microsoft.py` (drive.upload)  
 > **Tests:** `test_v86_autobrowser.py` (BrowserPageInRealUI), `test_browsertabs.py` (RealEdge), `test_v89_webtask.py` (RealBrowser), `test_control_banner.py`, `test_downloadguard.py`, `test_v32.py` (Download)  
 > **Evidence:** Browser (real headless Chromium; Edge on CI-Windows); Unit.  
-> **Limitations:** Tabs in your own Edge/Chrome/Brave/Firefox windows are listed and switched through UI Automation (`browser.my_tabs`, `browser.switch_tab`; the switch is read back, ambiguous names are refused): CI-Windows run 51916167387 listed and switched two tabs in a real Edge window. Only Edge is tested; grouping and closing your own tabs are not built (Pakman's own window can close tabs). Password/card fields are refused; risky clicks ask. Downloads are checked after completion; no progress/cancel download manager. Upload is limited to OneDrive (4 MB, asks).
+> **Limitations:** Tabs in your own Edge/Chrome/Brave/Firefox windows are listed and switched through UI Automation (`browser.my_tabs`, `browser.switch_tab`; the switch is read back, ambiguous names are refused): CI-Windows run 51916167387 listed and switched two tabs in a real Edge window. Closing one of your tabs (`browser.close_my_tab`, asks first) selects it, checks the window is in front, presses Ctrl+W and checks the tab is gone; it refuses a window's last tab (real Edge: CI-Windows run 51988588949). Only Edge is tested; tab groups are not built. Password/card fields are refused; risky clicks ask. Downloads are checked after completion; no progress/cancel download manager. Upload is limited to OneDrive (4 MB, asks).
 
 #### 5.3 Comparison, price tracking, booking, drafts and video
 
