@@ -122,8 +122,12 @@ class InboxPage(PMCase):
             box.wait_for(timeout=8000)
             self.assertIn(f"mission #{mid}", box.inner_text())
             self.assertIn("email the summary", box.inner_text())
-            box.get_by_role("button", name="Approve").click()
-            self.assertEqual(app.opmissions.wait(mid, 10), "completed")
+            with page.expect_response(lambda r: "/api/app/approve" in r.url, timeout=10000) as resp:
+                box.get_by_role("button", name="Approve").click()
+            answer = resp.value.text()
+            self.assertEqual(resp.value.status, 200, answer)
+            self.assertIn("Approved 1 step", answer)
+            self.assertEqual(app.opmissions.wait(mid, 10), "completed", answer)
             page.wait_for_function("() => !document.querySelector('#approvals').innerText.includes('An agent wants to')",
                                    timeout=8000)
             b.close()
