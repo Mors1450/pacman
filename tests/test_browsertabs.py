@@ -157,3 +157,46 @@ class RealEdge(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.name == "nt", "a real Edge window")
+class RealChromiumUIA(unittest.TestCase):
+    """Blueprint 79: UI Automation inside a Chromium app (Edge). A control in a web page is found by name, invoked through
+    ui.act, and the effect is read back from the window title - the page's own state, not Pakman's report."""
+
+    def test_invoke_a_button_inside_edge(self):
+        from pacman_ai.winapp import desktop_win as d
+        from pacman_ai.winapp import uia
+        prof = tempfile.mkdtemp(prefix="pm-edge-uia-")
+        page = Path(prof) / "probe.html"
+        page.write_text("<!doctype html><title>Pakman UIA Probe</title><button id=b>Pakman Probe Button</button>"
+                        "<script>b.onclick=()=>{document.title='Pakman UIA Clicked'}</script>", encoding="utf-8")
+        p = subprocess.Popen([_edge(), f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check",
+                              "--new-window", page.as_uri()])
+        try:
+            hwnd, end = 0, time.time() + 60
+            while time.time() < end and not hwnd:
+                hwnd = next((h for h, t in d._windows() if "Pakman UIA Probe" in t), 0)
+                time.sleep(0.5)
+            self.assertTrue(hwnd, "the Edge window never appeared")
+            d.focus_hwnd(hwnd)
+            r, last = None, None
+            end = time.time() + 30                       # Chromium builds its accessibility tree once a UIA client asks
+            while time.time() < end:
+                try:
+                    r = uia.act("invoke", {"name": "Pakman Probe Button", "type": "Button"}, hwnd)
+                    break
+                except uia.UiaError as e:
+                    last = e
+                    time.sleep(1)
+            self.assertIsNotNone(r, f"UIA never found the page's button: {last}")
+            title, end = "", time.time() + 10
+            while time.time() < end and "Clicked" not in title:
+                title = next((t for h, t in d._windows() if h == hwnd), "")
+                time.sleep(0.25)
+            self.assertIn("Pakman UIA Clicked", title)
+            print(f"\nREAL CHROMIUM UIA: invoked the page's button through UI Automation; window title now {title!r}")
+        finally:
+            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+            time.sleep(1)
+            shutil.rmtree(prof, True)
