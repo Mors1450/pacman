@@ -143,7 +143,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("my school site is classroom.google.com", {"browser.site_save"}), ("go on my school page and check my homework", {"browser.find"}),
     ("go on amazon.com and find my orders", {"browser.find"}), ("scroll down", {"browser.scroll"}), ("read the whole page", {"browser.read_all"}),
     ("open the assignments tab", {"browser.open_link"}),
-    ("block youtube.com", {"admin.block_site"}), ("restart the print spooler service", {"admin.service"}), ("fix my system files", {"admin.repair_files"}),
+    ("block youtube.com", {"admin.block_site"}), ("block reddit.com for pakman", {"sites.block"}), ("what websites are blocked", {"sites.rules"}), ("restart the print spooler service", {"admin.service"}), ("fix my system files", {"admin.repair_files"}),
     ("pull up my downloads", {"app.open_path"}), ("pull up my last download", {"files.latest_download"}), ("show me the news", {"news.headlines"}),
     ("whats playing", {"media.now"}), ("read my notes", {"note.list"}), ("directions to the cn tower", {"maps.open"}),
     ("pull up a map of toronto", {"maps.open"}), ("is my pc running hot", {"system.info"}), ("pull up the weather", {"weather.get"}),

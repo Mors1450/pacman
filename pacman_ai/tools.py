@@ -2330,6 +2330,34 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda name, url: __import__("pacman_ai.computer.webtask", fromlist=["x"]).save_site(cfg, name, url), 1)
     T("browser.sites", "List the websites saved by nickname", {}, lambda: __import__("pacman_ai.computer.webtask", fromlist=["x"]).list_sites(cfg), 0)
     T("browser.open", "Open a URL in your real web browser", {"url": "http(s) URL"}, lambda url: browser.open_url(url), 1)
+    def _site_rules_text():
+        from .computer import web as _w
+        b, o = _w._domains(app.cfg.get("web.blocked_domains", "")), _w._domains(app.cfg.get("web.only_domains", ""))
+        return ("Blocked sites: " + (", ".join(b) if b else "none") + ". Only-these-sites list: "
+                + (", ".join(o) + " (every other site is blocked)" if o else "off (any site not blocked is allowed)") + ".")
+
+    def _site_block(domain):
+        from .computer import web as _w
+        d = _w._domains(domain)
+        if len(d) != 1:
+            raise ValueError("give one website, like example.com")
+        cur = _w._domains(app.cfg.get("web.blocked_domains", ""))
+        if d[0] not in cur:
+            app.cfg.set("web.blocked_domains", ", ".join(cur + d))
+        return f"Blocked {d[0]} (and its subdomains) for page reads, Pakman's browser and links I open. " + _site_rules_text()
+
+    def _site_unblock(domain):
+        from .computer import web as _w
+        d = _w._domains(domain)
+        cur = _w._domains(app.cfg.get("web.blocked_domains", ""))
+        if len(d) != 1 or d[0] not in cur:
+            return f"{domain} isn't on your blocked list. " + _site_rules_text()
+        app.cfg.set("web.blocked_domains", ", ".join(x for x in cur if x != d[0]))
+        return f"Unblocked {d[0]}. " + _site_rules_text()
+    T("sites.rules", "Show your website rules: blocked sites and the optional only-these-sites list", {}, _site_rules_text, 0)
+    T("sites.block", "Block a website (and its subdomains) for Pakman: page reads, Pakman's browser and opening links",
+      {"domain": "website, like example.com"}, _site_block, 1)
+    T("sites.unblock", "Remove a website from your blocked list (asks first)", {"domain": "website, like example.com"}, _site_unblock, 3)
     T("browser.fetch", "Read a web page as text", {"url": "http(s) URL", "max_chars?": "limit"},
       lambda url, max_chars=8000: browser.read_page(url, _num(max_chars, 8000, int)), 1, untrusted=True)
     T("browser.search", "Search the web", {"query": "search terms", "n?": "number of results"},

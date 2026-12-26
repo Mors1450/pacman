@@ -32,10 +32,52 @@ def is_public_host(host: str) -> bool:
     return True
 
 
+# Your own website rules (blueprint 158): web.blocked_domains = never go there; web.only_domains = if set, ONLY these.
+# Applied here, so page reads (web.fetch and everything built on it), redirects, Pakman's own browser (browser.go) and
+# opening a link in your browser (browser.open) all obey them. The app sets the provider; it reads the live settings.
+rules_provider = None
+
+
+def _domains(value) -> list[str]:
+    items = value if isinstance(value, (list, tuple)) else re.split(r"[\s,;]+", str(value or ""))
+    out = []
+    for d in items:
+        d = str(d).strip().lower().lstrip("*.").rstrip(".")
+        d = re.sub(r"^https?://", "", d).split("/")[0]
+        if d and d not in out:
+            out.append(d)
+    return out
+
+
+def _under(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+def domain_verdict(host: str) -> str:
+    """'' if your rules allow this host, otherwise the reason (naming the rule)."""
+    if rules_provider is None:
+        return ""
+    try:
+        blocked, only = rules_provider()
+    except Exception:  # noqa: BLE001 - unreadable settings: no extra rules (the built-in checks still apply)
+        return ""
+    host = str(host or "").lower().rstrip(".")
+    for d in _domains(blocked):
+        if _under(host, d):
+            return f"blocked by your website rules: {d} is on your blocked list"
+    allowed = _domains(only)
+    if allowed and not any(_under(host, d) for d in allowed):
+        return f"blocked by your website rules: {host} isn't on your only-these-sites list"
+    return ""
+
+
 def check_url(url: str, allow_private: bool = False) -> str:
     p = urllib.parse.urlparse(url)
     if p.scheme not in ("http", "https") or not p.hostname:
         raise WebError(f"only http(s) URLs are allowed: {url}")
+    why = domain_verdict(p.hostname)                      # your rules first: refused without even a DNS lookup
+    if why:
+        raise WebError(why)
     if not allow_private and not is_public_host(p.hostname):
         raise WebError(f"blocked: {p.hostname} is not a public internet host (local/private addresses are off-limits)")
     return url

@@ -354,6 +354,8 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # website rules: "unblock X for pakman" is a site, not an app (before control.allow_app)
+        (r"^(?:unblock|allow) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,}) (?:for (?:pakman|you)|in pakman)$", lambda m: _tool("sites.unblock", {"domain": m.group(1)})),
         # Windows privacy switches for the mic/camera (blueprint 62): read-only, before the microphone-fixing rules
         # (camera questions stay with camera.list, which also says who is using the camera)
         (r"^(?:is |are )?(?:windows |my (?:privacy )?settings? |privacy settings? )?(?:blocking|blocked from) (?:my |the )?(?:mic|microphone)s?$"
@@ -830,6 +832,11 @@ def _intent(text: str) -> dict | None:
         (r"^(?:compare|diff|what(?:'s| is) (?:changed|different) between|what changed between) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv)) (?:and|with|to|vs\.?) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv))\??$", lambda m: _tool("doc.compare", {"old": m.group(1).strip(' "'), "new": m.group(2).strip(' "')})),
         (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open )?tabs in (?:pakman's|your|the pakman) browser$", lambda m: _tool("browser.tabs", {})),
         (r"^(?:switch|go|change) to (?:the )?tab (.{1,60}) in (?:pakman's|your|the pakman) browser$", lambda m: _tool("browser.tab", {"which": m.group(1)})),
+        # your website rules for Pakman itself (computer/web.py; 'block X' alone stays the whole-PC hosts-file block)
+        (r"^(?:block|ban) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,}) (?:for (?:pakman|you)|in pakman)$|^(?:never|don't|do not) (?:let pakman |you )?(?:go to|open|visit|read) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?: again)?$|^stop (?:going to|opening|visiting) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,})$",
+         lambda m: _tool("sites.block", {"domain": next(g for g in m.groups() if g)})),
+        (r"^(?:what|which) (?:websites|sites) (?:are|have you) blocked(?: for (?:pakman|you))?\??$|^(?:show|list)(?: me)? (?:my |the )?(?:website|site) rules$|^(?:what are )?my website rules\??$",
+         lambda m: _tool("sites.rules", {})),
         # your own browser windows (winapp/browsertabs.py; Pakman's own Edge window is one of them)
         (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open |browser )*tabs(?: (?:i have )?open)?$|^what (?:browser )?tabs (?:are|do i have) open\??$|"
          r"^which tabs (?:are|do i have) open\??$", lambda m: _tool("browser.my_tabs", {})),

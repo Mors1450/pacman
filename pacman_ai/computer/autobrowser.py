@@ -518,6 +518,7 @@ class Session:
         self._wait_loaded(10)
         info = self.js("({t: document.title, u: location.href})") or {}
         self.url = info.get("u", before)
+        self._obey_site_rules()
         self.scan()
         moved = f" The page is now: {info.get('t', '')} ({self.url})" if self.url != before else ""
         return f"Clicked [{e['n']}] {e['label'] or e['tag']}{relocated}.{moved}"
@@ -551,8 +552,19 @@ class Session:
         self._wait_loaded(10)
         info = self.js("({t: document.title, u: location.href})") or {}
         self.url = info.get("u", before)
+        self._obey_site_rules()
         self.scan()
         return "Pressed Enter." + (f" The page is now: {info.get('t', '')} ({self.url})" if self.url != before else "")
+
+    def _obey_site_rules(self) -> None:
+        """A click or Enter that lands on a site your website rules block: leave it at once and say so (blueprint 158)."""
+        import urllib.parse
+        host = urllib.parse.urlparse(self.url or "").hostname or ""
+        why = web.domain_verdict(host) if host else ""
+        if why:
+            self.cmd("Page.navigate", {"url": "about:blank"})
+            self.url = "about:blank"
+            raise BrowserError(f"that went to {host} - {why}. I left the page.")
 
     def enter_risk(self) -> int:
         """Pressing Enter in a form submits it. A plain search box is fine (2); a form with more than that asks you first (3)."""

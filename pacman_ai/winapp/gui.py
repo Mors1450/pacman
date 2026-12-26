@@ -45,7 +45,7 @@ SETTINGS: dict[str, tuple[str, object]] = {
     "evolve.enabled": ("bool", None), "evolve.auto_apply": ("bool", None), "evolve.study": ("bool", None), "evolve.tune": ("bool", None),
     "evolve.code": ("bool", None), "voice.second_opinion": ("bool", None), "voice.confirm_unsure": ("bool", None),
     "audio.input_device": ("str", 120), "audio.output_device": ("str", 120), "audio.mic_gain": ("gain", None),
-    "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)),
+    "security.autonomy": ("enum", ("cautious", "balanced", "autonomous")), "security.approval_timeout": ("int", (10, 600)), "web.blocked_domains": ("str", 2000), "web.only_domains": ("str", 2000),
     "persona.address": ("str", 30), "user_name": ("str", 40), "briefing.on_start": ("bool", None), "voice.force_windows_voice": ("bool", None), "briefing.weather_location": ("str", 60), "briefing.news": ("bool", None), "ui.core_style": ("enum", ("both", "triangle", "sphere")),
     "briefing.morning": ("enum", ("off", "time", "wake")), "briefing.morning_time": ("hhmm", 5),
     "app.start_with_windows": ("bool", None), "app.start_minimized": ("bool", None), "app.hotkey": ("str", 40), "app.hotkey_opens": ("enum", ("mini", "main")), "voice.hold_to_talk": ("bool", None), "voice.warm_up": ("bool", None), "voice.echo_cancel": ("bool", None), "voice.auto_gain": ("bool", None), "app.close_to_tray": ("bool", None), "app.worker_after_quit": ("bool", None),

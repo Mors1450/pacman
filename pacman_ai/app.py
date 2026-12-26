@@ -99,6 +99,8 @@ def trusted_click_ok(goal: str, label: str) -> bool:
 class PacMan:
     def __init__(self, vault_password: str | None = None):
         self.cfg = Config()
+        from .computer import web as _web
+        _web.rules_provider = lambda cfg=self.cfg: (cfg.get("web.blocked_domains", ""), cfg.get("web.only_domains", ""))
         self.bus = EventBus()
         self.quit_event = threading.Event()          # set by 'quit Pakman' or Ctrl-C in `jarvis` mode
         from .interface.face import FaceState
