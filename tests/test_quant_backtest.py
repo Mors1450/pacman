@@ -31,6 +31,13 @@ class QuantBacktest(unittest.TestCase):
         self.assertLess(costly.ending_equity, free.ending_equity)
         self.assertGreater(costly.fills[0].fee, 0)
 
+    def test_full_weight_buy_reserves_costs_without_borrowing(self):
+        result = run_backtest(self.bars, (1, 0, 0, 0), fee_bps=10, slippage_bps=20)
+        first = result.fills[0]
+        total_buy_cost = first.quantity * first.price + first.fee
+        self.assertLessEqual(total_buy_cost, 10_000.000001)
+        self.assertGreaterEqual(result.ending_equity, 0)
+
     def test_reproducible_data_hash_and_result(self):
         a = run_backtest(self.bars, (1, 0, 0, 0))
         b = run_backtest(self.bars, (1, 0, 0, 0))
