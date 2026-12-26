@@ -46,6 +46,7 @@ class AccessibleNames(PMCase):
             page.on("pageerror", lambda e: errs.append(str(e)))
             page.goto(f"http://127.0.0.1:{hud.port}/app")
             page.wait_for_selector("#jv-ask")
+            page.wait_for_function("() => (document.querySelector('#statusline') || {}).textContent", timeout=10000)
             cdp = ctx.new_cdp_session(page)
             tabs = page.eval_on_selector_all(".tab[data-tab]", "els => els.map(e => e.dataset.tab)")
             self.assertGreaterEqual(len(tabs), 15)
