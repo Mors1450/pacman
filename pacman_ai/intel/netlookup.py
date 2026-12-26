@@ -32,10 +32,16 @@ def _get_json(url: str, get=None) -> dict:
         body = get(url)
     else:
         from pacman_ai.computer.web import WebError, fetch
-        try:
-            _final, _status, _h, body = fetch(url, timeout=12)
-        except WebError as e:
-            msg = str(e)
+        body, msg = None, ""
+        for _attempt in range(2):                          # a read-only lookup: one retry after a timeout is safe
+            try:
+                _final, _status, _h, body = fetch(url, timeout=12)
+                break
+            except WebError as e:
+                msg = str(e)
+                if "timed out" not in msg.lower():
+                    break
+        if body is None:
             if "HTTP 404" in msg:
                 raise LookupError_("the registry has no record for that") from None
             if "HTTP 429" in msg:
