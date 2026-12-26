@@ -2273,6 +2273,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("browser.snap", "Screenshot the page in Pakman's browser (returns the file path)", {}, lambda: "saved " + _wb().screenshot(), 1)
     T("browser.close", "Close Pakman's browser window", {}, lambda: _wb().close(), 1)
     T("browser.tabs", "List the tabs open in Pakman's browser window", {}, lambda: _wb().tabs(), 1, untrusted=True)
+    from .winapp import browsertabs as _btabs
+    T("browser.my_tabs", "List the tabs open in your browser windows (Edge, Chrome, Brave, Firefox, Opera, Vivaldi), titles only, "
+      "read from each window's tab strip", {}, lambda: _btabs.describe(_btabs.listing()), 1, untrusted=True)
+    T("browser.switch_tab", "Switch to one of your open browser tabs by part of its title or its number from browser.my_tabs",
+      {"tab": "part of the tab title, or its number"}, lambda tab="", **kw: _btabs.switch(tab or kw.get("which", "")), 2, untrusted=True)
     T("browser.tab", "Switch Pakman's browser to another tab (number from browser.tabs, or words from its title/address)", {"which": "tab number or title words"},
       lambda which: _wb().switch_tab(which), 1, untrusted=True)
     T("browser.new_tab", "Open a website in a NEW tab of Pakman's browser", {"url": "address"}, lambda url: _wb().new_tab(str(url)), 1, untrusted=True)

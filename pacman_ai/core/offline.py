@@ -350,7 +350,7 @@ def _intent(text: str) -> dict | None:
     if re.match(r"^(?:pause|stop|resume|unpause) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$", low):
         mi = None                                            # a playback control, not "search YouTube for 'pause'" - the media-key rule below
     else:
-        mi = None if re.match(r"^(?:un)?block\s|^(?:close|switch to|go to|change to) (?:the )?tab ", low) else media_intent(t)   # "block youtube.com" / "close tab youtube" are not YouTube requests
+        mi = None if re.match(r"^(?:un)?block\s|^(?:close|switch to|go to|change to|jump to|go back to|switch back to) (?:the |my )?(?:tab |.{1,40} tab$)", low) else media_intent(t)   # "block youtube.com" / "close tab youtube" are not YouTube requests
     if mi is not None:
         return mi
     rules = [
@@ -816,8 +816,13 @@ def _intent(text: str) -> dict | None:
         (r"^(?:what does (?:this|that|the) (?:error|message|pop-?up|box|warning) (?:mean|say)|(?:explain|read) (?:this|that|the) (?:error|pop-?up|error message|warning)(?: on (?:my |the )?screen)?|what(?:'s| is) (?:this|that) (?:error|pop-?up|warning)|why (?:am i getting|did i get) (?:this|that) (?:error|message|pop-?up))\??$", lambda m: _tool("error.screen", {})),
         (r"^(?:get|pull|extract|copy|put) (?:the |all )?tables? (?:out )?(?:of|from) ([^,]{1,200}?\.(?:docx|html?))(?: (?:into|to|as) (?:a )?(?:csv|excel|spreadsheet)s?)?$", lambda m: _tool("doc.tables", {"path": m.group(1).strip(' "')})),
         (r"^(?:compare|diff|what(?:'s| is) (?:changed|different) between|what changed between) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv)) (?:and|with|to|vs\.?) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv))\??$", lambda m: _tool("doc.compare", {"old": m.group(1).strip(' "'), "new": m.group(2).strip(' "')})),
-        (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open )?tabs(?: in (?:pakman's|your|the pakman) browser)?|what tabs are open$", lambda m: _tool("browser.tabs", {})),
-        (r"^(?:switch|go|change) to (?:the )?tab (.{1,60})$", lambda m: _tool("browser.tab", {"which": m.group(1)})),
+        (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open )?tabs in (?:pakman's|your|the pakman) browser$", lambda m: _tool("browser.tabs", {})),
+        (r"^(?:switch|go|change) to (?:the )?tab (.{1,60}) in (?:pakman's|your|the pakman) browser$", lambda m: _tool("browser.tab", {"which": m.group(1)})),
+        # your own browser windows (winapp/browsertabs.py; Pakman's own Edge window is one of them)
+        (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open |browser )*tabs(?: (?:i have )?open)?$|^what (?:browser )?tabs (?:are|do i have) open\??$|"
+         r"^which tabs (?:are|do i have) open\??$", lambda m: _tool("browser.my_tabs", {})),
+        (r"^(?:switch|go|change|jump) (?:back )?to (?:the |my )?tab (.{1,60})$|^(?:switch|go|change|jump) (?:back )?to (?:the |my )?(.{1,60}?) tab$",
+         lambda m: _tool("browser.switch_tab", {"tab": (m.group(1) or m.group(2)).strip()})),
         (r"^close (?:the )?tab (.{1,60})$", lambda m: _tool("browser.close_tab", {"which": m.group(1)})),
         (r"^open ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+\S*) in a new tab$", lambda m: _tool("browser.new_tab", {"url": m.group(1)})),
         (r"^(?:why (?:is(?:n't| not)|does(?:n't| not)|won't) (?:my )?bluetooth(?: work(?:ing)?| connect(?:ing)?| turn(?:ing)? on)?|(?:my )?bluetooth (?:is(?:n't| not) working|not working|won't (?:connect|turn on|work)|is broken|stopped working)|(?:fix|troubleshoot|check) (?:my )?bluetooth(?: problems?)?|why won't my (?:headphones|earbuds|airpods|headset|speaker|controller|mouse|keyboard) connect)\??$", lambda m: _tool("bluetooth.diagnose", {})),
