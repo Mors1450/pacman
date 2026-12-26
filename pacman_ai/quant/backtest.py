@@ -94,7 +94,12 @@ def run_backtest(
         if abs(delta_value) > 1e-12:
             side = "buy" if delta_value > 0 else "sell"
             fill_price = bar.open * (1.0 + slip_rate if side == "buy" else 1.0 - slip_rate)
-            quantity = abs(delta_value) / bar.open
+            # Buys reserve fees and slippage up front so a 100% target cannot
+            # borrow cash. Sells are capped at the held share count (no shorts).
+            if side == "buy":
+                quantity = delta_value / (fill_price * (1.0 + fee_rate))
+            else:
+                quantity = min(shares, abs(delta_value) / bar.open)
             notional = quantity * fill_price
             fee = notional * fee_rate
             signed_quantity = quantity if side == "buy" else -quantity
