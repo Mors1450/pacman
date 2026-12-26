@@ -779,6 +779,7 @@ class GuiApi:
         except Exception:  # noqa: BLE001
             n = 0
         n += 1 if self.ctl.pending_approval() else 0
+        n += len(self._mission_approvals())
         mic_on = bool(v is not None and getattr(v, "_thread", None) and v._thread.is_alive())
         return {"estop": a.guardian.estopped, "listening": mic_on,
                 "hearing": bool(v is not None and getattr(v, "listening", False)), "speaking": speaking,
@@ -803,6 +804,7 @@ class GuiApi:
         gp = self.ctl.pending_approval()
         if gp:
             approvals.append({"id": "gui", "level": gp["level"], "summary": redact(gp["summary"])[:200]})
+        approvals += self._mission_approvals()
         with self.lock:
             tr = list(self.transcript[-80:])
         env = self._environment()
@@ -811,6 +813,20 @@ class GuiApi:
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": self._system_line(st["system"]), "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
+
+    def _mission_approvals(self) -> list[dict]:
+        """Mission steps parked for your decision join the same floating approvals box as tool approvals (blueprint 535),
+        so a background agent's question isn't hidden on the Agents page. Approve/Deny there is your own click."""
+        rt = getattr(self.app, "opmissions", None)
+        if rt is None:
+            return []
+        try:
+            rows = rt.awaiting(8)
+        except Exception:  # noqa: BLE001 - the inbox must never break the main poll
+            return []
+        return [{"id": f"mission:{r['mission']}:{r['step']}", "level": r["level"], "kind": "mission",
+                 "summary": f"mission #{r['mission']} ({r['objective']}) step {r['step']}: {r['label']}"
+                            + (f" - {r['why']}" if r["why"] else "")} for r in rows]
 
     def control_state(self) -> dict | None:
         """Is Pakman driving the desktop right now? From the screen agent's own session/step events (blueprint 121)."""
@@ -1597,6 +1613,14 @@ class GuiApi:
         if i == "gui":
             self.ctl.answer_approval(ok)
             return {"ok": True}
+        if i.startswith("mission:"):
+            parts = i.split(":")
+            if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
+                raise ValueError("bad mission approval id")
+            rt = self.app.opmissions
+            msg = (rt.approve(int(parts[1]), int(parts[2]), by="user (approvals box)") if ok
+                   else rt.reject(int(parts[1]), int(parts[2])))
+            return {"ok": msg.startswith(("Approved", "Rejected")), "message": msg}
         return {"ok": bool(self.app.broker.resolve(int(i), ok))}
 
     def resume(self, b: dict) -> dict:

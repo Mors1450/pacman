@@ -359,9 +359,10 @@ $('chatexport').onclick=()=>{ const t=S.transcript.map(m=>new Date(m.ts*1000).to
 function renderApprovals(){
   const box=$('approvals'); const sig=JSON.stringify(S.approvals.map(a=>a.id)); if(box.dataset.sig===sig) return; box.dataset.sig=sig; clear(box);
   for(const a of S.approvals){
-    const d=el('div','appr', 'Pakman wants to: '+a.summary+'  (risk level '+a.level+')');
+    const d=el('div','appr', (a.kind==='mission'?'An agent wants to, in ':'Pakman wants to: ')+a.summary+'  (risk level '+a.level+')');
     const r=el('div','row'); const y=el('button','primary','Approve'); const n=el('button','ghost','Deny');
-    y.onclick=async()=>{await post('/api/app/approve',{id:a.id,approve:true});poll()}; n.onclick=async()=>{await post('/api/app/approve',{id:a.id,approve:false});poll()};
+    const decide=async(yes)=>{ y.disabled=n.disabled=true; try{ const q=await post('/api/app/approve',{id:a.id,approve:yes}); if(q&&q.message) toast(q.message) }catch(e){ toast(e.message) } box.dataset.sig=''; poll() };
+    y.onclick=()=>decide(true); n.onclick=()=>decide(false);
     r.append(y,n); d.append(r); box.append(d);
   }
 }

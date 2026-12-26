@@ -472,8 +472,7 @@ class MissionRuntime:
                 return f"Mission #{mid} is no longer awaiting approval."
             if self.guardian.estopped:
                 return "Emergency stop is active - say 'resume' first."
-            rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and
-                    (step is None or s["idx"] == int(step) or s["id"] == int(step))]
+            rows = self._waiting_steps(mid, step)
             if not rows:
                 return f"Mission #{mid} has no step waiting for approval" + (f" at {step}." if step else ".")
             ttl = float(ttl if ttl is not None else self.cfg.get("missions.approval_ttl", 900))
@@ -497,11 +496,22 @@ class MissionRuntime:
         approved = len(rows)
         return f"Approved {approved} step(s) of mission #{mid} (valid {int(ttl // 60)} min, exact arguments only)."
 
+    def _waiting_steps(self, mid: int, step: int | None) -> list:
+        """Steps of this mission waiting for approval: all of them, or exactly ONE. 'step' is the step number shown to you;
+        a database step id is accepted only when no step has that number, so approving step 2 can never also approve
+        the step whose id happens to be 2."""
+        steps = self._steps(mid)
+        rows = [s for s in steps if s["status"] == SS.AWAITING_APPROVAL]
+        if step is None:
+            return rows
+        if any(s["idx"] == int(step) for s in steps):            # a real step number: that step or nothing
+            return [s for s in rows if s["idx"] == int(step)]
+        return [s for s in rows if s["id"] == int(step)][:1]
+
     def reject(self, mid: int, step: int | None = None) -> str:
         mid = int(mid)
         with self._lock:
-            rows = [s for s in self._steps(mid) if s["status"] == SS.AWAITING_APPROVAL and
-                    (step is None or s["idx"] == int(step) or s["id"] == int(step))]
+            rows = self._waiting_steps(mid, step)
             if not rows:
                 return f"Mission #{mid} has no step waiting for approval."
             rejected = 0
@@ -1646,6 +1656,30 @@ class MissionRuntime:
                 "note": m["note"], "actions_used": m["actions_used"], "secs_used": round(float(m["secs_used"] or 0), 1), "budget": b,
                 "model_used": self.model_used(m["id"]),
                 "created": m["created"], "updated": m["updated"], "steps": steps}
+
+    def awaiting(self, limit: int = 10) -> list[dict]:
+        """Every mission step waiting for your decision, newest mission first, for the one approvals inbox that floats over
+        every page (blueprint 535). Labels are redacted; risk and reason come from the step's own awaiting_approval entry."""
+        done = sorted(MS.TERMINAL)
+        rows = self.db.query("SELECT s.id, s.mission_id, s.idx, s.spec, m.objective FROM op_steps s JOIN op_missions m "
+                             "ON m.id = s.mission_id WHERE s.status = ? AND m.status NOT IN (" + ",".join("?" * len(done)) + ") "
+                             "ORDER BY s.mission_id DESC, s.idx LIMIT ?", (SS.AWAITING_APPROVAL, *done, int(limit)))
+        out = []
+        for r in rows:
+            try:
+                spec = ActionSpec.from_dict(json.loads(r["spec"]))
+            except (ValueError, TypeError, KeyError):
+                continue
+            j = self.db.one("SELECT data FROM op_journal WHERE mission_id=? AND step_id=? AND event='awaiting_approval' "
+                            "ORDER BY id DESC LIMIT 1", (r["mission_id"], r["id"]))
+            try:
+                d = json.loads(j["data"]) if j else {}
+            except ValueError:
+                d = {}
+            out.append({"mission": r["mission_id"], "step": r["idx"], "tool": spec.tool or "", "level": int(d.get("level") or 3),
+                        "label": short(redact(spec.label()), 160), "why": short(redact(str(d.get("why") or "")), 160),
+                        "objective": short(redact(r["objective"] or ""), 100)})
+        return out
 
     def list(self, limit: int = 20) -> list[dict]:
         return [self.get(r["id"]) for r in self.db.query("SELECT id FROM op_missions ORDER BY id DESC LIMIT ?", (int(limit),))]
