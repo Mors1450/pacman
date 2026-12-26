@@ -1,0 +1,23 @@
+{
+  "name": "focus-setup",
+  "version": "1.0.0",
+  "description": "Get ready to focus: turn on Do Not Disturb and set the volume to a chosen level.",
+  "kind": "workflow",
+  "author": "Pakman sample",
+  "license": "MIT",
+  "triggers": ["focus setup", "focus mode setup"],
+  "examples": ["get me ready to focus", "set up for deep work", "silence notifications and turn the volume down"],
+  "permissions": ["system.dnd", "system.volume"],
+  "params": {
+    "level": {"type": "integer", "description": "volume level 0-100", "default": 20, "minimum": 0, "maximum": 100}
+  },
+  "steps": [
+    {"tool": "system.dnd", "args": {"on": "true"}, "note": "silence Windows pop-up notifications"},
+    {"tool": "system.volume", "args": {"action": "set", "level": "{{level}}"}, "note": "set the volume"}
+  ],
+  "tests": [
+    {"name": "plans both steps with the default level", "params": {}, "expect_tools": ["system.dnd", "system.volume"],
+     "expect_contains": ["\"level\": 20"]},
+    {"name": "custom level", "params": {"level": "35"}, "expect_contains": ["\"level\": 35"]}
+  ]
+}

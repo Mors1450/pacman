@@ -21,7 +21,7 @@ class Proactive:
         if s.get("mem_pct", 0) > 92:
             out.append(("mem", f"Memory is at {s['mem_pct']:.0f}%. Say 'what's running' and I'll find the hog."))
         b = s.get("battery")
-        if b and b["percent"] < 15 and "dis" in str(b.get("status", "")).lower():
+        if b and b["percent"] < int(app.cfg.get("events.battery_low", 15) or 15) and sysinfo.on_battery(b):
             out.append(("battery", f"Battery is at {b['percent']}% and not charging."))
         if s.get("uptime", 0) > 14 * 86400:
             out.append(("uptime", f"This machine has been up {sysinfo.fmt_uptime(s['uptime'])}. A reboot would apply pending updates."))
@@ -43,6 +43,13 @@ class Proactive:
             n = len(app.security.alerts(True, 50))
             if n >= 3:
                 out.append(("alerts", f"{n} security alerts are waiting for your review."))
+        except Exception:
+            pass
+        try:                                       # subscriptions about to renew (from your own imported/added transactions)
+            from ..intel.money import money as _fmt
+            for r in app.money.renewals_soon(int(app.cfg.get("money.renewal_warn_days", 3))):
+                out.append((f"renewal:{r['name']}", f"{r['name'].title()} ({_fmt(r['amount'])}, {r['period']}) should renew around "
+                                                    f"{r['next'].strftime('%b %d')}. Cancel before then if you don't use it."))
         except Exception:
             pass
         try:

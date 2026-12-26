@@ -1,7 +1,7 @@
 """Read web pages with YOUR logged-in session (school portals, dashboards...) without Pakman ever seeing your password.
 
 `pacman-ai login school https://your.school.site` opens a real browser window with a private Pakman profile; you sign in
-yourself and press Enter. The cookies stay in ~/.pacman/profiles/<name> (private to your user). Afterwards Pakman can read
+yourself and press Enter. The cookies stay in %APPDATA%\\PacMan\\profiles\\<name> (private to your Windows account). Afterwards Pakman can read
 pages from that profile in the background. Needs:  pip install --user playwright && playwright install chromium
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ def _playwright():
         from playwright.sync_api import sync_playwright
         return sync_playwright
     except ImportError:
-        raise RuntimeError("playwright isn't installed: pip install --user --break-system-packages playwright && playwright install chromium")
+        raise RuntimeError("the optional Playwright browser component isn't in this Pakman build (Pakman's own Edge window still works)")
 
 
 def has_profile(name: str) -> bool:

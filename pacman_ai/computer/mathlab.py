@@ -62,8 +62,23 @@ def _perm(n, k):
     return math.perm(int(n), int(k))
 
 
+_SPOKEN = ((r"\bsquare root of\s+(\d+(?:\.\d+)?)", r"sqrt(\1)"), (r"\bcube root of\s+(\d+(?:\.\d+)?)", r"(\1)**(1/3)"),
+           (r"\b(?:to the power of|raised to(?: the power of)?)\b", "**"), (r"\bsquared\b", "**2"), (r"\bcubed\b", "**3"),
+           (r"\b(?:times|multiplied by)\b", "*"), (r"\bdivided by\b", "/"), (r"\bplus\b", "+"), (r"\bminus\b", "-"),
+           (r"\s*\b(?:as a decimal|in decimal|as decimal)\b", ""))
+
+
+def spoken(expr: str) -> str:
+    """'12 times 7' -> '12 * 7', 'square root of 144' -> 'sqrt(144)', '3/4 as a decimal' -> '3/4'. Words only - the safe
+    evaluator below still decides what is allowed. Pure."""
+    s = str(expr)
+    for pat, rep in _SPOKEN:
+        s = re.sub(pat, rep, s, flags=re.I)
+    return s.strip()
+
+
 def _prep(expr: str) -> str:
-    s = expr.strip().replace("×", "*").replace("÷", "/").replace("−", "-").replace("√", "sqrt").replace("π", "pi").replace("^", "**")
+    s = spoken(expr).replace("×", "*").replace("÷", "/").replace("−", "-").replace("√", "sqrt").replace("π", "pi").replace("^", "**")
     s = re.sub(r"(\d+(?:\.\d+)?)\s*percent\b", r"\1%", s, flags=re.I)
     s = re.sub(r"(\d+(?:\.\d+)?)\s*%\s*of\s*", r"(\1/100)*", s, flags=re.I)         # "20% of 50"
     s = re.sub(r"(?<![\w.])(\d+(?:\.\d+)?)\s*%", r"(\1/100)", s)
@@ -410,6 +425,34 @@ def solve_system(equations: str) -> str:
 
 
 # ------------------------------------------------------------------ calculus
+def _poly_derivative(expr: str, var: str = "x") -> str | None:
+    """Exact derivative of a polynomial like 3x^3 + 2x - 5 (no sympy needed); None if it isn't one. Pure."""
+    s = str(expr).replace(" ", "").replace("**", "^").lower()
+    if not s or not re.fullmatch(rf"[+-]?[0-9.{var}^*+-]+", s):
+        return None
+    out: dict[int, float] = {}
+    for tok in re.findall(r"[+-]?[^+-]+", s):
+        m = re.fullmatch(rf"([+-]?)(\d+(?:\.\d+)?)?\*?({var}(?:\^(\d+))?)?", tok)
+        if not m or not (m.group(2) or m.group(3)):
+            return None
+        c = float(m.group(2) or 1) * (-1 if m.group(1) == "-" else 1)
+        n = (int(m.group(4) or 1)) if m.group(3) else 0
+        if n:
+            out[n - 1] = out.get(n - 1, 0.0) + c * n
+    parts = []
+    for p in sorted(out, reverse=True):
+        c = out[p]
+        if c == 0:
+            continue
+        mag = fmt(abs(c))
+        body = (mag if p == 0 else ("" if mag == "1" else mag) + var + (f"^{p}" if p > 1 else ""))
+        parts.append(("-" if c < 0 else "+") + body)
+    if not parts:
+        return "0"
+    first = parts[0]
+    return (first[1:] if first[0] == "+" else first) + "".join(f" {q[0]} {q[1:]}" for q in parts[1:])
+
+
 def derive(expr: str, at: str = "", var: str = "x") -> str:
     try:
         import sympy
@@ -421,8 +464,12 @@ def derive(expr: str, at: str = "", var: str = "x") -> str:
         return out
     except ImportError:
         pass
+    poly = _poly_derivative(expr, var)
+    if poly is not None and at == "":
+        return f"d/d{var} [{expr}] = {poly}"
     if at == "":
-        return "For a symbolic derivative install sympy (pip install --user --break-system-packages sympy). Or give a point: derive expr at=2 for a numeric answer."
+        return (f"I can work out exact derivatives of polynomials (like 3x^3 + 2x - 5). For '{expr}', give me a point "
+                f"(e.g. 'the derivative of {expr} at x=2') and I'll calculate it numerically.")
     x0 = float(evaluate(at))
     h = 1e-5 * max(1.0, abs(x0))
     f = lambda t: float(evaluate(expr, {var: t}))  # noqa: E731

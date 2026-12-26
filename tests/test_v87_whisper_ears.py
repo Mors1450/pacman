@@ -53,6 +53,27 @@ class Ears(PMCase):
         self.assertEqual(e.hear(SPEECH), "")
 
 
+
+    def test_low_confidence_or_no_speech_segments_fall_back_instead_of_becoming_commands(self):
+        app = self.make_app()
+        for segment in (
+            types.SimpleNamespace(text=" open chrome", no_speech_prob=0.92, avg_logprob=-0.2),
+            types.SimpleNamespace(text=" open chrome", no_speech_prob=0.05, avg_logprob=-1.8),
+        ):
+            model = FakeModel("open chrome")
+            model.transcribe = lambda audio, **kw: (iter([segment]), None)
+            ears = WhisperEars(app.cfg, factory=lambda: model)
+            self.assertEqual(ears.hear(SPEECH), "")
+
+    def test_good_segment_metadata_is_accepted(self):
+        app = self.make_app()
+        model = FakeModel("open spotify")
+        model.transcribe = lambda audio, **kw: (iter([types.SimpleNamespace(
+            text=" open spotify", no_speech_prob=0.02, avg_logprob=-0.25
+        )]), None)
+        ears = WhisperEars(app.cfg, factory=lambda: model)
+        self.assertEqual(ears.hear(SPEECH), "open spotify")
+
 class LoopUsesWhisper(PMCase):
     def test_pakman_acts_on_what_whisper_heard(self):
         sys.modules["vosk"] = fake_vosk({14: json.dumps({"text": "an air drops"})})          # a 0.7 s request

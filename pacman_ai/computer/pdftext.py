@@ -1,4 +1,4 @@
-"""PDF -> text without needing poppler: uses `pdftotext` when it is there (Linux), otherwise the pure-Python `pypdf` (bundled with the Windows app)."""
+"""PDF -> text without needing poppler: uses `pdftotext` when it is installed, otherwise the pure-Python `pypdf` (bundled with the Windows app)."""
 from __future__ import annotations
 
 import shutil

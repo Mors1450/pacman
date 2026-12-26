@@ -6,7 +6,7 @@ Steps (any failure before the swap leaves the running copy untouched; any failur
   3. unpack to a staging folder, byte-compile every file, and smoke-test it in a throw-away home
   4. swap the folders, smoke-test again from the real location
   5. record the update; keep the last few rollback points
-Your data (~/.pacman) is never touched by an update."""
+Your data (%APPDATA%\\PacMan) is never touched by an update."""
 from __future__ import annotations
 
 import json
@@ -249,7 +249,7 @@ class Updater:
                 self.on_done()
             except Exception:  # noqa: BLE001
                 pass
-        say(f"done. Now on v{info['version']}. Restart Pakman (and `systemctl --user restart pacman-daemon` if you use the service). "
+        say(f"done. Now on v{info['version']}. Restart Pakman (quit it from the tray icon and open it again). "
             f"Undo with: pacman-ai update --rollback")
         return {"from": info["current"], "to": info["version"], "rollback_point": point.name}
 

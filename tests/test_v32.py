@@ -50,6 +50,21 @@ class Download(PMCase):
 
     def u(self, p): return f"http://127.0.0.1:{self.port}{p}"
 
+    # Pakman's own downloads carry the Windows Mark of the Web (Zone.Identifier, ZoneId 3), as a browser's do: a real NTFS stream
+    # on Windows; elsewhere the function reports that it did nothing.
+    def test_download_is_tagged_from_the_internet_without_the_query(self):
+        if os.name != "nt":
+            self.assertFalse(web.mark_of_the_web(os.path.join(self.home, "x"), "https://example.com/a"))
+            self.skipTest("the Zone.Identifier stream exists only on Windows NTFS")
+        from pacman_ai.winapp import filecheck
+        a = web.download(self.u("/hello.txt?token=secret#frag"), os.path.join(self.home, "motw"), allow_private=True)
+        with open(a["path"] + ":Zone.Identifier", encoding="utf-8") as f:
+            raw = f.read()
+        self.assertIn("ZoneId=3", raw)
+        self.assertNotIn("secret", raw)
+        self.assertEqual(filecheck.read_zone(a["path"])["zone"], 3)
+        self.assertEqual(filecheck.read_zone(a["path"])["host"], "127.0.0.1")
+
     def test_download_basic_hash_noexec_and_no_overwrite(self):
         d = os.path.join(self.home, "dl")
         a = web.download(self.u("/hello.txt"), d, allow_private=True)
@@ -143,3 +158,4 @@ class Tools(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+

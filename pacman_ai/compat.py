@@ -1,7 +1,8 @@
-"""Platform differences in one place, so the rest of Pakman doesn't sprinkle `if windows` everywhere.
+"""Windows process/system helpers in one place: child process flags, killing process trees, PID checks, elevation, file locks,
+memory/CPU/uptime numbers, and hiding console windows for child processes. Pakman runs on Windows 10/11 only.
 
-On Windows: no /proc, no process groups/sessions, no POSIX signals, no fcntl/pwd, no Unix sockets, and a GUI app must never flash a
-console window for every child process. Everything here degrades to a safe no-op/empty answer instead of crashing."""
+(The unit tests also run in a developer container; tests/posix_harness.py swaps these functions for stand-ins there. That harness is
+test support, not a supported platform.)"""
 from __future__ import annotations
 
 import ctypes
@@ -18,98 +19,65 @@ CREATE_NEW_PROCESS_GROUP = 0x00000200
 
 def child_flags() -> dict:
     """Popen keyword arguments that run a child in its own group/session so the emergency stop can kill the whole tree."""
-    if IS_WIN:
-        return {"creationflags": CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP}
-    return {"start_new_session": True}
+    return {"creationflags": CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP}
 
 
 def kill_tree(proc: subprocess.Popen) -> None:
     """Kill a process and everything it started."""
     if proc.poll() is not None:
         return
-    if IS_WIN:
-        try:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
-        except (OSError, subprocess.SubprocessError):
-            pass
-        try:
-            proc.kill()
-        except OSError:
-            pass
-        return
-    import signal
     try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-    except (ProcessLookupError, PermissionError, OSError):
-        try:
-            proc.kill()
-        except OSError:
-            pass
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
 
 
 def kill_pid(pid: int) -> None:
-    if IS_WIN:
-        try:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(int(pid))], capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
-        except (OSError, subprocess.SubprocessError):
-            pass
-        return
-    import signal
     try:
-        os.kill(int(pid), signal.SIGKILL)
-    except OSError:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(int(pid))], capture_output=True, timeout=10, creationflags=CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
         pass
 
 
 def pid_alive(pid: int) -> bool:
     if not pid:
         return False
-    if IS_WIN:
-        try:
-            k = ctypes.windll.kernel32
-            h = k.OpenProcess(0x1000, False, int(pid))            # PROCESS_QUERY_LIMITED_INFORMATION
-            if not h:
-                return False
-            code = ctypes.c_ulong()
-            ok = k.GetExitCodeProcess(h, ctypes.byref(code))
-            k.CloseHandle(h)
-            return bool(ok) and code.value == 259                    # STILL_ACTIVE
-        except Exception:  # noqa: BLE001
-            return False
     try:
-        os.kill(int(pid), 0)
-        return True
-    except OSError:
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, int(pid))                # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259                        # STILL_ACTIVE
+    except Exception:  # noqa: BLE001
         return False
 
 
 def is_admin() -> bool:
-    """root on Linux, an elevated (Administrator) process on Windows."""
-    if IS_WIN:
-        try:
-            return bool(ctypes.windll.shell32.IsUserAnAdmin())
-        except Exception:  # noqa: BLE001
-            return False
-    return os.geteuid() == 0
+    """True when this process is elevated (Run as administrator). Pakman normally runs unelevated."""
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def temp_roots() -> list[str]:
-    if IS_WIN:
-        return [tempfile.gettempdir()]
-    return ["/tmp", "/var/tmp", "/dev/shm"]
+    return [tempfile.gettempdir()]
 
 
 def try_lock_file(path):
     """Non-blocking exclusive lock on a file. Returns the open file (keep a reference) or None if somebody else holds it."""
     f = open(path, "a+", encoding="utf-8")
     try:
-        if IS_WIN:
-            import msvcrt
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
         return f
     except OSError:
         f.close()
@@ -117,9 +85,7 @@ def try_lock_file(path):
 
 
 def python_cmd() -> str:
-    """The command that starts Python: 'python3' on Linux/macOS; on Windows whichever of python / py is installed (there is no 'python3')."""
-    if not IS_WIN:
-        return "python3"
+    """The command that starts Python on Windows: whichever of python / py is installed (there is no 'python3')."""
     # WindowsApps' python.exe is an App Execution Alias, not the interpreter.
     # It can open interactively but often fails when a sandboxed child process
     # tries to launch it. Prefer the real interpreter running Pakman when the
@@ -141,16 +107,7 @@ def which_any(*names: str) -> str | None:
 
 
 def total_ram_bytes() -> int:
-    if IS_WIN:
-        return win_memory().get("MemTotal", 0)
-    try:
-        with open("/proc/meminfo", encoding="utf-8") as f:
-            for line in f:
-                if line.startswith("MemTotal:"):
-                    return int(line.split()[1]) * 1024
-    except OSError:
-        pass
-    return 0
+    return win_memory().get("MemTotal", 0)
 
 
 def win_memory() -> dict:

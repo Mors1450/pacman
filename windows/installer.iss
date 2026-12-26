@@ -30,7 +30,7 @@ UsePreviousAppDir=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
-Name: "startupicon"; Description: "Start Pakman when I sign in to Windows (always-on listening)"; GroupDescription: "Startup:"; Flags: unchecked
+Name: "startupicon"; Description: "Start Pakman when I sign in to Windows (runs in the background: tray, hotkey, status orb)"; GroupDescription: "Startup:"
 
 [Files]
 Source: "..\dist\Pakman\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion

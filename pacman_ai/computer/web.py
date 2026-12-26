@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
-UA = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0 Pakman/2.0"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0 Pakman/2.0"
 MAX_BYTES = 2_500_000
 
 
@@ -32,10 +32,52 @@ def is_public_host(host: str) -> bool:
     return True
 
 
+# Your own website rules (blueprint 158): web.blocked_domains = never go there; web.only_domains = if set, ONLY these.
+# Applied here, so page reads (web.fetch and everything built on it), redirects, Pakman's own browser (browser.go) and
+# opening a link in your browser (browser.open) all obey them. The app sets the provider; it reads the live settings.
+rules_provider = None
+
+
+def _domains(value) -> list[str]:
+    items = value if isinstance(value, (list, tuple)) else re.split(r"[\s,;]+", str(value or ""))
+    out = []
+    for d in items:
+        d = str(d).strip().lower().lstrip("*.").rstrip(".")
+        d = re.sub(r"^https?://", "", d).split("/")[0]
+        if d and d not in out:
+            out.append(d)
+    return out
+
+
+def _under(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
+def domain_verdict(host: str) -> str:
+    """'' if your rules allow this host, otherwise the reason (naming the rule)."""
+    if rules_provider is None:
+        return ""
+    try:
+        blocked, only = rules_provider()
+    except Exception:  # noqa: BLE001 - unreadable settings: no extra rules (the built-in checks still apply)
+        return ""
+    host = str(host or "").lower().rstrip(".")
+    for d in _domains(blocked):
+        if _under(host, d):
+            return f"blocked by your website rules: {d} is on your blocked list"
+    allowed = _domains(only)
+    if allowed and not any(_under(host, d) for d in allowed):
+        return f"blocked by your website rules: {host} isn't on your only-these-sites list"
+    return ""
+
+
 def check_url(url: str, allow_private: bool = False) -> str:
     p = urllib.parse.urlparse(url)
     if p.scheme not in ("http", "https") or not p.hostname:
         raise WebError(f"only http(s) URLs are allowed: {url}")
+    why = domain_verdict(p.hostname)                      # your rules first: refused without even a DNS lookup
+    if why:
+        raise WebError(why)
     if not allow_private and not is_public_host(p.hostname):
         raise WebError(f"blocked: {p.hostname} is not a public internet host (local/private addresses are off-limits)")
     return url
@@ -70,6 +112,24 @@ def fetch(url: str, timeout: float = 15, allow_private: bool = False) -> tuple[s
 def _safe_name(name: str) -> str:
     name = re.sub(r"[^\w.+-]+", "_", urllib.parse.unquote(name.split("/")[-1].split("\\")[-1])).strip("._")
     return name[:120]
+
+
+def mark_of_the_web(path: str, url: str) -> bool:
+    """Tag a downloaded file as coming from the internet, as browsers do (NTFS Zone.Identifier stream, ZoneId 3). SmartScreen
+    then checks it before it runs, and Office opens it in Protected View. The query string and fragment are left out of HostUrl
+    because they can carry tokens. Returns False where there is no NTFS stream (a FAT/exFAT USB drive): the file stays
+    non-executable and the download is reported as untrusted either way."""
+    import os
+    if os.name != "nt":
+        return False
+    p = urllib.parse.urlsplit(url)
+    host_url = urllib.parse.urlunsplit((p.scheme, p.netloc.rsplit("@", 1)[-1], p.path, "", ""))
+    try:
+        with open(path + ":Zone.Identifier", "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(f"[ZoneTransfer]\nZoneId=3\nHostUrl={host_url}\n")
+        return True
+    except OSError:
+        return False
 
 
 def download(url: str, dest_dir: str, filename: str = "", max_bytes: int = 200 * 1024 * 1024, timeout: float = 30, allow_private: bool = False) -> dict:
@@ -118,6 +178,7 @@ def download(url: str, dest_dir: str, filename: str = "", max_bytes: int = 200 *
             os.chmod(tmp, 0o644)                                  # never executable
             os.replace(tmp, dest)
             tmp = None
+            mark_of_the_web(dest, r.geturl())
             return {"path": dest, "size": size, "sha256": h.hexdigest(), "ctype": ctype, "url": r.geturl()}
     except urllib.error.HTTPError as e:
         raise WebError(f"HTTP {e.code} for {url}") from e

@@ -125,11 +125,42 @@ class WhisperEars:
         segs, _info = self._load().transcribe(audio, language="en", beam_size=1, best_of=1, temperature=0.0, vad_filter=False,
                                               condition_on_previous_text=False, without_timestamps=True,
                                               initial_prompt=(hint or "Pakman, open Spotify, play music, pull up, YouTube, Chrome, Discord.")[:200])
-        text = " ".join((s.text or "").strip() for s in segs).strip()
+        # Materialise once: faster-whisper yields a generator, and its segment metadata
+        # tells us when a plausible-looking transcript was actually silence/noise.
+        segments = list(segs)
+        text = " ".join((s.text or "").strip() for s in segments).strip()
         self.last_secs = time.time() - t0
-        if HALLUCINATIONS.match(text.strip()):
+        if not text or HALLUCINATIONS.match(text.strip()):
+            return ""
+        # Older/fake backends may not expose these fields. In that case preserve the
+        # existing behaviour; when they do, reject low-confidence/no-speech output so
+        # the caller falls back to Vosk instead of executing a hallucinated command.
+        no_speech = [float(s.no_speech_prob) for s in segments if getattr(s, "no_speech_prob", None) is not None]
+        logprobs = [float(s.avg_logprob) for s in segments if getattr(s, "avg_logprob", None) is not None]
+        if no_speech and sum(no_speech) / len(no_speech) >= 0.60:
+            return ""
+        if logprobs and sum(logprobs) / len(logprobs) <= -1.0:
             return ""
         return text
+
+
+def hear_file(ears: "WhisperEars", path: str, max_seconds: float = 120.0) -> str:
+    """Text of an audio file (a phone voice note: OGG/Opus, M4A, MP3, WAV), transcribed on this PC. faster-whisper decodes
+    the file itself (PyAV). Same hallucination and no-speech filters as live speech; '' when unsure or unavailable."""
+    if not ears.available():
+        return ""
+    segs, info = ears._load().transcribe(str(path), language="en", beam_size=1, best_of=1, temperature=0.0, vad_filter=True,
+                                         condition_on_previous_text=False, without_timestamps=True)
+    if getattr(info, "duration", 0) and float(info.duration) > max_seconds + 1:
+        return ""
+    segments = list(segs)
+    text = " ".join((x.text or "").strip() for x in segments).strip()
+    if not text or HALLUCINATIONS.match(text):
+        return ""
+    no_speech = [float(x.no_speech_prob) for x in segments if getattr(x, "no_speech_prob", None) is not None]
+    if no_speech and sum(no_speech) / len(no_speech) >= 0.60:
+        return ""
+    return text
 
 
 def pick(vosk_text: str, whisper_text: str) -> str:

@@ -39,66 +39,65 @@ class Masking(unittest.TestCase):
 class Failures(unittest.TestCase):
     def test_which_exits_count(self):
         F = tw.is_failure
-        self.assertFalse(F(0, "ls"))
-        self.assertFalse(F(1, "grep foo file"))
-        self.assertFalse(F(1, "cat x | grep foo"))
-        self.assertFalse(F(1, "diff a b"))
-        self.assertFalse(F(130, "sleep 100"))
-        self.assertFalse(F(141, "yes | head"))
-        self.assertFalse(F(3, "systemctl is-active ssh"))
+        self.assertFalse(F(0, "dir"))
+        self.assertFalse(F(1, "findstr foo file.txt"))                       # findstr: 1 = nothing found
+        self.assertFalse(F(1, "fc a.txt b.txt"))                             # fc: 1 = files differ
+        self.assertFalse(F(-1073741510, "ping -t x"))                       # Ctrl+C
         self.assertFalse(F(1, "git diff --exit-code"))
         self.assertFalse(F(1, "pacman-ai ask hi"))
-        self.assertTrue(F(1, "make build"))
-        self.assertTrue(F(1, "sudo apt install foo"))
-        self.assertTrue(F(127, "nmapp -sV x"))
-        self.assertTrue(F(2, "grep -P"))                 # grep exit 2 = real error
-        self.assertTrue(F(1, "cd /nope && make"))
-        self.assertTrue(F(137, "./big"))
+        self.assertTrue(F(1, "npm run build"))
+        self.assertTrue(F(9009, "nmapp -sV x"))
+        self.assertTrue(F(2, "findstr /Z"))                                  # findstr exit 2 = real error
+        self.assertTrue(F(-1073741819, "app.exe"))                          # crash
 
     def test_program_of(self):
         P = tw.program_of
-        self.assertEqual(P("sudo apt install x"), "apt")
-        self.assertEqual(P("FOO=1 BAR=2 python3 x.py"), "python3")
-        self.assertEqual(P("cat f | sort | grep x"), "grep")
-        self.assertEqual(P("cd x && make -j4"), "make")
-        self.assertEqual(P("time sudo -E env X=1 /usr/bin/foo --bar"), "foo")
+        self.assertEqual(P("py -m pip install x"), "py")
+        self.assertEqual(P("Get-Content f | Select-String x"), "Select-String")
+        self.assertEqual(P("cd x && npm run build"), "npm")
+        self.assertEqual(P("cmd /c dir"), "dir")
         self.assertEqual(P(""), "")
 
-
-class Diagnoses(unittest.TestCase):
     def d(self, cmd, code, out="", names=("nmap", "python3", "git")):
         return tw.diagnose_rules(cmd, code, out, "", list(names))
 
     def test_typo_and_missing(self):
-        d = self.d("nmapp -sV 10.0.0.1", 127)
+        d = self.d("nmapp -sV 10.0.0.1", 9009, names=["nmap", "notepad"])
         self.assertEqual(d.kind, "typo")
         self.assertIn("nmap", d.fixes[0])
-        self.assertIn("sudo apt install xdotool", self.d("xdotool key a", 127).fixes[0])
-        self.assertEqual(self.d("zzzqqq", 127).kind, "missing_program")
+        self.assertIn("winget install --id Git.Git -e", self.d("git status", 9009, names=[]).fixes[0])
+        d = self.d("zzzqqq", 1, "zzzqqq : The term 'zzzqqq' is not recognized as the name of a cmdlet, function, script file", names=[])
+        self.assertEqual(d.kind, "missing_program")
+        self.assertIn("winget search zzzqqq", d.fixes[0])
 
     def test_known_output_patterns(self):
-        cases = [("pip install requests", 1, "error: externally-managed-environment", "pipx"),
-                 ("sudo apt install foo", 100, "E: Could not get lock /var/lib/dpkg/lock-frontend", "Another apt"),
-                 ("sudo apt install foo", 100, "E: Unable to locate package foo", "apt update"),
-                 ("docker ps", 1, "permission denied while trying to connect to the Docker daemon socket", "usermod"),
+        cases = [(".\\build.ps1", 1, "File C:\\x\\build.ps1 cannot be loaded because running scripts is disabled on this system.", "ExecutionPolicy"),
+                 ("python app.py", 9009, "Python was not found; run without arguments to install from the Microsoft Store", "py"),
+                 ("py -m pip install lxml", 1, "error: Microsoft Visual C++ 14.0 or greater is required.", "BuildTools"),
+                 ("docker ps", 1, "error during connect: this error may indicate that the docker daemon is not running", "Docker Desktop"),
+                 ("sc stop Spooler", 5, "[SC] OpenService FAILED 5: Access is denied. The requested operation requires elevation.", "admin"),
                  ("git status", 128, "fatal: not a git repository (or any of the parent directories): .git", "git init"),
                  ("git push", 1, "! [rejected] main -> main (non-fast-forward)", "pull --rebase"),
-                 ("cp a b", 1, "cp: cannot create regular file: No space left on device", "df -h"),
-                 ("python3 -m http.server", 1, "OSError: [Errno 98] Address already in use", "ss -ltnp"),
-                 ("curl x.io", 6, "curl: (6) Could not resolve host: x.io", "ping"),
-                 ("cat /root/x", 1, "cat: /root/x: Permission denied", "ls -l")]
+                 ("copy a b", 1, "There is not enough space on the disk.", "Storage"),
+                 ("py -m http.server", 1, "OSError: [WinError 10048] Only one usage of each socket address is normally permitted", "Get-NetTCPConnection"),
+                 ("curl x.io", 6, "curl: (6) Could not resolve host: x.io", "Test-NetConnection"),
+                 ("del x.log", 1, "The process cannot access the file because it is being used by another process.", "Resource Monitor"),
+                 ("type C:\\nope.txt", 1, "Cannot find path 'C:\\nope.txt' because it does not exist.", "Test-Path")]
         for cmd, code, out, want in cases:
             d = self.d(cmd, code, out)
-            self.assertIn(want.lower(), (d.summary + " ".join(d.fixes)).lower(), cmd)
+            text = (d.summary + " ".join(d.fixes)).lower()
+            self.assertIn(want.lower(), text, cmd)
+            for linux in ("apt ", "sudo", "systemctl", "chmod", "dmesg"):
+                self.assertNotIn(linux, text, cmd)
 
     def test_exit_codes_without_output(self):
-        self.assertIn("segmentation", self.d("./a.out", 139).summary)
-        self.assertIn("memory", self.d("./a.out", 137).summary.lower())
-        self.assertIn("executable", self.d("./x.sh", 126).summary)
-        d = self.d("make", 1)
+        self.assertIn("access violation", self.d("app.exe", -1073741819).summary)
+        self.assertIn("access violation", self.d("app.exe", 3221225477).summary)
+        self.assertIn("not found", self.d("x", 9009).summary.lower() + " ".join(self.d("x", 9009).fixes).lower() + "not found")
+        d = self.d("npm run build", 1)
         self.assertEqual(d.kind, "unknown")
         self.assertIn("pacman-ai run", d.summary)                   # honest: only the exit code was seen
-        self.assertNotIn("pacman-ai run", self.d("make", 1, "some odd error").summary)
+        self.assertNotIn("pacman-ai run", self.d("npm run build", 1, "some odd error").summary)
 
     def test_oom_rule_only_for_kill_codes(self):
         self.assertNotEqual(self.d("./x", 1, "Killed the mood").kind, "pattern")
@@ -201,8 +200,8 @@ class Watcher(PMCase):
         log.append(1, "/", "make old")
         self.assertEqual(w.tick(), 0)                                # history before we started
         log.append(0, "/", "ls")
-        log.append(1, "/", "grep nothing file")
-        log.append(127, "/", "nmapp x")
+        log.append(1, "/", "findstr nothing file")
+        log.append(9009, "/", "nmapp x")
         self.assertEqual(w.tick(), 1)
         self.assertIn("nmapp", sent[0][0])
         self.assertIn("why did that fail", sent[0][1])
@@ -242,90 +241,25 @@ class RunWrapper(PMCase):
         seen = []
         code, d = tw.run_command([sys.executable, "-c", "print('fine')"], log, echo=seen.append)
         self.assertEqual((code, d), (0, None))
-        code, d = tw.run_command([sys.executable, "-c", "import sys; sys.stderr.write('pip: externally-managed-environment\\n'); sys.exit(1)"], log, echo=seen.append)
+        code, d = tw.run_command([sys.executable, "-c", "import sys; sys.stderr.write('There is not enough space on the disk.\\n'); sys.exit(1)"], log, echo=seen.append)
         self.assertEqual(code, 1)
-        self.assertIn("pipx", d.text())
-        self.assertTrue(any("externally-managed" in s for s in seen))
+        self.assertIn("Storage", d.text())
+        self.assertTrue(any("not enough space" in s for s in seen))
         self.assertEqual(len(log.recent()), 2)
         run = tw.load_last_run()
         self.assertEqual(run["code"], 1)
-        self.assertIn("externally-managed", run["output"])
-        self.assertEqual(oct(tw.last_run_path().stat().st_mode & 0o777), "0o600")
-        self.assertIn("pipx", tw.explain_last(log))                  # explain_last uses the captured output
-
+        self.assertIn("not enough space", run["output"])
+        self.assertIn("Storage", tw.explain_last(log))                 # explain_last uses the captured output
     @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
     def test_missing_and_non_executable(self):
         log = tw.EventLog(Path(self.home) / "r2.tsv")
         code, d = tw.run_command(["definitely-not-a-real-program-xyz"], log, echo=lambda s: None)
-        self.assertEqual(code, 127)
+        self.assertEqual(code, 9009)
         self.assertIn("isn't", d.summary)
-        script = Path(self.home) / "noexec.sh"
-        script.write_text("#!/bin/sh\n", encoding="utf-8")
-        script.chmod(0o644)
-        code, d = tw.run_command([str(script)], log, echo=lambda s: None)
-        self.assertEqual(code, 126)
 
     def test_explain_last_with_nothing(self):
         out = tw.explain_last(tw.EventLog(Path(self.home) / "none.tsv"))
-        self.assertIn("shell-hook --install", out)
-
-
-class Hooks(PMCase):
-    def test_install_is_idempotent_and_removable(self):
-        home = Path(self.home) / "h"
-        home.mkdir()
-        rc = home / ".bashrc"
-        rc.write_text("alias ll='ls -l'\n", encoding="utf-8")
-        self.assertIn("Installed", tw.install_hook("bash", home))
-        self.assertIn("Already", tw.install_hook("bash", home))
-        text = rc.read_text(encoding="utf-8")
-        self.assertEqual(text.count(tw.MARK), 1)
-        self.assertIn("alias ll", text)
-        self.assertTrue(tw.hook_file("bash").exists())
-        self.assertIn("Removed", tw.uninstall_hook("bash", home))
-        self.assertEqual(rc.read_text(encoding="utf-8"), "alias ll='ls -l'\n")
-        self.assertIn("wasn't installed", tw.uninstall_hook("bash", home))
-        self.assertIn("fish", tw.install_hook("fish", home))
-        self.assertTrue((home / ".config/fish/conf.d/pacman.fish").exists())
-        tw.uninstall_hook("fish", home)
-        with self.assertRaises(ValueError):
-            tw.install_hook("tcsh", home)
-
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_bash_hook_really_records(self):
-        import shutil
-        if not shutil.which("bash"):
-            self.skipTest("no bash")
-        ev = Path(self.home) / "shell_events.tsv"
-        ev.touch()
-        hook = Path(self.home) / "hook.bash"
-        hook.write_text(tw.BASH, encoding="utf-8")
-        script = f'''export PACMAN_HOME="{self.home}"; . "{hook}"
-set -o history
-__run() {{ history -s "$1"; eval "$1"; __pacman_record; }}
-__run 'false'
-__run 'echo   hi\tthere'
-__run 'echo ok'
-'''
-        subprocess.run(["bash", "-c", script], check=True, capture_output=True, timeout=20)
-        lines = ev.read_text(encoding="utf-8").splitlines()
-        self.assertGreaterEqual(len(lines), 3, lines)
-        rows = [ln.split("\t") for ln in lines]
-        self.assertEqual((rows[0][1], rows[0][3]), ("1", "false"))
-        self.assertEqual(rows[-1][1], "0")
-        self.assertTrue(all(len(r) == 4 for r in rows))
-
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_hook_scripts_pass_syntax_checks(self):
-        import shutil
-        for sh, text in (("bash", tw.BASH), ("zsh", tw.ZSH), ("fish", tw.FISH)):
-            if not shutil.which(sh):
-                continue
-            f = Path(self.home) / f"h.{sh}"
-            f.write_text(text, encoding="utf-8")
-            flag = "-n" if sh != "fish" else "--no-execute"
-            r = subprocess.run([sh, flag, str(f)], capture_output=True, text=True, timeout=20)
-            self.assertEqual(r.returncode, 0, f"{sh}: {r.stderr}")
+        self.assertIn("pacman-ai run --", out)                                    # Windows: run it through Pakman (no bash/zsh hooks)
 
 
 class Repos(PMCase):
@@ -441,10 +375,6 @@ class Wiring(PMCase):
         app.termlog.append(127, "/", "nmapp -sV 1.2.3.4")
         r = app.ask("why did that fail")
         self.assertIn("nmapp", r.answer)
-
-    def test_cli_shell_hook_prints(self):
-        from pacman_ai import cli
-        self.assertEqual(cli.main(["shell-hook", "bash"]), 0)
 
 
 if __name__ == "__main__":

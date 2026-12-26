@@ -7,10 +7,13 @@ import subprocess
 from ..compat import CREATE_NO_WINDOW
 
 
-def choose(devices: list[dict]) -> tuple[dict | None, str]:
-    """Pick the best microphone from a scan. Returns (device or None, plain-words verdict)."""
+def choose(devices: list[dict], block: str = "") -> tuple[dict | None, str]:
+    """Pick the best microphone from a scan. Returns (device or None, plain-words verdict). `block` = Windows' own privacy
+    reason from the registry (winapp/consent.py), when it is known."""
     live = [d for d in devices if d.get("ok")]
     if not live:
+        if block:
+            return None, "Windows is blocking the microphone: " + block
         return None, "Windows won't let me open any microphone. Turn on 'Let desktop apps access your microphone' in Windows privacy settings."
     real = [d for d in live if not d.get("virtual")] or live
     best = max(real, key=lambda d: (d["peak"], d.get("default", False)))
@@ -32,7 +35,8 @@ def autoconfig(app, seconds: float = 3.0, run=None) -> dict:
     else:
         data = run
     devices = data.get("devices", [])
-    best, verdict = choose(devices)
+    from .consent import mic_block
+    best, verdict = choose(devices, mic_block() if run is None else str(data.get("block") or ""))
     heard = ", ".join(f"{d['name']} ({d['peak']})" for d in devices[:4]) or "none"
     if best is None:
         return {"ok": False, "message": verdict, "heard": heard}

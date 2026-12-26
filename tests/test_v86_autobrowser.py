@@ -13,11 +13,22 @@ PAGE = b"""<html><head><title>Test shop</title></head><body><h1>Hello Pakman</h1
 <form action="/two.html"><label>Search <input name="q"></label><label>Password <input type="password" name="pw"></label>
 <button type="submit">Buy now</button></form></body></html>"""
 TWO = b"<html><head><title>Two</title></head><body>Page two</body></html>"
+SIGNIN = b"""<html><head><title>Sign in</title></head><body><p>Your session has expired. Please sign in.</p>
+<label>Email <input name="e"></label><label>Password <input type="password" name="p"></label><button>Sign in</button></body></html>"""
+SHUFFLE = b"""<html><head><title>Shuffle</title></head><body><div id="box"><button id="s">Shuffle</button><a href="/two.html">Next</a></div>
+<script>document.getElementById('s').onclick = () => { const b = document.getElementById('box');
+  b.innerHTML = '<p>new layout</p><a href="/two.html">Next</a><button id="s">Shuffle</button>'; };</script></body></html>"""
 
 
 class _H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = TWO if self.path.startswith("/two.html") else PAGE
+        if self.path.startswith("/missing"):
+            self.send_response(404)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<html><head><title>Not found</title></head><body>nope</body></html>")
+            return
+        body = {"/two.html": TWO, "/signin": SIGNIN, "/shuffle": SHUFFLE}.get(self.path.split("?")[0], PAGE)
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.end_headers()
@@ -76,6 +87,43 @@ class T(PMCase):
         s.back()
         self.assertIn("Two", s.click(1))
         self.assertTrue(os.path.getsize(s.screenshot()) > 1000)
+
+    def test_recovery_http_errors_sign_in_net_errors_and_changed_layout(self):
+        """Blueprint 152 on a real headless Chromium/Edge."""
+        s = self._session()
+        self.assertIn("says that page doesn't exist (HTTP 404)", s.go(self.base + "/missing"))
+        self.assertIn("wants you to sign in", s.go(self.base + "/signin"))
+        self.assertNotIn("wants you to sign in", s.go(self.base + "/"))            # a password box alone isn't a sign-in page
+        import socket
+        with socket.socket() as k:                                                  # a port nothing listens on
+            k.bind(("127.0.0.1", 0))
+            dead = k.getsockname()[1]
+        with self.assertRaises(Exception) as e:
+            s.go(f"http://127.0.0.1:{dead}/")
+        self.assertIn("refused the connection", str(e.exception))
+        s.go(self.base + "/shuffle")
+        c = s.controls()
+        nxt = next(int(ln.split("]")[0][1:]) for ln in c.splitlines() if "Next" in ln)
+        s.js("document.getElementById('s').click()")                              # the page re-renders by itself (like a web app)
+        out = s.click(nxt)
+        self.assertIn("the page had changed", out)
+        self.assertIn("Two", out)
+
+    def test_tabs_list_new_switch_close(self):
+        """Blueprint 133 on a real headless Chromium/Edge: Pakman's own window only; each switch is read back from the page."""
+        s = self._session()
+        s.go(self.base + "/")
+        self.assertIn("Two", s.new_tab(self.base + "/two.html"))
+        tabs = s.tabs()
+        self.assertIn("[1] Test shop", tabs)
+        self.assertRegex(tabs, r"\[2\] [^\n]*two\.html[^\n]*<- Pakman is here")
+        self.assertIn("checked: now reading " + self.base + "/", s.switch_tab("1"))
+        self.assertIn("Hello Pakman", s.read())
+        self.assertIn("two.html", s.switch_tab("two"))
+        self.assertIn("1 left", s.close_tab("2"))                      # closing the current tab moves Pakman to the other one
+        self.assertIn("Hello Pakman", s.read())
+        with self.assertRaises(Exception):
+            s.switch_tab("no such tab")
 
     def test_private_addresses_blocked_by_default(self):
         from pacman_ai.computer.autobrowser import Session

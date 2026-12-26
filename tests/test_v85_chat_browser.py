@@ -1,6 +1,7 @@
 """ACCEPTANCE: chat in a REAL browser against the REAL local server (no stubbed endpoints).
 Type -> Enter -> answer from a real tool -> follow-up -> reload -> restart the server -> history is back.
 Skipped (and reported as skipped) where Playwright/Chromium is not installed."""
+import os
 import types
 import unittest
 
@@ -234,11 +235,13 @@ class SystemAndSecurityPages(ChatInRealBrowser):
                 p.select_option("#mem-kind", "preference")
                 p.press("#mem-new", "Enter")
                 p.wait_for_selector("#mem-list .memrow:has-text('I like short answers')", timeout=10000)
+                self.assertIn("from: you, on the Memory page", p.inner_text("#mem-list"))      # where each memory came from (276)
                 p.click("#mem-filters .chip:has-text('Preferences')")
                 p.click("#mem-list .memrow button:has-text('Edit')")
                 p.fill("#mem-list .memrow input", "I like very short answers")
                 p.press("#mem-list .memrow input", "Enter")
                 p.wait_for_selector("#mem-list .memrow:has-text('very short')", timeout=10000)
+                self.assertIn("from: your correction (was: you, on the Memory page)", p.inner_text("#mem-list"))
                 p.click("#mem-list .memrow button:has-text('Forget')")
                 p.click("#mem-list .memrow button:has-text('Really forget?')")
                 self.until(lambda: "very short" not in p.inner_text("#mem-list"), 10)
@@ -321,13 +324,17 @@ class FilesPageInRealBrowser(ChatInRealBrowser):
                 p.wait_for_selector("#approvals .appr", timeout=10000)                   # moving/renaming asks first
                 p.click("#approvals .appr button.primary")
                 self.until(lambda: os.path.exists(os.path.join(work, "renamed.txt")))
+                self.until(lambda: p.locator("#approvals .appr").count() == 0)          # the rename prompt is gone before the next
                 p.wait_for_selector(".fbrow:has-text('renamed.txt')", timeout=10000)
                 r2 = ".fbrow:has-text('renamed.txt')"
                 p.click(r2 + " button:has-text('Delete')")
                 p.click(r2 + " button:has-text('Really delete?')")
-                p.wait_for_selector("#approvals .appr", timeout=10000)
-                p.click("#approvals .appr button.primary")
-                self.until(lambda: not os.path.exists(os.path.join(work, "renamed.txt")))
+                p.wait_for_selector("#approvals .appr:has-text('delete')", timeout=10000)   # the DELETE prompt, not a stale one
+                p.click("#approvals .appr:has-text('delete') button.primary")
+                try:
+                    self.until(lambda: not os.path.exists(os.path.join(work, "renamed.txt")), secs=30)
+                except AssertionError:                                      # say WHY (the tool's own answer), not just "timed out"
+                    self.fail("the delete didn't happen; the page said: " + p.inner_text("#f-out")[:400])
                 self.assertEqual(errs, [])
                 b.close()
         finally:
@@ -488,3 +495,508 @@ class SmarterBrainCard(ChatInRealBrowser):
                 b.close()
         finally:
             hud.stop()
+
+
+@unittest.skipUnless(HAVE, "playwright is not installed")
+class AIProvidersPage(ChatInRealBrowser):
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_providers_card_keys_routes_budget_and_test(self):
+        import os
+        from unittest import mock
+        from pacman_ai.core import brain as B
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        app.vault.init("correct horse battery")                      # a real (temporary) encrypted vault
+        hud, g = self.serve(app)
+        sent = []
+
+        def fake_post(url, payload, headers, timeout):                # labelled mock of the provider's HTTP API
+            sent.append((url, payload, headers.get("Authorization")))
+            return {"choices": [{"message": {"content": "OK"}}], "usage": {"prompt_tokens": 20, "completion_tokens": 1}}
+        try:
+            with sync_playwright() as pw, mock.patch.object(B, "_post", fake_post):
+                b = pw.chromium.launch()
+                ctx = b.new_context(viewport={"width": 1273, "height": 1100})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('ai')")
+                p.wait_for_selector("#aip-rows tr", timeout=15000)
+                body = p.inner_text("#aip-rows")
+                for name in ("DeepSeek", "xAI Grok", "Mistral", "OpenRouter", "LM Studio", "Ollama"):
+                    self.assertIn(name, body)
+                row = p.locator("#aip-rows tr", has_text="DeepSeek")
+                row.locator("input[type=password]").fill("sk-test-deepseek-123")
+                row.locator("button", has_text="Save").click()
+                self.until(lambda: app.vault.get("deepseek_api_key") == "sk-test-deepseek-123")
+                self.until(lambda: "Ready" in p.locator("#aip-rows tr", has_text="DeepSeek").inner_text())
+                p.locator("#aip-rows tr", has_text="DeepSeek").locator("button", has_text="Test").click()
+                self.until(lambda: "Works: deepseek-v4-flash" in p.locator("#aip-rows tr", has_text="DeepSeek").inner_text())
+                self.assertEqual(sent[-1][2], "Bearer sk-test-deepseek-123")
+                p.locator("#aip-routes label", has_text="Coding").locator("input").fill("deepseek:deepseek-v4-pro")
+                p.locator("#aip-routes label", has_text="Coding").locator("input").press("Tab")
+                self.until(lambda: app.cfg.get("brain.routes", {}).get("code") == "deepseek:deepseek-v4-pro")
+                p.locator("#aip-agent-routes input[data-agent=research_agent]").fill("deepseek")          # one agent, its own AI
+                p.locator("#aip-agent-routes input[data-agent=research_agent]").press("Tab")
+                self.until(lambda: app.cfg.get("brain.agent_routes", {}).get("research_agent") == "deepseek")
+                p.fill("#aip-budget", "2.5")
+                p.locator("#aip-budget").press("Tab")
+                self.until(lambda: app.cfg.get("brain.cloud_budget_usd_day") == 2.5)
+                self.until(lambda: "deepseek / deepseek-v4-flash: 1 call" in p.inner_text("#aip-usage"))
+                self.assertNotIn("sk-test-deepseek-123", p.content())         # the key is never shown back
+                shot = os.environ.get("PM_SHOT")
+                if shot:
+                    p.locator("#aip-card").screenshot(path=shot)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class MissionQuestionOnAgentsPage(ChatInRealBrowser):
+    """A mission that needs your answer shows one real button per option; clicking one runs the step with that choice.
+    Real server, runtime and page; the app.open tool is a labelled FAKE that only knows two app names."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_clicking_an_option_answers_and_the_mission_finishes(self):
+        import os
+        import tempfile
+        from pacman_ai.core.actions import needs_choice
+        from pacman_ai.ext.registry import Tool
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        opened = []
+
+        def open_app(name, args=""):                                   # FAKE app.open
+            if name not in ("spotify", "spotify widget"):
+                raise needs_choice(FileNotFoundError, f"couldn't find an app called '{name}'. Did you mean one of these?", "name",
+                                   ["spotify", "spotify widget"])
+            opened.append(name)
+            return f"launched {name}"
+        app.registry.register(Tool("app.open", "FAKE open", {"name": "app", "args?": "a"}, open_app, 1, "test"))
+        app.orchestrator.verifier.checks.pop("app.open", None)     # the FAKE launches nothing: the real tasklist check would fail it
+        rt = app.opmissions
+        mid = rt.create("open spotfy", [{"tool": "app.open", "args": {"name": "spotfy"}, "specialist": "windows_operator"}],
+                        specialist="windows_operator", interactive=False, start=True)
+        self.assertEqual(rt.wait(mid, 20), "blocked")
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('agents')")
+                p.click("[data-tab=agents]")
+                btn = p.locator("#op-list button", has_text="Use spotify widget")
+                btn.wait_for(timeout=15000)
+                self.assertIn("needs_answer", p.inner_text("#op-list"))
+                p.locator("#op-list").screenshot(path=os.path.join(tempfile.gettempdir(), "pakman_mission_question.png"))
+                btn.click()
+                self.until(lambda: rt._m(mid)["status"] == "completed")
+                self.assertEqual(opened, ["spotify widget"])
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class PrivacyButtonInRealBrowser(ChatInRealBrowser):
+    """The Privacy button really switches privacy mode, shows its state, and capture is then refused. Real server, page, registry."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_privacy_button_switches_and_blocks_capture(self):
+        import os
+        import tempfile
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)                      # as the desktop app sets it
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.click("#jv-menu")                                      # the menu shows the nav with Emergency Stop + Privacy
+                btn = p.locator("#privacy")
+                btn.wait_for(timeout=15000)
+                self.assertEqual(btn.inner_text(), "Privacy: off")
+                btn.click()
+                self.until(lambda: app.cfg.get("privacy.mode") is True)
+                self.until(lambda: p.locator("#privacy").inner_text() == "Privacy: ON")
+                p.locator("#privacy").screenshot(path=os.path.join(tempfile.gettempdir(), "pakman_privacy_button.png"))
+                self.assertFalse(app.registry.call("screen.capture", {}).ok)
+                r = p.request.get(f"http://127.0.0.1:{hud.port}/api/app/screen.png")
+                self.assertEqual(r.status, 403)
+                p.locator("#privacy").click()
+                self.until(lambda: app.cfg.get("privacy.mode") is False)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class BacklogOnProjectsPage(ChatInRealBrowser):
+    """The Projects page shows the coding backlog; Approve goes through the real approval prompt and the item becomes approved;
+    Drop drops it. Real server, page, registry and Guardian; no model involved."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_approve_through_the_prompt_and_drop(self):
+        import os
+        import tempfile
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        proj = os.path.join(self.home, "Documents", "PakmanProjects", "site")
+        os.makedirs(proj)
+        a = app.backlog.add(proj, "dark mode toggle", "the toggle remembers the choice")
+        d = app.backlog.add(proj, "old idea")
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('projects')")
+                p.click("[data-tab=projects]")                                  # the tab click loads the page's data
+                card = p.locator(f"#backlog [data-item='{a}']")
+                card.wait_for(timeout=15000)
+                self.assertIn("Done when: the toggle remembers the choice", card.inner_text())
+                self.assertIn("proposed", card.inner_text())
+                card.locator("button", has_text="Approve").click()
+                p.wait_for_selector("#approvals .appr", timeout=10000)          # approving a backlog item asks first
+                p.click("#approvals .appr button.primary")
+                self.until(lambda: app.backlog.get(a)["status"] == "approved")
+                self.until(lambda: "approved" in p.locator(f"#backlog [data-item='{a}']").inner_text())
+                p.locator("#backlog").screenshot(path=os.path.join(tempfile.gettempdir(), "pakman_backlog.png"))
+                p.locator(f"#backlog [data-item='{d}'] button", has_text="Drop").click()
+                self.until(lambda: app.backlog.get(d)["status"] == "dropped")
+                self.until(lambda: p.locator(f"#backlog [data-item='{d}']").count() == 0)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class AppPermissionsOnSecurityPage(ChatInRealBrowser):
+    """The Security page's 'Apps Pakman may control' card really blocks an app and, after the approval prompt, allows it again.
+    Real server, page, registry and Guardian."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_block_then_allow_through_the_prompt(self):
+        import os
+        import tempfile
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('security')")
+                self.until(lambda: "any app, except" in p.inner_text("#apps-policy"))
+                p.fill("#apps-name", "discord")
+                p.click("#apps-block")
+                self.until(lambda: "discord.exe" in app.cfg.get("control.blocked_apps", []))
+                self.until(lambda: "Blocked by you: discord.exe" in p.inner_text("#apps-policy"))
+                p.locator("#apps-card").screenshot(path=os.path.join(tempfile.gettempdir(), "pakman_app_permissions.png"))
+                p.fill("#apps-name", "discord")
+                p.click("#apps-allow")
+                p.wait_for_selector("#approvals .appr", timeout=10000)          # loosening asks first
+                p.click("#approvals .appr button.primary")
+                self.until(lambda: "discord.exe" not in app.cfg.get("control.blocked_apps", []))
+                self.until(lambda: "Blocked by you: none" in p.inner_text("#apps-policy"))
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class ActionTraceOnAgentsPage(ChatInRealBrowser):
+    """Opening a mission's 'Action trace' on the Agents page shows the real journal: what ran, and its verification."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_trace_opens_with_the_real_steps(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        rt = app.opmissions
+        mid = rt.create("check the PC", [{"tool": "system.info", "args": {}, "specialist": "intelligence_analyst"}],
+                        specialist="intelligence_analyst", interactive=False, start=True)
+        self.assertEqual(rt.wait(mid, 20), "completed")
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('agents')")
+                p.click("[data-tab=agents]")
+                tr = p.locator(f"details.optrace[data-mission='{mid}']")
+                tr.wait_for(timeout=15000)
+                tr.locator("summary").click()
+                self.until(lambda: "started system.info" in tr.inner_text())
+                self.assertIn("done - verification", tr.inner_text())
+                self.until(lambda: "/80 AI calls" in p.inner_text("#tab-agents"))        # the mission's shared model budget (172)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class VoiceTranscriptsOnVoicePage(ChatInRealBrowser):
+    """Blueprint 63: the Voice page lists what Pakman heard by voice; one line or all of them can be deleted, and typed
+    messages are never touched. Real server, page and transcript store."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_review_delete_one_and_clear(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud, g = self.serve(app)
+        g.add("you", g.VOICE_MARK + "open spotify")
+        g.add("you", "a typed message")
+        g.add("you", g.VOICE_MARK + "what's the weather")
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('voice')")
+                self.until(lambda: "open spotify" in p.inner_text("#vt-list"))
+                self.assertNotIn("a typed message", p.inner_text("#vt-list"))
+                p.locator("#vt-list .perm", has_text="open spotify").locator("button").click()
+                self.until(lambda: "open spotify" not in p.inner_text("#vt-list"))
+                texts = [m["text"] for c in g.convs.values() for m in c["messages"]]
+                self.assertNotIn(g.VOICE_MARK + "open spotify", texts)
+                self.assertIn("a typed message", texts)
+                p.click("#vt-clear")
+                p.click("#vt-clear")                                          # second click confirms
+                self.until(lambda: "Nothing heard by voice yet" in p.inner_text("#vt-list"))
+                texts = [m["text"] for c in g.convs.values() for m in c["messages"]]
+                self.assertEqual([t for t in texts if t.startswith(g.VOICE_MARK)], [])
+                self.assertIn("a typed message", texts)
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class TerminalPanelOnProjectsPage(ChatInRealBrowser):
+    """Blueprint 596: the Projects page terminal previews Guardian's verdict before running, runs a harmless command for real,
+    and a risky one waits for the approval prompt. Real server, page, Guardian and shell."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_preview_run_and_ask(self):
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('projects')")
+                p.fill("#term-cmd", "Remove-Item -Recurse -Force C:\\\\Users")
+                p.click("#term-preview")
+                self.until(lambda: "Risk" in p.inner_text("#term-risk"))
+                self.assertRegex(p.inner_text("#term-risk"), r"Risk [234]")          # never "runs straight away" (Windows rates it higher)
+                self.assertEqual(p.inner_text("#term-out"), "")                    # a preview runs nothing
+                p.fill("#term-cmd", "echo pakman-terminal-ok")
+                p.click("#term-preview")
+                self.until(lambda: p.inner_text("#term-risk").startswith("Risk 0"))
+                from pacman_ai.core import offline
+                self.assertEqual(offline.intent("run in powershell in C:\\code: git status"),          # what "Run in chat" sends
+                                 {"tool": "terminal.run", "args": {"command": "git status", "cwd": "C:\\code"}})
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class NetworkMapOnSystemPage(ChatInRealBrowser):
+    """Blueprint 413/434: the System page draws your own network (internet -> router -> devices) from the real neighbour
+    table, device names stay text (no HTML runs), and a nickname saved from the map is stored. Real server and page."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_map_real_then_recorded(self):
+        from unittest import mock
+        from pacman_ai.winapp import lan
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("hud.allow_actions", True)                           # what the real app sets at start
+        hud, g = self.serve(app)
+        try:
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(viewport={"width": 1273, "height": 900})
+                ctx.add_cookies([{"name": "pacman_hud", "value": hud.token, "url": f"http://127.0.0.1:{hud.port}"}])
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.on("dialog", lambda d: (errs.append("dialog: " + d.message), d.dismiss()))
+                p.goto(f"http://127.0.0.1:{hud.port}/app")
+                p.evaluate("showTab('health')")
+                if os.name == "nt":                             # the real neighbour table of this Windows machine
+                    p.click("#nm-load")
+                    self.until(lambda: "Select a device" in p.inner_text("#nm-status") or "Couldn't" in p.inner_text("#nm-status"), 90)
+                    print("\nREAL NETWORK MAP: " + p.inner_text("#nm-status"))
+                    self.assertNotIn("Couldn't", p.inner_text("#nm-status"))
+                    self.assertGreaterEqual(p.locator("#nm-map .nm-node").count(), 1)
+                rows = [{"ip": "192.168.1.1", "mac": "aa:bb:cc:00:00:01", "router": True, "random": False, "self": False,
+                         "name": "router.lan", "nickname": "", "new": False, "first_seen": 1.7e9},
+                        {"ip": "192.168.1.20", "mac": "aa:bb:cc:00:00:20", "router": False, "random": False, "self": True,
+                         "name": "", "nickname": "", "new": False, "first_seen": 1.7e9},
+                        {"ip": "192.168.1.33", "mac": "da:bb:cc:00:00:33", "router": False, "random": True, "self": False,
+                         "name": "<img src=x onerror=alert(1)>", "nickname": "", "new": True, "first_seen": 1.7e9}]
+                app.db.script("CREATE TABLE IF NOT EXISTS lan_devices(mac TEXT PRIMARY KEY, ip TEXT, name TEXT, nickname TEXT, "
+                              "first_seen REAL, last_seen REAL)")
+                app.db.run("INSERT OR REPLACE INTO lan_devices(mac,ip,name,nickname,first_seen,last_seen) VALUES(?,?,?,?,?,?)",
+                           ("da:bb:cc:00:00:33", "192.168.1.33", "<img src=x onerror=alert(1)>", "", 1.7e9, 1.7e9))
+                nets = [{"ip": "192.168.1.20", "prefix": 24, "gateway": "192.168.1.1", "alias": "Wi-Fi"}]
+                with mock.patch.object(lan, "read", return_value=(rows, nets, False)):
+                    p.click("#nm-load")
+                    self.until(lambda: "3 devices on 192.168.1.20/24 on Wi-Fi" in p.inner_text("#nm-status"))
+                    self.assertIn("1 new since last time", p.inner_text("#nm-status"))
+                    self.assertEqual(p.locator("#nm-map .nm-node").count(), 4)            # internet + router + 2 devices
+                    self.assertEqual(p.locator("#nm-map .nm-node.router").count(), 1)
+                    self.assertEqual(p.locator("#nm-map .nm-node.self").count(), 1)
+                    self.assertEqual(p.locator("#nm-map .nm-node.new").count(), 1)
+                    self.assertEqual(p.locator("#nm-map img").count(), 0)                 # the device's 'name' stayed text
+                    node = p.locator("#nm-map .nm-node.new")
+                    node.focus()
+                    p.keyboard.press("Enter")                                             # keyboard works, not only the mouse
+                    self.until(lambda: "192.168.1.33" in p.inner_text("#nm-detail"))
+                    self.assertIn("usually a phone or tablet", p.inner_text("#nm-detail"))
+                    p.fill("#nm-detail input", "Sam's phone")
+                    p.click("#nm-detail button")
+                    self.until(lambda: app.db.one("SELECT nickname FROM lan_devices WHERE mac=?", ("da:bb:cc:00:00:33",))["nickname"] == "Sam's phone")
+                    self.until(lambda: "Sam's phone" in p.inner_text("#nm-map"))
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            hud.stop()
+
+
+class CompanionQRPairing(ChatInRealBrowser):
+    """Blueprint 472: the phone page opened from the pairing QR link fills in the code, removes it from the address bar,
+    shows the expected certificate fingerprint, pairs, and shows the same check code the PC lists for that phone.
+    Real companion HTTPS server, real phone page in Chromium, real WebCrypto."""
+
+    def test_send_receive_follow_up_reload_restart(self):
+        pass
+
+    def test_qr_link_pairs_and_check_codes_match(self):
+        try:
+            import cryptography  # noqa: F401
+        except ImportError:
+            self.skipTest("the companion's certificate needs the cryptography package")
+        app = self.make_app()
+        app.voice = None
+        app.cfg.set("remote.enabled", True)
+        app.cfg.set("remote.bind", "127.0.0.1")
+        app.cfg.set("remote.port", 0)
+        rc = app.remote
+        self.assertTrue(rc.start()["running"])
+        try:
+            pairing = rc.new_pair_code()
+            with sync_playwright() as pw:
+                try:
+                    b = pw.chromium.launch()
+                except Exception as e:  # noqa: BLE001
+                    self.skipTest("Chromium is not available: %s" % str(e)[:80])
+                ctx = b.new_context(ignore_https_errors=True, viewport={"width": 400, "height": 800})   # self-signed, like a phone's first visit
+                p = ctx.new_page()
+                errs = []
+                p.on("pageerror", lambda e: errs.append(str(e)))
+                p.goto(pairing["link"])
+                self.until(lambda: p.input_value("#p-code") == pairing["code"])
+                self.assertNotIn("#", p.url)                                          # the code left the address bar
+                self.assertIn(rc.fp[:23], p.inner_text("#p-fp"))                       # 'AB:CD:...' prefix shown to compare
+                p.fill("#p-name", "Test phone")
+                p.click("#p-go")
+                self.until(lambda: "Check code:" in p.inner_text("#p-out"), 20)
+                shown = p.inner_text("#p-out").split("Check code: ")[1][:7]
+                listed = [d for d in rc.devices() if d["name"] == "Test phone"]
+                self.assertEqual(len(listed), 1)
+                self.assertEqual(shown, listed[0]["check"])
+                self.assertEqual(errs, [])
+                b.close()
+        finally:
+            rc.stop()

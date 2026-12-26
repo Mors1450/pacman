@@ -136,7 +136,13 @@ class MailTests(PMCase):
             self.assertTrue(all("PEEK" in f[1] for f in FakeIMAP.log if f[0] == "fetch"))      # never marks mail as read
             r = app.registry.call("mail.read", {"id": "7"}, CallContext(approver=AlwaysYes()))
             self.assertTrue(r.untrusted)
-            self.assertFalse([t for t in app.registry.names() if t.startswith("mail.") and ("send" in t or "delete" in t)])
+            # The IMAP reader stays read-only. Sending/deleting exists only through connectors (ext/connectors), and every such
+            # tool is HIGH risk: the Guardian always asks, with the recipients/target and the text in the approval.
+            for t in [t for t in app.registry.names() if t.startswith("mail.") and any(w in t for w in ("send", "delete", "trash", "forward"))]:
+                level, why = app.registry.get(t).risk({"to": "x@example.com", "subject": "s", "body": "b", "account": "google", "id": "m1"})
+                self.assertGreaterEqual(level, 3, t)
+                self.assertTrue("x@example.com" in why or "m1" in why, t)
+            self.assertFalse(hasattr(app.mail, "send"))
         finally:
             mailreader.imaplib.IMAP4_SSL = orig
 
@@ -227,13 +233,11 @@ class SmallTools(PMCase):
         app.cfg.set("security.autonomy", "autonomous")
         for t in ("camera.snap", "camera.look"):
             self.assertEqual(app.guardian.check(app.registry.get(t), {}).verdict, "ask")
-        orig = camera.glob.glob
-        camera.glob.glob = lambda p: []
-        try:
-            with self.assertRaises(RuntimeError):
-                camera.snap()
-        finally:
-            camera.glob.glob = orig
+        import types
+        no_cam = lambda cmd, **k: types.SimpleNamespace(stdout="ERR Exception C00DABE0 No capture devices are available.\n", stderr="", returncode=0)  # labelled fake
+        with self.assertRaises(RuntimeError) as e:
+            camera.snap(run=no_cam)
+        self.assertIn("No webcam found", str(e.exception))
 
     def test_proactive_nudges_once_and_respects_limits(self):
         app = self.make_app()

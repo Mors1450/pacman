@@ -55,6 +55,24 @@ def parse_date(s: str) -> str:
     raise ValueError(f"can't read the date '{s}' (use YYYY-MM-DD)")
 
 
+def by_date(s: str, today: date | None = None) -> str:
+    """A target date: '2027-06-01', 'June 1, 2027', 'june', 'june 2027', 'end of june' -> YYYY-MM-DD (a bare month = its last
+    day, the next time it comes round)."""
+    import calendar
+    import re as _re
+    try:
+        return parse_date(s)
+    except ValueError:
+        pass
+    today = today or date.today()
+    m = _re.search(r"(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+(\d{4}))?", str(s or "").lower())
+    if not m:
+        raise ValueError(f"can't read the date '{s}' (say e.g. 'June 2027' or 2027-06-30)")
+    month = ("jan feb mar apr may jun jul aug sep oct nov dec".split()).index(m.group(1)) + 1
+    year = int(m.group(2)) if m.group(2) else (today.year if month >= today.month else today.year + 1)
+    return date(year, month, calendar.monthrange(year, month)[1]).isoformat()
+
+
 def categorize(desc: str) -> str:
     low = desc.lower()
     for cat, words in RULES:
@@ -83,6 +101,7 @@ class Money:
         db.script("""
 CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, day TEXT, cents INTEGER, descr TEXT, category TEXT, source TEXT, uid TEXT UNIQUE);
 CREATE TABLE IF NOT EXISTS budgets(category TEXT PRIMARY KEY, cents INTEGER);
+CREATE TABLE IF NOT EXISTS savings_goals(name TEXT PRIMARY KEY, target INTEGER, saved INTEGER DEFAULT 0, by TEXT DEFAULT '', created REAL);
 CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY, number TEXT UNIQUE, client TEXT, cents INTEGER, descr TEXT, issued TEXT, due TEXT, paid INTEGER DEFAULT 0, path TEXT);
 CREATE TABLE IF NOT EXISTS opportunities(id INTEGER PRIMARY KEY, title TEXT, url TEXT UNIQUE, snippet TEXT, score INTEGER, found REAL, status TEXT DEFAULT 'new');
 CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
@@ -179,7 +198,9 @@ CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
                 lines.append(f"  {cat:14} {money(0):>12}  / {money(b)}  (0%)")
         return "\n".join(lines)
 
-    def subscriptions(self) -> str:
+    def recurring(self) -> list[dict]:
+        """Charges that repeat about monthly or yearly with a steady amount: name, amount (cents), period, last and NEXT date."""
+        from datetime import timedelta
         rows = self.db.query("SELECT day,cents,descr FROM ledger WHERE cents<0 ORDER BY day")
         groups: dict[str, list] = {}
         for r in rows:
@@ -195,11 +216,23 @@ CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
             amts = [-x["cents"] for x in g]
             if gaps and all(25 <= gp <= 35 or 360 <= gp <= 370 for gp in gaps) and max(amts) <= min(amts) * 1.1:
                 yearly = all(gp >= 360 for gp in gaps)
-                found.append((key, amts[-1], "yearly" if yearly else "monthly"))
+                step = sorted(gaps)[len(gaps) // 2]
+                found.append({"name": key, "amount": amts[-1], "period": "yearly" if yearly else "monthly",
+                              "last": days[-1], "next": days[-1] + timedelta(days=step)})
+        return found
+
+    def renewals_soon(self, days: int = 3, today: date | None = None) -> list[dict]:
+        today = today or date.today()
+        return [r for r in self.recurring() if 0 <= (r["next"] - today).days <= days]
+
+    def subscriptions(self) -> str:
+        found = self.recurring()
         if not found:
             return "No recurring charges detected yet (needs at least two similar charges about a month apart)."
-        tot = sum(a if k == "monthly" else a / 12 for _, a, k in found)
-        return "Recurring charges:\n" + "\n".join(f"  {n:26} {money(a):>10} {k}" for n, a, k in found) + f"\nAbout {money(int(tot))}/month, {money(int(tot * 12))}/year. Cancel what you don't use."
+        tot = sum(r["amount"] if r["period"] == "monthly" else r["amount"] / 12 for r in found)
+        return ("Recurring charges (next charge is estimated from the past ones):\n"
+                + "\n".join(f"  {r['name']:26} {money(r['amount']):>10} {r['period']:8} next ~{r['next'].strftime('%b %d')}" for r in found)
+                + f"\nAbout {money(int(tot))}/month, {money(int(tot * 12))}/year. Cancel what you don't use.")
 
     # ------------------------------------------------------------------ invoices
     def invoice_create(self, client: str, amount, descr: str, folder: str, due_days: int = 14, you: str = "") -> str:
@@ -251,3 +284,72 @@ CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
 
     def mark_opportunity(self, oid: int, status: str) -> str:
         return "updated" if self.db.run("UPDATE opportunities SET status=? WHERE id=?", (status, int(oid))) else "no such lead"
+
+
+    # ---- savings goals (blueprint 500): tracking only - Pakman never moves money
+    def goal_set(self, name: str, target, by: str = "", saved=0) -> str:
+        import time as _t
+        n = str(name or "").strip().lower()[:60]
+        if not n:
+            raise ValueError("name the goal, e.g. 'new laptop'")
+        t = to_cents(target)
+        if t <= 0:
+            raise ValueError("the target must be more than zero")
+        day = by_date(by) if str(by or "").strip() else ""
+        self.db.run("INSERT INTO savings_goals(name,target,saved,by,created) VALUES (?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET "
+                    "target=excluded.target, by=excluded.by", (n, t, to_cents(saved or 0), day, _t.time()))
+        return f"Savings goal '{n}': {money(t)}" + (f" by {day}" if day else "") + ". Say 'I saved 50 for my " + n + "' to add to it."
+
+    def goal_add(self, name: str, amount) -> str:
+        n = str(name or "").strip().lower()
+        row = self.db.one("SELECT * FROM savings_goals WHERE name=?", (n,))
+        if not row:
+            names = [r["name"] for r in self.db.query("SELECT name FROM savings_goals")]
+            raise LookupError(f"there's no savings goal called '{name}'" + (f" (goals: {', '.join(names)})" if names else ""))
+        c = to_cents(amount)
+        self.db.run("UPDATE savings_goals SET saved=MAX(0, saved+?) WHERE name=?", (c, n))
+        return self.goals_report(n)
+
+    def goals_report(self, only: str = "", today: date | None = None) -> str:
+        today = today or date.today()
+        rows = self.db.query("SELECT * FROM savings_goals" + (" WHERE name=?" if only else "") + " ORDER BY created", (only,) if only else ())
+        if not rows:
+            return "No savings goals yet. Say 'save 800 for a new laptop by June'."
+        out = []
+        for r in rows:
+            pct = min(100, round(100 * r["saved"] / r["target"])) if r["target"] else 0
+            bar = "#" * (pct // 10) + "-" * (10 - pct // 10)
+            line = f"{r['name']}: {money(r['saved'])} of {money(r['target'])} [{bar}] {pct}%"
+            left = r["target"] - r["saved"]
+            if left <= 0:
+                line += " - reached!"
+            elif r["by"]:
+                end = date.fromisoformat(r["by"])
+                months = max(1, (end.year - today.year) * 12 + end.month - today.month + (1 if end.day >= today.day else 0))
+                line += (f" - {money(left)} to go; about {money(-(-left // months))} a month until {r['by']}" if end >= today
+                         else f" - {money(left)} to go; the date {r['by']} has passed")
+            else:
+                line += f" - {money(left)} to go"
+            out.append(line)
+        return "\n".join(out)
+
+
+    # ---- spreadsheet export (blueprint 350): a real .xlsx, read back before it counts as done
+    def export_xlsx(self, folder: str, m: str | None = None) -> str:
+        from ..computer import xlsxwriter_min as X
+        key = month_key(m)
+        rows = self.month(m)
+        tx = [["Date", "Description", "Category", "Amount"]] + [[r["day"], r["descr"], r["category"] or "", round(r["cents"] / 100, 2)] for r in rows]
+        cats: dict[str, int] = {}
+        for r in rows:
+            if r["cents"] < 0:
+                cats[r["category"] or "other"] = cats.get(r["category"] or "other", 0) - r["cents"]
+        summary = [["Category", "Spent", "Budget"]] + [[c, round(v / 100, 2), round((self.db.one("SELECT cents FROM budgets WHERE category=?", (c,)) or {"cents": 0})["cents"] / 100, 2)]
+                                                      for c, v in sorted(cats.items(), key=lambda x: -x[1])]
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        path = Path(folder) / f"Money {key}.xlsx"
+        X.write(str(path), {"Transactions": tx, "Summary": summary})
+        back = X.verify(str(path))
+        if back.get("Transactions") != [[float(v) if isinstance(v, (int, float)) else v for v in row] for row in tx]:
+            raise RuntimeError("the spreadsheet didn't read back the same - it wasn't kept")
+        return f"Saved {path} - {len(tx) - 1} transaction(s) and a category summary for {key}; checked by reading it back."

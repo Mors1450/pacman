@@ -13,12 +13,30 @@ import time
 
 
 class Verifier:
-    def __init__(self, sleep=time.sleep, run=subprocess.run, which=shutil.which):
+    def __init__(self, sleep=time.sleep, run=subprocess.run, which=shutil.which, sessions=None):
         self.sleep, self.run, self.which = sleep, run, which
+        if sessions is None:
+            def sessions():
+                from ..winapp import desktop_win
+                return desktop_win.media_sessions()
+        self.sessions = sessions
+
+        def titles():
+            try:
+                from ..winapp import desktop_win
+                return [t for _h, t in desktop_win._windows()]
+            except Exception:  # noqa: BLE001
+                return []
+        self.titles = titles
         self.checks = {
             "fs.write": self._file_written, "fs.append": self._file_written, "fs.delete": self._file_gone,
             "app.open": self._app_running, "media.control": self._media, "fs.mkdir": self._dir_made,
+            "system.volume": self._volume, "system.theme": self._theme, "app.close": self._app_closed,
+            "project.open": self._project_window,
         }
+        # Windows state readers for the read-back checks (injectable: unit tests pass labelled fakes; None = Windows default)
+        self.volume_state = None         # callable() -> (level 0-100, muted bool)
+        self.theme_state = None          # callable() -> "dark" | "light"
         self.reminders = None            # set by the app: callable() -> text of reminder.list
         self.notes = None                # set by the app: callable(text) -> bool
 
@@ -69,29 +87,90 @@ class Verifier:
         return None if not p else (os.path.isdir(p), f"{p} " + ("exists" if os.path.isdir(p) else "wasn't created"))
 
     def _app_running(self, a, out):
+        """Did the app really start? A running program (tasklist) or an open window whose name matches."""
         name = str(a.get("name", "")).strip().lower()
-        if not name or not self.which("pgrep") or not re.fullmatch(r"[\w .+-]{1,40}", name):
+        if not name or not re.fullmatch(r"[\w .+-]{1,40}", name):
             return None
-        word = name.split()[0]
+        word = name.split()[0].removesuffix(".exe")
         for _ in range(6):                                  # apps take a moment to appear
-            r = self.run(["pgrep", "-fi", word], capture_output=True, text=True, timeout=5)
-            lines = [x for x in r.stdout.split() if x.isdigit() and int(x) != os.getpid()]
-            if lines:
+            try:
+                r = self.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=10)
+                images = [ln.split('","')[0].strip('"').lower() for ln in (r.stdout or "").splitlines() if ln.startswith('"')]
+            except (OSError, subprocess.SubprocessError):
+                return None                                 # can't look: don't claim either way
+            if any(word in img.removesuffix(".exe") for img in images) or any(word in t.lower() for t in self.titles()):
                 return True, f"{word} is running"
             self.sleep(0.5)
-        return False, f"I started {word} but no {word} process showed up"
+        return False, f"I started {word} but no {word} process or window showed up"
 
     def _media(self, a, out):
         want = {"play": "Playing", "resume": "Playing", "pause": "Paused", "stop": "Stopped"}.get(str(a.get("action", "")).lower())
-        if not want or not self.which("playerctl"):
+        if not want:
             return None
         self.sleep(0.4)
-        r = self.run(["playerctl", "status"], capture_output=True, text=True, timeout=5)
-        got = r.stdout.strip()
-        if not got:
-            return None
+        sessions = self.sessions()                      # Windows media sessions (any app: Spotify, YouTube in Edge, VLC...)
+        if not sessions:
+            return None                                 # nothing reported: can't verify, so don't claim either way
+        states = {str(x.get("status", "")).lower() for x in sessions}
+        got = "Playing" if "playing" in states else "Paused" if "paused" in states else "Stopped"
         ok = got == want or (want == "Stopped" and got in ("Stopped", "Paused"))
-        return ok, f"player is {got}"
+        return ok, f"player is {got.lower()}"
+
+    def _volume(self, a, out):
+        """Read the master volume back from Windows: 'set 30' is true only if Windows says 30 (+-2), mute only if muted."""
+        action = str(a.get("action", "")).lower()
+        if action not in ("set", "mute", "unmute"):
+            return None                                     # up/down/get: no fixed target to compare with
+        read = self.volume_state
+        if read is None:
+            if os.name != "nt":
+                return None
+            from ..winapp import control_win
+            read = lambda: (control_win.get_volume(), control_win.is_muted())   # noqa: E731
+        level, muted = read()
+        if action == "set":
+            want = int(float(a.get("level", 50)))
+            return abs(level - want) <= 2, f"Windows says the volume is {level}%"
+        return (muted is (action == "mute")), "Windows says it's " + ("muted" if muted else "not muted")
+
+    def _theme(self, a, out):
+        mode = str(a.get("mode", "")).lower()
+        if mode not in ("dark", "light"):
+            return None                                     # toggle/status: no fixed target
+        read = self.theme_state
+        if read is None:
+            if os.name != "nt":
+                return None
+            from ..winapp import control_win
+            read = lambda: "light" if "light" in control_win.theme("status") else "dark"   # noqa: E731
+        got = read()
+        return got == mode, f"Windows is in {got} mode"
+
+    def _app_closed(self, a, out):
+        """Closed means no window with that name is left (it may take a moment)."""
+        name = str(a.get("title") or a.get("name") or "").strip().lower()
+        if not name or len(name) > 60:
+            return None
+        for _ in range(6):
+            if not any(name in t.lower() for t in self.titles()):
+                return True, f"no {name} window is open"
+            self.sleep(0.5)
+        return False, f"a {name} window is still open"
+
+    def _project_window(self, a, out):
+        """Opened means a window showing the project folder's name appeared (VS Code and Explorer both put it in the title).
+        Editors can take several seconds on a cold start, so this waits up to 8 s."""
+        m = re.search(r"\(((?:[A-Za-z]:)?[\\/][^()\n]*)\)", out)
+        if not m:
+            return None
+        folder = re.split(r"[\\/]", m.group(1).rstrip("\\/"))[-1].lower()
+        if not folder:
+            return None
+        for _ in range(16):
+            if any(folder in t.lower() for t in self.titles()):
+                return True, f"a window for {folder} is open"
+            self.sleep(0.5)
+        return False, f"I asked Windows to open {folder}, but no window showing it appeared"
 
     def _reminder(self, a, out):
         m = re.search(r"Reminder #(\d+)", out)

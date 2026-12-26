@@ -5,15 +5,13 @@
  * battery wear             full-charge capacity vs design capacity, plus cycle count
  * temperature creep        average temperature this week vs last
 
-Everything is local, read-only (/proc, /sys, shutil) and uses the shared SQLite database. The maths lives in pure functions
+Everything is local and read-only (Windows process list + working sets, battery WMI classes, drive usage) and uses the shared SQLite database. The maths lives in pure functions
 that take lists of numbers, so they are fully testable without waiting weeks for real data."""
 from __future__ import annotations
 
-import glob
 import os
 import shutil
 import time
-from pathlib import Path
 
 from ..util import human_bytes
 
@@ -111,35 +109,50 @@ def temp_creep(rows: list[tuple[float, float]], now: float | None = None) -> dic
 
 
 # ----------------------------------------------------------------------------- live readers
-def read_battery_capacity() -> tuple[float, float, int | None] | None:
-    for base in glob.glob("/sys/class/power_supply/BAT*"):
-        def rd(n):
-            try:
-                return float(Path(base, n).read_text(encoding="utf-8").strip())
-            except (OSError, ValueError):
-                return None
-        full, design = rd("energy_full") or rd("charge_full"), rd("energy_full_design") or rd("charge_full_design")
-        if full and design:
-            cyc = rd("cycle_count")
-            return full, design, int(cyc) if cyc and cyc > 0 else None
-    return None
+BATTERY_PS = r"""
+$full = @(Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -ErrorAction SilentlyContinue)
+$static = @(Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -ErrorAction SilentlyContinue)
+$cycles = @(Get-CimInstance -Namespace root/wmi -ClassName BatteryCycleCount -ErrorAction SilentlyContinue)
+@{ full = @($full | ForEach-Object { [double]$_.FullChargedCapacity });
+   design = @($static | ForEach-Object { [double]$_.DesignedCapacity });
+   cycles = @($cycles | ForEach-Object { [int]$_.CycleCount }) } | ConvertTo-Json -Compress
+"""
 
 
-def top_processes(n: int = 12, proc: str = "/proc") -> dict[str, float]:
-    """RSS bytes summed by process name, biggest n. Reads /proc only."""
-    page = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
+def parse_battery_capacity(d) -> tuple[float, float, int | None] | None:
+    """Windows WMI battery numbers (mWh) -> (full, design, cycles). Several batteries are summed; missing data -> None."""
+    if not isinstance(d, dict):
+        return None
+    def nums(k):
+        v = d.get(k)
+        return [float(x) for x in (v if isinstance(v, list) else [v]) if isinstance(x, (int, float)) and x > 0]
+    full, design = sum(nums("full")), sum(nums("design"))
+    if not full or not design:
+        return None
+    cyc = nums("cycles")
+    return full, design, int(max(cyc)) if cyc else None
+
+
+def read_battery_capacity(runner=None) -> tuple[float, float, int | None] | None:
+    """Full-charge vs design capacity from Windows (root/wmi). None on desktops or when Windows doesn't expose it."""
+    try:
+        from ..winapp import winps
+        return parse_battery_capacity(winps.run_json(BATTERY_PS, timeout=20, runner=runner))
+    except (RuntimeError, OSError, ImportError, ValueError):
+        return None
+
+
+def top_processes(n: int = 12) -> dict[str, float]:
+    """Working-set bytes summed by process name (Windows process list), biggest n."""
+    from ..security import monitor_win
     agg: dict[str, float] = {}
     try:
-        pids = [p for p in os.listdir(proc) if p.isdigit()]
-    except OSError:
+        procs, _ticks, _now = monitor_win.snapshot({}, 0)
+    except Exception:  # noqa: BLE001 - a health sample must never break the scheduler
         return {}
-    for pid in pids:
-        try:
-            name = Path(proc, pid, "comm").read_text(encoding="utf-8").strip()
-            rss = int(Path(proc, pid, "statm").read_text(encoding="utf-8").split()[1]) * page
-        except (OSError, ValueError, IndexError):
-            continue
-        agg[name] = agg.get(name, 0) + rss
+    for p in procs:
+        if p.get("rss"):
+            agg[p["name"]] = agg.get(p["name"], 0) + p["rss"]
     return dict(sorted(agg.items(), key=lambda kv: -kv[1])[:n])
 
 
@@ -157,8 +170,8 @@ class Health:
     def record(self, now: float | None = None, procs: dict | None = None, sample: dict | None = None) -> None:
         now = now or time.time()
         if sample is None:
-            du = shutil.disk_usage("/")
-            from .sysinfo import meminfo, temperature, battery
+            from .sysinfo import meminfo, temperature, battery, system_drive
+            du = shutil.disk_usage(system_drive())
             m = meminfo()
             mt = m.get("MemTotal", 1)
             b = battery()
@@ -168,11 +181,12 @@ class Health:
                     (now, sample["disk_used"], sample["disk_total"], sample.get("mem_pct"), sample.get("temp"), sample.get("bat_pct")))
         for name, rss in (procs if procs is not None else top_processes()).items():
             self.db.run("INSERT INTO health_procs VALUES (?,?,?)", (now, name, rss))
-        bc = read_battery_capacity() if procs is None else None
-        if bc:
+        if procs is None and sample.get("bat_pct") is not None:              # laptops only, once a day (it starts PowerShell)
             last = self.db.one("SELECT ts FROM health_battery ORDER BY ts DESC LIMIT 1")
             if not last or now - last["ts"] > DAY:
-                self.db.run("INSERT INTO health_battery VALUES (?,?,?,?)", (now, bc[0], bc[1], bc[2]))
+                bc = read_battery_capacity()
+                if bc:
+                    self.db.run("INSERT INTO health_battery VALUES (?,?,?,?)", (now, bc[0], bc[1], bc[2]))
         cutoff = now - 60 * DAY                                 # keep two months
         self.db.run("DELETE FROM health_samples WHERE ts<?", (cutoff,))
         self.db.run("DELETE FROM health_procs WHERE ts<?", (cutoff,))
@@ -193,7 +207,7 @@ class Health:
         if row:
             return battery_health(row["full"], row["design"], row["cycles"])
         live = read_battery_capacity()
-        return battery_health(*live) if live else {"status": "none", "text": "No battery found (desktop PC?)."}
+        return battery_health(*live) if live else {"status": "none", "text": "No battery capacity reported by Windows (desktop PC, or the battery driver doesn't expose it)."}
 
     def warnings(self) -> list[tuple[str, str]]:
         """(key, message) for the proactive nudger: only real problems."""

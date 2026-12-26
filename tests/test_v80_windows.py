@@ -26,7 +26,7 @@ from pacman_ai.security import monitor_win
 
 class PythonLauncherTests(unittest.TestCase):
     def test_windows_store_python_alias_uses_the_running_interpreter(self):
-        running = str(Path(sys.executable).resolve())
+        running = os.path.abspath(sys.executable)                 # what python_cmd() returns (resolve() follows Linux symlinks)
         with mock.patch.object(compat, "IS_WIN", True), \
              mock.patch.object(compat.shutil, "which", side_effect=lambda name: {
                  "python": r"C:\Users\caleb\AppData\Local\Microsoft\WindowsApps\python.exe",
@@ -244,7 +244,7 @@ class WindowsVoice(PMCase):
 
     def test_recorder_and_player_are_our_helpers_with_the_chosen_devices(self):
         vmod, v = self.voice()
-        with mock.patch.object(vmod, "IS_WIN", True):
+        with mock.patch.dict(os.environ, {}):
             rec = v._recorder()
             play = v._player(22050, 0.7)
         self.assertIn("record", rec)
@@ -256,7 +256,7 @@ class WindowsVoice(PMCase):
 
     def test_without_piper_it_uses_the_windows_voice_so_it_is_never_mute(self):
         vmod, v = self.voice()
-        with mock.patch.object(vmod, "IS_WIN", True):
+        with mock.patch.dict(os.environ, {}):
             self.assertEqual(v.engine(), "sapi")
             cmd, player = v._tts_cmds("hi")
         self.assertIsNone(player)
@@ -274,7 +274,7 @@ class WindowsVoice(PMCase):
 
     def test_check_asks_for_the_audio_library_not_linux_tools(self):
         vmod, v = self.voice()
-        with mock.patch.object(vmod, "IS_WIN", True), mock.patch.dict(sys.modules, {"sounddevice": None}):
+        with mock.patch.dict(os.environ, {}), mock.patch.dict(sys.modules, {"sounddevice": None}):
             ok, why = v.check()
         self.assertNotIn("alsa", why)
         self.assertIn("audio library", why)
@@ -297,7 +297,7 @@ class WindowsVoice(PMCase):
 
         v.engine = lambda: "piper"
         v._tts_cmds = lambda text: (["piper.exe"], ["Pakman.exe", "--pm-helper", "play"])
-        with mock.patch.object(vmod, "IS_WIN", True), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
+        with mock.patch.dict(os.environ, {}), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
             v._say_now("hello")
         self.assertIn("powershell.exe", calls)
         self.assertIn("used the Windows voice", v.last_error)
@@ -318,7 +318,7 @@ class WindowsVoice(PMCase):
             def kill(self): pass
 
         v._tts_cmds = lambda text: (["piper.exe"], ["Pakman.exe", "--pm-helper", "play"])
-        with mock.patch.object(vmod, "IS_WIN", True), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
+        with mock.patch.dict(os.environ, {}), mock.patch.object(vmod.subprocess, "Popen", FakeProc):
             v._say_now("hello")
         self.assertNotIn("powershell.exe", calls)
 
@@ -740,26 +740,16 @@ class Updating(unittest.TestCase):
 
 
 class Compat(unittest.TestCase):
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_linux_behaviour_is_unchanged(self):
-        self.assertFalse(compat.IS_WIN)
-        self.assertEqual(compat.child_flags(), {"start_new_session": True})
-        self.assertTrue(compat.pid_alive(os.getpid()))
-        self.assertFalse(compat.pid_alive(0))
-
     def test_windows_flags(self):
-        with mock.patch.object(compat, "IS_WIN", True):
-            f = compat.child_flags()
+        import posix_harness
+        f = posix_harness.product("child_flags")()
         self.assertTrue(f["creationflags"] & compat.CREATE_NO_WINDOW)
         self.assertNotIn("start_new_session", f)
 
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_shell_is_powershell_on_windows_and_bash_on_linux(self):
-        from pacman_ai.computer import terminal
-        self.assertEqual(terminal.shell_argv("ls")[0], "bash")
-        with mock.patch.object(terminal, "IS_WIN", True):
-            a = terminal.shell_argv("Get-Date")
-        self.assertEqual(a[0], "powershell.exe")
+    def test_shell_is_powershell(self):
+        import posix_harness
+        a = posix_harness.product("shell_argv")("Get-Date")
+        self.assertEqual(a[:4], ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive"])
         self.assertEqual(a[-1], "Get-Date")
 
     def test_file_lock_is_exclusive(self):
@@ -795,9 +785,9 @@ class DesktopWin(unittest.TestCase):
         self.assertEqual(d.resolve_app("spotfy", apps), ("lnk", "C:\\x\\Spotify.lnk"))
         self.assertIsNone(d.resolve_app("zzzzzz", apps))
 
-    def test_linux_tools_route_to_windows_code_when_on_windows(self):
-        from pacman_ai.computer import apps, clipboard
-        with mock.patch.object(apps, "IS_WIN", True), mock.patch("pacman_ai.winapp.desktop_win.open_app", lambda n, a="": f"win:{n}"):
+    def test_app_tools_use_the_windows_code(self):
+        from pacman_ai.computer import apps
+        with mock.patch("pacman_ai.winapp.desktop_win.open_app", lambda n, a="": f"win:{n}"):
             self.assertEqual(apps.open_app("notepad"), "win:notepad")
 
 
@@ -851,7 +841,7 @@ class RuntimeStartup(PMCase):
                 mock.patch("pacman_ai.app.PacMan.start_voice", lambda self: started.append("voice") or "ok"), \
                 mock.patch("pacman_ai.cli.make_app", lambda prompt_vault=False: self._voice_app()):
             self.assertTrue(rt.start())
-            self.addCleanup(rt.hud.stop)
+            self.addCleanup(rt.close)                               # orb, tray, hotkey, awareness too (they leaked on Windows)
             for _ in range(50):
                 if started:
                     break
@@ -883,7 +873,7 @@ class RuntimeStartup(PMCase):
                 mock.patch("pacman_ai.app.PacMan.start_voice", lambda self: "ok"), \
                 mock.patch("pacman_ai.cli.make_app", lambda prompt_vault=False: self._voice_app()):
             rt.start()
-            self.addCleanup(rt.hud.stop)
+            self.addCleanup(rt.close)                               # orb, tray, hotkey, awareness too (they leaked on Windows)
         self.assertEqual(opened, [])
 
     def test_background_start_without_a_tray_still_shows_the_window(self):
@@ -896,7 +886,7 @@ class RuntimeStartup(PMCase):
                 mock.patch("pacman_ai.app.PacMan.start_voice", lambda self: "ok"), \
                 mock.patch("pacman_ai.cli.make_app", lambda prompt_vault=False: self.make_app()):
             rt.start()
-            self.addCleanup(rt.hud.stop)
+            self.addCleanup(rt.close)                               # orb, tray, hotkey, awareness too (they leaked on Windows)
         self.assertEqual(len(opened), 1)
 
     def test_helper_flag_dispatches_to_the_audio_helper_before_anything_else(self):

@@ -227,7 +227,7 @@ class CantHearIt(PMCase):
         app = self.make_app()
         v = V.Voice(app.cfg, lambda *_: None)
         app.cfg.set("voice.force_windows_voice", True)
-        with mock.patch.object(V, "IS_WIN", True):
+        with mock.patch.dict(__import__("os").environ, {}):
             self.assertEqual(v.engine(), "sapi")                  # Piper skipped when you pick the Windows voice
 
     def test_briefing_has_no_jargon(self):

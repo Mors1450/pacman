@@ -2,6 +2,7 @@
 logged to the audit trail, timed for the strategy optimizer and fed to the mistake analyzer."""
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 import threading
@@ -11,6 +12,24 @@ from typing import Any, Callable
 
 from ..security.approvals import ApprovalRequest, Approver, DenyApprover
 from ..util import redact, short, truncate
+from .companion.policy import REMOTE_SOURCES, adjust as remote_adjust
+
+
+import contextlib as _contextlib
+import contextvars as _contextvars
+
+# "What WOULD happen?" checks (the routing exam, capability listings) set this: risk functions must then decide without
+# network or disk lookups. The decision level stays honest (an install still 'asks'); only the preview text is shorter.
+PREVIEW_ONLY = _contextvars.ContextVar("pakman_preview_only", default=False)
+
+
+@_contextlib.contextmanager
+def preview_only():
+    token = PREVIEW_ONLY.set(True)
+    try:
+        yield
+    finally:
+        PREVIEW_ONLY.reset(token)
 
 
 @dataclass
@@ -47,6 +66,7 @@ class CallContext:
     source: str = "user"
     task_id: int | None = None
     tainted: bool = False
+    scope: Any = None                           # core.specialists.Scope: a delegated agent's tool/path/domain/budget limits (narrows only)
 
 
 CORE_TOOLS = ("fs.read", "fs.list", "browser.search", "browser.fetch", "memory.add",
@@ -91,11 +111,33 @@ def explicitly_asked(tool: str, request: str) -> bool:
     return True if rx is None else bool(rx.search(request or ""))
 
 
+PRIVACY_BLOCKED = ("screen.capture", "screen.read", "screen.observe", "screen.context", "screen.record", "screen.agent", "screen.where",
+                   "vision.*", "eyes.get", "eyes.explain", "eyes.lookup", "eyes.codes", "camera.look", "camera.snap", "clipboard.get",
+                   "browser.snap", "autonomy.observe", "error.screen", "dev.fix_screen", "lecture.start", "ui.observe", "ocr.*")
+
+
+def privacy_blocked(name: str) -> bool:
+    return any(fnmatch.fnmatchcase(name, p) for p in PRIVACY_BLOCKED)
+
+
+def privacy_on(cfg) -> bool:
+    try:
+        return bool(cfg and cfg.get("privacy.mode", False))
+    except Exception:  # noqa: BLE001 - unreadable config: privacy mode stays as it was (off)
+        return False
+
+
 class ToolRegistry:
     def __init__(self):
         self._tools: dict[str, Tool] = {}
         self._lock = threading.RLock()
+        self._tl = threading.local()                # the CallContext of the tool running on this thread (for nested calls)
         self.guardian = self.audit = self.bus = self.mistakes = self.strategy = None
+
+    def current_context(self) -> "CallContext | None":
+        """The context of the tool call running on this thread, so a tool that runs other tools (a workflow skill) keeps the
+        caller's approver, source and taint instead of quietly getting a different one."""
+        return getattr(self._tl, "ctx", None)
 
     def attach(self, guardian, audit, bus, mistakes=None, strategy=None) -> None:
         self.guardian, self.audit, self.bus, self.mistakes, self.strategy = guardian, audit, bus, mistakes, strategy
@@ -186,6 +228,11 @@ class ToolRegistry:
             return ToolResult(False, f"missing arguments for {name}: {', '.join(missing)}. Expected: {tool.params}")
         clean = {k: v for k, v in args.items() if k in tool.all_args()}
         summary = short(redact(f"{name} {clean}"), 300)
+        if ctx.scope is not None:                      # a specialist/standing agent: its tool set, folders, websites and budget come first
+            why = ctx.scope.admit(name, clean)
+            if why:
+                self.audit.log("tool_out_of_scope", tool=name, args=clean, reason=why, source=ctx.source, task=ctx.task_id)
+                return ToolResult(False, f"REFUSED (outside this agent's scope): {why}. Do not try to work around this.", denied=True)
         if ctx.source == "voice_guest":                # a voice that isn't the owner's: only a short allow-list, whatever the tool's risk
             from ..security.voiceprint import GUEST_TOOLS
             if name not in GUEST_TOOLS:
@@ -193,8 +240,12 @@ class ToolRegistry:
                 return ToolResult(False, "DENIED: that needs your own voice (guests can only ask for the time, volume, music and stop).", denied=True)
 
         decision = self.guardian.check(tool, clean, ctx.tainted)
+        device = str(getattr(ctx.approver, "remote_device", "") or "")
+        dev = {"device": device} if device else {}
+        if device or ctx.source in REMOTE_SOURCES:     # your phone: never a shell/admin/secret, and every change is confirmed there
+            decision = remote_adjust(name, decision, getattr(self.guardian, "cfg", None) or {})
         if decision.verdict == "deny":
-            self.audit.log("tool_denied", tool=name, args=clean, reason=decision.reason, source=ctx.source)
+            self.audit.log("tool_denied", tool=name, args=clean, reason=decision.reason, source=ctx.source, **dev)
             self._mistake(name, clean, f"denied: {decision.reason}", ctx)
             return ToolResult(False, f"DENIED by Guardian: {decision.reason}", denied=True, level=decision.level)
         if decision.verdict == "ask":
@@ -203,23 +254,36 @@ class ToolRegistry:
             if self.bus:
                 self.bus.publish("task_waiting", task_id=ctx.task_id, tool=name)
             if not ctx.approver.request(req):
-                self.audit.log("tool_declined", tool=name, args=clean, reason=decision.reason, source=ctx.source)
+                self.audit.log("tool_declined", tool=name, args=clean, reason=decision.reason, source=ctx.source, **dev)
                 custom = getattr(ctx.approver, "decline_message", None)
                 msg = custom(req) if callable(custom) else ("The user declined (or did not answer) the approval request. "
                                                             "Do not retry the same action; suggest an alternative or ask the user.")
                 return ToolResult(False, msg, denied=True, level=decision.level)
         if self.guardian.estopped:
             return ToolResult(False, "EMERGENCY STOP is active", denied=True, level=decision.level)
+        if privacy_blocked(name) and privacy_on(getattr(self.guardian, "cfg", None)):
+            # blueprint B: one switch that turns off screen / microphone / camera / clipboard capture, for every caller
+            self.audit.log("tool_blocked_privacy", tool=name, source=ctx.source)
+            return ToolResult(False, "Privacy mode is on: screen, microphone, camera and clipboard capture are off. "
+                                     "Say 'turn off privacy mode' to allow it again.", denied=True, level=decision.level)
 
-        self.audit.log("tool_call", tool=name, args=clean, level=decision.level, source=ctx.source, task=ctx.task_id)
+        self.audit.log("tool_call", tool=name, args=clean, level=decision.level, source=ctx.source, task=ctx.task_id, **dev)
         if self.bus:
             self.bus.publish("tool_start", tool=name, summary=summary, task_id=ctx.task_id, level=decision.level, desc=tool.description[:80])
         t0 = time.time()
+        prev_ctx = getattr(self._tl, "ctx", None)
+        self._tl.ctx = ctx
+        choice = None
         try:
             out = tool.fn(**clean)
             ok = True
         except Exception as e:  # noqa: BLE001 - tools may fail in any way; report, don't crash the agent
             out, ok = f"{type(e).__name__}: {e}", False
+            c = getattr(e, "choice", None)                 # core/actions.needs_choice: the user must pick one option
+            if isinstance(c, dict) and c.get("kind") == "choice" and c.get("arg") in tool.all_args() and c.get("options"):
+                choice = c
+        finally:
+            self._tl.ctx = prev_ctx
         dt = time.time() - t0
         if isinstance(out, tuple) and len(out) == 2 and isinstance(out[0], bool):
             ok, out = out
@@ -243,7 +307,7 @@ class ToolRegistry:
                     text += f"\n(hint: {h})"
             except Exception:  # noqa: BLE001 - a hint is a bonus, never a new failure
                 pass
-        return ToolResult(ok, text, untrusted=is_untrusted, level=decision.level)
+        return ToolResult(ok, text, untrusted=is_untrusted, level=decision.level, data=choice if not ok and choice else None)
 
     def _mistake(self, name, args, error, ctx):
         if self.mistakes:

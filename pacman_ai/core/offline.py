@@ -34,6 +34,105 @@ def _text_via(verb: str) -> str:
     return "whatsapp" if "whatsapp" in v else "email" if "email" in v or "mail" in v else "sms" if ("text" in v or "sms" in v) else ""
 
 
+_PIC = r"(?:pictures?|photos?|images?|pics?|wallpapers?)"
+_PIC_OF = re.compile(r"\b" + _PIC + r" of (?:an? |the |some )?(?!(?:my|the|this|that) (?:screen|desktop|window)\b)([^,.;]+?)(?=,| and | then | on (?:my|the) screen|$)", re.I)
+_PIC_BEFORE = re.compile(r"\b(?:search(?: for)?|find|show|get|grab|pull up|look up|look for|open)(?: me)? (?:an? |some |the )?"
+                         r"(?:good |nice |cool |great |high[- ]res(?:olution)? |hd |4k )*([^,.;]+?) " + _PIC + r"\b", re.I)
+_NOT_FIND = re.compile(r"\b(?:make|draw|generate|create|paint|design|take|edit|crop|resize|screenshot|of (?:my|the|this) (?:screen|desktop))\b", re.I)
+
+
+def _photo_request(text: str) -> dict | None:
+    """'find me a lamborghini picture', 'open chrome, search for lamborghini aventador pictures, find a good one and put it on
+    my screen' -> image.show (find several real photos, pick a good one, open it on the screen). Drawing/making a picture and
+    screenshots are other tools."""
+    if _NOT_FIND.search(text) or re.search(r"\b(?:whatever|what) (?:i see|i'm (?:looking at|seeing)|is on)\b", text, re.I):
+        return None                                           # the screen itself: screenshot tools
+    m = _PIC_OF.search(text) or _PIC_BEFORE.search(text)
+    if not m:
+        return None
+    one = re.search(r"\b(?:a good one|a nice one|the best one|one of them|pick one|on (?:my|the) screen|put it)\b", text, re.I)
+    if re.search(r"\b(?:pictures|photos|images|pics|wallpapers)\b", text, re.I) and not one:
+        return None                                           # 'show me pictures of cats': a results grid (image.pullup)
+    q = re.sub(r"^(?:for |me |a |an |some )+", "", m.group(1).strip(), flags=re.I).strip()
+    if re.search(r"\b(?:my|our|mine|i took|i've taken|we took|folder)\b", q + " " + text, re.I) and not re.search(r"\bon my screen\b", text, re.I) \
+            or re.search(r"\b(?:my|our)\b", q, re.I):
+        return None                                          # your own photos are files, not a web search
+    if len(q) < 2 or q.lower() in ("a", "some", "good", "nice", "it", "that", "this"):
+        return None
+    return _tool("image.show", {"query": q}, "Finding a good photo.")
+
+
+_EDITOR = r"(vs ?code|visual studio code|visual studio|pycharm|intellij|sublime(?: text)?|notepad\+\+|cursor|my editor|file explorer|explorer)"
+# Words that start an action, not an app name: "open notepad AND WRITE hello" is two steps, never an app called "write hello"
+_ACTION = (r"(?:write|type|search|play|go|find|tell|check|make|create|send|close|show|put|move|snap|maximi[sz]e|minimi[sz]e|read|"
+           r"save|copy|paste|press|click|look|turn|set|switch|take|start|run|do)")
+_TEST_TOO = r"(?:,? (?:and |then )*(?:test it|run (?:its|the) tests?|make sure it works))?"
+# "...and email it to my teacher" is a second job, not part of what to build: a build rule must not swallow it into the spec
+# (the emailing would silently never happen). Such requests go to the Director's planner instead.
+_NO_SECOND_JOB = r"(?!.*\b(?:and|then)\s+(?:e-?mail|send|post|upload|deploy|publish|share|message|text|tweet|install|delete|remove|commit|push)\b)"
+
+
+def _service_search(name: str, query: str) -> dict | None:
+    """'search amazon for headphones' -> that site's own search; None (later rules) when it isn't a known service."""
+    if re.fullmatch(r"(?:the )?(?:web|internet|net)|online", name.strip()):
+        return None                                   # "search the web for X" keeps its own (research/web) handling
+    from ..computer.services import resolve
+    svc = resolve(name.strip())
+    if svc is None or not getattr(svc, "search", ""):
+        return None
+    return _tool("service.go", {"action": "search", "service": svc.name, "query": query.strip()})
+
+
+def _fill(field: str, value: str) -> dict:
+    """ui.act set_value on the field named `field`, verified by reading the same value back."""
+    return _tool("ui.act", {"action": "set_value", "name": field.strip(), "role": "edit", "value": value,
+                            "expect_prop": "value", "expect_equals": value})
+
+
+def _build_path(kind: str, what: str) -> str:
+    """A project folder named after what was asked ("prints hello" -> projects/prints-hello), not one shared new_python folder."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(what or "").lower()).strip("-")[:40].strip("-")
+    return "projects/" + (slug or "new_" + kind)
+
+
+def _role_name(text: str) -> str:
+    """'research', 'windows operator', 'the coder' -> a role id the specialists module understands ('' if none)."""
+    t = re.sub(r"\s+", "_", str(text or "").strip().lower())
+    names = {"research": "research_agent", "researcher": "research_agent", "research_agent": "research_agent",
+             "windows_operator": "windows_operator", "operator": "windows_operator", "windows": "windows_operator",
+             "software_engineer": "software_engineer", "engineer": "software_engineer", "coder": "software_engineer", "coding": "software_engineer",
+             "intelligence_analyst": "intelligence_analyst", "analyst": "intelligence_analyst",
+             "memory": "memory_context", "memory_context": "memory_context",
+             "verification": "verification_agent", "verifier": "verification_agent", "verification_agent": "verification_agent"}
+    return names.get(t, t)
+
+
+def _not_web(found: dict | None) -> dict | None:
+    """'find out what's using my disk space' -> the inner question's tool, but never a web search that merely swallowed it."""
+    if not found or found.get("tool") in ("browser.search", "browser.pullup", "browser.google", "research.run", "web.search"):
+        return None
+    return found
+
+
+_INSTALLED_CACHE: list = [0.0, []]
+_NOT_APPS = re.compile(r"\b(file|files|folder|reminder|event|task|note|notes|email|mail|message|memory|memories|draft|skill|shortcut|"
+                       r"history|alarm|timer|photo|picture|screenshot|download|downloads|cache|junk|temp|it|this|that|everything)\b", re.I)
+
+
+def _installed_name(name: str) -> bool:
+    """'delete fortnite' is an uninstall only when Fortnite really is installed - 'delete the report' stays a file action."""
+    import time as _t
+    if _NOT_APPS.search(name or ""):
+        return False
+    try:
+        from ..winapp import appmgr
+        if _t.time() - _INSTALLED_CACHE[0] > 60:
+            _INSTALLED_CACHE[:] = [_t.time(), appmgr.inventory()]
+        return bool(appmgr.match_installed(name, _INSTALLED_CACHE[1]))
+    except Exception:                                            # noqa: BLE001 - no inventory: not an uninstall
+        return False
+
+
 def _tool(tool: str, args: dict, say: str = "") -> dict:
     out = {"tool": tool, "args": args}
     if say:
@@ -112,6 +211,32 @@ def _sports(team: str):
     return _tool("sports.score", {"team": team})
 
 
+_SERVICES = {"print spooler": "Spooler", "printer": "Spooler", "spooler": "Spooler", "windows update": "wuauserv", "audio": "Audiosrv",
+             "windows audio": "Audiosrv", "sound": "Audiosrv", "bluetooth": "bthserv", "wifi": "WlanSvc", "wi-fi": "WlanSvc", "wlan": "WlanSvc",
+             "search": "WSearch", "windows search": "WSearch"}
+
+
+_KNOWN_FOLDERS = {"downloads": "~/Downloads", "documents": "~/Documents", "desktop": "~/Desktop", "pictures": "~/Pictures", "photos": "~/Pictures",
+                  "music": "~/Music", "videos": "~/Videos", "home folder": "~", "user folder": "~"}
+
+
+def _folder_arg(s: str) -> str:
+    """'downloads folder' -> '~/Downloads'; an explicit path is kept as typed."""
+    t = re.sub(r"\s+folder$", "", (s or "").strip(), flags=re.I)
+    return _KNOWN_FOLDERS.get(t.lower(), t)
+
+
+def _audio_default(kind: str, name: str, whole: str):
+    n = (name or "").strip()
+    n = re.sub(r"\s+(?:for|as) (?:sound|audio|(?:my |the )?(?:speakers?|output))$", "", n, flags=re.I).strip()
+    low = whole.lower()
+    if low.startswith(("use ", "play ")) and not re.search(r"\b(?:for|as) (?:sound|audio|(?:my |the )?(?:speakers?|output))$|^play (?:sound|audio)", low):
+        return None                                   # "use chrome" is not an audio request
+    if not n or n.lower() in ("it", "that", "this"):
+        return None
+    return _tool("audio.set_default", {"kind": kind, "name": n})
+
+
 def _theme_mode(m) -> str:
     t = m.group(0).lower()
     if t.startswith(("is ", "which ")):
@@ -123,18 +248,736 @@ def _theme_mode(m) -> str:
     return "dark" if "dark" in t else "light"
 
 
+_VOCAB = ("open", "close", "launch", "start", "turn", "volume", "screenshot", "search", "what", "the", "time", "weather", "play", "pause",
+          "mute", "unmute", "brightness", "wifi", "bluetooth", "chrome", "notepad", "calculator", "spotify", "settings", "screen", "music",
+          "next", "song", "lock", "note", "notes", "remind", "google", "find", "show", "take", "down", "louder", "quieter", "tomorrow",
+          "today", "news", "calendar", "window", "windows", "downloads", "documents", "desktop", "folder", "files", "browser", "youtube",
+          "battery", "restart", "explorer", "timer", "minutes", "reminder", "pictures", "discord", "steam")
+_FOREIGN_WHOLE = {"que hora es": "what time is it", "qué hora es": "what time is it", "quelle heure est-il": "what time is it",
+                  "quelle heure est il": "what time is it", "wie spät ist es": "what time is it", "wie spaet ist es": "what time is it",
+                  "pon música": "play some music", "pon musica": "play some music", "mets de la musique": "play some music",
+                  "spiel musik": "play some music", "metti la musica": "play some music"}
+_FOREIGN_OPEN = re.compile(r"^(?:abre|abrir|abra|ouvre|ouvrir|öffne|öffnen|oeffne|apri|aprire)\s+(?:el |la |los |las |le |les |l'|den |die |das |il |lo )?(.+)$", re.I)
+_FOREIGN_APPS = {"bloc de notas": "notepad", "bloc-notes": "notepad", "bloc notes": "notepad", "blocco note": "notepad", "editor": "notepad",
+                 "rechner": "calculator", "taschenrechner": "calculator", "calculadora": "calculator", "calculatrice": "calculator",
+                 "calcolatrice": "calculator", "configuración": "settings", "configuracion": "settings", "paramètres": "settings",
+                 "parametres": "settings", "einstellungen": "settings", "impostazioni": "settings", "explorador de archivos": "explorer",
+                 "explorateur de fichiers": "explorer", "explorer": "explorer", "navegador": "edge", "navigateur": "edge"}
+
+
+_VERBS = ("open", "close", "play", "turn", "mute", "find", "show", "take", "lock", "start", "launch", "search", "pause")
+
+
+# Ordinary words one letter away from a command word: never "fixed". 'then' -> 'the' turned "open word and then type my essay"
+# into "open word and the type my essay" (= open two apps), and "check the weather then open notepad" lost its 'then'.
+_REAL_WORDS = frozenset("then them they their there these those than that this when with were where your yours into onto from "
+                        "here hers have here just like make made more most much need want what whats will would could should "
+                        "some same take tell told time type wait went file song note mute next".split())
+
+
+def _fix_word(w: str, first: bool = False) -> str:
+    """One misspelt command word -> the word it almost certainly is (swapped letters or one slip). Destructive verbs are never produced.
+    Three-letter slips ('opn') are only fixed for the first word and only into a command verb, so 'the tie was nice' stays as it is."""
+    if len(w) < 3 or not w.isalpha() or w in _VOCAB or w in _REAL_WORDS:
+        return w
+    same = [v for v in _VOCAB if len(v) == len(w) and v[0] == w[0] and sorted(v) == sorted(w)]
+    if len(same) == 1:
+        return same[0]
+    import difflib
+    if len(w) >= 4:
+        near = difflib.get_close_matches(w, _VOCAB, 1, 0.84)
+        return near[0] if near else w
+    near = difflib.get_close_matches(w, _VERBS, 1, 0.84) if first else []
+    return near[0] if near and near[0][:2] == w[:2] else w
+
+
+def normalize(text: str) -> str:
+    """'opne notepad' -> 'open notepad', 'abre el bloc de notas' -> 'open notepad', 'quelle heure est-il' -> 'what time is it'."""
+    low = re.sub(r"\s+", " ", (text or "").strip().lower().rstrip("?!. "))
+    if low in _FOREIGN_WHOLE:
+        return _FOREIGN_WHOLE[low]
+    m = _FOREIGN_OPEN.match(low)
+    if m:
+        name = m.group(1).strip()
+        return "open " + _FOREIGN_APPS.get(name, name)
+    return " ".join(_fix_word(w, i == 0) for i, w in enumerate(low.split(" ")))
+
+
 def intent(text: str) -> dict | None:
+    """The parser's best guess. If fixing typos / another language changes the words, the fixed text is tried FIRST: a typo used to
+    reach a catch-all as typed ('open my downlaods' -> an app called 'my downlaods', 'open file exploer' -> read a document
+    'exploer'). The text as typed is the fallback."""
+    first = _intent(text)
+    if first is not None and first.get("tool") not in _CATCH_ALL:
+        return first                                         # a specific match is never second-guessed
+    fixed = normalize(text)
+    if fixed and fixed != re.sub(r"\s+", " ", (text or "").strip().lower().rstrip("?!. ")):
+        it = _intent(fixed)
+        if it is not None:
+            it = dict(it)
+            it["normalized"] = fixed
+            return it
+    return first
+
+
+# Rules that take ANY leftover text (an app called "my downlaods", a web search, a document, a site query): a typo landing here
+# is worth one retry with the typos fixed.
+_DEV_CMD = (r"(?:python3?|py|pip3?|git|node|npm|npx|pnpm|yarn|code|java|javac|dotnet|cargo|rustc|go|ruby|perl|php|pwsh|powershell|"
+            r"winget|choco|scoop|docker|kubectl|gh|ollama|gcc|clang|cmake|make|ffmpeg)(?:\.exe)?")
+_CATCH_ALL = {"app.open", "app.focus", "doc.read", "browser.search", "browser.pullup", "service.go", "app.open_many"}
+
+
+_RULE_RX: dict[str, re.Pattern] = {}         # rule pattern -> compiled once per process
+
+
+def _intent(text: str) -> dict | None:
     t = _tidy(_WAKE.sub("", text.strip()).strip())
     low = t.lower().rstrip("?!. ")
-    if _URL.match(low.replace("open ", "", 1).strip()) and low.startswith(("open ", "go to ", "visit ")) or _URL.match(low):
+    # Accept explicit tool identifiers shown in Pakman's event log as user commands too.
+    # These are read-only status actions and safe to execute on the instant path.
+    if low == "autopilot.status":
+        return _tool("autopilot.status", {})
+    if re.fullmatch(r"(?:what have you (?:worked on|done|been doing) while i was (?:out|away|gone)|what did you do while i was (?:out|away|gone)|what have you been working on while i was (?:out|away|gone))", low):
+        return _tool("autopilot.status", {})
+    mission_status = re.fullmatch(r"mission\.status(?:\s+#?(\d+))?", low)
+    if mission_status:
+        return _tool("mission.status", {"id": mission_status.group(1) or ""})
+    if _URL.match(re.sub(r"^(?:open|go to|visit)\s+", "", low).strip()) and low.startswith(("open ", "go to ", "visit ")) or _URL.match(low):
         url = re.sub(r"^(?:open|go to|visit)\s+", "", t.strip(), flags=re.I)
         return _tool("browser.open", {"url": url if url.startswith("http") else "https://" + url}, f"Opening {url}")
     from ..computer.services import ALIAS_PATTERN
     from ..interface.understand import media_intent
-    mi = media_intent(t)
+    if re.match(r"^(?:pause|stop|resume|unpause) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$", low):
+        mi = None                                            # a playback control, not "search YouTube for 'pause'" - the media-key rule below
+    else:
+        mi = None if re.match(r"^(?:un)?block\s|^(?:close|switch to|go to|change to|jump to|go back to|switch back to) (?:the |my )?(?:tab |.{1,40} tab$)", low) else media_intent(t)   # "block youtube.com" / "close tab youtube" are not YouTube requests
     if mi is not None:
         return mi
     rules = [
+        # website rules: "unblock X for pakman" is a site, not an app (before control.allow_app)
+        (r"^(?:unblock|allow) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,}) (?:for (?:pakman|you)|in pakman)$", lambda m: _tool("sites.unblock", {"domain": m.group(1)})),
+        # Windows privacy switches for the mic/camera (blueprint 62): read-only, before the microphone-fixing rules
+        # (camera questions stay with camera.list, which also says who is using the camera)
+        (r"^(?:is |are )?(?:windows |my (?:privacy )?settings? |privacy settings? )?(?:blocking|blocked from) (?:my |the )?(?:mic|microphone)s?$"
+         r"|^(?:is |are )?(?:my |the )?(?:mic|microphone)s? blocked(?: by (?:windows|privacy(?: settings)?))?$"
+         r"|^(?:check |show )?(?:my |the )?(?:mic|microphone) (?:privacy|permissions?)(?: settings?)?$",
+         lambda m: _tool("mic.privacy", {})),
+        # "remind me about X when I'm back" is presence (blueprint 484), not a clock time: before the reminder rules
+        (r"^(?:tell me|remind me(?: about| to)? (.+?)) when i(?:'m| am| get)? (?:come )?back(?: (?:to|at) (?:my |the )?(?:pc|computer|desk))?$",
+         lambda m: _tool("watch.when", {"what": "back", **({"target": m.group(1).strip()} if m.group(1) else {})})),
+        # "run a virus scan" used to go to the TERMINAL as the command "a virus scan". Pakman's own file scan (not Defender's).
+        (r"^(?:run|do|start)(?: a)? (?:virus|malware) scan$|^scan (?:my |the )?(?:pc|computer|laptop|files)(?: for (?:viruses|malware))?$|^(?:virus|malware) scan$",
+         lambda m: _tool("security.scan_files", {}, "Scanning your folders for suspicious files (Pakman's own check - Windows Defender runs separately)")),
+        (r"^(?:turn|put|change) (?:the )?volume (?:to|at) (\d{1,3})(?:%| percent)?$", lambda m: _tool("system.volume", {"action": "set", "level": m.group(1)})),
+        (r"^what (?:programs|apps|applications) (?:start|run|open|launch) (?:with windows|at (?:start ?up|login|boot))\??$|^(?:show|list)(?: me)? (?:my )?start ?up (?:apps|programs)$",
+         lambda m: _tool("startup.list", {})),
+        (r"^what(?:'s| is) my (?:graphics card|gpu|video card)\??$|^what (?:graphics card|gpu) do i have\??$", lambda m: _tool("hardware.check", {})),
+        (r"^what (?:speakers?|headphones?|microphones?|mics?|audio devices?) (?:am i using|do i have|are (?:connected|plugged in))\??$",
+         lambda m: _tool("audio.devices", {})),
+        (r"^(?:start|begin|turn on|resume) listening$|^(?:turn on|switch on) (?:the |your )?(?:mic|microphone)$", lambda m: _tool("voice.listen", {"on": "true"})),
+        (r"^(?:stop|quit) listening(?: to me)?$|^(?:turn off|switch off|mute) (?:the |your )?(?:mic|microphone)$", lambda m: _tool("voice.listen", {"on": "false"})),
+        (r"^(?:mute yourself|don'?t talk|stop speaking (?:out loud|aloud)|text only|answer (?:on screen|in text) only)$", lambda m: _tool("voice.quiet", {"on": "true"})),
+        (r"^(?:start|begin|do)(?: a| me a)? (?:pomodoro|focus session|study session)(?: (?:for )?(\d{1,3}) ?(?:min(?:ute)?s?))?$",
+         lambda m: _tool("focus.start", {"minutes": int(m.group(1) or 25), "label": "", "study": "study" in m.group(0)})),
+        (r"^(?:what(?:'s| is) )?the (?:derivative|differential) of (.+?)(?: at x ?= ?(-?[\d.]+))?\??$|^(?:differentiate|derive) (.+)$",
+         lambda m: _tool("math.derive", {"expression": (m.group(1) or m.group(3)).strip(), **({"at": m.group(2)} if m.group(2) else {})})),
+        (r"^(?:find|show|list)(?: me)? (?:the )?(?:files|documents) (?:i|that i|i've) (?:edited|changed|worked on|saved|modified)(?: (today|yesterday|this week))?$|^show (?:me )?(?:my )?recent files$",
+         lambda m: _tool("files.recent", {"folder": "documents", "days": {"yesterday": 2, "this week": 7}.get(m.group(1) or "", 1)})),
+        (r"^(?:open|show)(?: me)? my (?:latest|last|newest|most recent) screenshot$", lambda m: _tool("files.recent", {"folder": "pictures", "days": 7, "kind": "screenshot"})),
+        (r"^(?:read|show|check)(?: me)? (?:my )?(?:unread|new|latest) (?:e-?mails?|mail)$", lambda m: _tool("mail.unread", {})),
+        (r"^(?:what|which|show|list)(?: are)? (?:my )?reminders(?: do i have)?\??$|^what reminders do i have\??$", lambda m: _tool("reminder.list", {})),
+        (r"^what(?:'s| is) my next (?:meeting|event|appointment|class)\??$|^when(?:'s| is) my next (?:meeting|event|appointment)\??$",
+         lambda m: _tool("calendar.upcoming", {"days": 7})),
+        (r"^(?:set|make) (?:an? )?alarm (?:for|at) (.+)$", lambda m: _tool("reminder.add", {"when": "at " + m.group(1).strip(), "text": "Alarm"})),
+        # owner's vision list: "Check my projects and tell me what needs attention", "Check my computer's performance",
+        # "Clean up unnecessary files", "Research this topic and prepare a report", "Open my development environment"
+        (r"^(?:how good is|rate|grade|score) (?:my |the |this )?(?:code|project|repo)(?: (?:for|in|of) (?:my |the )?([\w .'-]+?)(?: project)?)?\??$|"
+         r"^(?:give me |show me |make )?(?:a )?(?:code )?quality (?:scorecard|report|score)(?: (?:for|of) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$",
+         lambda m: _tool("project.quality", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
+         r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
+         lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # where memories came from (core/memory.py source, blueprint 276)
+        (r"^where (?:do|did) (?:your|you get your|all your) memories (?:come from|from)\??$|^(?:show|list)(?: me)? (?:your |my )?memory sources$|"
+         r"^where did you learn (?:all )?(?:that|this|these things|what you know about me)\??$",
+         lambda m: _tool("memory.sources", {})),
+        (r"^forget (?:everything|all(?: the things)?|anything) (?:you )?(?:learned|learnt|picked up|got|remember) from (.{2,80})$",
+         lambda m: _tool("memory.forget_source", {"source": m.group(1).strip(" '\"")})),
+        # menus by path (winapp/uia.py menu): "click File > Save As"
+        (r"^(?:use|open|click|choose|pick|select|go to)(?: the)?(?: menu(?: item)?)?:? ['\"]?([^>→'\"]{1,40}(?:\s*(?:>|→)\s*[^>→'\"]{1,60}?){1,5})['\"]?"
+         r"(?: in (?:the )?(.+?)(?: window)?)?$",
+         lambda m: _tool("ui.menu", {"path": m.group(1).strip(), **({"window": m.group(2).strip()} if m.group(2) else {})})),
+        # recommendations from stated preferences (intel/mediarec.py)
+        (r"^(?:recommend|suggest)(?: me)?(?: (?:a|an|some|something|a good|some good))? ?(movie|film|show|series|tv show|song|songs|music|album|artist|book|books|game|games|podcast|podcasts|anime)s?"
+         r"(?: to (?:watch|listen to|read|play))?(?: (?:tonight|today|this weekend))?(?: (?:that(?:'s| is)|for when i'm|for) (.+))?$|"
+         r"^what (?:should|could|can) i (watch|listen to|read|play)(?: next| tonight| now| today| this weekend)?(?: (?:that(?:'s| is)|for when i'm|for) (.+))?\??$",
+         lambda m: _tool("media.recommend", {"kind": {"watch": "watch", "listen to": "music", "read": "book", "play": "game",
+                                                      "tv show": "show"}.get((m.group(1) or m.group(3) or "").lower(), (m.group(1) or m.group(3) or "").lower()),
+                                             "mood": (m.group(2) or m.group(4) or "").strip()})),
+        # QR codes (util_qr.py); reading one stays eyes.codes ("scan the qr code")
+        (r"^(?:make|create|generate|give me|show)(?: me)? (?:a )?(?:wi-?fi )?qr(?: code)? (?:for|to join) (?:my |the )?wi-?fi(?: network)?(?: (?:called|named) )?\s*['\"]?([^'\"]+?)['\"]?"
+         r"(?:,? (?:with )?(?:the )?password(?: is)?:? ?['\"]?(\S+?)['\"]?)?$",
+         lambda m: _tool("qr.make", {"ssid": m.group(1).strip(), "password": (m.group(2) or "").strip(),
+                                     "security": "WPA" if m.group(2) else "open"})),
+        (r"^(?:make|create|generate|give me|show)(?: me)? (?:a )?qr(?: code)? (?:for|of|with|that says|linking to|to)\s+(.+)$",
+         lambda m: _tool("qr.make", {"text": m.group(1).strip()}) if not re.match(r"^(?:my |the )?wi-?fi\b", m.group(1).strip(), re.I) else None),
+        # presentations (intel/slides.py); "presentation mode" scenes stay separate
+        (r"^(?:make|create|draft|write|build|prepare|put together)(?: me)? (?:a |an )?(?:(\d{1,3})[- ]minute )?(?:powerpoint|presentation|slide ?deck|slides|deck|talk)"
+         r"(?: (?:about|on|for)) (.+?)(?: for (?:an? |the |my )?([\w ]+?(?:class|team|meeting|students|managers|investors|customers|audience|kids|parents|board|clients)))?"
+         r"(?:,? (?:about |around )?(\d{1,3}) ?min(?:ute)?s?(?: long)?)?$",
+         lambda m: _tool("slides.draft", {"topic": m.group(2).strip(), "minutes": m.group(1) or m.group(4) or "10",
+                                          "audience": re.sub(r"^(?:an?|the|my) ", "", (m.group(3) or "").strip())})),
+        (r"^(?:turn|make|convert) (?:this|my|the) outline(?: in)?to (?:a )?(?:powerpoint|presentation|slides|deck)(?:[:\n]\s*([\s\S]+))?$",
+         lambda m: _tool("slides.from_outline", {"text": (m.group(1) or "").strip()}) if m.group(1) else None),
+        # build the project / installer (dev/buildrun.py)
+        (r"^(?:build|compile|package)(?: (?:my|the|this))? (?:app|project|code|program|release)(?: (?!and )(?:called |named )?([\w .'-]+?))?(?: and (?:the |its |an )?(installer))?$|"
+         r"^(?:build|make|create)(?: (?:my|the|a|an|its))? (installer|setup(?: file)?)(?: for (?:my |the |this )?([\w .'-]+?)(?: project| app)?)?$|"
+         r"^(?:build|compile) ([\w.'-]+) (?:project|app)$",
+         lambda m: _tool("project.build", {"name": (m.group(1) or m.group(4) or m.group(5) or "").strip(),
+                                           "installer": "true" if (m.group(2) or m.group(3)) else "false"})),
+        (r"^(?:do i|does (?:my |the |this )?([\w .'-]+?)) need (?:a |to )?(?:re-?build|build)(?:ing)?(?: (?:my |the |this )?([\w .'-]+?)(?: project| app)?)?\??$|"
+         r"^is (?:my |the )?build (?:up to date|current|stale|out of date)\??$",
+         lambda m: _tool("project.needs_build", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # GitHub Actions (dev/ci.py)
+        (r"^(?:how(?:'s| is)|check|what(?:'s| is)(?: the)?(?: status of)?|did) (?:the |my )?(?:ci|build|github actions|actions|pipeline|workflow)(?: run)?(?: for (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?(?: (?:pass|passing|go|doing|status|green))?\??$|"
+         r"^(?:did|has) (?:my |the )?(?:(?:windows )?(?:ci|build)|(?:windows )?tests? on github|windows tests?) (?:pass|passed|finish|finished|fail|failed)(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?\??$|"
+         r"^is (?:my |the )?(?:ci|build) (?:green|red|passing|failing|done)\??$",
+         lambda m: _tool("ci.status", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:why did|why is) (?:the |my )?(?:ci|build|workflow)(?: run)? (?:fail|failing|red)(?:ed)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?\??$|"
+         r"^(?:show|get)(?: me)? (?:the )?(?:ci|build) (?:log|error|failure)s?(?: (?:for|of) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$",
+         lambda m: _tool("ci.log", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:re-?run|retry|restart) (?:the )?(?:failed |failing )?(?:ci|build|jobs|workflow|checks)(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$",
+         lambda m: _tool("ci.rerun", {"name": (m.group(1) or "").strip()})),
+        (r"^(?:review|check|look over) (?:my |the )?(?:uncommitted |latest |code )?changes(?: (?:in|to|for) (?:my |the |this )?([\w .'-]+?)(?: project| repo| code)?)?$|"
+         r"^is (?:it|this|my code) safe to commit\??$|^what did i change(?: in (?:my |the )?([\w .'-]+?)(?: project| repo)?)?\??$",
+         lambda m: _tool("project.changes", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:check|review|look (?:at|over))(?: on)? (?:all )?my projects(?:,? and tell me what needs (?:attention|work|fixing|doing))?$|"
+         r"^(?:which|what) (?:of )?my projects need (?:attention|work|fixing)\??$|^what needs (?:attention|work) in my projects\??$",
+         lambda m: _tool("project.review", {})),
+        (r"^(?:check|review)(?: on)? (?:my |the )([\w .'-]+?) project$", lambda m: _tool("project.review", {"name": m.group(1).strip()})),
+        (r"^(?:help me )?(?:prep(?:are)?|get (?:me )?ready) (?:me )?for (?:my |the )?(?:next )?(?:meeting|call)(?: (?:with|about|on) ([\w .'-]+?))?$|"
+         r"^(?:help me )?(?:prep(?:are)?|get (?:me )?ready) (?:me )?for (?:my |the )?([\w .'-]+?) (?:meeting|call)$|^what(?:'s| is) my next meeting about\??$",
+         lambda m: _tool("meeting.prep", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:am i|are we) (?:free|available|busy) (.+?)\??$|^(?:do i have|have i got) (?:anything|something|plans) (?:on )?(.+?)\??$|"
+         r"^is (.+?) free (?:on my calendar|for me)\??$|^(?:can i|could i) (?:fit|book|schedule) (?:a |an )?(?:meeting|call|appointment|something) (.+?)\??$",
+         lambda m: _tool("calendar.free", {"when": next(g for g in m.groups() if g)}) if re.search(r"\d|noon|midnight", next(g for g in m.groups() if g)) else None),
+        (r"^(?:add|put|turn) (?:the |my )?study (?:plan|sessions)(?: in| into| as)? (?:as )?reminders$|^remind me (?:to study|of the study (?:plan|sessions))(?: as planned)?$",
+         lambda m: _tool("study.plan", {"remind": "true"})),
+        (r"^(?:make|build|create|give me|plan|help me (?:make|build|plan))(?: me)? (?:a |my )?study (?:plan|schedule)(?: for (?:this|the) week)?$|"
+         r"^when should i (?:study|do my homework)\??$|^help me plan (?:my )?(?:studying|homework)$",
+         lambda m: _tool("study.plan", {})),
+        (r"^(?:i think )?(?:i(?:'ve| have) been|i got|i'm being|my (?:pc|computer|laptop|account) (?:has been|was|is|got)(?: being)?) hacked\??!?$|"
+         r"^(?:is|was) my (?:pc|computer|laptop) (?:hacked|compromised)\??$|^(?:check|find out) if (?:i(?:'ve| have) been|my (?:pc|computer) (?:has been|was|is)) hacked$|"
+         r"^(?:someone|somebody) (?:is|has been|was) (?:in|inside|on|controlling) my (?:pc|computer|laptop)\??!?$",
+         lambda m: _tool("security.incident", {})),
+        (r"^(?:check|show|what(?:'s| is| are))(?: me)? (?:my |the )?proxy(?: settings?| config(?:uration)?)?\??$|^am i (?:using|behind) a proxy\??$|^is (?:there )?a proxy (?:set|on|enabled)\??$",
+         lambda m: _tool("net.proxy", {})),
+        (r"^(?:cite|make (?:a |me a )?citation (?:for|of)|reference|give me (?:a |an )?(?:apa|mla|harvard)? ?(?:citation|reference) for) (https?://\S+)(?: (?:in|as) (apa|mla|harvard)(?: style| format)?)?$|"
+         r"^(?:cite|reference) (https?://\S+) (apa|mla|harvard)$",
+         lambda m: _tool("cite.make", {"url": m.group(1) or m.group(3), **({"style": (m.group(2) or m.group(4)).lower()} if (m.group(2) or m.group(4)) else {})})),
+        # browser history, opt-in (computer/browserhistory.py)
+        (r"^(?:let (?:pakman|yourself|you) (?:read|see|look (?:at|in)|search)|turn on|enable|allow) (?:my )?(?:browser|browsing|web) history(?: access)?$",
+         lambda m: _tool("browser.history_access", {"on": "true"})),
+        (r"^(?:stop reading|don'?t read|turn off|disable) (?:my )?(?:browser|browsing|web) history(?: access)?$",
+         lambda m: _tool("browser.history_access", {"on": "false"})),
+        (r"^(?:search|look (?:in|through)|check) my (?:browser |browsing |web )?history for (.+)$|^find (.+?) in my (?:browser |browsing |web )?history$",
+         lambda m: _tool("browser.history", {"query": (m.group(1) or m.group(2)).strip()})),
+        (r"^what was (?:that|the) (?:page|site|article|video|link)(?: about| on| for)? (.+?) (?:i|that i) (?:looked at|visited|was (?:on|reading|looking at)|read|watched)(?: (yesterday|today|last week|this week))?\??$",
+         lambda m: _tool("browser.history", {"query": m.group(1).strip(), **({"days": "2"} if m.group(2) in ("yesterday", "today") else {})})),
+        (r"^(?:what|which) (?:hardware|devices?) (?:is|are|has been) (?:proven|verified|tested|working)(?: on (?:my|this) (?:pc|computer))?\??$|"
+         r"^(?:show|give me)(?: me)? (?:the |my )?hardware (?:matrix|test results|checklist)$|^is my (?:hardware|mic(?:rophone)? and speakers?) (?:tested|verified)\??$",
+         lambda m: _tool("hardware.matrix", {})),
+        # taskbar and system tray (winapp/shelltray.py)
+        (r"^what(?:'s| is)(?: on| in)? (?:my |the )?(?:taskbar|system tray|tray|notification area)\??$|^(?:show|list)(?: me)? (?:the |my )?(?:taskbar|tray) (?:icons|items|apps)$",
+         lambda m: _tool("taskbar.items", {})),
+        (r"^(?:click|open|press) (?:the )?(.+?) (?:icon |button )?(?:in|on) (?:the |my )?(?:taskbar|system tray|tray|notification area)$|^click (?:on )?show hidden icons$",
+         lambda m: _tool("taskbar.click", {"name": (m.group(1) or "Show hidden icons").strip()})),
+        # per-app input permissions (winapp/apppolicy.py)
+        (r"^(?:which|what) apps (?:can|may) (?:you|pakman) (?:control|type (?:in|into)|click(?: in)?)\??$|^(?:show|list) (?:the )?(?:app permissions|blocked apps)$",
+         lambda m: _tool("control.apps", {})),
+        (r"^(?:don'?t|do not|never) (?:let (?:pakman|yourself) )?(?:control|type (?:in|into)|click (?:in|on)|touch) ([\w .+-]+?)(?: again| any more| anymore)?$|"
+         r"^block (?:pakman|yourself) from (?:controlling |using )?([\w .+-]+?)$",
+         lambda m: _tool("control.block_app", {"app": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:allow|let) (?:pakman|yourself) (?:to )?(?:control|use|type (?:in|into)|click (?:in|on)) ([\w .+-]+?)(?: again)?$|^unblock ([\w .+-]+?) for pakman$",
+         lambda m: _tool("control.allow_app", {"app": (m.group(1) or m.group(2)).strip()})),
+        # Nmap for in-scope targets (winapp/nmapscan.py); "what ports are open" (this PC) and "what's on my network" stay as they were
+        (r"^(?:(?:nmap|port ?scan|scan(?: the)? ports (?:on|of)) ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost|[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)+)|scan ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost))(?: for (open ports|services|versions|devices))?(?: (?:on )?ports? ([\d,\- ]+))?$|"
+         r"^(?:what|which) (?:ports are open|services are running|is running) on ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost|[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)+)$|^(?:nmap|port ?scan) (?:my|the) (?:network|lan|subnet)(?: for (devices|services))?$",
+         lambda m: (lambda tgt, kind, ports: _tool("network.scan", {"target": tgt, "type": kind,
+                                                                    **({"ports": ports.replace(" ", "")} if ports else {})}) if tgt or kind else None)(
+             m.group(1) or m.group(2) or m.group(5) or ("" if not re.search(r"network|lan|subnet", m.group(0), re.I) else "my network"),
+             ("services" if re.search(r"services|versions|running", (m.group(3) or "") + (m.group(6) or "") + m.group(0), re.I) else
+              "devices" if re.search(r"devices", (m.group(3) or "") + (m.group(6) or ""), re.I) else "quick"),
+             (m.group(4) or "").strip())),
+        (r"^(?:authori[sz]e|allow|add) ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost|[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)+) (?:for (?:nmap |port )?scanning|to (?:my|the) (?:nmap |port )?scan list)$",
+         lambda m: _tool("scan.authorize", {"target": m.group(1)})),
+        (r"^(?:remove|take|delete) ((?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?|localhost|[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)+) (?:off|from) (?:my|the) (?:nmap |port )?scan list$",
+         lambda m: _tool("scan.unauthorize", {"target": m.group(1)})),
+        (r"^(?:what|which hosts) (?:can|may|are) you (?:allowed to )?scan$|^(?:show|list)(?: me)? (?:my|the) (?:nmap |port )?scan list$",
+         lambda m: _tool("scan.authorized", {})),
+        # read charts/tables/diagrams into data with uncertainty (intel/readvisual.py)
+        (r"^(?:read|extract|copy|get|pull)(?: me)?(?: the)?(?: data| numbers| values)?(?: from| out of| off)? (?:this|that|the) (chart|graph|table|diagram|flowchart|spreadsheet|plot)(?: (?:on|from) (?:my |the )?screen)?(?: for me)?$|"
+         r"^what (?:does|do) (?:this|that|the) (chart|graph|table|diagram|flowchart|plot)(?: on (?:my |the )?screen)? (?:say|show|mean)\??$|"
+         r"^(?:turn|convert) (?:this|that|the) (chart|graph|table)(?: on (?:my |the )?screen)? into (?:data|numbers|a table)$",
+         lambda m: _tool("eyes.read", {"kind": {"graph": "chart", "plot": "chart", "flowchart": "diagram", "spreadsheet": "table"}.get(
+             (m.group(1) or m.group(2) or m.group(3)).lower(), (m.group(1) or m.group(2) or m.group(3)).lower())})),
+        # hash reputation (security/hashrep.py): before file.check, which answers "is this file safe" locally
+        (r"^(?:is|check if|check whether) ([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64}) (?:a )?(?:known )?(?:malware|malicious|bad|safe|clean)$|"
+         r"^(?:check|look ?up|virustotal|vt)(?: the)?(?: reputation of| hash)? ([0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$|"
+         r"^(?:check the reputation of|virus ?total|look up the hash of|is) (.+?\.[a-z0-9]{2,5})(?: (?:known )?(?:malware|malicious|on virustotal))?$",
+         lambda m: (lambda t: _tool("file.reputation", {"target": t}) if t else None)(
+             (m.group(1) or m.group(2) or (m.group(3) if re.search(r"(?:reputation|virus ?total|hash of|malware|malicious)", m.group(0), re.I) else "") or "").strip())),
+        # public IP, RDAP/WHOIS, ASN (intel/netlookup.py); "what's my ip" stays the local address
+        (r"^(?:what(?:'s| is) )?my (?:public|external|internet|outside|wan) ip(?: address)?$|^what ip (?:does|do) (?:the internet|websites) see(?: for me)?$|"
+         r"^where does my ip (?:say|show|put) (?:i am|i'm|me)$",
+         lambda m: _tool("net.public_ip", {})),
+        (r"^(?:look ?up|lookup|who owns|whois|where is|info on|information (?:on|about)|check)(?: the)?(?: ip)?(?: address)? "
+         r"((?:\d{1,3}\.){3}\d{1,3}|[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7})$",
+         lambda m: _tool("ip.info", {"ip": m.group(1)})),
+        (r"^(?:whois|rdap|who registered|who owns the domain|when does|registration (?:info|details) for|domain info(?:rmation)? for|look ?up the domain)\s+"
+         r"((?:[a-z0-9\-]+\.)+[a-z]{2,63})(?: expire)?$",
+         lambda m: _tool("domain.info", {"domain": m.group(1)})),
+        (r"^(?:who (?:runs|owns|is)|look ?up|whois|info on)\s+(as ?\d{1,10})$",
+         lambda m: _tool("asn.info", {"asn": m.group(1).replace(" ", "")})),
+        # packet captures and Wireshark filters (winapp/pcapread.py, wsfilter.py, tshark.py)
+        (r"^(?:summari[sz]e|analy[sz]e|read|check|what(?:'s| is) in)(?: me)? (?:this |the |my )?(?:packet )?(?:capture|pcap|pcapng|wireshark capture|trace)(?: file)?:? "
+         r"(\S+\.(?:pcapng|pcap|cap))(?: (?:with|using|filtered by)(?: the)?(?: filter)?:? (.+))?$|"
+         r"^(?:summari[sz]e|analy[sz]e) (\S+\.(?:pcapng|pcap|cap))(?: (?:with|using|filtered by)(?: the)?(?: filter)?:? (.+))?$",
+         lambda m: _tool("capture.summary", {"path": m.group(1) or m.group(3), "filter": (m.group(2) or m.group(4) or "").strip()})),
+        (r"^(?:is|check|check if|check whether) (?:wireshark|tshark|npcap) (?:is )?installed$|^can you capture (?:network )?(?:packets|traffic)$|"
+         r"^(?:list|show)(?: me)? (?:the )?(?:capture|wireshark|tshark) (?:adapters|interfaces)$",
+         lambda m: _tool("capture.status", {})),
+        (r"^(?:capture|record|sniff) (?:the |my )?(?:network )?(?:packets|traffic)(?: for (\d+) ?(seconds?|secs?|s|minutes?|mins?|m))?"
+         r"(?: on (?:the |my )?([\w\- ]+?))?(?: for (\d+) ?(seconds?|secs?|s|minutes?|mins?|m))?$",
+         lambda m: _tool("capture.start", {"interface": (m.group(3) or "").strip(),
+                                           "seconds": (lambda n, u: int(n) * (60 if u and u.startswith("m") else 1) if n else 30)(
+                                               m.group(1) or m.group(4), m.group(2) or m.group(5))})),
+        (r"^(?:check|validate|verify|is) (?:this |my |the )?(?:wireshark |display )filter(?: right| valid| ok| okay| correct)?:? (.+)$",
+         lambda m: _tool("wireshark.check", {"filter": m.group(1).strip()})),
+        (r"^save (?:this |the )?(?:wireshark |display )?filter:? (.+?) as ['\"]?(.+?)['\"]?$",
+         lambda m: _tool("wireshark.save", {"filter": m.group(1).strip(), "name": m.group(2).strip()})),
+        (r"^(?:list|show)(?: me)? (?:my |the )?(?:saved )?(?:wireshark |display )filters$|^my (?:saved )?(?:wireshark |display )filters$",
+         lambda m: _tool("wireshark.filters", {})),
+        (r"^(?:delete|remove|forget) (?:my |the )?(?:saved )?(?:wireshark |display )filter:? ['\"]?(.+?)['\"]?$",
+         lambda m: _tool("wireshark.delete", {"name": m.group(1).strip()})),
+        (r"^(?:make|build|write|give)(?: me)? (?:a )?(?:wireshark |display )+filter (?:for|that shows|to show|showing):? (.+)$|"
+         r"^(?:wireshark|display) filter (?:for|to show):? (.+)$|^how do i filter (?:for )?(.+?) in wireshark$",
+         lambda m: _tool("wireshark.filter", {"text": (m.group(1) or m.group(2) or m.group(3)).strip()})),
+        # PATH / environment diagnostics (winapp/envdiag.py)
+        (r"^(?:check|diagnose|fix|look at)(?: me)? (?:my |the )?(?:path|path variable|environment variables?|env vars?)(?: for problems)?$|"
+         r"^(?:is|what(?:'s| is) wrong with) my path(?: (?:ok|okay|broken))?\??$",
+         lambda m: _tool("env.check", {})),
+        # developer commands only: "which one", "what app is running" mean something else
+        (rf"^(?:which|what) ({_DEV_CMD}) (?:is|am i) (?:being )?(?:used|running|run)\??$|^where is ({_DEV_CMD}) (?:installed|coming from|on my path)\??$|"
+         rf"^which ({_DEV_CMD})$",
+         lambda m: _tool("env.which", {"command": m.group(1) or m.group(2) or m.group(3)})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?environment variables$|^(?:list|show)(?: me)? (?:my |the )?env vars$",
+         lambda m: _tool("env.vars", {})),
+        # private journal (intel/journal.py)
+        (r"^(?:journal|dear diary|diary|write in my (?:journal|diary)(?: that)?|add to my (?:journal|diary))[:,]?\s+(.+)$",
+         lambda m: _tool("journal.add", {"text": m.group(1).strip()})),
+        (r"^(?:read|show)(?: me)? my (?:journal|diary)(?: (?:from|for) (?:the )?(?:last|past) (\d+) days?| from (?:this|the last) week)?$",
+         lambda m: _tool("journal.read", {"days": m.group(1)} if m.group(1) else {})),
+        (r"^(?:give me )?(?:a )?(?:journal|reflection|journaling) (?:prompt|question)$|^what should i (?:journal|write) about(?: today)?\??$",
+         lambda m: _tool("journal.prompt", {})),
+        (r"^delete (?:my )?(?:journal|diary) entry #?(\d+)$", lambda m: _tool("journal.delete", {"id": m.group(1)})),
+        (r"^(?:read|scan|check) (?:this |my |the )?receipt(?: (?:at|in|from))? (\S+\.(?:png|jpe?g|bmp|tiff?|webp))$",
+         lambda m: _tool("receipt.read", {"path": m.group(1)})),
+        (r"^(?:export|save|put) my (?:spending|expenses|money|ledger|transactions)(?: for (this month|last month|\d{4}-\d{2}))? (?:to|as|in(?:to)?) (?:an? )?(?:excel|spreadsheet|xlsx)(?: file)?$|"
+         r"^make (?:me )?(?:a |an )?(?:spreadsheet|excel file) of my (?:spending|expenses|money)(?: for (this month|last month|\d{4}-\d{2}))?$",
+         lambda m: _tool("money.export", ({"month": (m.group(1) or m.group(2)).split()[0]} if (m.group(1) or m.group(2)) else {}))),
+        # savings goals (intel/money.py) - tracking only
+        (r"^(?:i want to |help me )?save (?:up )?\$?(\d[\d,.]*) (?:dollars |pounds |euros )?for (?:a |an |my |the )?([\w '-]+?)(?: by (.+))?$",
+         lambda m: _tool("savings.set", {"target": m.group(1), "name": m.group(2).strip(), **({"by": m.group(3).strip()} if m.group(3) else {})})),
+        (r"^i (?:saved|put (?:away|aside)) \$?(\d[\d,.]*) (?:more )?(?:for|towards?) (?:a |an |my |the )?([\w '-]+?)$",
+         lambda m: _tool("savings.add", {"amount": m.group(1), "name": m.group(2).strip()})),
+        (r"^(?:how (?:are|is) my savings(?: goals?)?(?: doing)?|show (?:me )?my savings(?: goals)?|my savings goals)\??$",
+         lambda m: _tool("savings.list", {})),
+        (r"^why (?:can'?t|won'?t|isn'?t|doesn'?t) ([\w .+-]+?) (?:connect|load|work online|go online|reach the internet|sign in)\??$|"
+         r"^is (?!(?:my|the|this|it|everything)\b)([\w .+-]+?) (?:connected|online|connecting)\??$|^(?:check|show) (?!(?:on|my|the|our|this|all)\b)([\w.+-]+?)(?:'s)? (?:network|connections?)$",
+         lambda m: (lambda n: None if n.lower() in ("my", "the", "my internet", "the internet", "internet", "my pc", "my computer", "wifi", "my wifi")
+                    else _tool("net.app", {"name": n}))((m.group(1) or m.group(2) or m.group(3)).strip())),
+        # the Projects-page terminal hands commands over as "run in powershell [in <folder>]: <command>"
+        (r"^run in powershell(?: in (.+?))?: (.+)$",
+         lambda m: _tool("terminal.run", {"command": m.group(2).strip(), **({"cwd": m.group(1).strip()} if m.group(1) else {})})),
+        (r"^(?:check|see|find out) (?:whether|if) (?:my |the )?(?:windows )?firewall is (?:on|enabled|working)\??$", lambda m: _tool("security.firewall", {})),
+        (r"^read (?:me )?my (?:unread |new )?e?mails?(?: and (?:summari[sz]e|sum up) them)?$", lambda m: _tool("mail.unread", {})),
+        (r"^(?:look at|check) what(?:'s| is) on my screen(?: and (?:describe|explain) it| and tell me(?: about it)?)?$", lambda m: _tool("eyes.explain", {})),
+        # local servers and ports (winapp/ports.py)
+        (r"^(?:what(?:'s| is)|who(?:'s| is)|which (?:app|program|process) is) (?:running on|using|listening on|on) port (\d{1,5})\??$|^is (?:anything|something) (?:running|listening) on port (\d{1,5})\??$",
+         lambda m: _tool("ports.list", {"port": m.group(1) or m.group(2)})),
+        (r"^(?:show|list)(?: me)? (?:the |my |all )?(?:open|listening) ports$|^what ports are (?:open|in use|listening)(?: on (?:my|this) (?:pc|computer))?\??$|"
+         r"^(?:show|list)(?: me)? (?:my |the )?(?:local|running|dev) servers$|^what servers are running\??$",
+         lambda m: _tool("ports.list", {})),
+        (r"^(?:(force) )?(?:stop|kill|end|shut down|close) (?:the |my )?(?:server|program|app|process|thing|whatever(?:'s| is)?)? ?(?:running |listening )?on port (\d{1,5})$|"
+         r"^(force )?(?:stop|kill|free(?: up)?) port (\d{1,5})$",
+         lambda m: _tool("ports.stop", {"port": m.group(2) or m.group(4), **({"force": "true"} if (m.group(1) or m.group(3)) else {})})),
+        (r"^(?:preview|dry[- ]run|test) (?:the )?migration ([^\s]+\.sql) (?:on|against|for) ([^\s]+\.(?:db|sqlite3?))$",
+         lambda m: _tool("db.preview_migration", {"sql": m.group(1), "path": m.group(2)})),
+        (r"^(?:inspect|show|open|look (?:at|inside)|what(?:'s| is) in) (?:the |my )?(?:database |db )?([^\s]+\.(?:db|sqlite3?))\??$",
+         lambda m: _tool("db.inspect", {"path": m.group(1)})),
+        (r"^(?:test|check|call|hit|ping) (?:my |the )?(?:api|endpoint|server)(?: at)? ((?:https?://)?(?:localhost|127\.0\.0\.1|[\w.-]+\.(?:localhost|test))(?::\d+)?\S*)$|"
+         r"^(get|head) ((?:https?://)?(?:localhost|127\.0\.0\.1)(?::\d+)?\S*)$",
+         lambda m: _tool("api.test", {"url": m.group(1) or m.group(3), **({"method": m.group(2).upper()} if m.group(2) else {})})),
+        (r"^(?:stop|cancel|halt) (?:the |my |all )?(?:running )?(?:code|coding|build|dev) jobs?$|^stop (?:building|coding)$",
+         lambda m: _tool("code.stop", {})),
+        (r"^(?:convert|change) (?:all )?(?:the )?(?:pictures|photos|images) in (?:my )?([\w :\\/.~-]+?) (?:to|into) (jpe?g|png|webp|bmp)s?$",
+         lambda m: _tool("files.convert_images", {"folder": m.group(1).strip(), "to": m.group(2)})),
+        (r"^(?:shrink|resize|make smaller) (?:all )?(?:the )?(?:pictures|photos|images) in (?:my )?([\w :\\/.~-]+?)(?: to (\d{3,4})(?: ?px| pixels)?)?$",
+         lambda m: _tool("files.convert_images", {"folder": m.group(1).strip(), "max_side": m.group(2) or "1600"})),
+        # the coding backlog (dev/backlog.py)
+        (r"^add (.+?) to (?:the |my )(?:coding |dev )?backlog(?: (?:for|of|in) (?:my |the )?([\w .'-]+?)(?: project)?)?$",
+         lambda m: _tool("backlog.add", {"title": m.group(1).strip(), "project": (m.group(2) or "").strip()})),
+        (r"^(?:show|list|open)(?: me)? (?:the |my )(?:coding |dev )?backlog$|^what(?:'s| is) (?:next )?(?:in|on) (?:the |my )(?:coding |dev )?backlog\??$",
+         lambda m: _tool("backlog.list", {})),
+        (r"^approve (?:backlog )?item #?(\d+)(?: (?:in|on|from) the backlog)?$|^approve backlog #?(\d+)$",
+         lambda m: _tool("backlog.approve", {"id": m.group(1) or m.group(2)})),
+        (r"^(?:drop|remove|delete) (?:backlog )?item #?(\d+) (?:from|in) the backlog$|^(?:drop|remove) backlog item #?(\d+)$",
+         lambda m: _tool("backlog.drop", {"id": m.group(1) or m.group(2)})),
+        (r"^(?:work on|start on|do|process) (?:the |my )?(?:next )?(?:coding )?backlog(?: item)?$|^work on the next backlog item$",
+         lambda m: _tool("backlog.work", {})),
+        (r"^(?:fix|debug|repair) (?:the |all the )?(?:errors|bugs|problems|failing tests) in (?:my |the |this )(?:([\w .'-]+?) )?(?:project|code|repo|app)$",
+         lambda m: _tool("project.fix", {"name": (m.group(1) or "").strip()})),
+        (r"^(?:run|test) (?:the )?(?:tests (?:for|in|of) )?(?:my |the |this )(?:([\w .'-]+?) )?(?:project|code|repo|app)(?:'s tests)?$",
+         lambda m: _tool("project.test", {"name": (m.group(1) or "").strip()})),
+        (r"^(?:learn|explain|show me|tell me) how (?:this|my|the) (?:([\w .'-]+?) )?(?:project|repo|codebase|code) works(?:,? and help me improve it)?$",
+         lambda m: _tool("project.explain", {"name": (m.group(1) or "").strip()})),
+        (r"^(?:check|test|how(?:'s| is)) (?:my |the )?(?:computer|pc|laptop)(?:'s)? performance\??$|^why is my (?:computer|pc|laptop) (?:so )?slow\??$",
+         lambda m: _tool("health.report", {})),
+        (r"^clean (?:up|out) (?:all )?(?:the )?(?:unnecessary|junk|temporary|temp|useless) files$", lambda m: _tool("cleanup.run", {})),
+        (r"^research (.+?),? and (?:then )?(?:prepare|write|make|give me|create) (?:me )?(?:a |an )?(?:report|summary|write-?up)(?: on it| about it)?$",
+         lambda m: _tool("research.run", {"topic": m.group(1).strip()})),
+        (r"^(?:open|set up|start|load|get) (?:up )?my (?:development|dev|coding|programming) (?:environment|setup|workspace|stuff)(?: (?:for|on) (?:my |the )?([\w .'-]+?)(?: project)?)?$|"
+         r"^(?:set up|open) my workspace$",
+         lambda m: _tool("dev.environment", {"name": (m.group(1) or "").strip()})),
+        # "what does my day look like" is my schedule, not a picture of "my day" (the image rule took it)
+        (r"^(?:what should i do today|plan (?:out )?my day|what(?:'s| is) my day (?:like|looking like|look like)|what does my day look like|"
+         r"what(?:'s| is) on (?:for )?today|what do i have (?:on )?today)\??$", lambda m: _tool("briefing.run", {}, "Here's your day")),
+        (r"^what does my (?:week|weekend) look like\??$|^what(?:'s| is) my week (?:like|looking like)\??$|"
+         r"^(?:help me )?plan (?:out )?my week$|^(?:help me )?organi[sz]e my week$|^what(?:'s| is) (?:on )?(?:for )?this week\??$",
+         lambda m: _tool("calendar.week", {})),
+        # Media keys. "pause youtube" used to SEARCH YouTube for "pause"; "play the next episode" searched "the next episode".
+        (r"^(?:pause|stop) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$",
+         lambda m: _tool("media.control", {"action": "pause"})),
+        (r"^(?:resume|unpause|continue|keep playing)(?: (?:the |my )?(?:video|music|song|youtube|spotify|podcast|movie|show|playback))?$",
+         lambda m: _tool("media.control", {"action": "play"})),
+        (r"^(?:play|go to|skip to|put on) (?:the )?(next|previous|last) (?:episode|video|track|song)$",
+         lambda m: _tool("media.control", {"action": "next" if m.group(1) == "next" else "previous"})),
+        (r"^(?:put on|play)(?: some)? music (?:while i (?:work|study)|for (?:work|working|studying|focus|concentrating))$",
+         lambda m: _tool("service.go", {"action": "play", "query": "focus music"})),
+        (r"^(?:turn on|enable|switch on|start|go into|activate) (?:the )?privacy mode$|^privacy mode on$|^stop (?:watching|recording) (?:my screen|me)$",
+         lambda m: _tool("privacy.mode", {"on": "true"})),
+        (r"^(?:turn off|disable|switch off|leave|exit|stop) (?:the )?privacy mode$|^privacy mode off$", lambda m: _tool("privacy.mode", {"on": "false"})),
+        # Security questions -> the existing read-only checks ("show me the audit log" used to search the WEB)
+        (r"^(?:check|is) (?:my |the )?(?:windows )?firewall(?: on| enabled| working| running)?\??$|^(?:is|am i) (?:the )?firewall (?:on|protecting me)\??$",
+         lambda m: _tool("security.firewall", {})),
+        (r"^(?:check|is) (?:my |the )?(?:windows )?(?:defender|antivirus|uac)(?: on| enabled| working| running)?\??$|"
+         r"^is (?:windows )?defender (?:on|enabled|running|working)\??$", lambda m: _tool("security.scan", {})),
+        (r"^(?:has (?:anyone|someone) hacked|is (?:someone|anyone) (?:in|on|hacking)) (?:my )?(?:computer|pc|laptop)\??$|"
+         r"^(?:check|look) for (?:suspicious|weird|strange|malicious) (?:programs|processes|apps|activity)$",
+         lambda m: _tool("security.processes", {})),
+        (r"^what(?:'s| is) (?:connecting|connected|talking) to the internet\??$|^(?:show|list)(?: me)? (?:my )?(?:network )?connections$",
+         lambda m: _tool("security.network", {})),
+        (r"^(?:show|open)(?: me)? (?:the |your |pakman'?s )?audit(?: log| trail)?$|^what (?:has|did) (?:pakman|you) (?:done|do) (?:today|recently|lately)\??$",
+         lambda m: _tool("audit.tail", {"n": 20})),
+        (r"^my name is ([a-z][a-z' -]{0,30})$", lambda m: _tool("profile.set", {"name": m.group(1).strip().title()})),
+        (r"^(?:please )?call me (?!(?:back|later|when|if|tomorrow|tonight|at|in|after|soon|again|now|asap|an?|the|on|maybe|and|to|with|about)\b)([a-z][a-z'-]{0,20}(?: (?!and\b)[a-z][a-z'-]{0,20})?)$",
+         lambda m: _tool("profile.set", {"address": m.group(1).strip()})),
+        (r"^(?:stop|don'?t) call(?:ing)? me (?:sir|boss|that|ma'?am|madam)$", lambda m: _tool("profile.set", {"address": "nothing"})),
+        (r"^(?:always )?(?:reply|answer|respond|talk|speak) (?:to me )?in (english|french|spanish|german|italian|portuguese|dutch|arabic|hindi|chinese|japanese|korean|russian|turkish|polish|urdu|bengali|tagalog|vietnamese)(?: from now on| please)?$",
+         lambda m: _tool("profile.set", {"language": m.group(1)})),
+        (r"^(?:run|do|start)(?: a| the| your)? (?:self[- ]?test|self[- ]?check|full check ?up|diagnostics?)(?: on yourself)?$|^test yourself$",
+         lambda m: _tool("selftest.run", {})),
+        (r"^(?:close|quit|exit|shut down) (?:pakman|pacman|yourself)$", lambda m: _tool("pacman.quit", {})),
+        (r"^what (?:ai |model |llm )+(?:are you using|do you use|is running)\??$|^what(?:'s| is) your (?:ai|model|brain)\??$|"
+         r"^what version (?:are you|of pakman is this)\??$|^how much (?:have you|has pakman|did you) cost(?: me)?(?: today| this month)?\??$|"
+         r"^how much (?:am i|have i been) spending on (?:ai|the cloud|api calls)\??$", lambda m: _tool("ai.status", {})),
+        (r"^(?:switch|change|go|move) (?:to |over to )?(?:the )?(local|cloud|hybrid) (?:ai|model|mode|brain)s?(?: only)?$|^use (?:the |only )?(local|cloud) (?:ai|model)s?(?: only)?$",
+         lambda m: _tool("ai.mode", {"mode": (m.group(1) or m.group(2))})),
+        # spoken arithmetic -> the safe calculator (it accepts words now: times, plus, divided by, to the power of, square root of)
+        (r"^(?:what(?:'s| is) |calculate |compute )?(?=.*\d)((?:the )?square root of [\d.]+|[\d.]+ (?:times|multiplied by|divided by|plus|minus|to the power of|raised to|squared|cubed)(?: [\d.]+)?|[\d./]+ as a decimal)\??$",
+         lambda m: _tool("math.calc", {"expression": re.sub(r"^the ", "", m.group(1))})),
+        (r"^(?:what(?:'s| is) (?:a |the )?)?(\d{1,2}) ?%? tip on \$?([\d.]+)(?: dollars)?\??$|^(?:what(?:'s| is) (?:a |the )?)?tip on \$?([\d.]+)(?: dollars)?\??$",
+         lambda m: _tool("math.calc", {"expression": f"{m.group(1) or 18}% of {m.group(2) or m.group(3)}"})),
+        (r"^split \$?([\d.]+)(?: dollars)? (?:between|among|by|for) (\d{1,3})(?: people| ways| of us)?$",
+         lambda m: _tool("math.calc", {"expression": f"{m.group(1)}/{m.group(2)}"})),
+        (r"^(?:take|grab|make) (?:a )?screenshot,? (?:and |then )*(?:save|put) it (?:to|on|in) (?:my |the )?(desktop|documents|pictures|downloads)$",
+         lambda m: _tool("screen.capture", {"save_to": m.group(1)})),
+        # "tell me when ..." -> a one-shot watch (watch.when): notifies once, never runs anything
+        (r"^(?:tell me|let me know|notify me|alert me|ping me|remind me) (?:when|once) (?:my |the )?downloads? (?:is |are )?(?:finish(?:es|ed)?|done|complete[sd]?|finished)$",
+         lambda m: _tool("watch.when", {"what": "download"})),
+        (r"^(?:tell me|let me know|notify me|alert me|ping me) (?:when|once) ([\w .+-]{2,40}?) (?:closes|quits|exits|is closed|shuts down|stops)$",
+         lambda m: _tool("watch.when", {"what": "app_closed", "target": m.group(1).strip()})),
+        (r"^(?:tell me|let me know|notify me|alert me) (?:when|once) my battery (?:is |gets )?(?:full|charged|fully charged|(?:at|reaches|hits) (\d{1,3}) ?%?)$",
+         lambda m: _tool("watch.when", {"what": "battery_full", **({"target": m.group(1)} if m.group(1) else {})})),
+        (r"^(?:tell me|let me know|notify me|alert me|warn me) (?:when|if) my battery (?:is |gets |goes )?(?:low|(?:drops |goes )?(?:below|under) (\d{1,3}) ?%?)$",
+         lambda m: _tool("watch.when", {"what": "battery_low", **({"target": m.group(1)} if m.group(1) else {})})),
+        (r"^(?:tell me|let me know|notify me|alert me|warn me) (?:when|if) (?:my )?(?:storage|disk|drive|hard drive|ssd) (?:is |gets |goes |runs )?(?:low|full|almost full|nearly full)$",
+         lambda m: _tool("watch.when", {"what": "storage_low"})),
+        (r"^(?:tell me|let me know|notify me|alert me|warn me) (?:if|when) (?:my |the )?(?:ci|github (?:actions|build)|build|pipeline|tests? on github)s? (?:fails?|breaks?|goes red|is red)$",
+         lambda m: _tool("watch.when", {"what": "ci_failed"})),
+        (r"^(?:tell me|let me know|notify me) (?:when|once) (?:my |the )?(?:ci|github (?:actions|build)|build|pipeline)s? (?:finishes|is done|completes|passes|is finished)$",
+         lambda m: _tool("watch.when", {"what": "ci_done"})),
+        (r"^watch ([\w.-]+/[\w.-]+) on github$|^watch (?:the )?github repo ([\w.-]+/[\w.-]+)$",
+         lambda m: _tool("github.watch", {"repo": m.group(1) or m.group(2)})),
+        (r"^(?:tell me|let me know|notify me) (?:when|once) (?:my |the )?(?:cpu|pc|computer) (?:goes back to normal|calms down|is (?:back to )?normal|cools down|is idle)$",
+         lambda m: _tool("watch.when", {"what": "cpu_normal"})),
+        (r"^(?:tell me|let me know|notify me) (?:when|once) (?:the )?file ([\w .\\/:~-]+?) (?:appears|shows up|is (?:created|there|saved))$",
+         lambda m: _tool("watch.when", {"what": "file", "target": m.group(1).strip()})),
+        # Browser basics as keys to the window in front (works in any browser). Before "close X" / "open X" can take them.
+        (r"^(?:open|new|start)(?: up)? (?:a )?(?:new )?tab$", lambda m: _tool("app.key", {"combo": "ctrl+t"})),
+        (r"^close (?:this|the|current|that|the current|the active|this current) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),
+        (r"^(?:refresh|reload)(?: (?:the|this) (?:page|tab|site))?$", lambda m: _tool("app.key", {"combo": "f5"})),
+        (r"^zoom (in|out)$", lambda m: _tool("app.key", {"combo": "ctrl+plus" if m.group(1) == "in" else "ctrl+minus"})),
+        (r"^reset (?:the )?zoom$", lambda m: _tool("app.key", {"combo": "ctrl+0"})),
+        (r"^search (?:on )?(google|bing|duckduckgo) for (.+)$",
+         lambda m: _tool("browser.google" if m.group(1) == "google" else "browser.search", {"query": m.group(2).strip()})),
+        (r"^search (?:on )?([a-z][a-z0-9 .]{1,20}?) for (.+)$", lambda m: _service_search(m.group(1), m.group(2))),
+        (r"^(?:show|go to)(?: me)? (?:my |the )?desktop$", lambda m: _tool("window.show_desktop", {})),
+        # your own to-dos are your goals (the Tasks page is Pakman's running jobs)
+        (r"^(?:what are|show|list)(?: me)? my (?:tasks|to-?dos?)(?: list)?\??$|^what(?:'s| is) (?:on )?my to-?do(?: list)?\??$",
+         lambda m: _tool("goal.list", {"status": "active"})),
+        (r"^what(?:'s| is) on my (?:calendar|schedule|agenda) tomorrow\??$|^what (?:do i have|have i got)(?: on)? tomorrow\??$",
+         lambda m: _tool("calendar.upcoming", {"days": 2})),
+        (r"^(?:make|create)(?: me)? (?:a )?(?:new )?folder (?:called|named) [\"']?([\w .'-]{1,60}?)[\"']?(?: (?:on|in) (?:my |the )?(desktop|documents|downloads|pictures|music|videos))?$",
+         lambda m: _tool("fs.mkdir", {"path": "~/" + (m.group(2) or "desktop").capitalize() + "/" + m.group(1).strip()})),
+        (r"^(?:show|find|list|what are)(?: me)? (?:my |the )?(?:largest|biggest|huge|big) files(?: (?:in|on) (?!(?:my |the )?(?:computer|pc|laptop|disk|drive)\??$)(?:my |the )?(.+))?$",
+         lambda m: _tool("storage.largest", {"path": _folder_arg(m.group(1)) if m.group(1) else "~"})),
+        (r"^(?:empty|clear) (?:out )?(?:the |my )?(?:recycle bin|trash|bin)$", lambda m: _tool("cleanup.run", {"categories": "trash", "apply": "true"})),
+        (r"^(?:zip|compress)(?: up)? (?:my |the )?(.+?)(?: folder)?$", lambda m: _tool("files.zip", {"path": m.group(1).strip()})),
+        # Our earlier conversations (core/convorecall.py) - before "what did ... yesterday" can reach lecture/activity rules
+        (r"^what (?:did|have) (?:we|you and i|i and you) (?:talk(?:ed)? about|discuss(?:ed)?|chat(?:ted)? about)(?: (today|yesterday|this week|last week|earlier(?: today)?))?$",
+         lambda m: _tool("chat.recall", {"when": m.group(1) or ""})),
+        (r"^what did (?:we|i) (?:say|talk about|discuss) about (.+?)(?: (today|yesterday|this week|last week|earlier))?$",
+         lambda m: _tool("chat.recall", {"query": m.group(1), "when": m.group(2) or ""})),
+        (r"^what did i (?:ask|tell) you(?: to do)?(?: (today|yesterday|this week|earlier(?: today)?))?$",
+         lambda m: _tool("chat.recall", {"when": m.group(1) or "today", "who": "you"})),
+        (r"^(?:let'?s )?(?:pick up|carry on|continue) (?:where we left off|from (?:where we|last time)|our (?:last )?conversation)$",
+         lambda m: _tool("chat.last_session", {})),
+        (r"^(?:forget|delete|scratch) (?:that|it|what i just said)(?: memory)?$", lambda m: _tool("memory.forget_last", {})),
+        # Your own projects by name (computer/projects.py: Projects page folders + the usual Windows code folders). "my"/"the" is
+        # required so "open project settings" stays an app; the editor phrase becomes the app to open it in.
+        (rf"^(?:open|launch|start)(?: up)? {_EDITOR},? (?:and |then |and then )?(?:open |load )(?:up )?(?:my |the )([\w .'-]+?) (?:project|repo|repository)(?: folder)?(?: in it)?$",
+         lambda m: _tool("project.open", {"name": m.group(2).strip(), "app": m.group(1)}, "Opening your project")),
+        (rf"^(?:open|load|pull up|bring up)(?: up)? (?:my |the )(?!new\b|a\b)([\w .'-]+?) (?:project|repo|repository)(?: folder)?(?: (?:in|with|using) {_EDITOR})?$",
+         lambda m: _tool("project.open", {"name": m.group(1).strip(), **({"app": m.group(2)} if m.group(2) else {})}, "Opening your project")),
+        (r"^(?:where(?:'s| is)|find|locate) (?:my |the )([\w .'-]+?) (?:project|repo|repository)(?: folder)?\??$",
+         lambda m: _tool("project.find", {"name": m.group(1).strip()})),
+        (r"^(?:find|show me|where(?:'s| is)|open)? ?(?:the |my )?(?:latest |newest |last )?(file|pdf|document|picture|photo|video|installer|zip|thing)s? "
+         r"(?:that )?i (?:just )?(downloaded|saved|got)(?: (yesterday|today|this morning|last night|this week|recently|earlier))?$|"
+         r"^what (?:did i|have i) (?:download|save)(?:ed)?(?: (yesterday|today|this week|recently))?\??$",
+         lambda m: _tool("files.recent", {"folder": "documents" if "saved" in (m.group(2) or m.group(0)) and "download" not in m.group(0) else "downloads",
+                                          "days": {"yesterday": 2, "today": 1, "this morning": 1, "last night": 2, "this week": 7}.get(m.group(3) or m.group(4) or "", 3),
+                                          **({"kind": m.group(1)} if m.group(1) and m.group(1) not in ("file", "thing") else {})})),
+        (r"^(?:check|show|tell me)(?: me)? (?:my |the )?(?:disk(?: space)?|storage|drive space|free space)$|^how much (?:disk |storage |free )?space (?:do i have|is left|have i got)(?: left)?\??$",
+         lambda m: _tool("disk.usage", {})),
+        (r"^(?:tell me|what'?s|what is) the time(?: now| right now)?\??$|^tell me what time it is$",
+         lambda m: _tool("system.time", {})),
+        (r"^(?:tell me |show me )?what(?:'s| is) using (?:the most |all (?:my|the) |so much |most )?(memory|ram|cpu|processor)(?: right now)?\??$",
+         lambda m: _tool("system.processes", {"sort": "mem" if m.group(1) in ("memory", "ram") else "cpu"})),
+        (r"^(?:pakman,? )?(?:give me )?(?:a |the |your )?(?:status report|status update|sitrep|situation report)(?: please)?$|"
+         r"^(?:what|anything) (?:needs|need) my attention\??$|^(?:is there )?anything i (?:should|need to) know(?: about)?\??$|"
+         r"^what(?:'s| is) (?:going on|happening)(?: right now| now)?\??$|^what are you (?:working on|doing)(?: right now| now)?\??$|"
+         r"^(?:pakman )?status$|^how(?:'s| is) everything(?: going)?\??$",
+         lambda m: _tool("status.report", {})),
+        (r"^(?:export|save|write up|download)(?: me)? (?:the )?(?:full |whole )?(?:report (?:of|for|on) )?mission #?(\d+)(?: (?:as a )?(?:report|file|markdown))?$|^(?:give me|save) (?:the )?(?:full|whole) report (?:of|for|on) mission #?(\d+)$",
+         lambda m: _tool("op.export", {"id": m.group(1) or m.group(2)})),
+        (r"^(?:retry|redo|try again|run again)(?: (?:on|with))? (?:the )?mission #?(\d+)(?:,? (?:just |only )?step #?(\d+))?(?:,? (?:with|using|by|and give it to) (?:the )?([a-z_ ]+?)(?: agent)?)?$|"
+         r"^(?:retry|redo|try again on) step #?(\d+) of (?:the )?mission #?(\d+)(?:,? (?:with|using|by) (?:the )?([a-z_ ]+?)(?: agent)?)?$",
+         lambda m: _tool("op.retry", {k: v for k, v in (("id", m.group(1) or m.group(5)), ("step", m.group(2) or m.group(4) or ""),
+                                                        ("agent", _role_name(m.group(3) or m.group(6) or ""))) if v})),
+        (r"^(?:give|hand|pass|move|reassign) step #?(\d+) of (?:the )?mission #?(\d+) to (?:the )?([a-z_ ]+?)(?: agent)?$",
+         lambda m: _tool("op.reassign", {"id": m.group(2), "step": m.group(1), "agent": _role_name(m.group(3))})),
+        (r"^(?:(?:please )?(?:check|get|tell me|give me|what'?s|what is|how'?s|how is) )?(?:the )?weather(?: like)?(?: (?:for |like )?(today|tomorrow|now|tonight|this week(?:end)?))?\??$",
+         lambda m: _tool("weather.get", {"when": (m.group(1) or "today").replace("now", "today")})),
+        (r"^(?:please )?open (?:up )?(?:the )?([a-z0-9][\w .+'\-]{0,30}?) (?:so (?:that )?i can|so i could|for me to|to let me|and let me|because i (?:want|need) to) .+$",
+         lambda m: intent(f"open {m.group(1)}")),
+        (r"^(?:can you |please )?(?:find out|figure out|tell me|let me know|i want to know|i'd like to know)(?: for me)? ((?:what|which|how|whether|if|who|where|when)\b.+)$",
+         lambda m: _not_web(intent(m.group(1)))),
+        (r"^(?:which|what) (?:windows|apps|programs) (?:are|do i have) open(?: right now| now)?\??$|^(?:list|show)(?: me)? (?:my |all )?(?:the )?open windows$",
+         lambda m: _tool("app.windows", {})),
+        (r"^(?:give me |show me |make |run |do )?(?:a |the )?clean ?-?up report$|^what can i clean up\??$",
+         lambda m: _tool("system.cleanup_report", {})),
+        (r"^(?:search (?:the web|online|the internet) for|research|look into) (.+?),? and (?:summari[sz]e|sum up|give me a summary of) (?:it|them|that|those|the results?)$",
+         lambda m: _tool("research.run", {"topic": m.group(1).strip()}, "Researching - this takes a minute")),
+        (r"^(?:look up|find|check|search(?: for)?) (?:the game |the app )?(.+?) on (?:the )?steam(?: store)?(?:,? and (?:tell me |check |see )?(?:how much (?:space|storage)|how big|the size|what it costs|the price|if it'?s free)\b.*)?$|^how (?:much (?:space|storage)|big) (?:does|is) (.+?) (?:need|take|use)?\??$",
+         lambda m: _tool("apps.find", {"name": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:show me |tell me )?(?:what'?s|what is) on my screen,? and (?:which|what) (?:app|program|window) (?:i'?m|am i) (?:using|in|on)\??$|"
+         r"^(?:which|what) (?:app|program|window) (?:am i|i'?m) (?:using|in|on),? and what'?s on (?:my|the) screen\??$",
+         lambda m: _tool("screen.context", {})),
+        (r"\b(?:pictures?|photos?|images?|pics?|wallpapers?)\b", lambda m: _photo_request(t)),
+        (r"^(?:please )?(?:(?:download|install)(?: me)?|get(?: me)?(?= .+ (?:on|from) steam$)) (?:the )?(?:game |app |program )?"
+         r"(?!.*\b(?:skills?|files?|pictures?|photos?|images?|pics?|wallpapers?|videos?|songs?|music|voices?|models?|updates?|progress|https?|www\.)\b)"
+         r"(?!(?:it|this|that|them|one|these|those)$)(?!(?:a|an|some|something|anything|any)\b)"
+         r"(?!.*\b(?:and|then) (?:open|close|play|check|tell|show|find|start|sort|look|launch|run|uninstall|delete|install|download)\b)([a-z0-9][\w .+:'\-]{0,40}?)(?: (?:on|from|through|via) (?:steam|winget))?"
+         r"(?: (?:for me|on my (?:pc|computer|laptop)|please))?$",
+         lambda m: _tool("apps.install", {"name": m.group(1).strip()})),
+        (r"^(?:please )?uninstall (?!(?:the )?skills?\b)(?:the )?(?:game |app |program )?(.+?)(?: (?:from|off) my (?:pc|computer|laptop))?$",
+         lambda m: _tool("apps.uninstall", {"name": m.group(1).strip()})),
+        (r"^(?:delete|remove|get rid of|uninstall) (?:the )?(?:game |app |program )?([a-z0-9][\w .+:'\-]{1,40}?)(?: (?:from|off) my (?:pc|computer|laptop))?$",
+         lambda m: _tool("apps.uninstall", {"name": m.group(1).strip()}) if _installed_name(m.group(1)) else None),
+        (r"^(?:is|do i have) ([\w .+:'\-]{2,40}?) installed\??$|^(?:have i got|do i have) ([\w .+:'\-]{2,40}?) (?:installed|on (?:my |this )?(?:pc|computer))\??$",
+         lambda m: _tool("apps.installed", {"query": (m.group(1) or m.group(2)).strip()})),
+        (r"^what (?:games|programs|apps|software) (?:do i have|are installed|have i got)(?: installed)?\??$|^(?:list|show)(?: me)? (?:my )?installed (?:games|programs|apps|software)$",
+         lambda m: _tool("apps.installed", {})),
+        (r"^how(?:'s| is) (?:the |my )?(?:download|install|installation|steam download)(?: of (.+?))? going\??$|^(?:download|install) progress(?: (?:of|for) (.+))?$",
+         lambda m: _tool("apps.progress", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^where (?:do|can|should) i (?:click|press|tap|go)(?: (?:to|for|on))?\s+(.+?)\??$|^where(?:'s| is) the (.+?) (?:button|setting|option|menu|tab|link|field)\??$|"
+         r"^(?:find|show me) the (.+?) (?:button|setting|option|menu|tab|link|field)(?: here| on (?:my |the )?screen| in this window)?$",
+         lambda m: _tool("screen.where", {"goal": next(g for g in m.groups() if g).strip()})),
+        (r"^(?:end|stop|exit|leave|turn off|cancel|quit) (?:the )?(movie|film|cinema|game|gaming|work|presentation|meeting|night|bedtime) (?:mode|scene)$", lambda m: _tool("scene.end", {})),
+        (r"^(?:(?:turn on|start|enter|switch to|go into|activate|put (?:it|the pc|my pc) (?:in|into)) )?(?:the )?(movie|film|cinema|game|gaming|work|presentation|meeting|night|bedtime) (?:mode|scene)(?: on)?$", lambda m: _tool("scene.start", {"name": m.group(1)})),
+        (r"^why (?:did|do) you (?:tell|remind|warn|notify|ping) me (?:that|this|about (?:that|this))|why did you (?:say|bring up|mention) (?:that|this)|why (?:am i getting|did i get) (?:that|this) (?:notification|reminder|suggestion)\??$", lambda m: _tool("nudges.why", {})),
+        (r"^(?:(?:give me |do |run )?(?:my |the |an )?(?:evening|end of (?:the )?day|nightly|daily) (?:summary|wrap-?up|recap|report)|wrap up (?:my |the )?day|what did (?:we|you|i) (?:get done|do|finish) today|how did today go)\??$", lambda m: _tool("briefing.evening", {})),
+        (r"^(?:what does (?:this|that|the) (?:error|message|pop-?up|box|warning) (?:mean|say)|(?:explain|read) (?:this|that|the) (?:error|pop-?up|error message|warning)(?: on (?:my |the )?screen)?|what(?:'s| is) (?:this|that) (?:error|pop-?up|warning)|why (?:am i getting|did i get) (?:this|that) (?:error|message|pop-?up))\??$", lambda m: _tool("error.screen", {})),
+        (r"^(?:get|pull|extract|copy|put) (?:the |all )?tables? (?:out )?(?:of|from) ([^,]{1,200}?\.(?:docx|html?))(?: (?:into|to|as) (?:a )?(?:csv|excel|spreadsheet)s?)?$", lambda m: _tool("doc.tables", {"path": m.group(1).strip(' "')})),
+        (r"^(?:compare|diff|what(?:'s| is) (?:changed|different) between|what changed between) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv)) (?:and|with|to|vs\.?) ([^,]{1,200}?\.(?:txt|md|docx|pptx|pdf|html?|py|js|csv))\??$", lambda m: _tool("doc.compare", {"old": m.group(1).strip(' "'), "new": m.group(2).strip(' "')})),
+        (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open )?tabs in (?:pakman's|your|the pakman) browser$", lambda m: _tool("browser.tabs", {})),
+        (r"^(?:switch|go|change) to (?:the )?tab (.{1,60}) in (?:pakman's|your|the pakman) browser$", lambda m: _tool("browser.tab", {"which": m.group(1)})),
+        # your website rules for Pakman itself (computer/web.py; 'block X' alone stays the whole-PC hosts-file block)
+        (r"^(?:block|ban) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,}) (?:for (?:pakman|you)|in pakman)$|^(?:never|don't|do not) (?:let pakman |you )?(?:go to|open|visit|read) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?: again)?$|^stop (?:going to|opening|visiting) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,})$",
+         lambda m: _tool("sites.block", {"domain": next(g for g in m.groups() if g)})),
+        (r"^(?:what|which) (?:websites|sites) (?:are|have you) blocked(?: for (?:pakman|you))?\??$|^(?:show|list)(?: me)? (?:my |the )?(?:website|site) rules$|^(?:what are )?my website rules\??$",
+         lambda m: _tool("sites.rules", {})),
+        # your own browser windows (winapp/browsertabs.py; Pakman's own Edge window is one of them)
+        (r"^(?:list|show)(?: me)? (?:the |all |my )?(?:open |browser )*tabs(?: (?:i have )?open)?$|^what (?:browser )?tabs (?:are|do i have) open\??$|"
+         r"^which tabs (?:are|do i have) open\??$", lambda m: _tool("browser.my_tabs", {})),
+        (r"^(?:switch|go|change|jump) (?:back )?to (?:the |my )?tab (.{1,60})$|^(?:switch|go|change|jump) (?:back )?to (?:the |my )?(.{1,60}?) tab$",
+         lambda m: _tool("browser.switch_tab", {"tab": (m.group(1) or m.group(2)).strip()})),
+        (r"^close (?:the )?tab (.{1,60})$", lambda m: _tool("browser.close_tab", {"which": m.group(1)})),
+        (r"^close (?:the |my )(?!(?:current|active|this) tab$)(.{1,60}?) tab$", lambda m: _tool("browser.close_my_tab", {"tab": m.group(1).strip()})),
+        (r"^open ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+\S*) in a new tab$", lambda m: _tool("browser.new_tab", {"url": m.group(1)})),
+        (r"^(?:why (?:is(?:n't| not)|does(?:n't| not)|won't) (?:my )?bluetooth(?: work(?:ing)?| connect(?:ing)?| turn(?:ing)? on)?|(?:my )?bluetooth (?:is(?:n't| not) working|not working|won't (?:connect|turn on|work)|is broken|stopped working)|(?:fix|troubleshoot|check) (?:my )?bluetooth(?: problems?)?|why won't my (?:headphones|earbuds|airpods|headset|speaker|controller|mouse|keyboard) connect)\??$", lambda m: _tool("bluetooth.diagnose", {})),
+        (r"^(?:check (?:the |my )?(?:web ?site|site|domain) ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)|is ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?) (?:up|down|working|online)|(?:check|when does) (?:the )?(?:ssl |https |tls )?cert(?:ificate)? (?:of |for |on )?((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)(?: expire)?|when does ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)(?:'s)? (?:ssl |https )?cert(?:ificate)? expire)\??$", lambda m: _tool("site.check", {"url": next(g for g in m.groups() if g)})),
+        (r"^(?:what(?:'s| is| devices are)|who(?:'s| is)) (?:on|connected to) my (?:home |wifi |wi-fi |local )?(?:network|wifi|wi-fi|lan|router)\??$|^(?:list|show) (?:the |all )?devices on my (?:home )?(?:network|wifi|wi-fi|lan)$", lambda m: _tool("lan.devices", {})),
+        (r"^(?:scan|rescan|refresh) my (?:home |local )?(?:network|wifi|wi-fi|lan)(?: for devices)?$|^find (?:all )?(?:the )?devices on my (?:home )?(?:network|wifi|wi-fi|lan)$", lambda m: _tool("lan.devices", {"refresh": "true"})),
+        (r"^(?:call|name|rename) ((?:\d{1,3}\.){3}\d{1,3}|(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}) (?:as |to )?(.{2,40})$", lambda m: _tool("lan.name", {"device": m.group(1), "nickname": m.group(2)})),
+        (r"^(?:is (?:this|the) file (?:safe|signed|legit)|(?:check|scan|verify) (?:this|the) file|(?:is|check (?:if|whether)) ([^?]{3,200}?\.[a-z0-9]{2,5}\x22?) (?:is )?(?:safe|signed|legit)|(?:who signed|hash of|sha-?256 (?:of|for)|check the signature (?:of|on)) ([^?]{3,200}?\.[a-z0-9]{2,5}))\??$", lambda m: _tool("file.check", {"path": (m.group(1) or m.group(2) or "").strip(' "\'')}) if (m.group(1) or m.group(2)) else None),
+        (r"^(?:(?:check|run|do) (?:a |my )?(?:full )?(?:pc|computer|laptop|system) (?:checkup|check-up|health check)|(?:full )?(?:pc|computer) checkup|is (?:my |the )?(?:pc|computer|laptop) (?:healthy|ok|okay|alright)|check (?:my |the )?(?:pc|computer|laptop) for problems)\??$", lambda m: _tool("system.checkup", {})),
+        (r"^(?:check (?:for )?(?:windows )?updates?(?: status)?|(?:is|are) (?:windows|my (?:pc|computer|laptop)) up to date|windows update(?: status)?|why (?:did|does|is) (?:windows |the )?update(?:s)? (?:fail(?:ed|ing)?|not work(?:ing)?|stuck)|(?:any|did any) (?:windows )?updates? fail(?:ed)?|when (?:was|did) (?:windows|my pc) last update(?:d)?)\??$", lambda m: _tool("system.updates", {})),
+        (r"^(?:check (?:my |the |windows )?services|(?:any|which) (?:windows )?services? (?:failed|stopped|broken|not running))\??$", lambda m: _tool("system.services", {})),
+        (r"^is (?:the )?(.{2,30}?) service (?:running|on|working|started)\??$", lambda m: _tool("system.services", {"name": m.group(1)})),
+        (r"^(?:check (?:my |the )?battery(?: health| wear)?|battery (?:health|wear|status|check)|how (?:worn|healthy|good) is my battery|what power plan am i (?:on|using)|(?:what'?s|what is) my power plan)\??$", lambda m: _tool("battery.check", {})),
+        (r"^(?:why (?:did|does|is|has) (?:my |the )?(?:pc|computer|laptop|windows) (?:crash(?:ed|ing)?|restart(?:ed|ing)?|reboot(?:ed|ing)?|shut ?down|turn(?:ed)? off|blue ?screen(?:ed)?|keeps? (?:crashing|restarting|freezing))|what (?:keeps|has been|is) crashing|(?:any|check (?:for )?)(?:crashes|errors|blue ?screens)(?: on my (?:pc|computer))?|(?:check|read|show) (?:the |my )?(?:event ?logs?|crash logs?))\??$", lambda m: _tool("system.events", {})),
+        (r"^(?:why (?:is|isn't|isnt) (?:my |the )?(?:internet|wi-?fi|connection|network) (?:not working|down|so slow|slow|broken|working)|(?:check|test|diagnose|fix) (?:my |the )?(?:internet|wi-?fi|connection|network)(?: connection)?|is (?:my |the )?(?:internet|wi-?fi|connection) (?:down|working|ok|broken)|(?:my |the )?(?:internet|wi-?fi) (?:is )?(?:not working|down|broken|slow))\??$", lambda m: _tool("net.diagnose", {})),
+        (r"^(?:show|list|what are)(?: me)? (?:my )?(?:startup|start-up|start up) (?:apps|programs|items)\??$|^what (?:starts|runs|launches) (?:with windows|when i (?:sign|log) in|at startup)\??$", lambda m: _tool("startup.list", {})),
+        (r"^(?:stop|disable|turn off|don't let|dont let) ([\w .+-]{2,40}?) (?:from )?(?:starting|launching|opening|running)?\s*(?:with windows|at startup|on startup|when i (?:sign|log) in)$", lambda m: _tool("startup.set", {"name": m.group(1).strip(), "enabled": "false"})),
+        (r"^(?:let|make|have) ([\w .+-]{2,40}?) (?:start|launch|open|run) (?:with windows|at startup|on startup|when i (?:sign|log) in)(?: again)?$", lambda m: _tool("startup.set", {"name": m.group(1).strip(), "enabled": "true"})),
+        (r"^(?:export|save|download|back ?up) (?:all )?(?:of )?(?:my|your) memor(?:y|ies)(?: to a file)?$", lambda m: _tool("memory.export", {})),
+        (r"^(?:open|edit|view|play) (?:the |my )?(?:file )?[\"']?(.+?\.[a-z0-9]{1,6})[\"']? (?:in|with|using) (?:the |my )?([a-z][\w .+-]{1,40}?)(?: app)?$",
+         lambda m: _tool("app.open", {"name": m.group(2).strip(), "args": m.group(1).strip()}, f"Opening {m.group(1).strip()} in {m.group(2).strip()}")),
+        (r"^(?:undo|revert|roll ?back|reverse) (?:the |your |that |what you just )?(?:last |latest )?(?:code(?: change| job| changes)?|coding|changes? (?:you|pakman) (?:just )?made to (?:my|the) (?:code|project))(?: you (?:just )?(?:did|wrote|made))?$", lambda m: _tool("code.undo", {"id": "last"})),
+        (r"^(?:undo|revert) (?:what|the code) you (?:just )?(?:coded|wrote|built)$", lambda m: _tool("code.undo", {"id": "last"})),
+        (r"^(?:undo|revert|roll ?back) code change #?(\d+)$", lambda m: _tool("code.undo", {"id": m.group(1)})),
+        (r"^(?:show|list|what were)(?: me)? (?:the |your )?(?:recent )?code (?:changes|jobs)(?: you (?:made|did))?\??$", lambda m: _tool("code.changes", {})),
+
+        # task-benchmark findings (core/taskbench.py): each of these reached nothing or the wrong tool before
+        (r"^(?:set |turn )?(?:the )?volume (?:to |at )?(\d{1,3})(?: ?%| percent)$", lambda m: _tool("system.volume", {"action": "set", "level": m.group(1)})),
+        (r"^(?:open|launch|start) (?:the |a )?(?:file explorer|windows explorer|file manager)$", lambda m: _tool("app.open", {"name": "explorer"}, "Opening File Explorer")),
+        (r"^(?:what|which) (?:apps|programs|windows) (?:are|do i have) (?:running|open)(?: right now)?$", lambda m: _tool("app.running", {})),
+        (r"^(?:put|place|show|arrange) (\S+(?: \S+)?) and (\S+(?: \S+)?) side by side$", lambda m: _tool("window.side_by_side", {"left": m.group(1), "right": m.group(2)})),
+        (r"^(?:start|run|launch|begin) (?:a |the )?mission (?:to|that|for) (.{4,200})$", lambda m: _tool("mission.start", {"goal": m.group(1).strip()})),
+        (r"^(?:what'?s|what is|show(?: me)?|how'?s) (?:the |my )?missions? (?:status|progress)$", lambda m: _tool("mission.status", {"id": ""})),
+        (r"^(?:go back|back)(?: a page| one page)?(?: in (?:the |your )?browser)?$", lambda m: _tool("browser.back", {})),
+        (r"^read (?:this|the) (?:web ?)?page (?:to me|out loud|aloud)$", lambda m: _tool("browser.page", {})),
+        (r"^(?:find|show me|where is) (?:the )?(.{2,40}?) (?:button|link|box|field) on (?:this|the) page$", lambda m: _tool("browser.controls", {"kind": "all"})),
+        (r"^skip (?:this|that) one$", lambda m: _tool("media.control", {"action": "next"}, "Skipping to the next song.")),
+        (r"^what(?:'s| is) my (favou?rite [a-z ]{3,30}|[a-z]+'?s? (?:name|birthday))$", lambda m: _tool("memory.search", {"query": m.group(1)})),
+        (r"^(?:what|which) (?:services|accounts) (?:are|have you got|do you have) (?:connected|linked)(?: to you)?$|^(?:show )?(?:my )?connectors?(?: status)?$"
+         r"|^connector status$", lambda m: _tool("connector.list", {})),
+        (r"^(?:list|show)(?: me)? (?:my )?event rules$|^what event rules do i have$", lambda m: _tool("eventrule.list", {})),
+        (r"^what are you watching(?: for)?(?: right now)?$|^(?:show )?event (?:watchers|status)$", lambda m: _tool("events.status", {})),
+        (r"^(?:who|anyone|anybody|did anyone|did anybody)(?: just| recently)? (?:message|messaged|text|texted|dm|dmed|dm'd|ping|pinged|email|emailed|call|called|wrote to|write to|tag|tagged) me(?: on ([a-z]+))?$"
+         r"|^(?:any|got any) (?:new )?(?:messages|notifications|texts|dms)(?: on ([a-z]+))?$|^what did i miss$|^(?:read|check|show) (?:me )?my notifications$"
+         r"|^any(?:thing)? new on ([a-z]+)$",
+         lambda m: _tool("notifications.recent", {"app": next((g for g in m.groups() if g), "")} if any(m.groups()) else {})),
+        (r"^(?:you can|go ahead and|you're allowed to|you are allowed to) read my notifications(?: from now on)?$|^allow (?:you to read )?(?:my )?notifications$",
+         lambda m: _tool("notifications.allow", {"on": True})),
+        (r"^(?:stop|don'?t|do not) read(?:ing)? my notifications$", lambda m: _tool("notifications.allow", {"on": False})),
+        # skill registry + MCP client (pacman_ai/skillhub)
+        (r"^(?:inspect|review|vet) (?:the |a |this )?skill (?:at |from |in )?(\S+)$", lambda m: _tool("skills.inspect", {"source": m.group(1)})),
+        (r"^(?:run|use) (?:the |my )?([a-z0-9][a-z0-9-]{1,47}) skill$", lambda m: _tool("skills.run", {"name": m.group(1)})),
+        (r"^(?:test|validate) (?:the |my )?([a-z0-9][a-z0-9-]{1,47}) skill$", lambda m: _tool("skills.test", {"name": m.group(1)})),
+        (r"^(?:roll ?back|revert) (?:the |my )?([a-z0-9][a-z0-9-]{1,47}) skill$", lambda m: _tool("skills.rollback", {"name": m.group(1)})),
+        (r"^(?:list|show) (?:my |the )?(?:skill registry|workflow skills|code skills|skill library)$", lambda m: _tool("skills.list", {})),
+        (r"^(?:list|show) (?:my |the )?mcp(?: servers?)?$|^what mcp servers do i have\??$", lambda m: _tool("mcp.servers", {})),
+        (r"^(?:list|show) (?:the )?tools (?:on|of|from) (?:the |my )?([a-z0-9][a-z0-9_-]{0,31}) (?:mcp )?server$", lambda m: _tool("mcp.tools", {"server": m.group(1)})),
+        # ---- devices (devicetools.py): displays, layouts, audio endpoints, bluetooth, printers, scanners, cameras, storage
+        (r"^(?:list|show|what are)(?: me)? (?:my |the |all )?(?:monitors|displays|screens)(?: i have)?$|^(?:what|which) (?:monitors|displays|screens) (?:do i have|are (?:connected|plugged in))$|^what(?:'s| is) my (?:screen |display |monitor )?resolution$|^how many (?:monitors|displays|screens) do i have$",
+         lambda m: _tool("display.list", {})),
+        (r"^(?:what|which|list|show)(?: me)? (?:the )?(?:resolutions|display modes|refresh rates)(?: (?:can|does) (?:my )?(?:display|monitor|screen) (?:do|support))?$",
+         lambda m: _tool("display.modes", {})),
+        (r"^(?:set|change|switch|make) (?:the |my )?(?:screen |display |monitor )?resolution (?:of |on |for )?(?:(?:display|monitor|screen) (\d) )?to (\d{3,5}) ?[x\u00d7*] ?(\d{3,5})(?: (?:at |@ ?)?(\d{2,3}) ?hz)?(?: on (?:display|monitor|screen) (\d))?$",
+         lambda m: _tool("display.set", {"display": m.group(1) or m.group(5) or "", "width": int(m.group(2)), "height": int(m.group(3)),
+                                         **({"hz": int(m.group(4))} if m.group(4) else {})})),
+        (r"^(?:set|change|switch|make) (?:the |my )?(?:screen |display |monitor )?refresh rate (?:of |on )?(?:(?:display|monitor|screen) (\d) )?to (\d{2,3}) ?(?:hz|hertz)?(?: on (?:display|monitor|screen) (\d))?$",
+         lambda m: _tool("display.set", {"display": m.group(1) or m.group(3) or "", "hz": int(m.group(2))})),
+        (r"^(?:rotate|turn|flip|set) (?:my |the )?(?:screen|display|monitor)(?: (\d))? (?:to )?(landscape|portrait)(?: (?:mode|orientation))?$",
+         lambda m: _tool("display.set", {"display": m.group(1) or "", "orientation": m.group(2)})),
+        (r"^keep (?:the |these |this )?(?:new )?(?:display|screen|monitor|resolution)(?: settings?| changes?| mode)?$|^keep this resolution$",
+         lambda m: _tool("display.keep", {})),
+        (r"^(?:undo|revert|put back) (?:the )?(?:display|screen|resolution|monitor)(?: settings?| changes?)?$|^(?:go back to|change back to) (?:the )?(?:old|previous) resolution$",
+         lambda m: _tool("display.undo", {})),
+        (r"^(?:make|set) (?:display|monitor|screen) (\d)(?: as)? (?:my |the )?(?:main|primary)(?: display| monitor| screen)?$|^(?:make|set) (?:my |the )?(left|right) (?:display|monitor|screen)(?: as)? (?:my |the )?(?:main|primary)(?: display| monitor| screen)?$",
+         lambda m: _tool("display.primary", {"display": m.group(1) or m.group(2)})),
+        (r"^(?:move|send|put|throw) (?:(?:it|this|that)(?: window)?|(.{2,40}?)) (?:to|on|onto) (?:display|monitor|screen) (\d)$|^(?:move|send|put|throw) (?:(?:it|this|that)(?: window)?|(.{2,40}?)) (?:to|on|onto) (?:my |the )?(main|primary|left|right) (?:display|monitor|screen)$",
+         lambda m: _tool("window.to_display", {"display": m.group(2) or m.group(4), **({"title": (m.group(1) or m.group(3)).strip()} if (m.group(1) or m.group(3)) else {})})),
+        (r"^save (?:this|my|the current|the|these)? ?(?:window )?(?:layout|window arrangement|windows) as (?:my |the |a )?([a-z0-9][\w -]{0,30}?)(?: layout)?$",
+         lambda m: _tool("layout.save", {"name": m.group(1)})),
+        (r"^(?:restore|load|apply|use|go back to) (?:my |the )?([a-z0-9][\w -]{0,30}?) (?:window )?layout$",
+         lambda m: _tool("layout.restore", {"name": m.group(1)})),
+        (r"^(?:list|show)(?: me)? (?:my |the )?(?:saved )?(?:window )?layouts$|^what layouts (?:do i have|have i saved)$",
+         lambda m: _tool("layout.list", {})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?(?:audio|sound|playback|recording|output|input) devices$|^(?:what|which) (?:speakers|microphones|mics|audio devices|sound devices|headphones) (?:do i have|are (?:connected|plugged in))$|^(?:which|what) (?:speaker|microphone|mic|audio device) is (?:the )?default$",
+         lambda m: _tool("audio.devices", {})),
+        (r"^(?:switch|change|set) (?:the |my )?(?:audio|sound|output|playback|speaker|speakers)(?: output| device)? to (?:my |the )?(.{2,50})$|^(?:use|play (?:sound|audio) (?:through|on|from)) (?:my |the )?(.{2,50}?)(?: (?:for|as) (?:sound|audio|(?:my |the )?(?:speakers?|output)))?$",
+         lambda m: _audio_default("output", m.group(1) or m.group(2), m.group(0))),
+        (r"^(?:switch|change|set) (?:the |my )?(?:mic|microphone|input|recording)(?: device)? to (?:my |the )?(.{2,50})$|^use (?:my |the )?(.{2,50}?) as (?:my |the )?(?:mic|microphone|input)$",
+         lambda m: _tool("audio.set_default", {"kind": "input", "name": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:play )?(?:a )?test (?:tone|beep)(?: (?:on|through) (?:my |the )?(.{2,50}))?$|^beep (?:on )?(?:my |the )?(.{2,50})$",
+         lambda m: _tool("audio.test_tone", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?(?:paired |connected )?bluetooth devices$|^(?:what|which) (?:bluetooth devices|devices) (?:are|is) (?:connected|paired)(?: (?:over|by|via) bluetooth)?$|^what(?:'s| is) connected (?:over|by|via) bluetooth$|^(?:what(?:'s| is) )?(?:the )?battery (?:level )?(?:of|on|for) my (?:headphones|earbuds|headset|mouse|keyboard|controller)$|^how much battery (?:do|does) my (?:headphones|earbuds|headset|mouse|keyboard|controller) have(?: left)?$",
+         lambda m: _tool("bluetooth.devices", {})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?printers$|^(?:what|which) printers? (?:do i have|is (?:the )?default)$|^(?:what(?:'s| is) )?my default printer$",
+         lambda m: _tool("printer.list", {})),
+        (r"^(?:list|show|check)(?: me)? (?:the |my )?print(?:er)? (?:queue|jobs)(?: (?:on|for) (.{2,50}))?$|^(?:what(?:'s| is)|is anything) (?:printing|in the print queue)$",
+         lambda m: _tool("printer.jobs", {**({"printer": m.group(1).strip()} if m.group(1) else {})})),
+        (r"^(pause|resume|cancel|delete) (?:the )?print(?:er)? job #?(\d+)(?: on (.{2,50}))?$",
+         lambda m: _tool("printer.job", {"action": m.group(1).lower(), "job": int(m.group(2)), **({"printer": m.group(3).strip()} if m.group(3) else {})})),
+        (r"^(?:make|set) (?:the )?(.{2,60}?) (?:as )?(?:my |the )?default printer$|^(?:set|change) (?:my |the )?default printer to (?:the )?(.{2,60})$",
+         lambda m: _tool("printer.set_default", {"name": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:list|show)(?: me)? (?:my |the )?scanners$|^do i have a scanner$|^(?:what|which) scanners? do i have$",
+         lambda m: _tool("scanner.list", {})),
+        (r"^scan (?:a |one |this )?(?:page|document|photo|paper)$",
+         lambda m: _tool("scanner.scan", {})),
+        (r"^(?:list|show)(?: me)? (?:my |the )?(?:cameras|webcams)$|^(?:what|which) (?:cameras|webcams) do i have$|^is (?:my |the )?(?:camera|webcam) (?:blocked|allowed|on|in use|being used)$|^(?:is anything|is any app|what(?:'s| is)|which app is) using (?:my |the )?(?:camera|webcam)$",
+         lambda m: _tool("camera.list", {})),
+        (r"^(?:list|show)(?: me)? (?:my |the |all )?(?:drives|disks|hard drives)$|^(?:how much (?:free )?space is (?:left )?on (?:each|my) drives?|what drives do i have)$",
+         lambda m: _tool("storage.drives", {})),
+        (r"^(?:find|show|list)(?: me)? (?:the )?(?:biggest|largest) files (?:in|inside|under) (?:my )?(.{2,80})$",
+         lambda m: _tool("storage.largest", {"path": _folder_arg(m.group(1))})),
+        (r"^(?:find|show|list|look for)(?: me)? (?:any )?duplicate (?:files|photos|pictures|videos)(?: (?:in|inside|under) (?:my )?(.{2,80}))?$",
+         lambda m: _tool("storage.duplicates", {**({"path": _folder_arg(m.group(1))} if m.group(1) else {})})),
+        (r"^(?:how (?:full|big) is|what(?:'s| is) in|check) (?:my |the )?recycle bin$|^recycle bin (?:size|status)$",
+         lambda m: _tool("storage.recycle_bin", {})),
+        (r"^(?:move|send|put) ((?:[a-z]:\\|~[\\/]).+?) to (?:the )?recycle bin$|^recycle ((?:[a-z]:\\|~[\\/]).+)$",
+         lambda m: _tool("storage.recycle", {"paths": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:what|which) (?:app|program|window|file|page|tab) (?:am i|is this|is that|i'm|im)(?: in| on| looking at| using)?(?: right now)?$",
+         lambda m: _tool("screen.context", {})),
+        (r"^(?:my|the) ([a-z][\w ]{1,28}?) (?:site|page|website|portal) is (?:at )?((?:https?://)?[\w-]+(?:\.[\w-]+)+\S*)$",
+         lambda m: _tool("browser.site_save", {"name": m.group(1), "url": m.group(2)})),
+        (r"^(?:go|get|hop) (?:on|onto|to|into) (?:my |the )?(.+?) (?:and|then|to) (?:check|find|look at|look for|read|see|show me|get|tell me)(?: me)?(?: what)? (?:my |the |what |what's |whats )?(.+?)(?: is| are)?$",
+         lambda m: _tool("browser.find", {"site": m.group(1), "what": m.group(2)}, "On it")),
+        (r"^(?:go on|go to|open|pull up) my ([a-z][\w ]{1,28}?) (?:page|site|website|portal)$", lambda m: _tool("browser.find", {"site": m.group(1)}, "On it")),
+        (r"^scroll (up|down)(?: a (?:bit|little)| more| some)?$|^scroll (?:to )?the (top|bottom)$|^(?:go to )?the (top|bottom) of the page$",
+         lambda m: _tool("browser.scroll", {"direction": m.group(1) or m.group(2) or m.group(3)})),
+        (r"^read (?:me )?(?:the )?(?:whole|entire|full|rest of the) page$|^read (?:the )?(?:whole|entire) thing$", lambda m: _tool("browser.read_all", {})),
+        (r"^(?:open|click|go to) (?:the )?(.{2,40}?) (?:tab|link|section)$", lambda m: _tool("browser.open_link", {"name": m.group(1)})),
+        (r"^(block|unblock) (?:the )?(?:website |site )?(?:https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})/?(?: on (?:this|my) (?:pc|computer|laptop))?$",
+         lambda m: _tool("admin.block_site", {"domain": m.group(2), **({"unblock": True} if m.group(1) == "unblock" else {})})),
+        (r"^(restart|stop|start) (?:the )?(.{2,40}?) service$", lambda m: _tool("admin.service", {"name": _SERVICES.get(m.group(2).lower(), m.group(2)), "action": m.group(1)})),
+        (r"^(?:fix|repair|scan|check) (?:my |the )?(?:windows |system )+files$|^(?:run )?(?:an? )?sfc(?: scan| /scannow)?$", lambda m: _tool("admin.repair_files", {})),
+        (r"^(?:test|check) (?:admin|administrator)(?: actions| access| rights)?$", lambda m: _tool("admin.check", {})),
         (r"^my (?:favou?rite )?team is (?:the )?(.{2,40})$|^i(?:'m| am) a (.{2,40}) fan$", lambda m: _tool("sports.set_team", {"team": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:who won (?:the|our|my) game(?: last night| yesterday| today)?|did (?:we|my team) (?:win|lose)(?: last night| yesterday| today)?|what(?:'s| was) the score(?: of the game)?|how did (?:we|my team) do(?: last night)?|when(?:'s| is) (?:the|our|my team'?s?) (?:next )?game)\??$",
          lambda m: _tool("sports.score", {})),
@@ -238,18 +1081,32 @@ def intent(text: str) -> dict | None:
         (r"^(?:create|write|make|prepare|give me)(?: me)? (?:a |an )?(?:detailed |full )?(?:report|write-?up|summary) (?:about|on|of) (.+)$", lambda m: _tool("research.run", {"topic": m.group(1).strip(), "depth": "normal"})),
         (r"^(?:inspect|analy[sz]e) (?:my |this |the )?(?:project|codebase)(?: and (?:find|look for|check for|report) (?:any )?(?:bugs|problems|issues|errors))?$|^find (?:the )?bugs in (?:my |this |the )?(?:project|code|repo)$", lambda m: _tool("dev.scan_project", {"path": "."})),
         (r"^fix (?:the |all )?(?:errors|bugs|failures|failing tests?) and (?:re-?)?run (?:the )?tests?$|^(?:run|rerun) (?:the |my )?tests?(?: and fix (?:them|the errors|failures))?$", lambda m: _tool("dev.test", {"path": "."})),
-        (r"^(?:create|make|start|build|write)(?: me)? (?:a |an )?(?:new )?(python|node|javascript|web|flask|cli) (?:app|application|project|program|script)(?: (?:for|that|to) (.+))?$", lambda m: _tool("code.build", {"spec": (m.group(2) or "a small starter " + m.group(1) + " application with tests").strip(), "path": "projects/new_" + m.group(1)})),
+        (rf"^{_NO_SECOND_JOB}(?:create|make|start|build|write)(?: me)? (?:a |an )?(?:(?:new|small|simple|quick|tiny|basic|little) )*(python|node|javascript|web|flask|cli) (app|application|project|program|script|tool)(?: (for|that|to|which) (.+?))?{_TEST_TOO}$",
+         lambda m: _tool("code.build", {"spec": (f"a {m.group(1)} {m.group(2)} {m.group(3).lower()} {m.group(4)}" if m.group(4) else "a small starter " + m.group(1) + " application with tests").strip(),
+                                        "path": _build_path(m.group(1).lower(), m.group(4)), **({"lang": m.group(1).lower()} if m.group(1).lower() in ("python", "node", "javascript") else {})})),
+        (rf"^{_NO_SECOND_JOB}(?:create|make|build|write)(?: me)? (?:a |an )(?:(?:new|small|simple|quick|tiny|basic|little) )*([a-z][\w -]{{1,40}}?) (app|application|program|script|tool|game) in (python|node|javascript){_TEST_TOO}$",
+         lambda m: _tool("code.build", {"spec": f"a {m.group(1)} {m.group(2)} in {m.group(3)}", "path": _build_path(m.group(3).lower(), m.group(1)), "lang": m.group(3).lower()})),
+        (r"^(?:build|make|create|write)(?: me)? (?:something|anything|a small app|a small project) in (python|node|javascript)$", lambda m: _tool("code.build", {"spec": "Build a polished, practical " + m.group(1) + " command-line task manager with add, list, complete and delete commands, clear help, persistent local storage, and a unittest suite.", "path": "", "lang": m.group(1)})),
         (r"^(?:explain|describe|summari[sz]e|walk me through) (?:this |the |my )?(?:repo|repository|project|codebase)$", lambda m: _tool("dev.scan_project", {"path": "."})),
         (r"^what(?:'s| do i have| have i got| is) (?:planned|on|scheduled)(?: for)? (?:today|my calendar)\??$|^what do i have (?:planned|on|scheduled)(?: today)?\??$|^what(?:'s| is) (?:on )?my (?:day|schedule)(?: today)?\??$", lambda m: _tool("calendar.today", {})),
         (r"^(?:summari[sz]e|recap|tell me) (?:what|everything) i (?:worked on|did|was doing)(?: (yesterday|today|this week|this morning|this afternoon))?\??$", lambda m: _tool("activity.summary", {"when": m.group(1) or "yesterday"})),
         (r"^(?:save|add|keep) (?:this|that|it) as (?:a |my )?(?:project )?note$", lambda m: _tool("note.add", {"text": "(saved from conversation)", "tags": "project"})),
         (r"^what (?:projects|goals|plans) (?:are|do i have|haven'?t i) (?:unfinished|incomplete|still open|open|not (?:done|finished)|left)\??$|^(?:list|show) (?:my )?(?:unfinished|open|active) (?:projects|goals)$", lambda m: _tool("goal.list", {"status": "active"})),
-        (r"^(?:organi[sz]e|tidy|sort|clean(?: up)?) (?:out )?(?:my )?downloads(?: folder)?$", lambda m: _tool("cleanup.run", {"categories": "downloads"})),
+        # organizing = sorting files into subfolders (files.organize, preview first); cleaning = old junk (cleanup.run)
+        (r"^(?:organi[sz]e|tidy(?: up)?|sort)(?: out)? (?:my |the )?(downloads|desktop|documents|pictures)(?: folder)?(?: by (?:type|file type|kind))?$",
+         lambda m: _tool("files.organize", {"folder": m.group(1)})),
+        (r"^(?:undo|reverse) (?:the |that |my )?(?:organi[sz]e|organi[sz]ing|sort(?:ing)?)$", lambda m: _tool("files.organize_undo", {})),
+        (r"^clean(?: up| out)? (?:my )?downloads(?: folder)?$", lambda m: _tool("cleanup.run", {"categories": "downloads"})),
         (r"^(?:monitor|watch) (?:this|my|the) (?:project|repo|repository)(?: and tell me when (?:the )?(?:build|tests?) (?:fails?|breaks?))?$", lambda m: _tool("repo.watch", {"path": "."})),
         (r"^(?:create|make|write|draw up|give me)(?: me)? (?:a |an )?(?:complete |full |detailed )?(?:development )?roadmap(?: for (.+))?$", lambda m: _tool("plan.create", {"goal": "Create a complete development roadmap" + (" for " + m.group(1).strip() if m.group(1) else "")})),
         (r"^(?:copy|collect|gather|make|give me|send) (?:the |my |a )?(?:diagnostics?|bug report|debug info|logs?)$|^diagnostics?$|^bug report$", lambda m: _tool("diag.bundle", {})),
         (r"^(?:run|start|do|take) (?:the |a |your )?(?:jarvis )?(?:exam|self[- ]?exam|jarvis test)$|^(?:test|grade|exam) yourself$", lambda m: _tool("exam.run", {})),
         (r"^(?:run|start|do) (?:the )?full (?:jarvis )?(?:exam|test)$", lambda m: _tool("exam.run", {"brain": "true"})),
+        (r"^(?:run|start|do) (?:the |a |your )?task (?:benchmark|bench)$|^benchmark (?:your|the) routing$", lambda m: _tool("bench.tasks", {})),
+        (r"^(?:compare|benchmark|test) (?:the |my |all )?(?:ai )?models on the task (?:benchmark|bench)$", lambda m: _tool("bench.tasks", {"models": "true"})),
+        (r"^(?:what (?:have you|did you) learn(?:ed|t)? from (?:my|your) (?:corrections|mistakes)|(?:show |list )?(?:your )?learned changes)$", lambda m: _tool("learning.changes", {})),
+        (r"^approve learned change #?(\d+)$", lambda m: _tool("learning.approve", {"id": m.group(1)})),
+        (r"^(?:roll ?back|undo) learned change #?(\d+)$", lambda m: _tool("learning.rollback", {"id": m.group(1)})),
         (r"^(?:turn |make )?(?:the )?(?:screen |display )?(?:brightness|screen|display)(?: up| brighter)$|^(?:turn|make) (?:the )?(?:brightness|screen|display) up$|^(?:brighter|increase (?:the )?brightness|brightness up)$", lambda m: _tool("system.brightness", {"action": "up"})),
         (r"^(?:turn |make )?(?:the )?(?:screen |display )?(?:brightness|screen|display)(?: down| dimmer| lower)$|^(?:turn|make) (?:the )?(?:brightness|screen|display) down$|^(?:dimmer|dim (?:the )?screen|decrease (?:the )?brightness|brightness down)$", lambda m: _tool("system.brightness", {"action": "down"})),
         (r"^(?:compare|check|find|look up|what(?:'s| is)) (?:the )?(?:prices?|cost|deals?)(?: of| for| on)\s+(?:an? |the )?(.+)$|^(?:how much (?:is|are|does|do) )(?:an? |the )?(.+?)(?: cost)?\??$", lambda m: _tool("shop.compare", {"query": (m.group(1) or m.group(2)).strip()})),
@@ -299,9 +1156,13 @@ def intent(text: str) -> dict | None:
         (r"^(?:handle|go through|sort out|deal with|take care of|clear out|triage|work through)\s+(?:all\s+)?(?:of\s+)?(?:my\s+)(?:unread\s+)?(inbox|e-?mails?|mail|messages)(?:\s+(?:in the background|for me))?$",
          lambda m: _tool("autopilot.start", {"goal": "Go through my unread email: triage it, summarise what matters, and DRAFT replies for anything that needs one (save drafts as notes or files). Do not send, delete or move anything - queue it for my approval."}, "Working on your inbox in the background")),
         (r"^autopilot\s*[:,]\s*(.{8,300})$|^(?:in the background|in the background please)[:,]?\s+(.{8,300})$|^((?:go through|sort|organi[sz]e|tidy|clean|research|summari[sz]e|review|triage|draft|compile|look into|investigate|collect|gather|prepare|plan|audit|scan|catalogue|categori[sz]e)\b.{4,280}?)\s+in the background$", lambda m: _tool("autopilot.start", {"goal": (m.group(1) or m.group(2) or m.group(3)).strip()}, "On it in the background")),
+        (r"^(?:make|build|create|give)(?: me)? (?:a )?(?:better|smarter|improved) version of (?:yourself|pakman)(?: pakman)?$", lambda m: _tool("evolve.run", {})),
         (r"^(?:autopilot|background jobs?)(?: status)?$|^what(?:'s| is) (?:autopilot|the (?:background )?job|the autopilot) (?:doing|up to)$", lambda m: _tool("autopilot.status", {})),
         (r"^(?:show|list|what(?:'s| are| is)) (?:my |the )?(?:checkpoints?|(?:actions? )?(?:waiting|pending)(?: for (?:my )?(?:approval|ok))?|pending (?:approvals?|actions?))$|^what(?:'s| is) waiting for (?:my )?(?:approval|ok)$", lambda m: _tool("autopilot.checkpoints", {})),
         (r"^(?:cancel|stop) (?:the )?autopilot(?: job)?$", lambda m: _tool("autopilot.cancel", {})),
+        # "message sam ON WHATSAPP saying hi": the app is how to send, not part of the message (it used to send "on whatsapp saying hi")
+        (r"^(?:send\s+(?:an?\s+)?(?:text|sms|email|e-mail|whatsapp|message)\s+to|(?:text|sms|whatsapp|email|message|dm))\s+((?:my\s+)?(?!my\b|me\b|the\b)[\w'.-]+)\s+on\s+(whatsapp|telegram|signal|sms|text|email)\b\s*(?:saying|that|to say|:)?\s*(.+)$",
+         lambda m: _tool("message.send", {"to": m.group(1), "text": m.group(3).strip(), "via": {"text": "sms"}.get(m.group(2), m.group(2))})),
         (r"^(?:send\s+(?:an?\s+)?(?:text|sms|email|e-mail|whatsapp|message)\s+to|(?:text|sms|whatsapp|email|message|dm))\s+((?:my\s+)?(?!my\b|me\b|the\b)[\w'.-]+)\s+(?:saying|that|to say|:)?\s*(.+)$",
          lambda m: _tool("message.send", {"to": m.group(1), "text": m.group(2).strip(), **({"via": _text_via(m.group(0).split(m.group(1))[0])} if _text_via(m.group(0).split(m.group(1))[0]) else {})})),
         (r"^(?:what am i (?:doing|working on)(?: right now)?|what window am i (?:in|on)|what(?:'s| is) (?:in )?front of me)$", lambda m: _tool("activity.now", {})),
@@ -434,7 +1295,7 @@ def intent(text: str) -> dict | None:
         (r"^(?:in parallel|at the same time|simultaneously)[:,]?\s+(.+;.+)$", lambda m: _tool("mission.start", {"goal": m.group(1), "parts": m.group(1)}, "Starting a parallel mission")),
         (r"^(?:mission|missions)(?: status| progress)?(?:\s+#?(\d+))?$|^how(?:'s| is) (?:the |my )?mission(?:\s+#?(\d+))? going$", lambda m: _tool("mission.status", {"id": m.group(1) or m.group(2) or ""})),
         (r"^(?:cancel|stop) mission\s+#?(\d+)$", lambda m: _tool("mission.cancel", {"id": m.group(1)})),
-        (r"^(?:pc |computer |system )?health(?: report| forecast| check)?$|^(?:when will|will) my disk (?:fill|be full|run out)(?: up)?$|^(?:any|is there a?) memory leaks?$|^how(?:'s| is) my battery (?:health|wear)$", lambda m: _tool("health.report", {}, "Checking your PC's health trends")),
+        (r"^(?:pc |computer |system )?health(?: report| forecast| check)?$|^(?:check|show me|give me) (?:my )?(?:pc|computer|system) health$|^(?:when will|will) my disk (?:fill|be full|run out)(?: up)?$|^(?:any|is there a?) memory leaks?$|^how(?:'s| is) my battery (?:health|wear)$", lambda m: _tool("health.report", {}, "Checking your PC's health trends")),
         (r"^(?:what are |show |list )?(?:my )?routines?$|^what (?:habits|routines) have you (?:noticed|learned)$|^what do i usually do$", lambda m: _tool("routines.list", {})),
         (r"^forget (?:the )?routine (?:for |about )?(.+)$", lambda m: _tool("routines.forget", {"name": m.group(1)})),
         (r"^(?:convert\s+|what(?:'s| is)\s+|how many\s+)?(\d[\d.,]*\s*[a-zA-Z°/²³]+(?:\s[a-zA-Z]+)?\s+(?:to|in|into)\s+[a-zA-Z°/²³]+)$", lambda m: _tool("math.convert", {"text": m.group(1)})),
@@ -462,7 +1323,9 @@ def intent(text: str) -> dict | None:
         (r"^(?:give me|do|start|show me)\s+(?:a\s+)?(breathing|grounding|calming|sleep)\s+(?:exercise|routine|technique)$", lambda m: _tool("wellbeing.exercise", {"name": "breathing" if m.group(1) == "calming" else m.group(1)})),
         (r"^(?:price history|is it a good price|is (?:the |my )?(.+?) a good (?:price|deal))(?:\s+(?:for|of)\s+(.+))?$", lambda m: _tool("shop.history", {"item": m.group(1) or m.group(2) or ""})),
         (r"^open\s+(?:my\s+)?(downloads|documents|desktop|pictures|music|videos|home)(?:\s+folder)?$", lambda m: _tool("app.open_path", {"path": m.group(1)}, f"Opening {m.group(1)}")),
-        (r"^(?:open|launch|start)\s+(?!.*[./])(.+?)\s*(?:,|\band\b)\s*(.+)$", lambda m: _tool("app.open_many", {"names": m.group(1) + ", " + m.group(2)}, "Opening those")),
+        # "open notepad and write hello" is open + type, not two apps: a part that starts with an action word isn't an app name
+        (rf"^(?:open|launch|start)\s+(?!.*[./])(?!.*(?:,|\band\b|\bthen\b)\s*(?:and\s+|then\s+)*{_ACTION}\b)(.+?)\s*(?:,|\band\b)\s*(.+)$",
+         lambda m: _tool("app.open_many", {"names": m.group(1) + ", " + m.group(2)}, "Opening those")),
         (r"^(maximi[sz]e|minimi[sz]e|restore|full ?screen)(?:\s+(?:this|the|it|window|this window|the window))?$", lambda m: _tool("window.arrange", {"action": m.group(1).replace("maximise", "maximize").replace("minimise", "minimize").replace(" ", "")})),
         (r"^snap\s+(?:this\s+|the\s+)?(?:window\s+)?(?:to\s+)?(?:the\s+)?(left|right|top|bottom|center)(?:\s+(?:side|half))?$", lambda m: _tool("window.arrange", {"action": m.group(1)})),
         (r"^(maximi[sz]e|minimi[sz]e)\s+(?!this\b|the\b|it\b|window\b)([a-z0-9][\w .+-]{1,30})$", lambda m: _tool("window.arrange", {"action": m.group(1).replace("maximise", "maximize").replace("minimise", "minimize"), "title": m.group(2).strip()})),
@@ -478,6 +1341,10 @@ def intent(text: str) -> dict | None:
         (r"^turn\s+(on|off)\s+(?:the\s+|my\s+)?(wi-?fi|bluetooth)$|^(?:turn\s+)?(wi-?fi|bluetooth)\s+(on|off)$", lambda m: _tool("system.bluetooth" if "blue" in (m.group(2) or m.group(3)) else "system.wifi", {"state": m.group(1) or m.group(4)})),
         (r"^lock\s+(?:my\s+|the\s+)?(?:screen|computer|pc|laptop)$", lambda m: _tool("system.lock", {}, "Locking")),
         (r"^(?:turn off|sleep)\s+(?:my\s+|the\s+)?(?:screen|monitor|display)$", lambda m: _tool("system.screen_off", {})),
+        (r"^(shut ?down|power off|restart|reboot)(?:\s+(?:my\s+|the\s+)?(?:pc|computer|laptop|machine))?\s+in\s+(\d+|an?|one|half an?)\s*(hours?|hrs?|minutes?|mins?)$",
+         lambda m: _tool("system.power", {"action": "reboot" if m.group(1).lower() in ("restart", "reboot") else "shutdown",
+                                          "minutes": str((30 if m.group(2).startswith("half") else (1 if m.group(2) in ("a", "an", "one") else int(m.group(2))))
+                                                         * (60 if m.group(3).startswith("h") and not m.group(2).startswith("half") else 1))})),
         (r"^(shut ?down|power off|restart|reboot|suspend|go to sleep|log ?out)(?:\s+(?:my\s+|the\s+)?(?:pc|computer|laptop|machine))?$", lambda m: _tool("system.power", {"action": {"shutdown": "shutdown", "poweroff": "shutdown", "restart": "reboot", "reboot": "reboot", "suspend": "suspend", "gotosleep": "suspend", "logout": "logout"}[m.group(1).replace(" ", "")]})),
         (r"^(?:what.?s open|what am i (?:doing|working on)|what windows are open)$", lambda m: _tool("app.running", {})),
         (r"^(?:force quit|kill)\s+(?:the\s+)?([\w.+-]{2,40})$", lambda m: _tool("app.kill", {"name": m.group(1)})),
@@ -516,7 +1383,7 @@ def intent(text: str) -> dict | None:
         (r"^(?:read|open|summari[sz]e)\s+(?:the\s+)?(?:document|doc|pdf|file)\s+(\S+)$", lambda m: _tool("doc.read", {"path": m.group(1)})),
         (r"^(?:read|what(?:'s| is) on)\s+(?:my\s+)?screen$|^what(?:'s| is) on screen", lambda m: _tool("screen.read", {}, "Reading the screen")),
         (r"^(?:where is|show)\s+(?:the\s+|my\s+)?(?:mouse|cursor)", lambda m: _tool("mouse.position", {})),
-        (r"^(?:good\s+(?:morning|evening|afternoon)|morning|brief(?:ing)?(?:\s+me)?|(?:give me )?(?:a |the )?(?:daily )?(?:briefing|status report|rundown)|what(?:'s| is) (?:on )?(?:my day|today|the plan)|catch me up)$", lambda m: _tool("briefing.run", {}, "Pulling your briefing")),
+        (r"^(?:good\s+(?:morning|evening|afternoon)|morning|brief(?:ing)?(?:\s+me)?|(?:give me )?(?:a |the )?(?:daily )?(?:briefing|rundown)|what(?:'s| is) (?:on )?(?:my day|today|the plan)|catch me up)$", lambda m: _tool("briefing.run", {}, "Pulling your briefing")),
         (r"^(?:turn\s+)?(?:the\s+)?volume\s+(up|down)|^(?:turn it |make it )(up|down)|^(louder|quieter)$", lambda m: _tool("system.volume", {"action": {"louder": "up", "quieter": "down"}.get(m.group(3) or "", m.group(1) or m.group(2))})),
         (r"^(mute|unmute)(?:\s+(?:the\s+)?(?:sound|volume|audio|pc|computer))?$", lambda m: _tool("system.volume", {"action": m.group(1)})),
         (r"^(?:set\s+(?:the\s+)?)?volume\s+(?:to\s+)?(\d{1,3})\s*%?$", lambda m: _tool("system.volume", {"action": "set", "level": m.group(1)})),
@@ -524,20 +1391,35 @@ def intent(text: str) -> dict | None:
         (r"^(?:(?:(?:can you |could you )?(?:please )?(?:tell|show|give) me |what(?:'s| is) |how(?:'s| is) )?(?:the )?)weather(?:\s+(?:like\s+)?(?:in|for|at)\s+(.+))?$|^(?:what(?:'s| is)|how(?:'s| is)) it(?: like)? (?:outside|out there)(?: in (.+))?$", lambda m: _tool("browser.fetch", {"url": "https://wttr.in/" + re.sub(r"[^A-Za-z0-9+,.-]", "", ((m.group(1) or m.lastindex and m.group(m.lastindex) or "")).strip().replace(" ", "+")) + "?format=4"}, "Checking the weather")),
         (r"^(?:(?:can|could) you |please )?(?:speak|talk|read|go) (faster|quicker|slower|more slowly)(?: please)?$|^(?:speed up|slow down)(?: your (?:voice|speech|talking))?$|^(?:you(?:'re| are) )?(?:talking|speaking) (?:too )?(slow|fast)(?:ly)?$", lambda m: _tool("voice.pace", {"change": (m.group(1) or {"slow": "faster", "fast": "slower"}.get(m.group(2) or "", "") or ("faster" if "speed" in m.group(0) else "slower"))})),
         (r"^(?:what(?:'s| is) )?(?:my )?(?:battery|ram|memory|cpu|disk|storage)(?: (?:level|usage|left|percentage|status))?$|^how much (?:ram|memory|cpu|disk|storage|battery)(?: (?:am i using|is (?:being )?used|do i have|is left))?(?: left)?$|^how(?:'s| is) (?:my )?(?:battery|ram|memory|cpu)$", lambda m: _tool("system.info", {})),
+        # A named field: fill THAT control through UI Automation and read the value back (ui.act refuses password fields,
+        # hidden/disabled or ambiguous controls). Before the plain "type ..." rule, which would type the whole sentence.
+        (r"^(?:type|enter|put|write)\s+[\"']?(.+?)[\"']?\s+(?:in|into)\s+the\s+([\w .-]{1,40}?)\s+(?:box|field|bar|text box|search box)$",
+         lambda m: _fill(m.group(2), m.group(1))),
+        (r"^fill (?:in |out )?the\s+([\w .-]{1,40}?)\s+(?:field|box)\s+with\s+[\"']?(.+?)[\"']?$", lambda m: _fill(m.group(1), m.group(2))),
+        (r"^set the\s+([\w .-]{1,40}?)\s+(?:field|box)\s+to\s+[\"']?(.+?)[\"']?$", lambda m: _fill(m.group(1), m.group(2))),
+        (r"^(?:press|hit|tap|click on|push)\s+the\s+([\w .&'-]{1,40}?)\s+(button|link|tab|check ?box|menu item)$",
+         lambda m: _tool("ui.act", {"action": "toggle" if "check" in m.group(2) else "invoke", "name": m.group(1).strip(),
+                                    "role": m.group(2).replace("checkbox", "check box")})),
+        (r"^select (?:all|everything)(?: (?:the |of the )?(?:text|of it))?$", lambda m: _tool("app.key", {"combo": "ctrl+a"})),
+        (r"^paste (?:it|that|them)(?: here| in| there)?$", lambda m: _tool("app.key", {"combo": "ctrl+v"})),
+        (r"^cut (?:it|that|them)$", lambda m: _tool("app.key", {"combo": "ctrl+x"})),
         (r"^(?:type|write out)\s+(.+)$", lambda m: _tool("app.type", {"text": m.group(1)})),
         (r"^(?:press|hit)\s+(.+)$", lambda m: _tool("app.key", {"combo": m.group(1).replace(" ", "+").replace("control", "ctrl")})),
         (r"^(?:switch to|focus|go to)\s+(?:the\s+)?(.+?)(?:\s+window)?$", lambda m: _tool("app.focus", {"title": m.group(1)})),
-        (r"^close\s+(?:the\s+)?(.+?)(?:\s+window)?$", lambda m: _tool("app.close", {"title": m.group(1)})),
+        # "close all my windows" is not a window called "all my windows": no fuzzy close on it (the model/you decide what)
+        (r"^close\s+(?:the\s+)?(?!all\b|every|everything\b)(.+?)(?:\s+window)?$", lambda m: _tool("app.close", {"title": m.group(1)})),
         (r"^(?:what(?:'s| is) )?(?:running|using (?:the )?(?:cpu|memory|ram)|top processes)", lambda m: _tool("system.processes", {})),
         (r"^(?:show|list|any)\s+(?:the\s+)?(?:security\s+)?alerts$|^alerts$", lambda m: _tool("security.alerts", {})),
         (r"^(?:ack|acknowledge|clear|dismiss)\s+(?:all\s+)?(?:the\s+)?alerts$", lambda m: _tool("security.ack", {})),
-        (r"^(?:what(?:'s| is) my |show my )?(?:ip(?: address)?|network address)$", lambda m: _tool("terminal.run", {"command": "hostname -I"})),
+        (r"^(?:what(?:'s| is) my |show my )?(?:ip(?: address)?|network address)$", lambda m: _tool("net.ip", {})),       # (was a Linux command)
         (r"^(?:list|show|what are)\s+(?:my\s+)?reminders$|^reminders$", lambda m: _tool("reminder.list", {})),
         (r"^(?:cancel|delete)\s+reminder\s+#?(\d+)", lambda m: _tool("reminder.cancel", {"id": m.group(1)})),
         (r"^(?:mark\s+)?(?:complete|finish|done)\s+goal\s+#?(\d+)|^goal\s+#?(\d+)\s+(?:is\s+)?done", lambda m: _tool("goal.done", {"id": m.group(1) or m.group(2)})),
         (r"^(?:copy|put)\s+(.+?)\s+(?:to|on|onto)\s+(?:the\s+)?clipboard$", lambda m: _tool("clipboard.set", {"text": m.group(1)})),
-        (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)", lambda m: _tool("terminal.run", {"command": "loginctl lock-session"}, "Locking the screen")),
-        (r"^(?:open|launch|start)\s+(?:the\s+)?(?:app\s+|application\s+)?(.+)$", lambda m: _tool("app.open", {"name": m.group(1)}, f"Opening {m.group(1)}")),
+        (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)", lambda m: _tool("system.lock", {}, "Locking the screen")),
+        # "open the first result / the next link" is about the page, not an app called "first result"
+        (rf"^(?:open|launch|start)\s+(?!(?:the\s+)?(?:first|second|third|next|last|top)\s+(?:result|link|one)s?$)(?!.*\b(?:and|then)\s+(?:then\s+)?{_ACTION}\b)(?:the\s+)?(?:app\s+|application\s+)?(.+)$",
+         lambda m: _tool("app.open", {"name": m.group(1)}, f"Opening {m.group(1)}")),
         (r"^(?:take\s+a\s+|capture\s+(?:a\s+|the\s+)?)?screenshot", lambda m: _tool("screen.capture", {}, "Capturing the screen")),
         (r"(?:system|pc|computer|machine)\s+(?:status|info|stats|health)|how(?:'s| is) my (?:pc|computer|system|machine)", lambda m: _tool("system.info", {})),
         (r"^(?:run\s+(?:a\s+)?|do\s+(?:a\s+)?|start\s+(?:a\s+)?)?(?:quick\s+)?(?:security\s+)?(?:scan|audit)$|^security\s+(?:scan|audit|check)", lambda m: _tool("security.scan", {}, "Running a security audit")),
@@ -557,7 +1439,8 @@ def intent(text: str) -> dict | None:
         (r"^(?:what do you (?:remember|know) about|recall|search memory for)\s+(.+)$", lambda m: _tool("memory.search", {"query": m.group(1)})),
         (r"^(?:research|investigate|look up)\s+(.+)$", lambda m: _tool("research.run", {"topic": m.group(1)}, "Researching - this takes a minute")),
         (r"^(?:now\s+)?(?:search|google|find|look up|look for)\s+(?:me\s+)?(?:the\s+web\s+|online\s+)?(?:for\s+)?(.+)$", lambda m: _tool("browser.search", {"query": _search_q(m.group(1))})),
-        (r"^(?:run|execute|\$)\s+(.+)$", lambda m: _tool("terminal.run", {"command": m.group(1)})),
+        # "run a self test / run the backup / run my routine" is a REQUEST, not a command line ("run a self test" ran the command "a self test")
+        (r"^(?:run|execute|\$)\s+(?!(?:a|an|the|my|some|me|your|our|this|that)\b)(.+)$", lambda m: _tool("terminal.run", {"command": m.group(1)})),
         (r"^(?:read|show|cat|open file)\s+(?:the\s+)?(?:file\s+)?(\S+)$", lambda m: _tool("fs.read", {"path": m.group(1)})),
         (r"^(?:list|ls)(?:\s+files)?(?:\s+in)?\s*(\S*)$", lambda m: _tool("fs.list", {"path": m.group(1) or "."})),
         (r"clipboard", lambda m: _tool("clipboard.get", {})),
@@ -571,6 +1454,12 @@ def intent(text: str) -> dict | None:
         (r"^(?:verify|check)\s+audit", lambda m: _tool("audit.verify", {})),
         (r"^(?:strategy|stats)\s*(?:report)?$", lambda m: _tool("strategy.report", {})),
         (r"^(?:mistakes?|what went wrong)", lambda m: _tool("mistakes.report", {})),
+        # Last resort, after every specific "what's my battery/ip/..." rule above: a personal fact -> search what I remember
+        # Only PERSONAL facts: "what's my homework / disk space / gpu" must keep reaching their own tools or the model.
+        (r"^what(?:'s| is| was) my (name|birthday|age|(?:home )?address|favou?rite [a-z ]{2,20}|school|job|blood type|shoe size|"
+         r"locker (?:code|number|combination)|(?:wife|husband|partner|girlfriend|boyfriend|mom|mum|dad|mother|father|sister|brother|"
+         r"son|daughter|dog|cat|pet|teacher|boss|best friend)(?:'s (?:name|birthday|number))?)\??$",
+         lambda m: _tool("memory.search", {"query": "my " + m.group(1)})),
     ]
     try:
         from .style import parse_request as _style_req
@@ -580,10 +1469,13 @@ def intent(text: str) -> dict | None:
     if sr:
         return _tool("style.reset", {}) if sr[0] == "reset" else _tool("style.set", {"trait": sr[0], "direction": sr[1]})
     for pat, build in rules:
-        m = re.search(pat, low, re.I)
+        rx = _RULE_RX.get(pat)
+        if rx is None:                           # 460+ rules: more than re's shared cache holds, so it recompiled them all per request
+            rx = _RULE_RX[pat] = re.compile(pat, re.I)
+        m = rx.search(low)
         if m:
             # re-match against the original-case text so paths/queries keep their capitalisation
-            m2 = re.search(pat, t.rstrip("?!. "), re.I)
+            m2 = rx.search(t.rstrip("?!. "))
             r = build(m2 or m)
             if r is not None:                    # a rule may decline ("text me the score" is not a team): later rules get their turn
                 return r
@@ -615,8 +1507,11 @@ class OfflineBackend(Backend):
             head, _, body = last.partition("\n")
             ok = "ok=True" in head
             body = re.sub(r"</?untrusted_content>|\(Treat the above.*$", "", body, flags=re.S).strip()
-            return json.dumps({"final": body[:3500] if ok else f"That didn't work:\n{body[:1500]}"})
+            read, self._read = getattr(self, "_read", ""), ""
+            pre = f'(I read that as "{read}".)\n' if read else ""          # blueprint 25: the typo-fixed reading it acted on
+            return json.dumps({"final": pre + (body[:3500] if ok else f"That didn't work:\n{body[:1500]}")})
         act = intent(last)
+        self._read = (act or {}).get("normalized", "")
         if act is None:
             return json.dumps({"final": "I didn't catch that - I'm offline (no AI model connected).\n\n" + HELP})
         return json.dumps(act)

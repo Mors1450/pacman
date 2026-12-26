@@ -45,21 +45,14 @@ class Hooks:
         if os.name == "nt":
             from . import audio
             return audio.list_devices()
-        import shutil
-        out: dict = {"inputs": [], "outputs": []}
-        if shutil.which("pactl"):
-            for kind, key in (("sources", "inputs"), ("sinks", "outputs")):
-                r = subprocess.run(["pactl", "list", "short", kind], capture_output=True, text=True, timeout=5)
-                for line in r.stdout.splitlines():
-                    parts = line.split("\t")
-                    if len(parts) > 1 and not parts[1].endswith(".monitor"):
-                        out[key].append({"name": parts[1], "virtual": False})
-        elif shutil.which("arecord"):
-            r = subprocess.run(["arecord", "-l"], capture_output=True, text=True, timeout=5)
-            out["inputs"] = [{"name": ln.strip(), "virtual": False} for ln in r.stdout.splitlines() if ln.startswith("card")]
-            r = subprocess.run(["aplay", "-l"], capture_output=True, text=True, timeout=5)
-            out["outputs"] = [{"name": ln.strip(), "virtual": False} for ln in r.stdout.splitlines() if ln.startswith("card")]
-        return out
+        return {"inputs": [], "outputs": []}                  # Pakman's audio check is for the Windows app
+
+    def mic_block(self) -> str:
+        """Windows' own privacy switch for the microphone, read from the registry (blueprint 62); '' = not blocked."""
+        if os.name != "nt":
+            return ""
+        from .consent import mic_block
+        return mic_block()
 
     def record(self, secs: float) -> tuple[bytes, str]:
         """(raw 16 kHz mono audio, error). Uses Pakman's own recorder command."""
@@ -95,13 +88,7 @@ class Hooks:
                 return r.returncode, json.loads(open(rep, encoding="utf-8").read())
             except (OSError, ValueError):
                 return r.returncode, {}
-        from . import audio
-        player = self.voice()._player(22050)
-        if not player:
-            return 2, {}
-        tone = audio.tone_bytes()
-        r = subprocess.run(player, input=tone, capture_output=True, timeout=30)
-        return r.returncode, {"bytes": len(tone), "seconds": round(len(tone) / 2 / 22050, 2), "device": player[0], "peak": 16000}
+        return 2, {"error": "the audio check runs in the Windows app"}
 
     def speech_audio(self, text: str) -> tuple[str, int, str]:
         """(engine, bytes of speech audio produced, error) - renders speech WITHOUT playing it."""
@@ -192,14 +179,20 @@ class AudioCheck:
             devs = {"inputs": [], "outputs": [], "error": str(e)}
         ins = [d for d in devs.get("inputs", []) if not d.get("virtual")]
         outs = [d for d in devs.get("outputs", []) if not d.get("virtual")]
+        try:
+            block = getattr(h, "mic_block", lambda: "")() or ""
+        except Exception:  # noqa: BLE001 - can't tell: fall back to the general advice
+            block = ""
         self._set(1, PASS if ins else FAIL, ", ".join(d["name"] for d in ins[:4]) if ins else
+                  ("Windows is blocking the microphone: " + block) if block else
                   "Windows reports no microphone. Plug one in, or check Settings > Privacy > Microphone.")
         # 2-4: open, capture, level (one real recording)
         if ins:
             self.prompt = "Checking the microphone - make some noise or talk for 3 seconds."
             pcm, err = h.record(3.0)
             self._set(2, PASS if pcm else FAIL, "it opened and sent audio" if pcm else (err or "it wouldn't open") +
-                      ". Another app may be using it exclusively, or microphone access is off for desktop apps.")
+                      (". Windows is blocking it: " + block if block else
+                       ". Another app may be using it exclusively, or microphone access is off for desktop apps."))
             secs = len(pcm) / 32000
             self._set(3, PASS if secs >= 2.0 else FAIL if not pcm else WARN, f"{secs:.1f} of 3 seconds of audio arrived")
             pk = peak_of(pcm)
@@ -258,6 +251,11 @@ class AudioCheck:
         try:
             self.app.audit.log("audio_check", result=" ".join(f"{s['n']}:{s['status']}" for s in self.steps))
         except Exception:  # noqa: BLE001
+            pass
+        try:                                               # the hardware matrix: what is proven on THIS PC, and when
+            from .hwmatrix import HardwareMatrix
+            HardwareMatrix(self.app.db).record_audio(self.steps)
+        except Exception:  # noqa: BLE001 - recording is best effort; the check's own result stands
             pass
         return self.state()["steps"]
 

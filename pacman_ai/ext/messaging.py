@@ -122,7 +122,8 @@ class Messenger:
         if not c:
             many = self.contacts.ambiguous(to)
             if len(many) > 1:
-                raise ValueError(f"which {to}? " + ", ".join(many))
+                from ..core.actions import needs_choice     # the answer changes the recipient: the send asks for approval again
+                raise needs_choice(ValueError, f"which {to}?", "to", list(many))
             if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", to.strip()):
                 c = {"id": 0, "name": to.strip(), "phone": "", "email": to.strip(), "handle": "", "prefer": ""}
             elif len(digits(to)) >= 7:

@@ -3,15 +3,181 @@
 name: Build Windows installer
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main, master]
   push:
     branches: [main, master]
     tags: ["v*"]
 permissions:
   contents: write
-concurrency:                  # one build at a time; a newer push replaces any build still WAITING (a running one finishes)
-  group: windows-installer
-  cancel-in-progress: false
+concurrency:
+  # Keep release publishing serialized; cancel stale builds when a PR receives a newer commit.
+  group: ${{ github.event.pull_request.number && format('windows-installer-pr-{0}', github.event.pull_request.number) || 'windows-installer-release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # Fast feedback for desktop control: only the real-window acceptance tests (UIA, Notepad, dialogs), a few minutes.
+  # They also run inside full-suite; this job exists so desktop work gets a Windows answer quickly.
+  desktop-acceptance:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test requirements
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip | Out-Null
+          python -m pip install -r windows/requirements.txt
+      - name: Real Windows desktop acceptance (UI Automation test window, Notepad, file dialogs)
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          Push-Location tests
+          python -X faulthandler -m unittest -v test_uia_act_win test_multiapp_mission_win test_win_acceptance test_filedialog test_voice_british test_appmgr_win test_photo_win 2>&1 | Tee-Object -FilePath ../desktop-acceptance.txt
+          $code = $LASTEXITCODE
+          Pop-Location
+          "## Desktop acceptance on Windows" | Out-File $env:GITHUB_STEP_SUMMARY
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content desktop-acceptance.txt | Select-Object -Last 25) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-acceptance-windows
+          path: desktop-acceptance.txt
+
+  # Every test file on a real Windows machine (the installer gate runs a fixed subset so builds stay fast).
+  # BLOCKING since 2026-12-16 (green on a82e8b9 and 2505d50): a failing Windows test fails the workflow (blueprint Phase 0).
+  # The Mission Director planning REAL requests with a REAL local model (Ollama on CPU). It measures plan quality and
+  # latency and reports it in the job summary; it does not gate the release (model quality is a measurement, not a build break).
+  real-model-agents:
+    runs-on: windows-latest
+    timeout-minutes: 85
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen2.5:3b", "qwen2.5:7b"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test requirements
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip | Out-Null
+          python -m pip install -r windows/requirements.txt
+      - name: Install Ollama and the model
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          ./windows/ci-ollama.ps1 -Model ${{ matrix.model }}
+      - name: Mission Director with a real model
+        shell: pwsh
+        timeout-minutes: 60
+        env:
+          PAKMAN_REAL_MODEL: ${{ matrix.model }}
+          PAKMAN_REAL_MODEL_REPEATS: "3"
+        run: |
+          Push-Location tests
+          python -X faulthandler -m unittest -v test_agent_bench_realmodel 2>&1 | Tee-Object -FilePath ../agent-bench.txt
+          $code = $LASTEXITCODE
+          Pop-Location
+          "## Mission Director with a real model (${{ matrix.model }}, CPU)" | Out-File $env:GITHUB_STEP_SUMMARY
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content agent-bench.txt | Select-String -Pattern "PASS|FAIL|REAL-MODEL|DIRECTOR END|skipped|Error|   = " | Select-Object -First 60) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-bench-${{ strategy.job-index }}
+          path: |
+            agent-bench.txt
+            dist/agent-bench.json
+
+  full-suite:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test requirements
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip | Out-Null
+          python -m pip install -r windows/requirements.txt
+      - name: Validate source development launcher syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "windows/Start-Pakman-Dev.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Format-List | Out-String | Write-Error; exit 1 }
+      - name: Full test suite + Windows desktop acceptance (real Notepad, UIA, PowerShell)
+        shell: pwsh
+        timeout-minutes: 60
+        env:
+          PACMAN_TEST_TIMEOUT: "180"
+        run: |
+          Push-Location tests
+          python -X faulthandler ../windows/run_tests.py 2>&1 | Tee-Object -FilePath ../full-suite-windows.txt
+          $code = $LASTEXITCODE
+          Pop-Location
+          "## Full suite on Windows" | Out-File $env:GITHUB_STEP_SUMMARY
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Select-String -Path full-suite-windows.txt -Pattern '^(FAIL|ERROR):' | ForEach-Object { $_.Line }) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content full-suite-windows.txt | Select-Object -Last 4) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-suite-windows
+          path: full-suite-windows.txt
+  browser-ui:
+    # The real-browser UI tests (Playwright + Chromium against Pakman's real local server and page). The full-suite job has no
+    # Playwright, so there they are skipped; here they run on Windows.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test requirements and Playwright Chromium
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip | Out-Null
+          python -m pip install -r windows/requirements.txt playwright
+          python -m playwright install chromium
+      - name: Real-browser UI tests on Windows
+        shell: pwsh
+        timeout-minutes: 35
+        env:
+          PACMAN_TEST_TIMEOUT: "180"
+        run: |
+          Push-Location tests
+          python -X faulthandler ../windows/run_tests.py test_v85_chat_browser test_a11y_names_browser test_approvals_inbox test_stream_words test_mission_timeline test_agent_center test_agent_handoffs test_chat_feedback test_checkup_browser test_code_changes_browser test_control_banner test_school test_skills_browser test_taskbench_browser test_trust_center test_v86_autobrowser test_voice_british 2>&1 | Tee-Object -FilePath ../browser-ui-windows.txt
+          $code = $LASTEXITCODE
+          Pop-Location
+          "## Real-browser UI tests on Windows" | Out-File $env:GITHUB_STEP_SUMMARY
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Select-String -Path browser-ui-windows.txt -Pattern '^(FAIL|ERROR):|skipped' | ForEach-Object { $_.Line }) | Select-Object -First 40 | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content browser-ui-windows.txt | Select-Object -Last 4) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-ui-windows
+          path: browser-ui-windows.txt
   build:
     runs-on: windows-latest
     timeout-minutes: 100
@@ -20,18 +186,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Full unit-test suite on Windows
-        shell: pwsh
-        timeout-minutes: 25
-        continue-on-error: true     # the installer is still built so you can use it; the result is reported honestly below
-        run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          python -m pip install -q vosk sounddevice numpy cryptography pystray Pillow tzdata
-          Push-Location tests
-          python -X faulthandler ../windows/run_tests.py . 2>&1 | Tee-Object -FilePath ../dist/unittest-windows.txt
-          $code = $LASTEXITCODE
-          Pop-Location
-          exit $code
       - name: Build (gate tests, app, voice parts, installer)
         shell: pwsh
         timeout-minutes: 40
@@ -40,15 +194,10 @@ jobs:
         run: ./windows/build.ps1
       - name: Install Ollama and a small model (to test the real AI connection on CPU)
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 12
         continue-on-error: true
         run: |
-          Invoke-WebRequest https://ollama.com/download/OllamaSetup.exe -OutFile $env:TEMP\OllamaSetup.exe
-          Start-Process $env:TEMP\OllamaSetup.exe -ArgumentList "/VERYSILENT","/NORESTART" -Wait
-          $ol = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
-          Start-Process $ol -ArgumentList "serve" -WindowStyle Hidden
-          Start-Sleep 8
-          & $ol pull qwen2.5:0.5b
+          ./windows/ci-ollama.ps1 -Model qwen2.5:0.5b
       - name: Real Windows end-to-end test of the installer
         shell: pwsh
         timeout-minutes: 35
@@ -80,11 +229,22 @@ jobs:
             dist/Pakman-Setup.exe
             dist/latest.json
             dist/Pakman-Setup.exe.sha256
+
+  # Releases are published only when BOTH the installer build/e2e job and the complete test suite passed.
+  publish:
+    needs: [build, full-suite]
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pakman-Setup
+          path: dist
       # The v4-latest tag is NOT moved (moving it was refused once by GitHub); which commit the installer came from is in the
       # release text and in latest.json. Assets are replaced in place.
-      - name: Publish the installer as a GitHub Release (only after every check above passed)
+      - name: Publish the installer as a GitHub Release (only after the build, installer e2e AND the full suite passed)
         id: publish
-        if: success() && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')
+        if: success()
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:

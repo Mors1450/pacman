@@ -69,6 +69,11 @@ class Runtime:
         if self._lock is None:                             # already running: just bring its window up
             self._show_existing()
             return False
+        try:                                               # a background worker from the last quit hands its jobs back
+            from . import worker as _worker
+            _worker.hand_over(paths.home())
+        except Exception:  # noqa: BLE001
+            pass
         from ..cli import make_app
         from ..interface.hud import HudServer
         from . import platform as P
@@ -98,6 +103,8 @@ class Runtime:
                          lambda: bool(self.app.cfg.get("voice.enabled")))
         has_tray = self.tray.start()
         self._start_hotkey()
+        self._start_awareness()
+        self._start_orb()
         hidden = has_tray and (self.background or bool(self.app.cfg.get("app.start_minimized", False)))
         if not hidden:                                     # no tray means no way to get a hidden window back, so it is always shown then
             self.show()
@@ -187,9 +194,20 @@ class Runtime:
         if not combo:
             return
         from .hotkey import Hotkey
-        self.hotkey = Hotkey(combo, self._summon)
+        self.hotkey = Hotkey(combo, self._summon, on_hold=self._hold_down, on_release=self._hold_up)   # a tap still summons
         ok = self.hotkey.start()
         self.app.audit.log("hotkey", combo=combo, ok=ok, note=self.hotkey.error)
+
+    def _hold_down(self) -> None:
+        """Held past a tap: hold-to-talk, if it's on (Voice settings; read each time, so the switch works at once)."""
+        v = self.app.voice
+        if v is not None and getattr(v, "listening", False) and self.app.cfg.get("voice.hold_to_talk", True):
+            v.hold_start()
+
+    def _hold_up(self) -> None:
+        v = self.app.voice
+        if v is not None and getattr(v, "_held", False):
+            v.hold_end()
 
     def show_mini(self) -> None:
         """The small floating bar (bottom centre of the screen): state, live caption, a text box and a stop button."""
@@ -227,23 +245,44 @@ class Runtime:
         if self.tray and ev.get("kind") in ("alert", "reminder", "proactive") and not (self.window and self.window.poll() is None):
             self.tray.notify(str(ev.get("message") or ev.get("text") or ""))
 
+    def _start_awareness(self) -> None:
+        """Which window you're in (WinEvent hook, titles only, in memory). Settings switch turns it off live."""
+        from .awareness import Awareness
+        aw = Awareness(enabled=lambda: bool(self.app.cfg.get("awareness.enabled", True)))
+        ok = aw.start()
+        self.app.awareness = aw
+        self.app.context.front_window = aw.section
+        self.app.audit.log("awareness", ok=ok, note=aw.error)
+
+    def _start_orb(self) -> None:
+        """The always-on-top status pill (mic light, what Pakman is doing, STOP). Settings > Status orb hides/shows it live."""
+        from .orb import Orb
+
+        def stop_or_resume():
+            if self.app.guardian.estopped:
+                self.gui.ctl.resume()
+            else:
+                self.gui.ctl.emergency_stop()
+        self.orb = Orb(self.gui.orb_state, stop_or_resume, self.show, visible=lambda: bool(self.app.cfg.get("app.orb", True)))
+        ok = self.orb.start()
+        self.app.audit.log("orb", ok=ok, note=self.orb.error)
+
     def quit(self) -> None:
-        self.stop.set()
-        if getattr(self, "morning", None):
-            self.morning.stop()
+        spawn = False
         try:
-            if self.app and self.app.voice:
-                self.app.voice.stop()
-            if self.app:
-                self.app.stop_services()
-            if self.hud:
-                self.hud.stop()
-            if self.hotkey:
-                self.hotkey.stop()
-            if self.tray:
-                self.tray.stop()
-            if self.window is not None and self.window.poll() is None:
-                self.window.terminate()
+            from . import worker as _worker
+            spawn = bool(self.app) and _worker.should_start(self.app)
+        except Exception:  # noqa: BLE001
+            spawn = False
+        try:
+            self.close()
+            if spawn:                                       # Settings: keep my scheduled jobs running after I quit
+                try:
+                    if self._lock is not None:
+                        self._lock.close()                 # the worker must see the app as gone
+                    self.app.audit.log("worker_spawned", pid=_worker.spawn())
+                except Exception as e:  # noqa: BLE001
+                    self.app.audit.log("worker_spawn_failed", error=str(e)[:160])
         finally:
             try:
                 from . import selfrepair
@@ -251,6 +290,26 @@ class Runtime:
             except Exception:  # noqa: BLE001
                 pass
             os._exit(0)
+
+    def close(self) -> None:
+        """Stop everything this runtime started (voice, web server, hotkey, orb, awareness, tray, window) without exiting.
+        Each part is stopped on its own, so one that is already gone can't leave the others running."""
+        self.stop.set()
+        app = self.app
+        steps = (lambda: getattr(self, "morning", None) and self.morning.stop(),
+                 lambda: app and app.voice and app.voice.stop(),
+                 lambda: app and app.stop_services(),
+                 lambda: self.hud and self.hud.stop(),
+                 lambda: self.hotkey and self.hotkey.stop(),
+                 lambda: getattr(self, "orb", None) and self.orb.stop(),
+                 lambda: getattr(app, "awareness", None) and app.awareness.stop(),
+                 lambda: self.tray and self.tray.stop(),
+                 lambda: self.window is not None and self.window.poll() is None and self.window.terminate())
+        for step in steps:
+            try:
+                step()
+            except Exception:  # noqa: BLE001
+                pass
 
     def run_forever(self) -> None:
         while not self.stop.is_set():
@@ -264,7 +323,7 @@ def _run_tests(stage: Path) -> int:
     overlay.install(stage)
     sys.path.insert(0, str(stage))
     suite = unittest.defaultTestLoader.discover(str(stage / "tests"), top_level_dir=str(stage / "tests"))
-    return 0 if unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
+    return 0 if unittest.TextTestRunner(verbosity=1, failfast=True).run(suite).wasSuccessful() else 1
 
 
 def _ensure_std() -> None:
@@ -291,6 +350,15 @@ def main(argv: list[str] | None = None) -> int:
             return _run_tests(Path.cwd())
         from . import audio
         return audio.main(rest)
+    if "--pm-worker" in argv:                              # headless: your queued and scheduled jobs after you quit (winapp/worker.py)
+        if getattr(sys, "frozen", False):
+            try:
+                from .. import overlay, paths
+                overlay.install(paths.overlay_root())
+            except Exception:  # noqa: BLE001
+                pass
+        from . import worker
+        return worker.main()
     if getattr(sys, "frozen", False):                      # use any improved modules Pakman wrote for itself
         try:
             from .. import overlay, paths

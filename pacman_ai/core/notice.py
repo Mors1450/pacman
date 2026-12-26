@@ -53,7 +53,7 @@ def apply(text: str, memory, cfg, audit=None) -> list[str]:
     kept = []
     for fact, kind, val in notice(text):
         try:
-            memory.add(fact, kind="fact", tags="noticed", importance=2)
+            memory.add(fact, kind="fact", tags="noticed", importance=2, source="noticed in what you said")
         except Exception:  # noqa: BLE001 - noticing is a bonus, never a failure
             continue
         kept.append(fact)

@@ -70,9 +70,11 @@ Check "runs with no Python installed on PATH" {
 Check "REAL self-test of the installed program" {
     $out = Join-Path $dist "selftest-installed.json"
     $r = Run-Exe (Join-Path $inst "Pakman.exe") @("--selftest", "--out", $out) 420; Write-Host $r.Out
-    if ($r.TimedOut) { Write-Host "  (self-test was stopped after 7 minutes; its error output and thread stacks follow)"; Write-Host $r.Err }
+    if ($r.TimedOut) { Write-Host "  (self-test was stopped after 7 minutes; its error output and thread stacks follow)"; Write-Host $r.Err; throw "self-test timed out after 7 minutes" }
+    if ($r.Code -ne 0) { throw "self-test exited with code $($r.Code): $($r.Err)" }
     if (-not (Test-Path $out)) { throw "self-test wrote no results (exit $($r.Code))" }
     $j = Get-Content $out -Raw | ConvertFrom-Json
+    if ($j.partial) { throw "self-test results are incomplete; the process did not finish" }
     if ($j.failed -gt 0) {
         $bad = ($j.results | Where-Object { $_.status -eq "fail" } | ForEach-Object { "$($_.name): $($_.detail)" }) -join " | "
         throw "$($j.failed) self-test check(s) failed: $bad"

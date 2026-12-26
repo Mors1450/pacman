@@ -19,7 +19,7 @@ def ocr(path: str) -> str:
         if _sys.platform == "win32":                                 # Windows reads text in images itself
             from ..winapp import ocr_win
             return ocr_win.ocr(path)
-        raise RuntimeError("tesseract isn't installed (sudo apt install tesseract-ocr)")
+        raise RuntimeError("tesseract isn't installed (winget install --id UB-Mannheim.TesseractOCR -e)")
     r = subprocess.run(["tesseract", path, "stdout"], capture_output=True, text=True, timeout=60)
     return r.stdout.strip()
 
