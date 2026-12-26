@@ -1,0 +1,117 @@
+"""Your browser windows' tabs (blueprint 133). Window list, process names and UIA elements are faked for the logic; on Windows a
+real Edge window with two tabs is listed and switched through UI Automation."""
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from base import PMCase
+from pacman_ai.core import offline
+from pacman_ai.winapp import browsertabs as B
+
+WINDOWS = [(11, "Inbox - Gmail - Microsoft Edge"), (22, "Notepad"), (33, "YouTube - Google Chrome")]
+PROCS = {11: "msedge.exe", 22: "notepad.exe", 33: "chrome.exe"}
+TABS = {11: [("Inbox - Gmail", True), ("Bank login", False), ("New Tab", False)], 33: [("YouTube", True), ("Tab search", False)]}
+
+
+def elements(state):
+    def get(hwnd, n=400):
+        return {"elements": [{"type": "TabItem", "name": name, "selected": sel, "rid": f"{hwnd}-{i}"}
+                             for i, (name, sel) in enumerate(state[hwnd])] + [{"type": "Button", "name": "Close"}]}
+    return get
+
+
+class Logic(unittest.TestCase):
+    def setUp(self):
+        self.state = {k: list(v) for k, v in TABS.items()}
+
+    def test_listing(self):
+        wins = B.listing(WINDOWS, PROCS.get, elements(self.state))
+        self.assertEqual([w["browser"] for w in wins], ["Edge", "Chrome"])          # Notepad isn't a browser
+        out = B.describe(wins)
+        self.assertIn("1. Inbox - Gmail  <- showing", out)
+        self.assertIn("3. YouTube  <- showing", out)
+        self.assertNotIn("New Tab", out)                                            # the '+' button, not a tab
+        self.assertNotIn("Tab search", out)
+        self.assertIn("No browser windows", B.describe([]))
+
+    def test_switch_verifies_and_never_guesses(self):
+        pressed = []
+
+        def act(action, sel, hwnd):
+            pressed.append((action, sel["name"], hwnd))
+            self.state[hwnd] = [(n, n == sel["name"]) for n, _ in self.state[hwnd]]
+            return {"ok": True}
+        kw = dict(windows=WINDOWS, proc_name=PROCS.get, elements=elements(self.state), act=act, focus=lambda h: "ok")
+        self.assertEqual(B.switch("bank", **kw), "Switched to 'Bank login' in Edge.")
+        self.assertEqual(pressed[-1], ("invoke", "Bank login", 11))
+        self.assertEqual(B.switch("3", **kw), "Switched to 'YouTube' in Chrome.")
+        self.assertIn("More than one tab matches 'o'", B.switch("o", **kw))
+        self.assertIn("No open browser tab matches 'netflix'", B.switch("netflix", **kw))
+        self.assertEqual(len(pressed), 2)
+        stuck = dict(kw, act=lambda *a: {"ok": True})                                 # pressed, but the strip didn't change
+        self.assertIn("doesn't show as selected yet", B.switch("inbox", **stuck))
+
+    def test_routing(self):
+        self.assertEqual(offline.intent("what tabs do i have open")["tool"], "browser.my_tabs")
+        self.assertEqual(offline.intent("switch to the youtube tab")["args"], {"tab": "youtube"})
+        self.assertEqual(offline.intent("list tabs in pakman's browser")["tool"], "browser.tabs")
+        self.assertEqual(offline.intent("play youtube")["tool"], "service.go")
+
+
+class Registered(PMCase):
+    def test_risk(self):
+        app = self.make_app()
+        self.assertEqual(app.registry.get("browser.my_tabs").risk, 1)
+        self.assertEqual(app.registry.get("browser.switch_tab").risk, 2)
+        self.assertTrue(app.registry.get("browser.my_tabs").untrusted)
+
+
+def _edge():
+    for base in (os.environ.get("ProgramFiles(x86)", ""), os.environ.get("ProgramFiles", "")):
+        p = Path(base or "") / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+        if base and p.is_file():
+            return str(p)
+    return shutil.which("msedge.exe") or ""
+
+
+@unittest.skipUnless(os.name == "nt" and _edge(), "a real Edge window on Windows")
+class RealEdge(unittest.TestCase):
+    def test_list_and_switch_real_tabs(self):
+        prof = tempfile.mkdtemp(prefix="pm-edge-")
+        pages = []
+        for name in ("Pakman Tab Alpha", "Pakman Tab Bravo"):
+            f = Path(prof) / f"{name.split()[-1]}.html"
+            f.write_text(f"<!doctype html><title>{name}</title><p>{name}</p>", encoding="utf-8")
+            pages.append(f.as_uri())
+        p = subprocess.Popen([_edge(), f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check",
+                              "--disable-features=msEdgeSidebarV2", "--new-window", *pages])
+        try:
+            end, wins = time.time() + 60, []
+            while time.time() < end:
+                wins = [w for w in B.listing() if any("Pakman Tab" in t["name"] for t in w["tabs"])]
+                if wins and sum("Pakman Tab" in t["name"] for t in wins[0]["tabs"]) >= 2:
+                    break
+                time.sleep(1)
+            print("\nREAL TABS:\n" + B.describe(wins))
+            self.assertTrue(wins, B.describe(B.listing()))
+            names = [t["name"] for t in wins[0]["tabs"]]
+            self.assertTrue(any("Alpha" in n for n in names) and any("Bravo" in n for n in names), names)
+            showing = next(t["name"] for t in wins[0]["tabs"] if t["selected"])
+            target = "Alpha" if "Bravo" in showing else "Bravo"
+            out = B.switch(f"Pakman Tab {target}")
+            print("REAL SWITCH:", out)
+            self.assertTrue(out.startswith("Switched to"), out)
+            now = next(t for w in B.listing() if w["hwnd"] == wins[0]["hwnd"] for t in w["tabs"] if t["selected"])
+            self.assertIn(target, now["name"])
+        finally:
+            subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+            time.sleep(1)
+            shutil.rmtree(prof, True)
+
+
+if __name__ == "__main__":
+    unittest.main()
