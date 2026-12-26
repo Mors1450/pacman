@@ -1,5 +1,6 @@
 """Save As / Open dialogs (blueprint 108): put a file path into the standard Windows file dialog that's in front and press
-Save/Open - through UI Automation (the dialog's own 'File name' box, AutomationId 1001, and its default button, id 1), not by
+Save/Open - through UI Automation (the dialog's own 'File name' box - AutomationId 1148 in Open, 1001 in Save As - and its
+default button, id 1), not by
 guessing pixels. Then check what really happened: the dialog closed, and for Save the file now exists on disk.
 
 If Windows asks a follow-up question ('... already exists. Do you want to replace it?'), Pakman does NOT answer it for you:
@@ -18,7 +19,12 @@ $dlg = $AE::FromHandle($h)
 $o = @{ found = $false; title = [string]$dlg.Current.Name; cls = [string]$dlg.Current.ClassName; closed = $false; followup = '' }
 if ($o.cls -ne '#32770') { $o | ConvertTo-Json -Compress; return }
 $id = { param($v) New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty, $v) }
-$box = $dlg.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (& $id '1001'))
+# The File name box is AutomationId 1148 in the Open dialog and 1001 in Save As. In the Open dialog 1001 is a DIFFERENT box,
+# so filling it and pressing Open did nothing (found by the real Open-dialog test on CI-Windows run 51925537858).
+$ids = if ([string]$A.mode -eq 'open') { @('1148', '1001') } else { @('1001', '1148') }
+$box = $null
+foreach ($i in $ids) { if (-not $box) { $box = $dlg.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (& $id $i)) } }
+$o.box_id = if ($box) { [string]$box.Current.AutomationId } else { '' }
 $editCond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
 $edit = $null
 if ($box) { if ($box.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit') { $edit = $box } else { $edit = $box.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $editCond) } }
@@ -135,7 +141,7 @@ def fill(path: str, mode: str = "save", runner=None) -> str:
         _wait_for_dialog()
         from . import desktop_win as _dw
         _dw.guard_input(_dw.foreground(), "fill the file dialog of")    # per-app permissions: the dialog's owner app
-    r = winps.run_json(PS, {"path": p}, timeout=30, runner=runner) or {}
+    r = winps.run_json(PS, {"path": p, "mode": mode}, timeout=30, runner=runner) or {}
     msg = explain(r, p, mode, before if before[0] else None, lambda: _stat(p))
     if not msg.startswith(("Saved ", "Opened ")):
         raise RuntimeError(msg)
