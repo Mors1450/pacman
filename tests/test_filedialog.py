@@ -48,6 +48,30 @@ class FailuresAreErrors(unittest.TestCase):
         self.assertIn("isn't a Save/Open dialog", str(e.exception))
 
 
+class OpenUsesItsOwnBox(unittest.TestCase):
+    """The Open dialog's File name box is AutomationId 1148; 1001 there is a different box (CI-Windows run 51925537858:
+    filling 1001 and pressing Open left the dialog open). The mode reaches the script, which tries the right id first."""
+    def test_mode_reaches_the_script_and_ids_are_ordered(self):
+        import base64
+        import json
+        from pacman_ai.winapp import filedialog as F
+        from pacman_ai.winapp import winps
+        self.assertIn("if ([string]$A.mode -eq 'open') { @('1148', '1001') } else { @('1001', '1148') }", F.PS)
+        seen = {}
+
+        def runner(argv, **kw):                                           # MOCK PowerShell runner: records the arguments
+            seen.update(json.loads(base64.b64decode(kw["env"][winps.ENV]).decode("utf-8")))
+            return __import__("types").SimpleNamespace(stdout='{"cls": "Notepad", "title": "x"}', stderr="", returncode=0)
+        target = os.path.join(tempfile.mkdtemp(), "here.txt")
+        open(target, "w").close()
+        with self.assertRaises(RuntimeError):
+            F.fill(target, "open", runner=runner)
+        self.assertEqual(seen.get("mode"), "open")
+        with self.assertRaises(RuntimeError):
+            F.fill(target, "save", runner=runner)
+        self.assertEqual(seen.get("mode"), "save")
+
+
 @unittest.skipUnless(os.name == "nt", "fills a real Windows Save As dialog")
 class RealSaveAs(unittest.TestCase):
     """A real common Save dialog (the same IFileSaveDialog apps use), opened by a helper PowerShell process that then writes
