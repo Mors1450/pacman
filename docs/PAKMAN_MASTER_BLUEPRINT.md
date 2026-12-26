@@ -757,10 +757,10 @@ Features 129-159 (31). Status: PARTIAL 29, PLANNED 0, SAFETY GATE 2.
 - **156.** [PARTIAL] P3 — Browser history access only when explicitly enabled.
 - **158.** [PARTIAL] P1 — Per-domain allowlists and deny lists.
 
-> **Sources:** `pacman_ai/core/specialists.py` (website scopes)  
-> **Tests:** `test_v90_operator_missions.py` (SpecialistsAndDelegation)  
+> **Sources:** `pacman_ai/core/specialists.py` (website scopes), `pacman_ai/computer/web.py` (your website rules)  
+> **Tests:** `test_site_rules.py`, `test_v90_operator_missions.py` (SpecialistsAndDelegation)  
 > **Evidence:** Unit.  
-> **Limitations:** Domain scopes exist only for specialist roles; no user-facing per-domain allow/deny list. 156: `browser.history` searches Edge/Chrome/Brave/Firefox history from a temporary copy (titles, sites and times, never full URLs). It is off by default; it is turned on and searches run only from the user's own words, and no specialist may call it (`computer/browserhistory.py`, `test_browser_history.py` on real SQLite files, CI-Windows run 51573317488). 153: `image.find` searches Wikimedia Commons and shows each image's licence and author from Commons' own metadata, with a reminder to check before reuse (`test_v32.test_commons_parse_and_find`, fake HTTP). Other collections (stock sites) and reverse licence lookup are not covered. 152: navigation errors in plain words with one retry for transient ones, HTTP 4xx/5xx and sign-in/expired-session pages named, and clicks checked against the control's kind and label, re-finding the single matching control after a re-render (`computer/autobrowser.py`; real headless Edge/Chromium `test_v86_autobrowser.test_recovery_*`, CI-Windows run 51586642856).
+> **Limitations:** Specialist roles have their own website scopes. Your own rules (Security settings, or 'never go to example.com'): a blocked list and an optional only-these-sites list, checked in the one URL check that page reads, redirects, Pakman's browser and 'open in your browser' share, before any DNS lookup; a click in Pakman's browser that lands on a blocked site leaves it. Unblocking asks (`sites.unblock`, risk 3). Network calls that don't go through that check (some service connectors) are not covered (`test_site_rules.py`, CI-Windows run 52001575573). 156: `browser.history` searches Edge/Chrome/Brave/Firefox history from a temporary copy (titles, sites and times, never full URLs). It is off by default; it is turned on and searches run only from the user's own words, and no specialist may call it (`computer/browserhistory.py`, `test_browser_history.py` on real SQLite files, CI-Windows run 51573317488). 153: `image.find` searches Wikimedia Commons and shows each image's licence and author from Commons' own metadata, with a reminder to check before reuse (`test_v32.test_commons_parse_and_find`, fake HTTP). Other collections (stock sites) and reverse licence lookup are not covered. 152: navigation errors in plain words with one retry for transient ones, HTTP 4xx/5xx and sign-in/expired-session pages named, and clicks checked against the control's kind and label, re-finding the single matching control after a re-render (`computer/autobrowser.py`; real headless Edge/Chromium `test_v86_autobrowser.test_recovery_*`, CI-Windows run 51586642856).
 
 #### 5.7 No automatic payment
 
@@ -842,10 +842,10 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 - **183.** [PARTIAL] P1 — Safe Windows background service or tray worker with explicit startup configuration.
 - **187.** [PARTIAL] P2 — Mission export and human-readable completion report.
 
-> **Sources:** `pacman_ai/intel/protocols.py`, `pacman_ai/core/standing.py`, `pacman_ai/automation/eventrules.py`, `pacman_ai/intel/overnight.py`, `pacman_ai/dev/service.py` (HKCU Run), `pacman_ai/winapp/tray.py`  
-> **Tests:** `test_v90_operator_missions.py` (StandingAgentsTest), `test_v70_overnight.py`, `test_jarvis_extras.py` (ProtocolTests), `test_v92_connectors_events.py` (Rules)  
+> **Sources:** `pacman_ai/intel/protocols.py`, `pacman_ai/core/standing.py`, `pacman_ai/automation/eventrules.py`, `pacman_ai/intel/overnight.py`, `pacman_ai/dev/service.py` (HKCU Run), `pacman_ai/winapp/tray.py`, `pacman_ai/winapp/worker.py`, `pacman_ai/core/missionrt.py` (export)  
+> **Tests:** `test_mission_export.py`, `test_v90_operator_missions.py` (StandingAgentsTest), `test_v70_overnight.py`, `test_jarvis_extras.py` (ProtocolTests), `test_v92_connectors_events.py` (Rules)  
 > **Evidence:** Unit.  
-> **Limitations:** No Windows service: overnight work runs only while Pakman runs (stated honestly). Mission export as a human-readable report is limited to the final report text.
+> **Limitations:** No Windows service. An opt-in background worker (`app.worker_after_quit`, off by default) keeps scheduled jobs running after you quit, within a time limit, and can't approve anything. 187: `op.export` / 'export mission 3' saves the whole mission as Markdown: status, AI use, the verified-vs-done tally, every step with evidence or problem, and the journal timeline, which has no argument values (`test_mission_export.py`, CI-Windows run 52001575573).
 
 #### 6.6 No false success; ask before external side effects
 
@@ -1192,7 +1192,7 @@ Features 303-324 (22). Status: EXISTS 2, PARTIAL 20.
 > **Sources:** `pacman_ai/core/latency.py`, `pacman_ai/core/usage.py`, `pacman_ai/core/context.py`, `pacman_ai/core/streaming.py`, `pacman_ai/core/privacy.py`  
 > **Tests:** `test_v74_speed.py`, `test_v79_speed_audit.py`, `test_v41_brain.py` (ContextBudget), `test_v90_engine.py` (TokenCounts, HealthAndPrivacy)  
 > **Evidence:** Unit.  
-> **Limitations:** Median/p95 are measured from recent requests on the user's PC; no standing performance budget in CI. Context budgeting trims; it does not summarise.
+> **Limitations:** Median/p95 are measured from recent requests on the user's PC; no standing performance budget in CI. Messages that fall out of the 24-message window are folded into an extractive rolling summary, not dropped (`core/compaction.py`, `test_compaction.py`); it uses no model, so it keeps facts and questions, not reasoning.
 > **Since 2026-12-19 (`core/compaction.py`):** messages that fall out of the 24-message window, or that the prompt budget cuts, are summarised into "EARLIER IN THIS CONVERSATION" instead of being dropped.
 > - The summary is extractive and deterministic, with no model: what was asked, the first line of each answer, and lines with concrete facts. Secrets are redacted and it is capped at 1600 characters.
 > - After a restart the same saved transcript rebuilds the same summary (5, 281).
@@ -1308,10 +1308,10 @@ Features 347-365 (19). Status: EXISTS 3, PARTIAL 16, PLANNED 0.
 
 - **365.** [PARTIAL] P1 — Protect against malicious macros, embedded links, and prompt injection.
 
-> **Sources:** `pacman_ai/winapp/filecheck.py`, `pacman_ai/security/downloadguard.py`  
-> **Tests:** `test_filecheck.py`, `test_downloadguard.py`  
+> **Sources:** `pacman_ai/winapp/filecheck.py`, `pacman_ai/security/downloadguard.py`, `pacman_ai/util.py` (zip_read)  
+> **Tests:** `test_filecheck.py`, `test_downloadguard.py`, `test_zip_bombs.py`  
 > **Evidence:** Unit; CI-Windows (real file checks).  
-> **Limitations:** Detects macros, remote templates, DDE, PDF JavaScript/launch actions; does not sandbox-open documents.
+> **Limitations:** Detects macros, remote templates, DDE, PDF JavaScript/launch actions. Pakman never runs a document's code (it reads the text out of the file itself), and its readers refuse zip-bomb documents whose parts would expand past 64 MB (`util.zip_read`, `test_zip_bombs.py`, CI-Windows run 52001575573). Documents are not opened in an isolated sandbox process.
 
 ### 14. School, learning and study support
 
@@ -1696,7 +1696,7 @@ Features 508-536 (29). Status: EXISTS 6, PARTIAL 23.
 > **Sources:** `pacman_ai/winapp/ui/index.html`, `pacman_ai/winapp/ui/app.js`, `pacman_ai/winapp/gui.py` (state, control_state, agentcenter), `pacman_ai/core/agentview.py`  
 > **Tests:** `test_agent_center.py` (test_page_renders_the_cards), `test_agent_handoffs.py` (test_page_shows_real_handoffs, test_board_shows_dependencies_while_waiting), `test_mission_integration_audit.py` (ControlCenterReflectsRecords), `test_control_banner.py`, `test_v85_chat_browser.py`  
 > **Evidence:** Browser (real Chromium against the real local server); Unit; CI-Windows (full suite at fee1e15, 2106 tests OK; the Windows junction attack tests are real).  
-> **Limitations:** The Agent Control Center and mission board are built only from recorded data. The board shows steps, owners, states and dependencies but no graphical timeline. The Verification Agent's card shows 'working' while it independently checks a step, and each reviewer lists its recorded verdicts (2026-12-18). Live 'listening/speaking' states depend on voice, which is unproven on the user's PC.
+> **Limitations:** The Agent Control Center and mission board are built only from recorded data. The board shows steps, owners, states and dependencies, and each mission card has a Timeline: one bar per step on a shared time axis, from the journal, with an accessible name per step (`test_mission_timeline.py`, real Chromium, CI-Windows run 52001575573). The Verification Agent's card shows 'working' while it independently checks a step, and each reviewer lists its recorded verdicts (2026-12-18). Live 'listening/speaking' states depend on voice, which is unproven on the user's PC.
 
 #### 21.3 Pages, dashboards and UX quality
 

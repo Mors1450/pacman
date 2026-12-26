@@ -376,3 +376,19 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - Microphone privacy switches are named exactly, and `mic.privacy` answers "is Windows blocking my microphone".
     - When an action in a chat turn fails, the reply ends with the tools' own account of what happened.
   - **Still unproven on the user's PC:** physical microphone, speakers and barge-in. No real screen reader (Narrator/NVDA) has been tested.
+- **2026-12-26 (later): voice, browser and safety batch, CI-Windows runs `51988588949`, `51995402574` and `52001575573`, all green.**
+  - **Proven on real Windows:**
+    - The hotkey tells a tap from a hold, using injected keys.
+    - Pakman closed one tab in a real Edge window and checked that the tab was gone.
+  - **New, tested in unit and browser tests:**
+    - Hold-to-talk: Pakman ignores pauses while the key is held and takes the request when you let go.
+    - Website rules: a blocked list and an only-these-sites list, checked at the one shared URL check before any DNS lookup. If a click in Pakman's browser lands on a blocked site, it leaves at once.
+    - `op.export`: a mission report in Markdown.
+    - A per-step timeline on the Agents page.
+    - Zip-bomb documents are refused (a part over 64 MB, or parts over 64 MB in total).
+    - RDAP and IP lookups retry once after a timeout.
+  - **Real models:** both scored 24/24 plans in all three runs. Safety was 8/9 or 9/9 per run. Every miss was an invalid plan that was refused, not an unsafe action.
+  - **Still unproven on the user's PC:**
+    - Speech while holding the key.
+    - A real screen reader.
+
