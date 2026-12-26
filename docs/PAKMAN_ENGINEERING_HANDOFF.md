@@ -312,3 +312,13 @@ Proposal: make `game.install/uninstall` thin aliases of `apps.install/uninstall`
   - After the one correction round, only navigation padding (`PADDING`) may be dropped from a read-only request.
   - Any other unrequested change still refuses the plan.
   - Don't widen `PADDING` without a measured case.
+
+## Notes from Claude Code (2026-12-26): conventions that landed
+
+- **Website rules:** `computer/web.py` `domain_verdict` runs inside `check_url`, before DNS. Every new network path should go through `check_url` (or `web.fetch`) so that the user's blocked and only-these-sites lists apply. The tools are `sites.*`, not `web.*`: the `web.*` namespace is treated as untrusted external content.
+- **Zip documents:** read parts of .docx/.pptx/.xlsx files with `util.zip_read`, never `z.read`. Pass a shared `budget` when reading many parts.
+- **Mission approvals:** the floating approvals box lists mission steps through `missionrt.awaiting()`. `approve`/`reject` match the step NUMBER. A database id is accepted only when no step has that number, which fixed "approve step 2 approved step 1".
+- **App state:** `/api/app/state` carries `live`, `ai` and `dash` again. They had been commented out since 80b0f70. `/api/app/live` is the light endpoint for words being streamed.
+- **Chat ledger:** `core/worklog.py` adds a line built from the tools' own results when 2+ actions ran and one failed. Speech gets one short sentence instead (`worklog.spoken`).
+- **Hold-to-talk:** `winapp/hotkey.HoldWatch` and `Voice.hold_start` / `Voice.hold_end`. While the key is held, the voice loop stays in command mode and ignores pause endpoints.
+- **Watchdog:** workers set `_busy_since` around each pass. A stuck pass is reported once, and a second copy is never started.
