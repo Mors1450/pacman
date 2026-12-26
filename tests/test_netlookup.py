@@ -133,13 +133,23 @@ class Lookups(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt" and os.environ.get("CI"), "live lookups run on the Windows CI runner")
 class RealNetwork(unittest.TestCase):
+    def _live(self, fn, *a):
+        """A public registry that doesn't answer even after Pakman's one retry is an outage, not a Pakman bug: skip,
+        saying so (CI-Windows run 51936208082: rdap.org timed out). Any other error still fails the test."""
+        try:
+            return fn(*a)
+        except nl.LookupError_ as e:
+            if str(e).startswith("could not reach"):
+                self.skipTest(f"public RDAP service unreachable: {e}")
+            raise
+
     def test_real_rdap(self):
-        r = nl.rdap_ip("8.8.8.8")
+        r = self._live(nl.rdap_ip, "8.8.8.8")
         self.assertIn("Google", r["owner"])
-        d = nl.rdap_domain("example.com")
+        d = self._live(nl.rdap_domain, "example.com")
         self.assertTrue(d["nameservers"])
         self.assertTrue(d["created"].startswith("1995"))
-        a = nl.rdap_asn("AS13335")
+        a = self._live(nl.rdap_asn, "AS13335")
         self.assertIn("CLOUDFLARE", a["name"].upper())
         print(f"\nREAL RDAP: 8.8.8.8 held by {r['owner']}; example.com created {d['created']}, ns {d['nameservers'][:2]}; "
               f"{a['asn']} {a['name']}")
@@ -158,3 +168,41 @@ class RealNetwork(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RetryOnce(unittest.TestCase):
+    """A read-only lookup that times out is tried once more; other errors and a second timeout are not retried. MOCK fetch."""
+    def test_timeout_retried_once(self):
+        from unittest import mock
+        from pacman_ai.computer import web
+        calls = []
+
+        def fetch(url, timeout=12):
+            calls.append(url)
+            if len(calls) == 1:
+                raise web.WebError(f"could not reach {url}: The read operation timed out")
+            return url, 200, {}, '{"ok": 1}'
+        with mock.patch.object(web, "fetch", fetch):
+            self.assertEqual(nl._get_json("https://rdap.example/x"), {"ok": 1})
+        self.assertEqual(len(calls), 2)
+
+    def test_no_endless_retry_and_no_retry_for_other_errors(self):
+        from unittest import mock
+        from pacman_ai.computer import web
+        calls = []
+
+        def slow(url, timeout=12):
+            calls.append(url)
+            raise web.WebError(f"could not reach {url}: timed out")
+        with mock.patch.object(web, "fetch", slow), self.assertRaises(nl.LookupError_):
+            nl._get_json("https://rdap.example/x")
+        self.assertEqual(len(calls), 2)
+        calls.clear()
+
+        def missing(url, timeout=12):
+            calls.append(url)
+            raise web.WebError("HTTP 404")
+        with mock.patch.object(web, "fetch", missing), self.assertRaises(nl.LookupError_) as e:
+            nl._get_json("https://rdap.example/x")
+        self.assertEqual(len(calls), 1)
+        self.assertIn("no record", str(e.exception))
