@@ -164,7 +164,7 @@ jobs:
           PACMAN_TEST_TIMEOUT: "180"
         run: |
           Push-Location tests
-          python -X faulthandler ../windows/run_tests.py test_v85_chat_browser test_agent_center test_agent_handoffs test_chat_feedback test_checkup_browser test_code_changes_browser test_control_banner test_school test_skills_browser test_taskbench_browser test_trust_center test_v86_autobrowser test_voice_british 2>&1 | Tee-Object -FilePath ../browser-ui-windows.txt
+          python -X faulthandler ../windows/run_tests.py test_v85_chat_browser test_a11y_names_browser test_approvals_inbox test_agent_center test_agent_handoffs test_chat_feedback test_checkup_browser test_code_changes_browser test_control_banner test_school test_skills_browser test_taskbench_browser test_trust_center test_v86_autobrowser test_voice_british 2>&1 | Tee-Object -FilePath ../browser-ui-windows.txt
           $code = $LASTEXITCODE
           Pop-Location
           "## Real-browser UI tests on Windows" | Out-File $env:GITHUB_STEP_SUMMARY
