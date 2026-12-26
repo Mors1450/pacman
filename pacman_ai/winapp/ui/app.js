@@ -662,7 +662,10 @@ async function loadImports(){ const c=await api('/api/app/imports'); const box=$
 $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importing…'; try{ const r=await post('/api/app/import',{path:$('imp-path').value});
   o.textContent='Done. Backup of your current data: '+r.backup+'. Copied: '+r.copied.join('; ')+(r.notes.length?'. Note: '+r.notes.join('; '):'')+'. Restart Pakman to use it.'; o.className='small ok' }catch(e){o.textContent=e.message;o.className='small bad'} };
 
-(function loop(){ poll().finally(()=>setTimeout(loop, S&&S.busy?400:1500)) })(); setInterval(()=>{ if(S) api('/api/app/health').then(h=>{const n=h.filter(c=>!c.ok).length;const b=$('healthbadge');b.hidden=!n;b.textContent=n}).catch(()=>{}) }, 60000);
+(function loop(){ poll().finally(()=>setTimeout(loop, S&&S.busy?400:1500)) })();
+// while an answer is being written, its words are fetched on their own small endpoint (blueprint 16): text shows as it arrives
+(function words(){ const go=()=>setTimeout(words, S&&S.busy?150:600); if(!(S&&S.busy)){ go(); return }
+  api('/api/app/live').then(r=>{ if(S&&S.busy&&r&&r.busy&&r.live!==S.live){ S.live=r.live; renderLog(); jvRender() } }).catch(()=>{}).finally(go) })(); setInterval(()=>{ if(S) api('/api/app/health').then(h=>{const n=h.filter(c=>!c.ok).length;const b=$('healthbadge');b.hidden=!n;b.textContent=n}).catch(()=>{}) }, 60000);
 
 /* ===== Pakman living visuals: aurora background + reactive core ===== */
 (function(){

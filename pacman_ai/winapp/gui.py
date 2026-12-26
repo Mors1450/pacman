@@ -110,6 +110,11 @@ def coerce(key: str, value):
     return s
 
 
+class _LiveReply(list):
+    """Finished sentences of an answer still being written; .stream gives the sentence in progress."""
+    stream = None
+
+
 class GuiApi:
     def __init__(self, app, hud, on_quit=None, on_hide=None):
         self.app, self.hud = app, hud
@@ -385,7 +390,7 @@ class GuiApi:
         if path in PAGES:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
-        routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
+        routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/live": lambda: {"busy": bool(self._busy) or self.ctl.busy, "live": self.state_live()}, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
                   "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/trust": self.trust_view, "/api/app/startup": self.startup_view, "/api/app/agentcenter": lambda: __import__("pacman_ai.core.agentview", fromlist=["control_center"]).control_center(self.app), "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
         fn = routes.get(path)
         if fn is None:
@@ -809,7 +814,8 @@ class GuiApi:
             tr = list(self.transcript[-80:])
         env = self._environment()
         return {"version": __version__, "brain": st["brain"], "estop": st["estop"], "privacy": bool(a.cfg.get("privacy.mode", False)), "control": self.control_state(), "busy": bool(self._busy) or self.ctl.busy, "running": self._busy, "status": self.ctl.status_line(),
-                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "update": self.update_info, "upgrade_dismissed": str(a.cfg.get("brain.upgrade_dismissed", "") or ""), "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
+                "approvals": approvals, "transcript": tr, "conv": self.active, "morning": self.morning_until, "call": (a.aicall.live_state() if getattr(a, "aicall", None) else None), "hearcheck": self.hear.state(), "update": self.update_info, "upgrade_dismissed": str(a.cfg.get("brain.upgrade_dismissed", "") or ""), "audiocheck": self.acheck.state() if (self.acheck.running or any(x["status"] for x in self.acheck.steps)) else None, "hear_confirmed": bool(a.cfg.get("voice.hear_confirmed", False)) or os.name != "nt",   # the first-run check is for the Windows app
+                "live": self.state_live(), "ai": self.ai_status(), "dash": self.dashboard(),
                 "convs": sorted(({"id": c["id"], "title": c["title"], "n": len(c["messages"]), "updated": c["updated"]} for c in self.convs.values()), key=lambda c: -c["updated"]), "voice": self.voice_status(), "ollama": env, "autostart": P.autostart_enabled(),
                 "settings": {k: a.cfg.get(k) for k in SETTINGS}, "tasks": st["tasks"], "alerts": self._home_alerts(), "system": self._system_line(st["system"]), "memories": st["memories"],
                 "pull": dict(self.pull), "first_run": not a.cfg.get("app.setup_done", False), "data_dir": str(paths.home()), "frozen": bool(getattr(sys, "frozen", False))}
@@ -1572,10 +1578,11 @@ class GuiApi:
                     pass
 
         from ..core.streaming import Stream
-        live: list = []
+        live = _LiveReply()
+        stream = Stream(lambda sentence: live.append(sentence), cancelled=lambda: gen != self._gen, max_chars=100000, min_chars=8)
+        live.stream = stream                                    # the half-written sentence shows too (words as they arrive)
         with self.lock:
             self._live.append(live)
-        stream = Stream(lambda sentence: live.append(sentence), cancelled=lambda: gen != self._gen, max_chars=100000, min_chars=8)
 
         def work():
             try:
@@ -1751,7 +1758,12 @@ class GuiApi:
 
     def state_live(self) -> str:
         with self.lock:
-            return " ".join(self._live[-1])[:4000] if self._live else ""
+            if not self._live:
+                return ""
+            cur = self._live[-1]
+            stream = getattr(cur, "stream", None)
+            words = stream.partial() if stream is not None else ""
+            return " ".join([*cur, words] if words else cur)[:4000]
 
     def state_convs(self) -> list:
         return [{"id": c["id"], "title": c["title"], "n": len(c["messages"])} for c in self.convs.values()]

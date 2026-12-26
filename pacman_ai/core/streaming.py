@@ -202,6 +202,14 @@ class Stream:
         for s in self._split.feed(text):
             self._emit(s)
 
+    def partial(self) -> str:
+        """The sentence being written right now, for on-screen display as the words arrive (speech still waits for whole
+        sentences). Empty once a tool call starts, after a stop or the length cap, and in JSON mode until the "final"
+        text itself is streaming: it is the same filtered text the sentences come from, never raw model output."""
+        if not self.enabled or self._tool_seen or self.capped or self.cancelled():
+            return ""
+        return self._split.buf.strip()
+
     def commit(self) -> None:
         """The call ended and it was the final answer: say whatever is left in the buffer."""
         if self.enabled and not self._tool_seen:
