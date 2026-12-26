@@ -1720,6 +1720,42 @@ class MissionRuntime:
             out.append({"ts": r["ts"], "step": idx.get(r["step_id"]), "what": what})
         return out
 
+    def export(self, mid: int) -> str:
+        """The whole mission as a readable Markdown report (blueprint 183): outcome, the tally (verified vs merely done),
+        every step with its verification evidence or error, model use, and the timeline from the journal. Built only from
+        recorded data; step labels redacted as on the Agents page; the timeline has no argument values."""
+        m = self._m(int(mid))
+        if not m:
+            raise ValueError(f"no mission #{mid}")
+        fmt = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(float(t))) if t else "?"  # noqa: E731
+        steps = self._steps(int(mid))
+        out = [f"# Mission #{mid}: {short(redact(m['objective'] or ''), 140)}", "",
+               f"- **Status:** {m['status']}" + (f" ({short(redact(m['note']), 160)})" if m["note"] and m["status"] != MS.COMPLETED else ""),
+               f"- **Specialist:** {m['specialist'] or '-'}",
+               f"- **Started:** {fmt(m['created'])}; **last change:** {fmt(m['updated'])}",
+               f"- **Actions used:** {m['actions_used']}; **time used:** {round(float(m['secs_used'] or 0), 1)} s"]
+        try:
+            used = self.model_used(int(mid))
+            if used.get("calls"):
+                out.append(f"- **AI use:** {used.get('calls', 0)} calls, {used.get('tokens', 0)} tokens, ${used.get('cost', 0):.4f}")
+        except Exception:  # noqa: BLE001 - no ledger for this mission
+            pass
+        out += ["", "## Outcome", "", report_tally(steps), "", "## Steps", ""]
+        for st in steps:
+            spec = ActionSpec.from_dict(json.loads(st["spec"]))
+            v = json.loads(st["verification"]) if st["verification"] else {}
+            out.append(f"{st['idx']}. **{st['status']}**" + (f" (check: {v.get('status')})" if v else "") + f" - {short(redact(spec.label()), 160)}")
+            if v.get("evidence"):
+                out.append(f"   - evidence: {short(redact(str(v['evidence'])), 300)}")
+            if st["error"]:
+                out.append(f"   - problem: {short(redact(st['error']), 300)}")
+        out += ["", "## Timeline", ""]
+        for t in self.trace(int(mid), 400):
+            out.append(f"- {fmt(t['ts'])}" + (f" step {t['step']}" if t["step"] else "") + f": {t['what']}")
+        out += ["", "_Written by Pakman from the mission's own records. Steps are labelled as on the Agents page, with secrets "
+                "redacted; the timeline comes from the journal, which keeps argument fingerprints, never values._", ""]
+        return "\n".join(out)
+
     def status_text(self, mid: int | None = None) -> str:
         if mid in (None, ""):
             rows = self.db.query("SELECT id,objective,status,specialist FROM op_missions ORDER BY id DESC LIMIT 8")

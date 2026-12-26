@@ -754,6 +754,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda task, specialist, objective="", must_include="": _op_delegate(task, specialist, objective, must_include), 2)
     T("op.status", "Operator missions: steps, states, verification evidence and what's waiting for approval (no id = recent)", {"id?": "mission number"},
       lambda id="": app.opmissions.status_text(int(id) if str(id).strip().isdigit() else None), 0)
+    def _op_export(id):
+        from . import paths as _paths
+        text = app.opmissions.export(int(str(id).strip("# ")))
+        path = _paths.sub("reports") / f"mission-{int(str(id).strip('# '))}.md"
+        tmp = path.with_suffix(".md.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)                                            # whole file or nothing
+        return f"Saved the full report of mission #{int(str(id).strip('# '))} to {path} ({len(text.splitlines())} lines)."
+    T("op.export", "Save an operator mission's full readable report (steps, verification evidence, timeline) as a Markdown file",
+      {"id": "mission number"}, _op_export, 1)
     T("op.cancel", "Cancel an operator mission (queued, running or waiting)", {"id": "mission number"}, lambda id: app.opmissions.cancel(int(id)), 1)
 
     def _op_answer(id, step=""):

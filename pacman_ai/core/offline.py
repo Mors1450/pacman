@@ -780,6 +780,8 @@ def _intent(text: str) -> dict | None:
          r"^what(?:'s| is) (?:going on|happening)(?: right now| now)?\??$|^what are you (?:working on|doing)(?: right now| now)?\??$|"
          r"^(?:pakman )?status$|^how(?:'s| is) everything(?: going)?\??$",
          lambda m: _tool("status.report", {})),
+        (r"^(?:export|save|write up|download)(?: me)? (?:the )?(?:full |whole )?(?:report (?:of|for|on) )?mission #?(\d+)(?: (?:as a )?(?:report|file|markdown))?$|^(?:give me|save) (?:the )?(?:full|whole) report (?:of|for|on) mission #?(\d+)$",
+         lambda m: _tool("op.export", {"id": m.group(1) or m.group(2)})),
         (r"^(?:retry|redo|try again|run again)(?: (?:on|with))? (?:the )?mission #?(\d+)(?:,? (?:just |only )?step #?(\d+))?(?:,? (?:with|using|by|and give it to) (?:the )?([a-z_ ]+?)(?: agent)?)?$|"
          r"^(?:retry|redo|try again on) step #?(\d+) of (?:the )?mission #?(\d+)(?:,? (?:with|using|by) (?:the )?([a-z_ ]+?)(?: agent)?)?$",
          lambda m: _tool("op.retry", {k: v for k, v in (("id", m.group(1) or m.group(5)), ("step", m.group(2) or m.group(4) or ""),
