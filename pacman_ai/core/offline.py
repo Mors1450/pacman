@@ -724,7 +724,7 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("watch.when", {"what": "file", "target": m.group(1).strip()})),
         # Browser basics as keys to the window in front (works in any browser). Before "close X" / "open X" can take them.
         (r"^(?:open|new|start)(?: up)? (?:a )?(?:new )?tab$", lambda m: _tool("app.key", {"combo": "ctrl+t"})),
-        (r"^close (?:this|the|current|that) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),
+        (r"^close (?:this|the|current|that|the current|the active|this current) tab$", lambda m: _tool("app.key", {"combo": "ctrl+w"})),
         (r"^(?:refresh|reload)(?: (?:the|this) (?:page|tab|site))?$", lambda m: _tool("app.key", {"combo": "f5"})),
         (r"^zoom (in|out)$", lambda m: _tool("app.key", {"combo": "ctrl+plus" if m.group(1) == "in" else "ctrl+minus"})),
         (r"^reset (?:the )?zoom$", lambda m: _tool("app.key", {"combo": "ctrl+0"})),
@@ -836,6 +836,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:switch|go|change|jump) (?:back )?to (?:the |my )?tab (.{1,60})$|^(?:switch|go|change|jump) (?:back )?to (?:the |my )?(.{1,60}?) tab$",
          lambda m: _tool("browser.switch_tab", {"tab": (m.group(1) or m.group(2)).strip()})),
         (r"^close (?:the )?tab (.{1,60})$", lambda m: _tool("browser.close_tab", {"which": m.group(1)})),
+        (r"^close (?:the |my )(?!(?:current|active|this) tab$)(.{1,60}?) tab$", lambda m: _tool("browser.close_my_tab", {"tab": m.group(1).strip()})),
         (r"^open ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+\S*) in a new tab$", lambda m: _tool("browser.new_tab", {"url": m.group(1)})),
         (r"^(?:why (?:is(?:n't| not)|does(?:n't| not)|won't) (?:my )?bluetooth(?: work(?:ing)?| connect(?:ing)?| turn(?:ing)? on)?|(?:my )?bluetooth (?:is(?:n't| not) working|not working|won't (?:connect|turn on|work)|is broken|stopped working)|(?:fix|troubleshoot|check) (?:my )?bluetooth(?: problems?)?|why won't my (?:headphones|earbuds|airpods|headset|speaker|controller|mouse|keyboard) connect)\??$", lambda m: _tool("bluetooth.diagnose", {})),
         (r"^(?:check (?:the |my )?(?:web ?site|site|domain) ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)|is ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?) (?:up|down|working|online)|(?:check|when does) (?:the )?(?:ssl |https |tls )?cert(?:ificate)? (?:of |for |on )?((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)(?: expire)?|when does ((?:https?://)?[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+(?:/\S*)?)(?:'s)? (?:ssl |https )?cert(?:ificate)? expire)\??$", lambda m: _tool("site.check", {"url": next(g for g in m.groups() if g)})),

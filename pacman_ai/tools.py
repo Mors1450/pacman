@@ -2290,6 +2290,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       "read from each window's tab strip", {}, lambda: _btabs.describe(_btabs.listing()), 1, untrusted=True)
     T("browser.switch_tab", "Switch to one of your open browser tabs by part of its title or its number from browser.my_tabs",
       {"tab": "part of the tab title, or its number"}, lambda tab="", **kw: _btabs.switch(tab or kw.get("which", "")), 2, untrusted=True)
+    T("browser.close_my_tab", "Close ONE of your own open browser tabs by part of its title or its number from browser.my_tabs "
+      "(selects it, checks the window is in front, Ctrl+W, then checks it's gone; never a window's last tab)",
+      {"tab": "part of the tab title, or its number"}, lambda tab="", **kw: _btabs.close(tab or kw.get("which", "")), 3, untrusted=True)
     T("browser.tab", "Switch Pakman's browser to another tab (number from browser.tabs, or words from its title/address)", {"which": "tab number or title words"},
       lambda which: _wb().switch_tab(which), 1, untrusted=True)
     T("browser.new_tab", "Open a website in a NEW tab of Pakman's browser", {"url": "address"}, lambda url: _wb().new_tab(str(url)), 1, untrusted=True)

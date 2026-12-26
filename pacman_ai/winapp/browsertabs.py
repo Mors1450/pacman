@@ -1,4 +1,5 @@
-"""Tabs in YOUR browser windows (Edge, Chrome, Brave, Firefox, Opera, Vivaldi): list them and switch to one (blueprint 133).
+"""Tabs in YOUR browser windows (Edge, Chrome, Brave, Firefox, Opera, Vivaldi): list them, switch to one, close one
+(blueprints 133/151).
 
 Read through Windows UI Automation from each browser window's tab strip (TabItem controls): titles only, never page
 content, cookies or history. Switching selects the tab the same way a click would (SelectionItem / Invoke via ui.act), so
@@ -91,3 +92,43 @@ def switch(want: str, windows=None, proc_name=None, elements=None, act=None, foc
     if now is not None and now["selected"]:
         return f"Switched to '{t['name']}' in {w['browser']}."
     return f"I pressed the tab '{t['name']}' in {w['browser']}, but it doesn't show as selected yet."
+
+
+def close(want: str, windows=None, proc_name=None, elements=None, act=None, focus=None, press=None, foreground=None,
+          wait: float = 3.0) -> str:
+    """Close ONE of your tabs: select it (verified), check its window is in front, press Ctrl+W, then read the tab strip
+    back to prove that tab is gone. Refuses ambiguous names and a window's last tab (that would close the whole window).
+    Reversible: Ctrl+Shift+T in that browser reopens it."""
+    import time
+    from . import uia
+    from . import desktop_win as d
+    wins = listing(windows, proc_name, elements)
+    hits = _match(wins, want)
+    if not hits:
+        return f"No open browser tab matches '{want}'." + ("\n" + describe(wins) if wins else "")
+    if len(hits) > 1:
+        names = "; ".join(f"'{t['name'][:60]}' ({w['browser']})" for w, t in hits[:6])
+        return f"More than one tab matches '{want}': {names}. Say more of the title, or its number from 'list my tabs'."
+    w, t = hits[0]
+    if len(w["tabs"]) < 2:
+        return (f"'{t['name']}' is the only tab in that {w['browser']} window, so closing it would close the window. "
+                "Say 'close the window' if that's what you want.")
+    same = sum(1 for x in w["tabs"] if x["name"] == t["name"])
+    (focus or d.focus_hwnd)(w["hwnd"])
+    if not t["selected"]:
+        (act or uia.act)("invoke", {"name": t["name"], "type": "TabItem"}, w["hwnd"])
+        now = next((x for x in tabs_of(w["hwnd"], elements) if x["name"] == t["name"]), None)
+        if now is None or not now["selected"]:
+            return f"I didn't close anything: I couldn't select '{t['name']}' in {w['browser']} first."
+    front = (foreground or (lambda: __import__("pacman_ai.core.observe", fromlist=["foreground_hwnd"]).foreground_hwnd()))()
+    if int(front or 0) != w["hwnd"]:
+        return f"I didn't close anything: the {w['browser']} window isn't in front, so Ctrl+W could land somewhere else."
+    (press or __import__("pacman_ai.computer.apps", fromlist=["press_key"]).press_key)("ctrl+w")
+    end = time.time() + wait
+    while True:
+        left = sum(1 for x in tabs_of(w["hwnd"], elements) if x["name"] == t["name"])
+        if left < same:
+            return f"Closed '{t['name']}' in {w['browser']} (checked: it's gone from the tab strip). Ctrl+Shift+T there brings it back."
+        if time.time() >= end:
+            return f"I pressed Ctrl+W in {w['browser']}, but '{t['name']}' is still in the tab strip."
+        time.sleep(0.15)
