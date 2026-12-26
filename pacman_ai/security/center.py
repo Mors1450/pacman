@@ -31,6 +31,7 @@ class SecurityCenter:
             pass
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._busy_since: float | None = None
         self._tick_n = 0
         self._scan_lock = threading.Lock()
         self.owner = True
@@ -150,10 +151,12 @@ class SecurityCenter:
     def _loop(self) -> None:
         interval = float(self.cfg.get("security.monitor_interval", 3))
         while not self._stop.is_set():
+            self._busy_since = time.time()                    # the watchdog spots a pass that never ends
             try:
                 self.tick()
             except Exception as e:  # the watchdog must never die
                 self.raise_alert("low", "pacman", f"monitor error: {type(e).__name__}: {e}", "mon:error")
+            self._busy_since = None
             self._stop.wait(interval)
 
     def start(self) -> None:

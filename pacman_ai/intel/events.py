@@ -692,6 +692,7 @@ class EventEngine:
         self.dropped = 0
         self.sources: dict[str, Source] = {}
         self._worker: threading.Thread | None = None
+        self._busy_since: float | None = None
         self._started = False
         self.connectors = connectors
         for s in (DownloadSource(self), ProcessSource(self), DeviceSource(self), PowerSource(self), NetworkSource(self),
@@ -834,7 +835,11 @@ class EventEngine:
                 if not self._started:
                     return
                 continue
-            self._deliver(ev)
+            self._busy_since = time.time()                    # the watchdog spots a delivery that never ends
+            try:
+                self._deliver(ev)
+            finally:
+                self._busy_since = None
 
     def _deliver(self, ev: dict) -> None:
         with self._lock:
