@@ -947,6 +947,26 @@ class Voice:
         """Take your next sentence without the wake word (used right after Pakman asks you a question)."""
         self._followup_until = time.time() + secs
 
+    # ---- hold-to-talk (blueprint 64): while the hotkey is held, everything said is one request, pauses included
+    _held = False
+    _hold_new = False
+
+    def hold_start(self) -> None:
+        """The talk key went down and stayed down: stop talking, and listen until it comes up."""
+        if self._speaking.is_set() or not self._q.empty():
+            self.shut_up()
+            self._speaking.clear()
+        self._held = True
+        self._hold_new = True
+        if self.bus:
+            self.bus.publish("voice_hold", state="down")
+
+    def hold_end(self) -> None:
+        """The talk key came up: what was said is taken now, without waiting for a pause."""
+        self._held = False
+        if self.bus:
+            self.bus.publish("voice_hold", state="up")
+
     def set_hot(self, minutes: float) -> float:
         cap = float(self.cfg.get("voice.hot_max_minutes", 30))
         minutes = max(1.0, min(float(minutes), cap))
@@ -1210,6 +1230,8 @@ class Voice:
         self.listening = True
         mode, deadline = "wake", 0.0
         carry, holds = "", 0
+        hold_utt = False                                       # this request is a hold-to-talk one
+        hold_max = float(self.cfg.get("voice.hold_max_secs", 60))
         gain = None
         if self.cfg.get("voice.auto_gain", True):
             from .agc import MicGain
@@ -1234,6 +1256,14 @@ class Voice:
                 if tap is not None:                                 # someone (voice enrolment) is borrowing the microphone stream
                     tap(data)
                     continue
+                if self._hold_new:                                  # the talk key is down: this is one request until it's up
+                    self._hold_new = False
+                    if mode != "command":                           # (already listening after the key press: keep those words)
+                        cmd_rec.Reset()
+                        cmd_buf.clear()
+                        carry = ""
+                    mode, deadline, hold_utt, holds = "command", time.time() + hold_max, True, 0
+                    self._followup_from_window = False
                 if self._speaking.is_set() or not self._q.empty():
                     if self.aec is not None:
                         try:
@@ -1296,7 +1326,14 @@ class Voice:
                         cmd_buf += data
                     done = cmd_rec.AcceptWaveform(data)
                     timeout = time.time() > deadline
-                    if done or timeout:
+                    if hold_utt and self._held and not timeout:
+                        if done:                                    # a pause while the key is held: keep the words, keep listening
+                            piece = self.strip_wake(json.loads(cmd_rec.Result()).get("text", "").strip())
+                            if piece:
+                                carry = (carry + " " + piece).strip()
+                        continue
+                    released = hold_utt                             # the key came up (or the hold hit its limit): take it now
+                    if done or timeout or released:
                         res = json.loads(cmd_rec.Result() if done else cmd_rec.FinalResult())
                         text = res.get("text", "").strip()
                         words = res.get("result") or []
@@ -1304,7 +1341,7 @@ class Voice:
                         if carry:                                   # you trailed off earlier and kept going: join the two halves
                             text, words = (carry + " " + text).strip(), []
                             carry = ""
-                        if text and holds < 2 and not timeout and self.cfg.get("voice.wait_for_finish", True):
+                        if text and holds < 2 and not timeout and not hold_utt and self.cfg.get("voice.wait_for_finish", True):
                             from .disfluency import is_unfinished
                             if is_unfinished(text):                 # "open the..." / "remind me to um": give you a moment instead of acting on half a sentence
                                 carry, holds = text, holds + 1
@@ -1316,6 +1353,7 @@ class Voice:
                         if timeout and carry:
                             text, carry = (carry + " " + text).strip(), ""
                         holds = 0
+                        hold_utt = False
                         mode = "wake"
                         wake_rec.Reset()
                         who = "owner"

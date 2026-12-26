@@ -164,6 +164,8 @@ DEFAULTS: dict = {
         "auto_gain": True,                   # raise a quiet microphone to a healthy level (interface/agc.py)
         "warm_up": True,                     # load the voice model silently at start so the first answer is not slow
         "barge_in": True,                    # talk over Pakman and it stops at once (best with headphones; sensitivity: interrupt_sensitivity)
+        "hold_to_talk": True,                # hold the hotkey (app.hotkey) to talk: listens until you let go, pauses included
+        "hold_max_secs": 60,                 # a hold longer than this is taken anyway (a stuck key)
         "disfluency": True,                  # understand "um", stutters and "no wait, I mean..." (pacman_ai/interface/disfluency.py)
         "wait_for_finish": True,             # a sentence that trails off ("open the...") gets a few more seconds instead of being acted on
         "barge_ratio": 2.4, "barge_floor": 2500,

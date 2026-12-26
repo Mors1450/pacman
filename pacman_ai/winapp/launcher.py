@@ -194,9 +194,20 @@ class Runtime:
         if not combo:
             return
         from .hotkey import Hotkey
-        self.hotkey = Hotkey(combo, self._summon)
+        self.hotkey = Hotkey(combo, self._summon, on_hold=self._hold_down, on_release=self._hold_up)   # a tap still summons
         ok = self.hotkey.start()
         self.app.audit.log("hotkey", combo=combo, ok=ok, note=self.hotkey.error)
+
+    def _hold_down(self) -> None:
+        """Held past a tap: hold-to-talk, if it's on (Voice settings; read each time, so the switch works at once)."""
+        v = self.app.voice
+        if v is not None and getattr(v, "listening", False) and self.app.cfg.get("voice.hold_to_talk", True):
+            v.hold_start()
+
+    def _hold_up(self) -> None:
+        v = self.app.voice
+        if v is not None and getattr(v, "_held", False):
+            v.hold_end()
 
     def show_mini(self) -> None:
         """The small floating bar (bottom centre of the screen): state, live caption, a text box and a stop button."""
