@@ -1382,7 +1382,7 @@ async function loadOps(){
       if(s.status==='uncertain'){
         for(const how of ['done','retry','skip']){ const b=el('button','mini ghost','It '+(how==='done'?'happened':how==='retry'?'didn\'t happen: retry':'skip')); b.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resolve',id:m.id,step:s.idx,how})).message) }catch(e){ toast(e.message) } loadOps() }; row.append(b) } }
       if(s.status==='pending'||s.status==='awaiting_approval'){
-        const pick=el('select','mini'); const first=el('option',null,'Reassign to…'); first.value=''; pick.append(first);
+        const pick=el('select','mini'); pick.setAttribute('aria-label','Reassign step '+s.idx+' to a specialist'); const first=el('option',null,'Reassign to…'); first.value=''; pick.append(first);
         for(const [id,label] of [['software_engineer','Software Engineer'],['research_agent','Research Agent'],['windows_operator','Windows Operator'],['intelligence_analyst','Intelligence Analyst'],['verification_agent','Verification Agent'],['memory_context','Memory & Context']]){ const o=el('option',null,label); o.value=id; pick.append(o) }
         const move=el('button','mini ghost','Reassign'); move.onclick=async()=>{ if(!pick.value){ toast('Choose a specialist first.'); return } move.disabled=true; try{ const q=await post('/api/app/opact',{action:'reassign',id:m.id,step:s.idx,agent:pick.value}); toast(q.message) }catch(e){ toast(e.message) } loadOps() };
         row.append(pick,move)

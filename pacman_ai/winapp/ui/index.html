@@ -111,8 +111,8 @@
               <div class="row"><input id="screen-url" placeholder="Website address, e.g. youtube.com"><button id="screen-open-url">Open website</button></div>
             </div>
             <div class="screen-tool-group"><h3>Windows &amp; Settings</h3>
-              <div class="row"><select id="screen-settings-page"><option value="system">System Settings</option><option value="display">Display</option><option value="sound">Sound</option><option value="bluetooth">Bluetooth</option><option value="wifi">Wi-Fi</option><option value="personalization">Personalization</option><option value="apps">Installed apps</option><option value="updates">Windows Update</option><option value="privacy">Privacy</option><option value="storage">Storage</option><option value="notifications">Notifications</option><option value="keyboard">Keyboard</option><option value="mouse">Mouse</option></select><button id="screen-settings-open">Open Settings</button></div>
-              <div class="row"><input id="screen-window-title" placeholder="Window title (blank = active window)"><select id="screen-window-action"><option value="maximize">Maximize</option><option value="restore">Restore</option><option value="minimize">Minimize</option><option value="fullscreen">Fullscreen</option><option value="left">Snap left</option><option value="right">Snap right</option><option value="center">Center</option><option value="monitor">Move to other monitor</option></select><button id="screen-window-apply">Apply</button></div>
+              <div class="row"><select id="screen-settings-page" aria-label="Settings page to open"><option value="system">System Settings</option><option value="display">Display</option><option value="sound">Sound</option><option value="bluetooth">Bluetooth</option><option value="wifi">Wi-Fi</option><option value="personalization">Personalization</option><option value="apps">Installed apps</option><option value="updates">Windows Update</option><option value="privacy">Privacy</option><option value="storage">Storage</option><option value="notifications">Notifications</option><option value="keyboard">Keyboard</option><option value="mouse">Mouse</option></select><button id="screen-settings-open">Open Settings</button></div>
+              <div class="row"><input id="screen-window-title" placeholder="Window title (blank = active window)"><select id="screen-window-action" aria-label="What to do with the window"><option value="maximize">Maximize</option><option value="restore">Restore</option><option value="minimize">Minimize</option><option value="fullscreen">Fullscreen</option><option value="left">Snap left</option><option value="right">Snap right</option><option value="center">Center</option><option value="monitor">Move to other monitor</option></select><button id="screen-window-apply">Apply</button></div>
             </div>
             <div class="screen-tool-group"><h3>System controls</h3>
               <div class="row"><button data-screen-system="wifi" data-screen-value="on">Wi-Fi on</button><button data-screen-system="wifi" data-screen-value="off">Wi-Fi off</button><button data-screen-system="bluetooth" data-screen-value="on">Bluetooth on</button><button data-screen-system="bluetooth" data-screen-value="off">Bluetooth off</button></div>
@@ -210,7 +210,7 @@
         <div class="card"><h3>Speakers &amp; voice</h3>
           <label>Which speaker<select id="s-audio.output_device"></select></label>
           <label>Voice (Automatic = the British default)<select id="s-voice.piper_voice"></select></label>
-          <div class="row"><select id="vp-pick"></select><button id="vp-get" class="ghost">Get this voice</button></div><div id="vp-status" class="small dim"></div>
+          <div class="row"><select id="vp-pick" aria-label="Voice to download"></select><button id="vp-get" class="ghost">Get this voice</button></div><div id="vp-status" class="small dim"></div>
           <label>Windows voice (used when Piper isn't available)<select id="s-voice.sapi_voice"></select></label>
           <label>Speaking speed (1.15 = natural conversation pace)<input id="s-voice.speed" type="number" step="0.05" min="0.5" max="2"></label>
           <label>Voice volume (0.05 – 1)<input id="s-voice.volume" type="number" step="0.05" min="0.05" max="1"></label>
@@ -303,7 +303,7 @@
         <div class="card"><h3>Inventory status</h3><div id="cap-summary" class="mono small">Loading…</div><div id="cap-state" class="small dim"></div><button id="cap-refresh" class="ghost mini">Refresh inventory</button></div>
         <div class="card"><h3>Categories</h3><div id="cap-categories" class="small"></div></div>
       </div>
-      <div class="card"><div class="row wrap"><h3>Registered tools</h3><input id="cap-filter" placeholder="Filter by name, category or description"><select id="cap-risk"><option value="">All risk levels</option><option>read-only</option><option>low</option><option>medium</option><option>high</option><option>blocked</option><option>dynamic</option></select></div><div id="cap-tools" class="cap-tools"></div></div>
+      <div class="card"><div class="row wrap"><h3>Registered tools</h3><input id="cap-filter" placeholder="Filter by name, category or description"><select id="cap-risk" aria-label="Filter by risk level"><option value="">All risk levels</option><option>read-only</option><option>low</option><option>medium</option><option>high</option><option>blocked</option><option>dynamic</option></select></div><div id="cap-tools" class="cap-tools"></div></div>
       <p class="small dim">To change access rules, open Security. Capability switches will only appear when a real, revocable integration or permission control exists.</p>
     </section>
 
@@ -366,7 +366,7 @@
           <label>Approval times out after (seconds)<input id="s-security.approval_timeout" type="number" min="10" max="600"></label>
           <div class="dim small">Anything that moves money, signs something or messages people always asks first. Deleting system files and similar are blocked.</div></div>
         <div class="card"><h3>Per-tool rules</h3>
-          <div class="row"><input id="perm-pat" placeholder="tool, e.g. terminal.run or files.*"><select id="perm-pol"><option>allow</option><option selected>ask</option><option>deny</option></select><button id="perm-add" class="primary">Set</button></div>
+          <div class="row"><input id="perm-pat" placeholder="tool, e.g. terminal.run or files.*"><select id="perm-pol" aria-label="Policy for this tool"><option>allow</option><option selected>ask</option><option>deny</option></select><button id="perm-add" class="primary">Set</button></div>
           <div id="perms"></div></div>
       </div>
     </section>
@@ -389,7 +389,7 @@
       <pre id="b-out" class="toolout"></pre></section>
     <section id="tab-memory" class="tabpane"><h2>What Pakman knows about you</h2>
       <div class="dim small">Everything Pakman has learned about you, stored only on this PC. Edit anything that is wrong or delete what you do not want kept.</div>
-      <div class="row"><input id="mem-new" placeholder="Tell Pakman something to remember"><select id="mem-kind"><option value="preference">Preference</option><option value="fact" selected>Fact</option><option value="instruction">Instruction</option><option value="project">Project</option></select><button id="mem-add" class="primary">Remember</button></div>
+      <div class="row"><input id="mem-new" placeholder="Tell Pakman something to remember"><select id="mem-kind" aria-label="Kind of memory"><option value="preference">Preference</option><option value="fact" selected>Fact</option><option value="instruction">Instruction</option><option value="project">Project</option></select><button id="mem-add" class="primary">Remember</button></div>
       <div class="row"><div id="mem-filters" class="chips"></div><input id="mem-find" placeholder="Search memories" autocomplete="off"></div>
       <div class="row"><button id="mem-mapbtn" class="ghost">Show the memory map</button><button id="mem-export" class="ghost">Export my memories</button><span id="mem-exported" class="small dim"></span></div>
       <div id="mem-map" class="memmap" hidden><div class="row memmaphead"><div id="mem-legend" class="memlegend"></div><button id="mem-full" class="mini ghost">Full screen</button></div><canvas id="mem-canvas" width="1100" height="520"></canvas><div id="mem-pick" class="small"></div></div>
