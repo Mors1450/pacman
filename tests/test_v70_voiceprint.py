@@ -328,7 +328,7 @@ class VoiceObject(PMCase):
         self.assertIn('who == "ignore"', loop)
         self.assertLess(loop.index("self.identify("), loop.index("self.route(text)"))   # the speaker is checked BEFORE listening-mode commands run
         self.assertIn("self._dispatch(text, who,", loop)
-        self.assertEqual(loop.count("cmd_buf.clear()"), 6)       # +1: the "stop" word while PacMan is talking
+        self.assertEqual(loop.count("cmd_buf.clear()"), 7)       # +1: the "stop" word while PacMan is talking; +1: hold-to-talk start
 
 
 class Wiring(PMCase):
