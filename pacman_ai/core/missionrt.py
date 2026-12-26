@@ -1666,6 +1666,9 @@ class MissionRuntime:
                              "ORDER BY s.mission_id DESC, s.idx LIMIT ?", (SS.AWAITING_APPROVAL, *done, int(limit)))
         out = []
         for r in rows:
+            ev = self._cancel.get(r["mission_id"])
+            if ev is not None and ev.is_set():
+                continue                                      # cancelled, its worker is still winding down: nothing to decide
             try:
                 spec = ActionSpec.from_dict(json.loads(r["spec"]))
             except (ValueError, TypeError, KeyError):
