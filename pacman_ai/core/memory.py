@@ -109,7 +109,8 @@ class Memory:
         CREATE TABLE IF NOT EXISTS memory_vec(id INTEGER PRIMARY KEY, vec TEXT);
         """)
         cols = {r["name"] for r in db.query("PRAGMA table_info(memories)")}
-        for col, ddl in (("expires", "REAL"), ("last_used", "REAL"), ("uses", "INTEGER DEFAULT 0"), ("superseded_by", "INTEGER")):
+        for col, ddl in (("expires", "REAL"), ("last_used", "REAL"), ("uses", "INTEGER DEFAULT 0"), ("superseded_by", "INTEGER"),
+                         ("source", "TEXT DEFAULT ''")):                 # where it came from (blueprint 276); '' = older memory
             if col not in cols:                                   # migrate databases from older versions in place
                 db.run(f"ALTER TABLE memories ADD COLUMN {col} {ddl}")
 
@@ -169,7 +170,7 @@ class Memory:
 
     # ---- writing
     def add(self, text: str, kind: str = "fact", tags: str = "", importance: int = 1, expires_days: float | None = None,
-            correct: bool | None = None) -> int:
+            correct: bool | None = None, source: str = "") -> int:
         """Remember something. Near-duplicates are merged (the memory just becomes more important); a correction
         ("actually I moved to Boston") supersedes the old, similar memory instead of sitting next to it."""
         text = text.strip()
@@ -200,8 +201,8 @@ class Memory:
                         (keep_text, now, best["id"]))
             self._feat.pop(best["id"], None)
             return best["id"]
-        mid = self.db.run("INSERT INTO memories(ts,kind,text,tags,importance,expires,uses) VALUES (?,?,?,?,?,?,0)",
-                          (now, kind, text, tags, importance, exp))
+        mid = self.db.run("INSERT INTO memories(ts,kind,text,tags,importance,expires,uses,source) VALUES (?,?,?,?,?,?,0,?)",
+                          (now, kind, text, tags, importance, exp, str(source or "")[:200]))
         if qv:
             self.db.run("INSERT OR REPLACE INTO memory_vec VALUES (?,?)", (mid, json.dumps(qv)))
         if is_corr and related:
@@ -233,8 +234,9 @@ class Memory:
             return old_id
         # An explicit correction from you always replaces the old text exactly. (Going through add() would merge it back
         # into the very memory being corrected, because the two are so similar, and keep the OLD wording.)
-        mid = self.db.run("INSERT INTO memories(ts,kind,text,tags,importance,expires,uses) VALUES (?,?,?,?,?,?,0)",
-                          (time.time(), old["kind"], new_text, old["tags"], max(old["importance"] or 1, 2), old.get("expires")))
+        mid = self.db.run("INSERT INTO memories(ts,kind,text,tags,importance,expires,uses,source) VALUES (?,?,?,?,?,?,0,?)",
+                          (time.time(), old["kind"], new_text, old["tags"], max(old["importance"] or 1, 2), old.get("expires"),
+                           "your correction" + (f" (was: {old.get('source')})" if old.get("source") else "")))
         self.db.run("UPDATE memories SET superseded_by=? WHERE id=?", (mid, old_id))
         qv = self._embed(new_text)
         if qv:
@@ -356,6 +358,26 @@ class Memory:
             n += self.db.run("DELETE FROM memories WHERE id=?", (i,))
             self._feat.pop(i, None)
         return n > 0
+
+    def sources(self) -> list[dict]:
+        """Where current memories came from, with counts (blueprint 276)."""
+        return self.db.query("SELECT COALESCE(NULLIF(source, ''), 'not recorded (older memory)') AS source, COUNT(*) AS n "
+                             "FROM memories WHERE superseded_by IS NULL GROUP BY 1 ORDER BY n DESC")
+
+    def from_source(self, source: str) -> list[dict]:
+        src = (source or "").strip()
+        if not src:
+            return []
+        return self.db.query("SELECT id, kind, text, source FROM memories WHERE superseded_by IS NULL AND source LIKE ? ESCAPE '\\' "
+                             "ORDER BY id", ("%" + src.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",))
+
+    def forget_source(self, source: str) -> int:
+        """Forget every memory that came from `source` (and the older versions each replaced). The source itself (a file,
+        a page) is never deleted here; it is yours."""
+        n = 0
+        for r in self.from_source(source):
+            n += 1 if self.forget(r["id"]) else 0
+        return n
 
     def count(self) -> int:
         return self.db.one("SELECT COUNT(*) AS n FROM memories WHERE superseded_by IS NULL")["n"]

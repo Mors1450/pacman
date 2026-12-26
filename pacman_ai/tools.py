@@ -134,7 +134,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda text, kind="fact", expires_days="": (
           "What should I remember? Say it with the thing itself, e.g. 'remember that my locker code is on the fridge'."
           if re.fullmatch(r"(?:this|that|it|these|those|this one|that one)\W*", str(text).strip().lower()) else
-          f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None))})"),
+          f"remembered (#{app.memory.add(text, kind if kind in ('fact', 'preference', 'lesson') else 'fact', expires_days=_num(expires_days, None), source='you said it')})"),
       lambda a: (4, "that looks like a password or key - credentials go in the Vault (Settings > Vault), never in ordinary memory")
       if _CREDENTIAL.search(str(a.get("text", ""))) else (1, "remember a fact"))
     T("memory.correct", "Replace a wrong memory with the right one (keeps the history)", {"id": "memory number", "text": "the corrected fact"},
@@ -216,6 +216,18 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (3, __import__("pacman_ai.winapp.startup_apps", fromlist=["preview"]).preview(a)))
     T("memory.export", "Save everything Pakman remembers about you to a JSON file in Downloads (secrets redacted)", {},
       lambda: (lambda r: f"Saved {r[1]} memories to {r[0]}")(app.memory.export()), 1)
+    T("memory.sources", "Where Pakman's memories came from (you said it, your corrections, a conversation, a document...), with counts",
+      {}, lambda: "\n".join(f"{r['n']:>4}  {r['source']}" for r in app.memory.sources()) or "No memories yet.", 0)
+
+    def _forget_source(source=""):
+        rows = app.memory.from_source(source)
+        if not rows:
+            return f"No memories came from '{source}'. Say 'where do your memories come from' to see the sources."
+        n = app.memory.forget_source(source)
+        return f"Forgot {n} memor{'y' if n == 1 else 'ies'} that came from '{source}'. The source itself was not touched."
+    T("memory.forget_source", "Forget every memory that came from one source (e.g. a document or 'learned from a conversation'); "
+      "the source file itself is never deleted", {"source": "part of the source's name"}, _forget_source,
+      lambda a: (3, f"forget every memory from '{short(str(a.get('source', '')), 60)}'"))
     T("memory.forget", "Delete a memory by id", {"id": "memory id"}, lambda id: "forgotten" if app.memory.forget(int(id)) else "no such memory", 2)
 
     def _forget_last():

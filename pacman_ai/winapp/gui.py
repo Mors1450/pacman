@@ -1389,7 +1389,8 @@ class GuiApi:
     def memories(self) -> dict:
         """Everything Pakman remembers about you, newest first, grouped by kind. Nothing here leaves the PC."""
         rows = self.app.memory._live(None, 600)
-        out = [{"id": r["id"], "kind": r["kind"], "text": redact(str(r["text"]))[:400], "ts": r.get("ts")} for r in rows]
+        out = [{"id": r["id"], "kind": r["kind"], "text": redact(str(r["text"]))[:400], "ts": r.get("ts"),
+                "source": redact(str(r.get("source") or ""))[:200]} for r in rows]
         out.sort(key=lambda r: r.get("ts") or 0, reverse=True)
         return {"count": len(out), "items": out}
 
@@ -1416,7 +1417,7 @@ class GuiApi:
             from ..util import redact as _red
             if _red(text) != text:
                 raise ValueError("that looks like a password or key - put secrets in the Vault (Settings), not in memory")
-            return {"ok": True, "id": self.app.memory.add(text, kind, importance=2)}
+            return {"ok": True, "id": self.app.memory.add(text, kind, importance=2, source="you, on the Memory page")}
         raise ValueError("unknown action")
 
     MEMORY_KINDS = ("preference", "fact", "instruction", "project", "lesson")

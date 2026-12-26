@@ -248,7 +248,7 @@ def learn_from(app, rows: list[dict]) -> list[str]:
             continue
         if r["brain_ok"] is False:
             try:
-                app.memory.add(f"When the user says \"{r['phrase']}\", call the tool {tool} (not {r['brain_tool'] or 'a plain reply'}).", "lesson", "exam", 3)
+                app.memory.add(f"When the user says \"{r['phrase']}\", call the tool {tool} (not {r['brain_tool'] or 'a plain reply'}).", "lesson", "exam", 3, source="Pakman's routing exam")
                 learned.append(f"lesson: '{r['phrase']}' -> {tool}")
             except Exception:  # noqa: BLE001
                 pass

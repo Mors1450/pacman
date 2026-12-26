@@ -536,10 +536,11 @@ function renderMemory(){
   const counts={all:memData.items.length}; for(const r of memData.items) counts[r.kind]=(counts[r.kind]||0)+1;
   for(const k of Object.keys(MEM_LABEL)){ if(k!=='all'&&!counts[k]&&k!==memKind) continue; const c=el('button','chip'+(k===memKind?' on':''),MEM_LABEL[k]+' '+(counts[k]||0)); c.onclick=()=>{ memKind=k; renderMemory() }; f.append(c) }
   const q=($('mem-find').value||'').toLowerCase(); const box=$('mem-list'); clear(box);
-  const rows=memData.items.filter(r=>(memKind==='all'||r.kind===memKind)&&(!q||r.text.toLowerCase().includes(q)));
+  const rows=memData.items.filter(r=>(memKind==='all'||r.kind===memKind)&&(!q||r.text.toLowerCase().includes(q)||(r.source||'').toLowerCase().includes(q)));
   if(!rows.length) box.append(el('div','dim',memData.items.length?'Nothing matches.':'Nothing yet. Pakman learns as you talk to it, or add something above.'));
   for(const r of rows){
-    const row=el('div','memrow'); row.append(el('span','badge',MEM_LABEL[r.kind]||r.kind)); const t=el('div','grow',r.text); row.append(t);
+    const row=el('div','memrow'); row.append(el('span','badge',MEM_LABEL[r.kind]||r.kind)); const t=el('div','grow',r.text);
+    t.title=r.source?'From: '+r.source:'Where this came from was not recorded (older memory)'; if(r.source) t.append(el('div','dim small','from: '+r.source)); row.append(t);
     const e=el('button','mini',null); e.textContent='Edit'; e.onclick=()=>{ const inp=el('input'); inp.value=r.text; t.replaceWith(inp); inp.focus();
       let done=false; const save=async()=>{ if(done) return; done=true; const v=inp.value.trim(); if(v&&v!==r.text){ try{ await post('/api/app/memory',{action:'edit',id:r.id,text:v}) }catch(x){toast(x.message)} } loadMemory() };
       inp.addEventListener('keydown',ev=>{ if(ev.key==='Enter') save(); if(ev.key==='Escape'){ done=true; renderMemory() } }); inp.addEventListener('blur',save) };

@@ -553,7 +553,7 @@ class PacMan:
                 try:                                       # "I prefer dark mode" / "never open Chrome" -> remembered, visible and deletable
                     from .core.memory import extract_preferences
                     for pref in extract_preferences(prompt):
-                        self.memory.add(pref, "preference", "auto", 2)
+                        self.memory.add(pref, "preference", "auto", 2, source="you said it in chat (picked up automatically)")
                 except Exception:  # noqa: BLE001
                     pass
         return self.orchestrator.run(prompt, approver=approver or self.broker, source=source, images=images, stream=stream)

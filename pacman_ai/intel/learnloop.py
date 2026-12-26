@@ -139,7 +139,7 @@ class LearnLoop:
 
     def _do(self, kind: str, payload: dict) -> dict:
         if kind == "lesson":
-            mid = self.app.memory.add(payload["text"], "lesson", "learned-correction", 3)
+            mid = self.app.memory.add(payload["text"], "lesson", "learned-correction", 3, source="learned from your correction")
             return {"memory_id": mid}
         if kind == "shortcut":
             from .phrases import norm

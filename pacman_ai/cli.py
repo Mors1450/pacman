@@ -920,7 +920,7 @@ def cmd_goals(args):
 def cmd_mem(args):
     app = make_app(prompt_vault=False)
     if args.action == "add":
-        print(f"remembered #{app.memory.add(' '.join(args.text))}")
+        print(f"remembered #{app.memory.add(' '.join(args.text), source='you, on the command line')}")
     else:
         for m in app.memory.search(' '.join(args.text), 10):
             print(f"#{m['id']} ({m['kind']}) {m['text']}")

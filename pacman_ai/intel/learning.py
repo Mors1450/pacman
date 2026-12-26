@@ -13,10 +13,10 @@ class Learning:
         self.memory, self.mistakes, self.cfg, self.router = memory, mistakes, cfg, router
 
     def preference(self, text: str) -> int:
-        return self.memory.add(text, kind="preference", importance=3)
+        return self.memory.add(text, kind="preference", importance=3, source="your stated preference")
 
     def lesson(self, text: str, tags: str = "") -> int:
-        return self.memory.add(text, kind="lesson", tags=tags, importance=2)
+        return self.memory.add(text, kind="lesson", tags=tags, importance=2, source="your feedback" if tags == "feedback" else "a lesson Pakman learned")
 
     on_rate = None                                   # set by the app: callback(rating) to tag the latest training trace
 
@@ -29,7 +29,7 @@ class Learning:
                 self.lesson(f"User was unhappy when asked '{prompt[:80]}': {note}", "feedback")
             return "Noted - I'll avoid that next time."
         if note:
-            self.memory.add(f"User liked this approach: {note}", kind="lesson", tags="feedback", importance=2)
+            self.memory.add(f"User liked this approach: {note}", kind="lesson", tags="feedback", importance=2, source="your feedback")
         return "Glad that worked."
 
     def relevant(self, query: str, k: int = 3) -> list[str]:
@@ -79,7 +79,7 @@ class Learning:
         saved = []
         for f in facts[:5]:
             if isinstance(f, str) and 10 < len(f) < 220:
-                self.memory.add(f, "fact", "auto-learned", 2)
+                self.memory.add(f, "fact", "auto-learned", 2, source="learned from a conversation")
                 saved.append(f)
         return saved
 

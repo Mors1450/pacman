@@ -389,6 +389,12 @@ def _intent(text: str) -> dict | None:
         (r"^(?:write|make|give me|prepare) (?:a |the )?(?:handoff|hand-off|handover)(?: notes?)?(?: (?:for|on) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?)?$|"
          r"^where (?:am i|are we|did i leave off|did we leave off) (?:with|on|in) (?:my |the |this )?([\w .'-]+?)(?: project| repo)?\??$",
          lambda m: _tool("project.handoff", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        # where memories came from (core/memory.py source, blueprint 276)
+        (r"^where (?:do|did) (?:your|you get your|all your) memories (?:come from|from)\??$|^(?:show|list)(?: me)? (?:your |my )?memory sources$|"
+         r"^where did you learn (?:all )?(?:that|this|these things|what you know about me)\??$",
+         lambda m: _tool("memory.sources", {})),
+        (r"^forget (?:everything|all(?: the things)?|anything) (?:you )?(?:learned|learnt|picked up|got|remember) from (.{2,80})$",
+         lambda m: _tool("memory.forget_source", {"source": m.group(1).strip(" '\"")})),
         # menus by path (winapp/uia.py menu): "click File > Save As"
         (r"^(?:use|open|click|choose|pick|select|go to)(?: the)?(?: menu(?: item)?)?:? ['\"]?([^>→'\"]{1,40}(?:\s*(?:>|→)\s*[^>→'\"]{1,60}?){1,5})['\"]?"
          r"(?: in (?:the )?(.+?)(?: window)?)?$",
