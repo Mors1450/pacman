@@ -192,7 +192,7 @@ class ChatTests(PMCase):
         app.router.backends = {"ollama": Streamer(), "offline": app.router.backends["offline"]}
         g.send({"text": "tell me something", "speak": False})
         self.assertTrue(self.wait(lambda: "first sentence" in g.state_live()))
-        self.assertEqual(g.state_live(), "The first sentence is ready.")           # visible while still generating
+        self.assertEqual(g.state_live(), "The first sentence is ready. The second on")   # words show while still generating
         self.assertEqual(g._busy, 1)
         gate.set()
         self.assertTrue(self.wait(lambda: g._busy == 0 and len(g.transcript) >= 2))
