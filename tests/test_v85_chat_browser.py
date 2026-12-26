@@ -787,6 +787,7 @@ class ActionTraceOnAgentsPage(ChatInRealBrowser):
                 tr.locator("summary").click()
                 self.until(lambda: "started system.info" in tr.inner_text())
                 self.assertIn("done - verification", tr.inner_text())
+                self.until(lambda: "/80 AI calls" in p.inner_text("#tab-agents"))        # the mission's shared model budget (172)
                 self.assertEqual(errs, [])
                 b.close()
         finally:
