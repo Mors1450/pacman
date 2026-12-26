@@ -39,6 +39,36 @@ def current_tag() -> str:
     return getattr(_ATTR, "tag", "")
 
 
+# ---------------------------------------------------------------- one model ledger per mission (blueprint 172)
+class MissionBudgetExceeded(RuntimeError):
+    """A mission used up its model-call, token or cost budget: the router refuses its next call (local or cloud)."""
+
+
+_MISSION_LIMITS: dict[int, dict] = {}
+_LIMITS_LOCK = threading.Lock()
+
+
+def mission_of(tag: str) -> int | None:
+    """'software_engineer|12' -> 12; 'mission_director|planning' / '' -> None."""
+    tail = str(tag or "").rsplit("|", 1)[-1] if "|" in str(tag or "") else ""
+    return int(tail) if tail.isdigit() else None
+
+
+def set_mission_limits(mid: int, calls: int = 0, tokens: int = 0, usd: float = 0.0) -> None:
+    with _LIMITS_LOCK:
+        _MISSION_LIMITS[int(mid)] = {"calls": max(0, int(calls)), "tokens": max(0, int(tokens)), "usd": max(0.0, float(usd))}
+
+
+def clear_mission_limits(mid: int) -> None:
+    with _LIMITS_LOCK:
+        _MISSION_LIMITS.pop(int(mid), None)
+
+
+def mission_limits(mid: int) -> dict:
+    with _LIMITS_LOCK:
+        return dict(_MISSION_LIMITS.get(int(mid)) or {})
+
+
 def est_tokens(text: str) -> int:
     return max(1, len(text or "") // 4)
 
@@ -91,6 +121,31 @@ class Usage:
                     (self.clock(), self._day(), provider, model or "", kind, tin, tout, cost, int(estimated), int(ok), int(priced),
                      current_tag()))
         return row
+
+    # ---------------------------------------------------------------- one mission, every role (blueprint 172)
+    def mission_totals(self, mid: int) -> dict:
+        """Every model call any role made for mission `mid` (calls are tagged 'role|mid'), local and cloud together."""
+        r = self.db.one("SELECT COUNT(*) AS calls, COALESCE(SUM(tin + tout), 0) AS tokens, COALESCE(SUM(cost), 0) AS cost "
+                        "FROM ai_usage WHERE agent LIKE ?", (f"%|{int(mid)}",))
+        return {"calls": int(r["calls"] or 0), "tokens": int(r["tokens"] or 0), "cost": round(float(r["cost"] or 0), 6)} if r else \
+            {"calls": 0, "tokens": 0, "cost": 0.0}
+
+    def mission_check(self, tag: str | None = None) -> str:
+        """'' while the mission this call belongs to is within its shared model budget, else why the call is refused."""
+        mid = mission_of(current_tag() if tag is None else tag)
+        if mid is None:
+            return ""
+        lim = mission_limits(mid)
+        if not lim or not any(lim.values()):
+            return ""
+        t = self.mission_totals(mid)
+        if lim["calls"] and t["calls"] >= lim["calls"]:
+            return f"this mission's model budget is used up ({t['calls']} of {lim['calls']} AI calls)"
+        if lim["tokens"] and t["tokens"] >= lim["tokens"]:
+            return f"this mission's model budget is used up ({t['tokens']:,} of {lim['tokens']:,} tokens)"
+        if lim["usd"] and t["cost"] >= lim["usd"]:
+            return f"this mission's model budget is used up (${t['cost']:.4f} of ${lim['usd']:.2f})"
+        return ""
 
     # ---------------------------------------------------------------- limits
     def spend_today(self) -> float:

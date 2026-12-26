@@ -1364,7 +1364,7 @@ async function loadOps(){
   if(!d.missions.length) box.append(el('div','dim small','No operator missions yet.'));
   for(const m of d.missions){
     const card=el('div','secrow'); const t=el('div');
-    t.append(el('div',null,'#'+m.id+' ['+m.status+'] '+m.objective), el('div','dim small',m.specialist+' · '+m.actions_used+'/'+(m.budget.max_actions||'?')+' actions'+(m.note?' · '+m.note:'')));
+    t.append(el('div',null,'#'+m.id+' ['+m.status+'] '+m.objective), el('div','dim small',m.specialist+' · '+m.actions_used+'/'+(m.budget.max_actions||'?')+' actions'+(m.model_used?' · '+m.model_used.calls+'/'+(m.budget.max_model_calls||'∞')+' AI calls'+(m.model_used.cost?' ($'+m.model_used.cost.toFixed(4)+')':''):'')+(m.note?' · '+m.note:'')));
     for(const s of m.steps){
       const row=el('div','small'); const v=s.verification?(' · '+s.verification.status):'';
       row.append(el('span',null,s.idx+'. ['+s.status+v+'] '+s.label+(s.error?' - '+s.error:'')));

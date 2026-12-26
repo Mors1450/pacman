@@ -196,13 +196,15 @@ class MissionRuntime:
         b = dict(budget or {})
         bud = SP.Budget(int(b.get("max_steps", spec_obj.budget.max_steps)), int(b.get("max_actions", spec_obj.budget.max_actions)),
                         float(b.get("max_runtime_s", spec_obj.budget.max_runtime_s))).clamp()
+        model = self._model_budget(b)
         scope = {"tools": list(tools) if tools is not None else None, "paths": None if paths is None else [str(p) for p in paths],
                  "domains": None if domains is None else [str(d) for d in domains]}
         now = self.now()
         mid = self.db.run("INSERT INTO op_missions(objective,constraints,specialist,status,created,updated,budget,scope,origin,interactive) "
                           "VALUES(?,?,?,?,?,?,?,?,?,?)",
                           (objective[:1000], json.dumps(constraints or {}), spec_obj.id, MS.DRAFTED, now, now,
-                           json.dumps({"max_steps": bud.max_steps, "max_actions": bud.max_actions, "max_runtime_s": bud.max_runtime_s}),
+                           json.dumps({"max_steps": bud.max_steps, "max_actions": bud.max_actions, "max_runtime_s": bud.max_runtime_s,
+                                       **model}),
                            json.dumps(scope), origin[:60], 1 if interactive else 0))
         from .workspaces import Workspaces
         workspace_root = Workspaces().ensure_mission(mid, marker=f"{mid}:{now!r}")
@@ -700,8 +702,40 @@ class MissionRuntime:
                 return s
         return None
 
+    # ---- one model budget for the whole mission, shared by every role (blueprint 172); 0 = no limit
+    MODEL_DEFAULTS = {"max_model_calls": 80, "max_tokens": 400_000, "max_cost_usd": 0.50}
+    MODEL_CAPS = {"max_model_calls": 500, "max_tokens": 4_000_000, "max_cost_usd": 20.0}
+
+    def _model_budget(self, b: dict) -> dict:
+        out = {}
+        for k, default in self.MODEL_DEFAULTS.items():
+            v = b.get(k, self.cfg.get(f"missions.{k}", default))
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                v = float(default)
+            if v < 0 or v != v:                              # invalid (negative/NaN) never means 'no limit': use the default
+                v = float(default)
+            v = min(v, float(self.MODEL_CAPS[k]))
+            out[k] = round(v, 4) if k == "max_cost_usd" else int(v)
+        return out
+
+    def _usage(self):
+        return getattr(self.router, "usage", None)
+
+    def model_used(self, mid: int) -> dict:
+        u = self._usage()
+        return u.mission_totals(mid) if u is not None else {"calls": 0, "tokens": 0, "cost": 0.0}
+
+    def _model_budget_why(self, mid: int) -> str:
+        u = self._usage()
+        return u.mission_check(f"mission|{mid}") if u is not None else ""
+
     def _work(self, mid: int) -> None:
+        from .usage import clear_mission_limits, set_mission_limits
         cancel = self._cancel.setdefault(mid, threading.Event())
+        mb = self._model_budget(json.loads((self._m(mid) or {}).get("budget") or "{}"))
+        set_mission_limits(mid, mb["max_model_calls"], mb["max_tokens"], mb["max_cost_usd"])
         t0 = self.now()
         base = float((self._m(mid) or {}).get("secs_used") or 0)       # runtime budget is cumulative across restarts
         try:
@@ -718,6 +752,12 @@ class MissionRuntime:
                     return
                 if scope.remaining_secs() <= 0:
                     self._set_status(mid, MS.BLOCKED, f"time budget ({int(scope.budget.max_runtime_s)} s) used up")
+                    self._report(mid)
+                    return
+                why = self._model_budget_why(mid)
+                if why:                                                 # every role's AI calls count against one ledger
+                    self._journal(mid, None, "model_budget", reason=why, used=self.model_used(mid))
+                    self._set_status(mid, MS.BLOCKED, why + "; raise it or continue with what's done")
                     self._report(mid)
                     return
                 batch = self._dispatchable(mid)
@@ -746,6 +786,7 @@ class MissionRuntime:
             self._journal(mid, None, "crash", error=f"{type(e).__name__}: {e}")
             self._set_status(mid, MS.FAILED, f"internal error: {type(e).__name__}: {e}")
         finally:
+            clear_mission_limits(mid)
             self.db.run("UPDATE op_missions SET secs_used=? WHERE id=?", (base + (self.now() - t0), mid))
             if cancel.is_set() and (self._m(mid) or {}).get("status") not in MS.TERMINAL:
                 self._finish_cancelled(mid, "cancelled")        # a cancel that raced with the worker's exit still wins
@@ -1603,6 +1644,7 @@ class MissionRuntime:
         b = json.loads(m["budget"] or "{}")
         return {"id": m["id"], "objective": m["objective"], "status": m["status"], "specialist": m["specialist"], "origin": m["origin"],
                 "note": m["note"], "actions_used": m["actions_used"], "secs_used": round(float(m["secs_used"] or 0), 1), "budget": b,
+                "model_used": self.model_used(m["id"]),
                 "created": m["created"], "updated": m["updated"], "steps": steps}
 
     def list(self, limit: int = 20) -> list[dict]:

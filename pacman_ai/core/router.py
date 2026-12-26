@@ -106,6 +106,13 @@ class ModelRouter:
     def complete(self, messages, system, hint: str = "", images=None, max_tokens: int | None = None,
                  temperature: float | None = None, json_mode: bool = False, local_only: bool = False,
                  tools: list | None = None, profile: TaskProfile | None = None, stream=None) -> Completion:
+        if self.usage is not None:                          # one shared model budget per mission, across every role (blueprint 172)
+            why = self.usage.mission_check()
+            if why:
+                from .usage import MissionBudgetExceeded
+                if self.audit is not None:
+                    self.audit.log("mission_model_budget", reason=why)
+                raise MissionBudgetExceeded(why)
         if profile is None and hint not in ("simple", "normal", "hard"):
             profile = self.profile(hint or messages[-1]["content"], bool(images), max(0, len(messages) - 1))
         complexity = hint if hint in ("simple", "normal", "hard") else profile.complexity
