@@ -356,3 +356,12 @@ textarea{width:100%;box-sizing:border-box;font:inherit}
 .nm-node text.nm-icon{font-size:14px;fill:#e8f6fb}.nm-node:focus circle,.nm-node:hover circle,.nm-node.sel circle{stroke-width:3.5}
 .nm-detail .row{gap:6px;flex-wrap:wrap}.nm-detail input{min-width:200px}
 .qrbox:empty{display:none}.qrbox{background:#fff;border-radius:10px;padding:6px;width:220px;max-width:60vw;margin:8px 0}.qrbox svg{display:block;width:100%;height:auto}
+
+/* mission timeline (Agents page) */
+.tl-row{display:grid;grid-template-columns:56px 1fr 150px;align-items:center;gap:8px;margin:3px 0}
+.tl-lane{position:relative;height:12px;background:rgba(255,255,255,.06);border-radius:6px}
+.tl-bar{position:absolute;top:0;height:12px;border-radius:6px;background:#6aa8ff;min-width:3px}
+.tl-bar.tl-done{background:#3ecf8e}.tl-bar.tl-failed{background:#ff5d6c}.tl-bar.tl-running{background:#f5c451}
+.tl-bar.tl-uncertain,.tl-bar.tl-blocked{background:#ff9f43}.tl-bar.tl-cancelled,.tl-bar.tl-skipped{background:#8a8fa3}
+@media (prefers-reduced-motion: reduce){.tl-bar{transition:none}}
+details.optimeline[open]{flex-basis:100%;width:100%;min-width:420px}

@@ -611,6 +611,8 @@ class GuiApi:
         step = int(b["step"]) if str(b.get("step") or "").isdigit() else None
         if act == "trace":                                       # read-only: the journal in plain words
             return {"ok": True, "trace": rt.trace(int(b.get("id")))}
+        if act == "timeline":                                    # read-only: when each step ran
+            return {"ok": True, "timeline": rt.timeline(int(b.get("id")))}
         if act in ("approve", "reject", "cancel", "resume", "resolve", "pause", "answer", "retry", "reassign"):
             mid = int(b.get("id"))
             if act == "answer":

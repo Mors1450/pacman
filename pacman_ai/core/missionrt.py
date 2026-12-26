@@ -1720,6 +1720,32 @@ class MissionRuntime:
             out.append({"ts": r["ts"], "step": idx.get(r["step_id"]), "what": what})
         return out
 
+    def timeline(self, mid: int) -> dict:
+        """When each step ran, from the journal (blueprint 515): {start, end, steps: [{step, label, status, start, end}]}.
+        start = the step's first 'started'; end = its last done/failed/uncertain/skipped/cancelled entry (None = still going).
+        Steps that never started are listed without times."""
+        m = self._m(int(mid))
+        if not m:
+            raise ValueError(f"no mission #{mid}")
+        rows = self.db.query("SELECT ts, step_id, event FROM op_journal WHERE mission_id=? ORDER BY id", (int(mid),))
+        ends = {"step_done", "step_failed", "step_uncertain", "skipped", "step_cancelled"}
+        span: dict[int, list] = {}
+        for r in rows:
+            if r["step_id"] is None:
+                continue
+            sp = span.setdefault(r["step_id"], [None, None])
+            if r["event"] == "step_started" and sp[0] is None:
+                sp[0] = r["ts"]
+            elif r["event"] in ends:
+                sp[1] = r["ts"]
+        out = []
+        for st in self._steps(int(mid)):
+            spec = ActionSpec.from_dict(json.loads(st["spec"]))
+            a, b = span.get(st["id"], [None, None])
+            out.append({"step": st["idx"], "label": short(redact(spec.label()), 80), "status": st["status"], "start": a,
+                        "end": b if (a is not None and b is not None and b >= a) else None})
+        return {"start": m["created"], "end": m["updated"], "status": m["status"], "steps": out}
+
     def export(self, mid: int) -> str:
         """The whole mission as a readable Markdown report (blueprint 183): outcome, the tally (verified vs merely done),
         every step with its verification evidence or error, model use, and the timeline from the journal. Built only from

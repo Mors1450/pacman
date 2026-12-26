@@ -1396,6 +1396,21 @@ async function loadOps(){
     tr.addEventListener('toggle',async()=>{ if(!tr.open||tr.dataset.loaded) return; tr.dataset.loaded='1';
       try{ const q=await post('/api/app/opact',{action:'trace',id:m.id}); for(const x of q.trace){ tr.append(el('div','small mono',new Date(x.ts*1000).toLocaleTimeString()+'  '+(x.step?('step '+x.step+'  '):'')+x.what)) } if(!q.trace.length) tr.append(el('div','dim small','Nothing recorded yet.')) }catch(e){ tr.append(el('div','warn small',e.message)) } });
     card.append(tr);
+    // blueprint 515: a timeline of when each step ran (from the journal); bar text says the same thing for screen readers
+    const tl=el('details','optimeline'); tl.dataset.mission=String(m.id); tl.append(el('summary','dim small','Timeline'));
+    tl.addEventListener('toggle',async()=>{ if(!tl.open||tl.dataset.loaded) return; tl.dataset.loaded='1';
+      try{ const q=(await post('/api/app/opact',{action:'timeline',id:m.id})).timeline; const now=Date.now()/1000;
+        const ran=q.steps.filter(x=>x.start!=null); if(!ran.length){ tl.append(el('div','dim small','No step has started yet.')); return }
+        const t0=Math.min(...ran.map(x=>x.start)); const t1=Math.max(...ran.map(x=>x.end!=null?x.end:now), t0+0.001); const span=t1-t0;
+        tl.append(el('div','dim small','From '+new Date(t0*1000).toLocaleTimeString()+' to '+new Date(t1*1000).toLocaleTimeString()+' ('+span.toFixed(1)+' s)'));
+        for(const x of q.steps){ const row=el('div','tl-row'); row.append(el('span','tl-name small','step '+x.step));
+          const lane=el('div','tl-lane'); const secs=x.start==null?null:((x.end!=null?x.end:now)-x.start);
+          const words=x.start==null?('step '+x.step+': '+x.status+', not started'):('step '+x.step+': '+x.status+', '+secs.toFixed(1)+' s'+(x.end==null?' so far':''));
+          if(x.start!=null){ const bar=el('div','tl-bar tl-'+x.status); bar.style.left=(100*(x.start-t0)/span)+'%'; bar.style.width=Math.max(1,100*secs/span)+'%'; bar.title=words+' - '+x.label; lane.append(bar) }
+          lane.setAttribute('role','img'); lane.setAttribute('aria-label',words+' - '+x.label);
+          row.append(lane, el('span','tl-words small dim',words.replace(/^step \d+: /,''))); tl.append(row) }
+      }catch(e){ tl.append(el('div','warn small',e.message)) } });
+    card.append(tl);
     if(['queued','running','verifying','awaiting_approval','paused','blocked','drafted'].includes(m.status)){ const c=el('button','mini ghost','Cancel'); c.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'cancel',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(c) }
     if(m.status==='paused'){ const r=el('button','mini','Resume'); r.onclick=async()=>{ try{ toast((await post('/api/app/opact',{action:'resume',id:m.id})).message) }catch(e){ toast(e.message) } loadOps() }; card.append(r) }
     if(m.status==='failed'||m.status==='partial'){ const r=el('button','mini primary','Retry unfinished steps'); r.onclick=async()=>{ r.disabled=true; try{ const q=await post('/api/app/opact',{action:'retry',id:m.id}); toast(q.message); }catch(e){ toast(e.message) } loadOps() }; card.append(r) }
