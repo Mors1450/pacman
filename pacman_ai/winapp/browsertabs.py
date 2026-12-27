@@ -86,10 +86,24 @@ def switch(want: str, windows=None, proc_name=None, elements=None, act=None, foc
         return f"More than one tab matches '{want}': {names}. Say more of the title, or its number from 'list my tabs'."
     w, t = hits[0]
     (focus or __import__("pacman_ai.winapp.desktop_win", fromlist=["focus_hwnd"]).focus_hwnd)(w["hwnd"])
-    (act or uia.act)("invoke", {"name": t["name"], "type": "TabItem"}, w["hwnd"])
-    if _selected_soon(w["hwnd"], t["name"], elements):
+    if _press_tab(w["hwnd"], t["name"], act, elements):
         return f"Switched to '{t['name']}' in {w['browser']}."
     return f"I pressed the tab '{t['name']}' in {w['browser']}, but it doesn't show as selected yet."
+
+
+def _press_tab(hwnd: int, name: str, act=None, elements=None) -> bool:
+    """Bring a tab forward: UIA Invoke, and if the strip doesn't show it selected, SelectionItem.Select (Edge sometimes
+    ignored the Invoke on CI-Windows run 52070335130). Each attempt is read back; nothing else is pressed."""
+    from . import uia
+    do = act or uia.act
+    for how in ("invoke", "select"):
+        try:
+            do(how, {"name": name, "type": "TabItem"}, hwnd)
+        except Exception:  # noqa: BLE001 - a tab without that pattern: try the other one
+            continue
+        if _selected_soon(hwnd, name, elements, wait=1.5):
+            return True
+    return False
 
 
 def _selected_soon(hwnd: int, name: str, elements=None, wait: float = 2.0) -> bool:
@@ -128,8 +142,7 @@ def close(want: str, windows=None, proc_name=None, elements=None, act=None, focu
     same = sum(1 for x in w["tabs"] if x["name"] == t["name"])
     (focus or d.focus_hwnd)(w["hwnd"])
     if not t["selected"]:
-        (act or uia.act)("invoke", {"name": t["name"], "type": "TabItem"}, w["hwnd"])
-        if not _selected_soon(w["hwnd"], t["name"], elements):
+        if not _press_tab(w["hwnd"], t["name"], act, elements):
             return f"I didn't close anything: I couldn't select '{t['name']}' in {w['browser']} first."
     front = (foreground or (lambda: __import__("pacman_ai.core.observe", fromlist=["foreground_hwnd"]).foreground_hwnd()))()
     if int(front or 0) != w["hwnd"]:
