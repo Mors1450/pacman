@@ -104,8 +104,9 @@ _SCOPES = {
         "time and re-observe after each one. Prefer UI Automation element names over pixel coordinates. Before submitting, "
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
         ("app.*", "ports.stop", "taskbar.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
-         "fs.read", "fs.info", "fs.search", "fs.copy", "fs.move", "fs.mkdir", "system.info", "system.settings", "system.volume",
-         "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.open", "project.find", "project.review", "project.explain", "files.recent", "files.zip", "files.organize", "files.organize_undo", "files.latest_download",
+         "fs.read", "fs.info", "fs.search", "fs.write", "fs.append", "fs.copy", "fs.move", "fs.rename", "fs.undo_rename", "fs.mkdir", "dialog.read", "dialog.answer",
+         "doc.read", "doc.replace", "doc.append", "sheet.get_cell", "sheet.set_cell", "power.wake_list", "power.wake_at", "power.wake_cancel",
+         "system.info", "system.settings", "system.volume", "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.open", "project.find", "project.review", "project.explain", "files.recent", "files.zip", "files.organize", "files.organize_undo", "files.latest_download",
          "audio.devices", "audio.set_default", "audio.test_tone", "bluetooth.devices", "display.list", "display.modes", "focus.start",
          "focus.stop", "focus.status", "layout.list", "layout.restore", "layout.save", "printer.list", "printer.jobs", "scanner.list",
          "system.dnd", "system.screen_off", "startup.list", "storage.drives", "storage.largest", "storage.duplicates",
@@ -117,7 +118,7 @@ _SCOPES = {
         ("system.info", "system.processes", "system.cleanup_report", "disk.usage", "health.*", "hardware.check", "diag.*", "status.overview",
          "security.status", "security.alerts", "security.processes", "security.network", "app.list", "app.running", "app.windows", "apps.installed", "battery.check", "net.ip", "ports.list", "net.app", "net.proxy", "capture.summary", "capture.status", "wireshark.filter", "wireshark.check", "ip.info", "domain.info", "asn.info", "net.public_ip", "file.reputation", "hardware.matrix", "security.incident", "env.check", "env.which", "env.vars", "system.updates", "system.processes",
          "activity.now", "activity.summary", "activity.timeline", "activity.search", "activity.status", "net.diagnose", "security.check",
-         "security.scan", "security.firewall", "system.checkup", "system.services", "system.events", "service.status", "speed.report", "bluetooth.diagnose",
+         "security.scan", "security.firewall", "net.dns", "mic.privacy", "sites.rules", "system.checkup", "system.services", "system.events", "service.status", "speed.report", "bluetooth.diagnose",
          "storage.drives", "storage.largest", "storage.duplicates", "storage.recycle_bin", "startup.list", "mistakes.report",
          "focus.stats", "status.report",
          "audit.tail", "backup.list", "tools.find", "artifact.*", "review.*"),
@@ -127,7 +128,7 @@ _SCOPES = {
         "(files on disk, running apps, windows, visible controls). Report passed / failed / could not verify with the evidence. "
         "Never fix anything yourself. " + _COMMON_RULES,
         ("fs.read", "fs.list", "fs.info", "fs.search", "app.running", "app.windows", "apps.installed", "apps.progress", "ui.elements", "screen.context", "screen.observe", "media.now",
-         "system.info", "browser.page", "tools.find", "artifact.*", "review.*"),
+         "system.info", "browser.page", "dialog.read", "doc.read", "sheet.get_cell", "tools.find", "artifact.*", "review.*"),
         Budget(10, 20, 600.0)),
     "memory_context": (
         "SPECIALIST: MEMORY & CONTEXT AGENT. Find what Pakman already knows that is relevant to the objective (memories, notes, "
@@ -175,6 +176,24 @@ def describe() -> str:
 
 def _norm(p: str) -> str:
     return os.path.normcase(os.path.realpath(os.path.expanduser(str(p))))
+
+
+def resolve_arg(v: str) -> str:
+    """The real path a file argument means, for scope checks: '~/Desktop/x' -> the Desktop Windows shows, 'documents' -> the
+    Documents folder, a bare 'notes.txt' -> the one file of that name in your usual folders (computer/filesystem.find_named).
+    Anything that can't be resolved is checked as written (and is then usually outside the allowed folders)."""
+    s = str(v)
+    try:
+        from ..paths import user_path
+        if s.startswith("~"):
+            return str(user_path(s))
+        if not any(c in s for c in "/\\") and not re.match(r"^[A-Za-z]:", s):
+            from ..computer.filesystem import dst_folder, find_named
+            folder = dst_folder(s)
+            return str(folder) if folder is not None else str(find_named(s))
+    except Exception:  # noqa: BLE001 - not found / ambiguous: the text itself is checked
+        pass
+    return s
 
 
 def _under(path: str, root: str) -> bool:
@@ -230,7 +249,7 @@ class Scope:
                 if _under(str(v), os.path.dirname(os.path.normpath(self.workspace))) and not _under(str(v), own):
                     return (f"'{v}' is outside this agent's allowed folders (it is inside Pakman's agent workspaces - other agents' "
                             "files are reached only through shared artifacts)")
-            if not any(_under(str(v), r) for r in self.paths):
+            if not any(_under(str(v), r) or _under(resolve_arg(str(v)), r) for r in self.paths):
                 return f"'{v}' is outside this agent's allowed folders"
         return ""
 

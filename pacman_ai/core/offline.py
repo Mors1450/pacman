@@ -376,7 +376,7 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("fs.rename", {"path": re.sub(r"^(?:the|my) | folder$", "", m.group(1)), "new_name": m.group(2)})),
         (r"^(move|copy) (?:the (?:file|folder) )?['\"]?([^'\"]{1,200}?\.[a-z0-9]{1,6})['\"]? (?:to|into) (?:my |the )?['\"]?([^'\"]{1,200}?)['\"]?(?: folder)?$",
          lambda m: _tool("fs.move" if m.group(1) == "move" else "fs.copy", {"src": m.group(2), "dst": m.group(3)})),
-        (r"^(?:make|create|write) (?:a |me a )?(?:new )?(?:text )?file (?:called|named) ['\"]?([^'\"/\\]{1,120}?\.[a-z0-9]{1,6})['\"]?(?: (?:in|on) (?:my |the )?([a-z][\w ]{0,40}?)(?: folder)?)? (?:saying|that says|containing|with the text|with) ['\"]?(.{1,2000}?)['\"]?$",
+        (r"^(?:make|create|write) (?:a |me a )?(?:new )?(?:text )?file (?:called|named) ['\"]?([^'\"/\\]{1,120}?\.[a-z0-9]{1,6})['\"]?(?: (?:in|on) (?:my |the )?([a-z][\w ]{0,40}?)(?: folder)?)? (?:saying|that says|containing|with the text|with) ['\"]?((?:(?!,\s*(?:and\s+)?then\b|\s+and\s+then\b|\s+then\s|;).){1,2000}?)['\"]?$",
          lambda m: _tool("fs.write", {"path": _named_target(m.group(1), m.group(2)), "content": m.group(3)})),
         # edit existing Office files (computer/officeedit.py)
         (r"^(?:in|inside) (.{1,200}?\.(?:docx|pptx)),? (?:replace|change) ['\"]?(.{1,200}?)['\"]? (?:with|to) ['\"]?(.{0,200}?)['\"]?$",

@@ -692,9 +692,38 @@ class MissionRuntime:
             raise ValueError(problem or "I couldn't split that into steps for the team")
         lead = steps[0].get("specialist") or "windows_operator"
         said = {i for i, s in enumerate(steps, 1) if s.get("user_words")} if from_user else set()   # parser steps of the user's own message
-        mid = self.create(request, steps, specialist=lead, interactive=interactive, start=start, origin="director", user_words=said)
+        named = self._named_folders(steps) if (from_user and how == "parser") else None
+        mid = self.create(request, steps, specialist=lead, interactive=interactive, start=start, origin="director", user_words=said,
+                          paths=named)
         self._journal(mid, None, "directed", how=how, roles=[s.get("specialist") for s in steps])
         return mid, steps, how
+
+    @staticmethod
+    def _named_folders(steps: list) -> list | None:
+        """The folders a request of the user's OWN words names ('make a file on my Desktop', 'move it to Documents'): the
+        agents may work there too, besides their workspaces. Only from the parser's reading of the user's message (never a
+        model's plan), only folders under the user's home, never the home itself. None = nothing named."""
+        from pathlib import Path
+        from .specialists import PATH_KEYS, resolve_arg
+        home = Path(os.path.expanduser("~")).resolve()
+        out = []
+        for st in steps:
+            for k in PATH_KEYS:
+                v = (st.get("args") or {}).get(k)
+                if not isinstance(v, str) or not v.strip():
+                    continue
+                p = Path(resolve_arg(v))
+                if not p.is_absolute():
+                    continue
+                folder = p if p.is_dir() else p.parent
+                try:
+                    folder = folder.resolve()
+                    folder.relative_to(home)
+                except (OSError, ValueError):
+                    continue                                  # outside your home: not granted this way
+                if folder != home and str(folder) not in out:
+                    out.append(str(folder))
+        return out or None
 
     def _next(self, mid: int) -> dict | None:
         steps = self._steps(mid)
