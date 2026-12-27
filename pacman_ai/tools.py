@@ -353,6 +353,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path, mode="save": __import__("pacman_ai.winapp.filedialog", fromlist=["fill"]).fill(path, mode),
       lambda a: read_risk()(a) if str(a.get("mode", "save")).lower().startswith("o") else
       (lambda w: (max(2, w[0]), w[1] or "save a file through the dialog"))(write_risk("path")(a)))
+    T("app.paste", "Paste text into a window in one go (multi-line text, code, long passages): uses the clipboard, puts YOUR clipboard "
+      "back afterwards, and checks the text arrived in the focused field", {"text": "what to paste", "window?": "window title"},
+      lambda text, window="": _keyboard(lambda: __import__("pacman_ai.winapp.paste", fromlist=["paste"]).paste(
+          text, keep_clipboard=not (app.cfg.get("privacy.mode", False) or _clip_policy() == "never")), window), 2)
     T("app.key", "Press a key combo in a window (give `window` to bind it to that window; otherwise the active one)",
       {"combo": "e.g. ctrl+s, Return, alt+Tab", "window?": "window title"},
       lambda combo, window="": _keyboard(lambda: apps.press_key(combo), window), 2)
