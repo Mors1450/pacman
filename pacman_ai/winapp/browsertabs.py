@@ -87,11 +87,23 @@ def switch(want: str, windows=None, proc_name=None, elements=None, act=None, foc
     w, t = hits[0]
     (focus or __import__("pacman_ai.winapp.desktop_win", fromlist=["focus_hwnd"]).focus_hwnd)(w["hwnd"])
     (act or uia.act)("invoke", {"name": t["name"], "type": "TabItem"}, w["hwnd"])
-    after = tabs_of(w["hwnd"], elements)
-    now = next((x for x in after if x["name"] == t["name"]), None)
-    if now is not None and now["selected"]:
+    if _selected_soon(w["hwnd"], t["name"], elements):
         return f"Switched to '{t['name']}' in {w['browser']}."
     return f"I pressed the tab '{t['name']}' in {w['browser']}, but it doesn't show as selected yet."
+
+
+def _selected_soon(hwnd: int, name: str, elements=None, wait: float = 2.0) -> bool:
+    """Read the tab strip back until the tab shows as selected (Chromium updates it a moment after the click; found on
+    CI-Windows run 52013737161). Only reads - it never presses anything again."""
+    import time
+    end = time.time() + wait
+    while True:
+        now = next((x for x in tabs_of(hwnd, elements) if x["name"] == name), None)
+        if now is not None and now["selected"]:
+            return True
+        if time.time() >= end:
+            return False
+        time.sleep(0.15)
 
 
 def close(want: str, windows=None, proc_name=None, elements=None, act=None, focus=None, press=None, foreground=None,
@@ -117,8 +129,7 @@ def close(want: str, windows=None, proc_name=None, elements=None, act=None, focu
     (focus or d.focus_hwnd)(w["hwnd"])
     if not t["selected"]:
         (act or uia.act)("invoke", {"name": t["name"], "type": "TabItem"}, w["hwnd"])
-        now = next((x for x in tabs_of(w["hwnd"], elements) if x["name"] == t["name"]), None)
-        if now is None or not now["selected"]:
+        if not _selected_soon(w["hwnd"], t["name"], elements):
             return f"I didn't close anything: I couldn't select '{t['name']}' in {w['browser']} first."
     front = (foreground or (lambda: __import__("pacman_ai.core.observe", fromlist=["foreground_hwnd"]).foreground_hwnd()))()
     if int(front or 0) != w["hwnd"]:
