@@ -35,8 +35,18 @@ def tabs_of(hwnd: int, elements=None) -> list[dict]:
         name = str(e.get("name") or "").strip()
         if _NOT_TABS.match(name):
             continue
-        tabs.append({"name": name[:200], "selected": bool(e.get("selected")), "rid": e.get("rid")})
+        tabs.append({"name": clean_name(name)[:200], "raw": name[:300], "selected": bool(e.get("selected")), "rid": e.get("rid")})
     return tabs
+
+
+_EXTRA = re.compile(r"\s+-\s+(?:Memory usage\s+-\s+[\d.,]+\s*[KMG]B|Audio playing|Tab is muted|Recording|Using your camera"
+                    r"|Using your microphone|Sharing your screen|Sleeping)\b.*$", re.I)
+
+
+def clean_name(name: str) -> str:
+    """A tab's own title, without what Edge/Chrome add to its accessible name (memory use while hovered, 'Audio playing',
+    'Sleeping'...). Found on CI-Windows run 52080448926: 'Pakman Tab Alpha - Memory usage - 19.2 MB'."""
+    return _EXTRA.sub("", str(name or "")).strip()
 
 
 def listing(windows=None, proc_name=None, elements=None) -> list[dict]:
@@ -97,8 +107,9 @@ def _press_tab(hwnd: int, name: str, act=None, elements=None) -> bool:
     from . import uia
     do = act or uia.act
     for how in ("invoke", "select"):
+        raw = next((x.get("raw") or x["name"] for x in tabs_of(hwnd, elements) if x["name"] == name), name)   # its name right now
         try:
-            do(how, {"name": name, "type": "TabItem"}, hwnd)
+            do(how, {"name": raw, "type": "TabItem"}, hwnd)
         except Exception:  # noqa: BLE001 - a tab without that pattern: try the other one
             continue
         if _selected_soon(hwnd, name, elements, wait=1.5):
