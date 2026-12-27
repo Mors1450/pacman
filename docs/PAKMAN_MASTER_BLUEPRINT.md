@@ -611,10 +611,10 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 24, PLANNED 0, SAFETY GATE 2.
 - **105.** [PARTIAL] P2 — Control taskbar and supported system tray actions.
 - **107.** [PARTIAL] P2 — Interact with modern Windows menus, dialogs, and flyouts.
 
-> **Sources:** `pacman_ai/winapp/workspaces.py`, `pacman_ai/intel/layouts.py`, `pacman_ai/winapp/displays.py` (window to display, MonitorFromWindow), `pacman_ai/winapp/uia_native.py` (menu, 107)  
-> **Tests:** `test_v92_devices.py` (Layouts, Displays), `test_uia_menu_win.py` (107)  
+> **Sources:** `pacman_ai/winapp/workspaces.py`, `pacman_ai/intel/layouts.py`, `pacman_ai/winapp/displays.py` (window to display, MonitorFromWindow), `pacman_ai/winapp/uia_native.py` (menu, 107), `pacman_ai/winapp/dialogs.py` (107)  
+> **Tests:** `test_v92_devices.py` (Layouts, Displays), `test_uia_menu_win.py` (107), `test_dialogs.py` (107), `test_app_compat_win.py` (107)  
 > **Evidence:** Unit (fake Windows layers).  
-> **Limitations:** Named layouts save/restore with read-back but never open missing apps. Moving windows between real monitors is unproven on the user's PC. 105: `taskbar.items`/`taskbar.click` read the taskbar and tray by UI Automation name (Windows 10/11 shell windows, plus the overflow while open) and invoke exactly one match, asking when a name matches several (`winapp/shelltray.py`, `test_shelltray.py`; the real runner taskbar was read on CI-Windows run 51586642856). Clicking a real tray icon is unproven on the user's PC. 107: `ui.menu` walks a menu path ('File > Save As') through UI Automation: each level resolved fresh in the app's own process, missing/ambiguous/greyed-out items refused, menus closed again on failure, and any dialog it opened reported so the next step can act in it; on CI-Windows run 51672783834 classic Notepad's Help > About Notepad (the dialog was found and closed with OK) and a WinForms MenuStrip (item, submenu, an item that opens a dialog) were driven. That run also showed a WinForms dropdown left open after a refused (greyed-out) item; the cleanup now closes any popup the walk opened, proven on CI-Windows run 51678628034 (refused and missing items leave no menu open). WinUI flyouts and the Windows 11 Notepad menu are unproven.
+> **Limitations:** Named layouts save/restore with read-back but never open missing apps. Moving windows between real monitors is unproven on the user's PC. 105: `taskbar.items`/`taskbar.click` read the taskbar and tray by UI Automation name (Windows 10/11 shell windows, plus the overflow while open) and invoke exactly one match, asking when a name matches several (`winapp/shelltray.py`, `test_shelltray.py`; the real runner taskbar was read on CI-Windows run 51586642856). Clicking a real tray icon is unproven on the user's PC. 107: `ui.menu` walks a menu path ('File > Save As') through UI Automation: each level resolved fresh in the app's own process, missing/ambiguous/greyed-out items refused, menus closed again on failure, and any dialog it opened reported so the next step can act in it; on CI-Windows run 51672783834 classic Notepad's Help > About Notepad (the dialog was found and closed with OK) and a WinForms MenuStrip (item, submenu, an item that opens a dialog) were driven. That run also showed a WinForms dropdown left open after a refused (greyed-out) item; the cleanup now closes any popup the walk opened, proven on CI-Windows run 51678628034 (refused and missing items leave no menu open). Any standard dialog blocking an app is found generically (the windows it owns, or a dialog in front), read through UIA (message, buttons) and answered only by pressing one of its own buttons, with approval, then checked closed (`dialog.read`, `dialog.answer`); password/sign-in/consent dialogs are never answered. A failed UI action names the dialog in its way, and keys that open a dialog report it. On CI-Windows run 52064811902 Notepad's real 'save changes?' prompt was read and answered 'Don't Save' and Notepad closed. WinUI flyouts, in-window XAML dialogs (e.g. Windows 11 Notepad) and the Windows 11 Notepad menu are unproven.
 
 #### 4.4 File picker dialogs
 
@@ -649,7 +649,7 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 24, PLANNED 0, SAFETY GATE 2.
 > **Sources:** `pacman_ai/winapp/control_win.py`, `pacman_ai/winapp/desktop_win.py` (ms-settings), `pacman_ai/tools.py` (system.volume, system.brightness, system.wifi, system.bluetooth, system.lock, system.power, media.control)  
 > **Tests:** `test_win_acceptance.py` (VolumeLogic, RealVolume), `test_v83_control.py`, `test_v87_theme.py`, `test_v87_everyday.py`  
 > **Evidence:** Unit; CI-Windows (real volume set/read-back/restore; dark-mode registry round trip).  
-> **Limitations:** Settings pages are opened, not operated. Wi-Fi/Bluetooth radio, brightness and power actions have read-back logic but no hardware on CI. Power actions ask first; 'wake' workflows do not exist.
+> **Limitations:** Settings pages are opened, not operated. Wi-Fi/Bluetooth radio, brightness and power actions have read-back logic but no hardware on CI. Power actions ask first. Wake from sleep: 'wake my pc at 7am' (`power.wake_at`, asks) sets a Task Scheduler wake task, reads it back and says if 'Allow wake timers' is off; a real task was created and removed on CI-Windows run 52064811902, but an actual wake from sleep is unproven (CI runners don't sleep).
 
 #### 4.7 Visible, interruptible and scoped control sessions
 
@@ -801,7 +801,7 @@ Features 160-190 (31). Status: EXISTS 9, PARTIAL 22.
 > **Sources:** `pacman_ai/automation/background.py`, `pacman_ai/winapp/gui.py` (Agents page review)  
 > **Tests:** `test_v104_background_persistence.py`, `test_background_review_page.py`  
 > **Evidence:** Unit (durable completion, queued recovery, no-replay, Emergency Stop cancels queued jobs; Agents-page review API).  
-> **Limitations:** In-process worker: it runs while Pakman is open (minimised or in the tray), not after the process exits.
+> **Limitations:** The queue runs inside Pakman while it's open (minimised or in the tray). With `app.worker_after_quit` on (off by default), a background worker (`winapp/worker.py`) keeps scheduled jobs running after you quit, for up to `worker_max_hours`; it can't approve anything, so risky steps still wait for you.
 
 #### 6.3 Scheduler, control, stuck detection, timeline, recovery and stop
 
@@ -938,9 +938,9 @@ Features 191-235 (45). Status: PARTIAL 43, PLANNED 0, SAFETY GATE 2.
 - **224.** [PARTIAL] P1 — Detect secrets in diffs and prevent committing them.
 
 > **Sources:** `pacman_ai/dev/changesets.py`, `pacman_ai/computer/filesystem.py`, `pacman_ai/dev/scanner.py`, `pacman_ai/util.py` (redaction)  
-> **Tests:** `test_code_changes_browser.py`, `test_systems.py` (FileSafety), `test_v60_life.py` (SecretDetection)  
+> **Tests:** `test_code_secrets.py`, `test_code_changes_browser.py`, `test_systems.py` (FileSafety), `test_v60_life.py` (SecretDetection)  
 > **Evidence:** Unit; Browser (Projects > Code changes > Undo).  
-> **Limitations:** Undo of a whole code job is manual (not automatic on failed acceptance) and never overwrites a file edited afterwards. Secret detection is not run on diffs before commits.
+> **Limitations:** Undo of a whole code job is manual (not automatic on failed acceptance) and never overwrites a file edited afterwards. A code-job round that would ADD a secret to a project file (API key, token, private key, or a value held in the Vault) is refused whole before anything is written, and audited without the value (`test_code_secrets.py`, CI-Windows run 52064811902). Pakman doesn't make git commits itself, so there is no commit hook.
 
 #### 7.6 Protected branches, merges, releases
 
@@ -1213,7 +1213,7 @@ Features 325-346 (22). Status: PARTIAL 20, PLANNED 0, SAFETY GATE 2.
 > **Sources:** `pacman_ai/automation/scheduler.py`, `pacman_ai/automation/timeparse.py`, `pacman_ai/core/briefing.py`, `pacman_ai/core/evening.py`, `pacman_ai/core/digest.py`, `pacman_ai/core/goals.py`, `pacman_ai/intel/notes.py`  
 > **Tests:** `test_core.py` (TimeAndScheduling, WeekdayParsing), `test_jarvis.py` (Briefing), `test_v86_morning.py`, `test_evening.py`, `test_v29.py`  
 > **Evidence:** Unit.  
-> **Limitations:** Reminder delivery depends on Windows notifications/tray (optional pystray) and is unproven on the user's PC. Notes have tags/search; no pinning.
+> **Limitations:** Reminder delivery depends on Windows notifications/tray (optional pystray) and is unproven on the user's PC. Notes have tags, search and pins (pinned notes come first in the list and in search; `test_note_pins.py`, CI-Windows run 52064811902).
 
 #### 12.2 Calendar and email
 
@@ -1284,10 +1284,10 @@ Features 347-365 (19). Status: EXISTS 3, PARTIAL 16, PLANNED 0.
   > `files.organize` (computer/organize.py): sort a folder by file type with preview, approval, verified moves and undo (`test_organize.py`). User-defined rules are not built yet.
 - **362.** [PARTIAL] P3 — Batch processing with progress and cancellation.
 
-> **Sources:** `pacman_ai/computer/organize.py` (353), `pacman_ai/computer/xlsxwriter_min.py` (350), `pacman_ai/computer/batchimages.py` (362)  
-> **Tests:** `tests/test_organize.py` (353), `tests/test_xlsx.py` (350), `tests/test_batchimages.py` (362)  
+> **Sources:** `pacman_ai/computer/organize.py` (353), `pacman_ai/computer/xlsxwriter_min.py` (350), `pacman_ai/computer/pptxwriter_min.py` (350), `pacman_ai/computer/officeedit.py` (350), `pacman_ai/computer/batchimages.py` (362)  
+> **Tests:** `tests/test_organize.py` (353), `tests/test_xlsx.py` (350), `tests/test_office_edit.py` (350), `tests/test_batchimages.py` (362)  
 > **Evidence:** Unit on real files; CI-Windows run 51619796292.  
-> **Limitations:** 350: spreadsheets only. A standard-library .xlsx writer (bold frozen header, real numbers) reads back every sheet before reporting success (`money.export`); also checked by openpyxl where installed. Presentations and PDFs are not built here. 362: picture conversion and shrinking in batches, with per-file progress and Emergency Stop between files; copies only. Other batch kinds are not built.
+> **Limitations:** 350: new spreadsheets (standard-library .xlsx writer, read back) and presentations (pptxwriter_min, read back). Existing files are edited without Office: `doc.replace` (Word/PowerPoint text, phrases split across formatting), `doc.append` (Word), `sheet.get_cell`/`sheet.set_cell` (Excel; styles kept, formulas left alone and recalculated on open); only changed parts are rewritten, a backup is kept, and each change is read back by Pakman (and, where python-docx/openpyxl/python-pptx are installed - locally, not on the CI runner - independently by them) (`test_office_edit.py`, CI-Windows run 52064811902). Formatting changes, charts and PDF editing are not built. 362: picture conversion and shrinking in batches, with per-file progress and Emergency Stop between files; copies only. Other batch kinds are not built.
 
 #### 13.3 Search, rename, duplicates, backups, recycle and watchers
 
@@ -1302,7 +1302,7 @@ Features 347-365 (19). Status: EXISTS 3, PARTIAL 16, PLANNED 0.
 > **Sources:** `pacman_ai/computer/filesystem.py`, `pacman_ai/intel/fileindex.py`, `pacman_ai/winapp/storage_win.py`, `pacman_ai/intel/events.py` (watch_folder), `pacman_ai/core/knowledge.py`  
 > **Tests:** `test_systems.py` (FileSafety), `test_v92_devices.py` (Storage, RealWindowsStorage), `test_v92_connectors_events.py` (WindowsReal), `test_core.py`  
 > **Evidence:** Unit; CI-Windows (real recycle of a throw-away file with FOF_ALLOWUNDO).  
-> **Limitations:** `fs.delete` moves to Pakman's own trash folder; `storage.recycle` uses the Windows Recycle Bin. Bulk rename has no undo.
+> **Limitations:** `fs.delete` moves to Pakman's own trash folder; `storage.recycle` uses the Windows Recycle Bin. Bulk rename writes an undo record before the first rename, rolls back if it fails half-way, checks every new name, and 'undo the rename' (`fs.undo_rename`) restores only files nothing changed since (`test_rename_undo.py`, CI-Windows run 52064811902). Files can be named the way people say them: a bare 'notes.txt' is found in Desktop/Documents/Downloads/Pictures/Music/Videos (one match, or Pakman asks), 'rename X to Y' keeps the extension and never overwrites, 'move/copy X to documents' is checked on disk; with no AI model, 'make a text file called X saying Y, then rename X to Z, then move Z to documents' ran as one verified mission (unit test, real files), and the same steps one by one ended with the file open in Notepad on CI-Windows run 52064811902 (`test_named_files.py`).
 
 #### 13.4 Malicious documents
 
@@ -1417,7 +1417,7 @@ Features 408-437 (30). Status: EXISTS 3, PARTIAL 23, PLANNED 1, SAFETY GATE 3.
 > **Sources:** `pacman_ai/security/scans.py`, `pacman_ai/security/filescan.py`, `pacman_ai/security/monitor.py`, `pacman_ai/security/monitor_win.py`, `pacman_ai/security/center.py`  
 > **Tests:** `test_v89_winsecurity.py` (RealWindows), `test_systems.py` (Detection), `test_v84_talking_like_people.py` (SecurityNoiseAndMasquerades), `test_security.py`  
 > **Evidence:** Unit; CI-Windows (real Defender/Firewall/UAC/RDP read).  
-> **Limitations:** `security/monitor.py` docstring still says 'built on /proc' (stale). Never auto-kills on uncertain detections.
+> **Limitations:** Windows process and network data only (the old '/proc' wording is gone). Never auto-kills on uncertain detections.
 
 #### 16.2 Own-LAN inventory, ports and connectivity
 
@@ -1464,7 +1464,7 @@ Features 408-437 (30). Status: EXISTS 3, PARTIAL 23, PLANNED 1, SAFETY GATE 3.
 > **Sources:** `pacman_ai/dev/sitecheck.py`, `pacman_ai/winapp/filecheck.py`, `pacman_ai/winapp/eventlog.py`, `pacman_ai/intel/research.py`  
 > **Tests:** `test_sitecheck.py` (RealTls, RealLocalFetch), `test_filecheck.py` (RealWindows), `test_eventlog.py` (RealLogs)  
 > **Evidence:** Unit; CI-Windows (github.com TLS, notepad Authenticode, Mark of the Web, real event logs).  
-> **Limitations:** 421: RDAP (modern WHOIS) for domains, IPs and AS numbers and this PC's public IP (`domain.info`, `ip.info`, `asn.info`, `net.public_ip`; intel/netlookup.py, test_netlookup.py); registrant personal details are never shown. DNS record listing beyond A/AAAA isn't built. Event-log review gives verdicts, not an incident timeline.
+> **Limitations:** 421: RDAP (modern WHOIS) for domains, IPs and AS numbers and this PC's public IP (`domain.info`, `ip.info`, `asn.info`, `net.public_ip`; intel/netlookup.py, test_netlookup.py); registrant personal details are never shown. DNS records (A, AAAA, MX, TXT, NS, CNAME, SOA, SRV, CAA) come from Windows' own resolver (`net.dns`, `winapp/dnsrecords.py`; real Resolve-DnsName on CI-Windows run 52064811902). Event-log review gives verdicts, not an incident timeline.
 
 #### 16.5 Offensive-use restrictions
 

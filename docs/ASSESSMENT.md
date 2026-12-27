@@ -391,4 +391,23 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
   - **Still unproven on the user's PC:**
     - Speech while holding the key.
     - A real screen reader.
+- **2026-12-27: Windows desktop operator batch, CI-Windows run `52064811902`, all green (2,872 tests).** New real-Windows evidence:
+  - A Notepad "save changes?" prompt was read and answered through UIA, as generic dialog handling.
+  - The same generic UIA capabilities worked in Paint and Character Map. WordPad isn't on the runner, so that test was skipped.
+  - A button inside an Edge web page was pressed through UIA.
+  - A file was created, renamed and moved by name with no AI model, then opened in Notepad.
+  - Windows' own resolver returned DNS MX records.
+  - A wake-from-sleep task was created, read back and removed.
+  - Office edits (Word, Excel, PowerPoint) were read back on Windows.
+- **Also in this batch:**
+  - Code jobs refuse any round that would add a secret to a file.
+  - Bulk rename has an undo, and a rename that fails half-way is rolled back.
+  - Notes can be pinned.
+  - The prompt always says Windows.
+  - UIA value checks ignore the trailing CR that rich-edit controls add (found on run `52063802816`).
+  - Tab selection waits for Chromium (found on run `52013737161`).
+- **Next push:**
+  - Multi-step file requests run as one mission with no model, in the folders the user's own words name.
+  - Failed UI actions name the dialog that is in the way.
+  - Recipes are never learned from steps that failed their checks.
 
