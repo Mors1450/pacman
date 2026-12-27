@@ -1,4 +1,4 @@
-"""Edit EXISTING Word, Excel and PowerPoint files (blueprint 368/371/373 family): replace text in a .docx or .pptx, add a
+"""Edit EXISTING Word, Excel and PowerPoint files (blueprint 350): replace text in a .docx or .pptx, add a
 paragraph to a .docx, read and set cells in an .xlsx. No Office needed and nothing installed: the file is a zip of XML parts,
 and only the parts that change are rewritten - every other part is copied byte for byte. Each edit keeps a backup copy
 first, writes the new file whole (temp file + replace), then re-opens it and reads the change back before reporting it.
