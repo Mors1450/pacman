@@ -83,8 +83,8 @@ def _machine(brief: str) -> str:
 
 
 def _os_name() -> str:
-    import sys
-    return "Windows" if sys.platform == "win32" else ("macOS" if sys.platform == "darwin" else "Linux")
+    """Pakman is a Windows product (CLAUDE.md rule 4): the model is never told it runs on another OS, even in a dev container."""
+    return "Windows"
 
 
 class ContextEngine:
