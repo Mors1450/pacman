@@ -41,6 +41,13 @@ class GUID(ctypes.Structure):
     _fields_ = [("Data1", ctypes.c_ulong), ("Data2", ctypes.c_ushort), ("Data3", ctypes.c_ushort), ("Data4", ctypes.c_ubyte * 8)]
 
 
+
+def same_value(got, want) -> bool:
+    """A control's value matches what was set. Rich-edit boxes report a trailing line break (Character Map gave 'Pakman\\r'
+    for 'Pakman' on CI-Windows run 52063802816), so trailing CR/LF don't count; anything else must be exact."""
+    a, b = str(got if got is not None else ""), str(want if want is not None else "")
+    return a == b or a.rstrip("\r\n") == b.rstrip("\r\n")
+
 def _m(index: int, *argtypes):
     """A COM method by vtable index (same explicit-vtable style as winapp/audiodev.py); call it with the interface pointer first.
     A failing HRESULT raises OSError."""
@@ -397,7 +404,7 @@ def act(action: str, sel: dict, hwnd: int | None, observed: dict | None, value: 
             x = com.find(root, expect, rpid)
             if len(x) == 1:
                 seen = com.info(x[0])
-                met = str(seen.get(expect["prop"])) == str(expect["equals"])
+                met = same_value(seen.get(expect["prop"]), expect["equals"])
             else:
                 seen, met = {"matches": len(x)}, False
             if met or time.time() >= deadline:
