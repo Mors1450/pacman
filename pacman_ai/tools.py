@@ -357,6 +357,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       "window (files, PowerShell, launch, focus, controls, paste, a save prompt, close), each check with evidence", {},
       lambda: (lambda w: w.describe(w.run()))(__import__("pacman_ai.winapp.opselftest", fromlist=["run"])) if os.name == "nt"
       else "The operator self-test runs on Windows only.", 2)
+    T("app.learned_controls", "Which app controls Pakman has learned (where a named button/field is in each app - never what was typed)",
+      {"app?": "program, e.g. notepad.exe"}, lambda app_name="", **kw: app.app_controls.describe(app_name or kw.get("app", "")), 0)
+    T("app.forget_controls", "Forget the app controls Pakman learned (one app, or all)", {"app?": "program, e.g. notepad.exe"},
+      lambda app_name="", **kw: f"Forgot {app.app_controls.forget(app_name or kw.get('app', ''))} learned control(s).", 1)
     T("app.paste", "Paste text into a window in one go (multi-line text, code, long passages): uses the clipboard, puts YOUR clipboard "
       "back afterwards, and checks the text arrived in the focused field", {"text": "what to paste", "window?": "window title"},
       lambda text, window="": _keyboard(lambda: __import__("pacman_ai.winapp.paste", fromlist=["paste"]).paste(
@@ -529,8 +533,26 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             before = _uia.top_windows(pid)
         except Exception:  # noqa: BLE001 - popup detection is a bonus, never a reason to fail the action
             pid, before = None, None
+        exe, learned_note = "", ""
         try:
-            res = _uia.act(str(action).strip().lower(), sel, hwnd, observed=seen, value=value, expect=expect)
+            from .winapp import desktop_win as _dw2
+            exe = _dw2._proc_name(hwnd or _dw2.foreground()) or ""
+        except Exception:  # noqa: BLE001 - app memory is a bonus
+            exe = ""
+        mem = getattr(app, "app_controls", None)
+        try:
+            try:
+                res = _uia.act(str(action).strip().lower(), sel, hwnd, observed=seen, value=value, expect=expect)
+            except _uia.UiaError as first:
+                hit = (mem.recall(exe, sel.get("name", ""), sel.get("type", "")) if (mem is not None and exe and not sel.get("aid")
+                       and first.code in ("NOT_FOUND", "AMBIGUOUS")) else None)
+                if not hit:
+                    raise
+                alt = {"aid": hit["aid"], **({"type": sel["type"]} if sel.get("type") else {})}
+                res = _uia.act(str(action).strip().lower(), alt, hwnd, value=value, expect=expect)   # resolved fresh, checked as usual
+                learned_note = (f"\n'{sel.get('name')}' alone {'matched several controls' if first.code == 'AMBIGUOUS' else 'found nothing'}, "
+                                f"so I used the control that worked for those words in {exe} before (#{hit['aid']}).")
+                sel = alt
         except _uia.UiaError as e:
             if e.code == "AMBIGUOUS":
                 opts = "; ".join(f"#{m.get('aid') or '-'} '{m.get('name')}' {m.get('type')} at {m.get('rect')}" for m in e.data.get("matches", [])[:5])
@@ -548,8 +570,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 text += "\nIt opened: " + "; ".join(f"a {p_['kind']}" + (f" '{p_['title']}'" if p_["title"] else "") + f" (window {p_['hwnd']})"
                                                      for p_ in pops[:3]) + " - act inside it with window=<that number> or by its items' names."
         if expect is not None and not (res.get("expect") or {}).get("met"):
-            raise RuntimeError(text)                              # the action ran but its result was not seen: never report success
-        return text
+            raise RuntimeError(text + learned_note)                # the action ran but its result was not seen: never report success
+        if mem is not None and exe and name and not automation_id:  # it worked by name: remember WHERE that control is in this app
+            ctl = res.get("before") or res.get("after") or {}
+            try:
+                mem.learn(exe, name, sel.get("type", "") if "aid" not in sel else _uia.selector("", name, role).get("type", ""),
+                          str(ctl.get("aid") or ""), str(ctl.get("name") or ""))
+            except Exception:  # noqa: BLE001
+                pass
+        return text + learned_note
 
     def _where(goal, window="", point=False):
         from .core import observe as _obs

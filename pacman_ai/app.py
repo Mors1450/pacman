@@ -178,6 +178,8 @@ class PacMan:
         self.routines = Routines(self.db, self.cfg)
         self.bus.subscribe(self._learn_routine)
         self.notes = Notes(self.db)
+        from .intel.appcontrols import AppControls
+        self.app_controls = AppControls(self.db)                # where controls are in each app (never what to type)
         from .computer import browser as _browser
         from .computer import apps as _apps
         from .computer.services import Services
