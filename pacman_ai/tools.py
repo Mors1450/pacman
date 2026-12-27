@@ -1955,6 +1955,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("scan.authorized", "Which hosts and networks Pakman may scan with Nmap", {}, lambda: _nmap.authorised_list(app.cfg), 0)
     from .intel import netlookup as _nl
     from .winapp import dnsrecords as _dns
+    from .winapp import waketimer as _wake
+    T("power.wake_at", "Wake this PC from sleep at a time (a Task Scheduler task in \\Pakman\\ with 'wake the computer' on; read back)",
+      {"time": "7am, 06:30, tomorrow 8am or 2026-12-28 07:00"}, lambda time="", **kw: _wake.wake_at(time or kw.get("when", "")), 3)
+    T("power.wake_list", "List the wake-from-sleep times Pakman has set", {}, lambda: _wake.describe(), 0)
+    T("power.wake_cancel", "Remove a wake-from-sleep time Pakman set (only its own)", {"which?": "part of its name or time"},
+      lambda which="": _wake.cancel(which), 2)
     T("net.dns", "DNS records of a domain (A, AAAA, MX, TXT, NS, CNAME, SOA, SRV, CAA) through Windows' own resolver",
       {"domain": "domain name", "type?": "one record type, or all"},
       lambda domain="", type="all", **kw: _dns.describe(_dns.lookup(domain or kw.get("name", ""), type)), 1, untrusted=True)

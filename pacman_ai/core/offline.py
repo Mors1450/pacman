@@ -354,6 +354,11 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # wake this PC from sleep (winapp/waketimer.py, blueprint 118)
+        (r"^(?:wake (?:up )?(?:my |the |this )?(?:pc|computer|laptop)(?: up)?|set (?:a )?wake (?:timer|time|up time)(?: for)?|turn (?:my |the )?(?:pc|computer) on) (?:at |for )?((?:tomorrow |today )?(?:at )?\d{1,2}(?::\d{2})?\s*(?:am|pm)?|\d{4}-\d{2}-\d{2}[ t]\d{1,2}:\d{2})$",
+         lambda m: _tool("power.wake_at", {"time": m.group(1).strip()})),
+        (r"^(?:cancel|remove|delete) (?:the |my )?wake (?:timer|time|up)s?$", lambda m: _tool("power.wake_cancel", {})),
+        (r"^(?:list|show|what are)(?: me)? (?:the |my )?wake (?:timers|times)$", lambda m: _tool("power.wake_list", {})),
         # DNS records (winapp/dnsrecords.py, blueprint 427) - before research/lookup rules
         (r"^(?:(?:what are|show(?: me)?|list|look up|get|check|find)(?: the)? )?(a|aaaa|mx|txt|ns|cname|soa|srv|caa|dns|name ?server) records? (?:for|of|on) ([a-z0-9.-]+\.[a-z]{2,})\??$",
          lambda m: _tool("net.dns", {"domain": m.group(2), "type": {"dns": "all", "name server": "NS", "nameserver": "NS"}.get(m.group(1), m.group(1).upper())})),
