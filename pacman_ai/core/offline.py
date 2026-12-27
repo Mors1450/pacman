@@ -354,6 +354,11 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # edit existing Office files (computer/officeedit.py)
+        (r"^(?:in|inside) (.{1,200}?\.(?:docx|pptx)),? (?:replace|change) ['\"]?(.{1,200}?)['\"]? (?:with|to) ['\"]?(.{0,200}?)['\"]?$",
+         lambda m: _tool("doc.replace", {"path": m.group(1).strip("'\""), "find": m.group(2), "replace": m.group(3)})),
+        (r"^set (?:cell )?([a-z]{1,3}[1-9]\d{0,6}) (?:in|of) (.{1,200}?\.xlsx)(?: on (?:the )?(?:sheet )?['\"]?([^'\"]{1,40}?)['\"]?(?: sheet)?)? to ['\"]?(.{0,200}?)['\"]?$",
+         lambda m: _tool("sheet.set_cell", {"path": m.group(2).strip("'\""), "cell": m.group(1).upper(), "value": m.group(4), "sheet": m.group(3) or ""})),
         # dialogs blocking the app in front (winapp/dialogs.py)
         (r"^(?:what (?:does|did) (?:the|this|that) (?:dialog|pop-?up|message box|box|window) say|what'?s (?:this|that|the) (?:dialog|pop-?up|message box)(?: saying| about)?|read (?:the|this|that) (?:dialog|pop-?up|message box)|is there a (?:dialog|pop-?up) open)\??$",
          lambda m: _tool("dialog.read", {})),

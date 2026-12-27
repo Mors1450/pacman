@@ -632,6 +632,17 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"categories?": "comma-separated (default cache,trash,pycache,screens)", "apply?": "true to really clean"},
       lambda categories="", apply=False: cleanup.run([c.strip() for c in str(categories).split(",") if c.strip()] or None, _truthy(apply)),
       lambda a: (3, "deletes junk files (cache, trash...) to free space") if _truthy(a.get("apply")) else (0, "preview only"))
+    from .computer import officeedit as _oe
+    T("doc.replace", "Replace text in an EXISTING Word (.docx) or PowerPoint (.pptx) file; keeps a backup and reads the change back",
+      {"path": "the file", "find": "text to replace", "replace": "new text"},
+      lambda path, find, replace="": _oe.replace_text(path, find, replace), 2)
+    T("doc.append", "Add paragraph(s) at the end of an EXISTING Word (.docx) file; keeps a backup and reads it back",
+      {"path": "the .docx file", "text": "what to add"}, lambda path, text: _oe.append_paragraph(path, text), 2)
+    T("sheet.get_cell", "Read one cell of an Excel (.xlsx) file", {"path": "the .xlsx file", "cell": "like B2", "sheet?": "sheet name"},
+      lambda path, cell, sheet="": f"{cell.upper()} = '{_oe.get_cell(path, cell, sheet)}'", 0)
+    T("sheet.set_cell", "Set one cell of an EXISTING Excel (.xlsx) file to a number or text; keeps a backup and reads it back",
+      {"path": "the .xlsx file", "cell": "like B2", "value": "number or text", "sheet?": "sheet name"},
+      lambda path, cell, value, sheet="": _oe.set_cell(path, cell, value, sheet), 2)
     T("doc.create", "Create a document file: .docx (Word), .html, .md, .txt or .csv. Light markdown: # headings, - bullets, **bold**",
       {"path": "where to save, e.g. ~/Documents/report.docx", "content": "the text", "title?": "document title"},
       lambda path, content, title="": _doc_create(app, path, content, title), write_risk("path"))
