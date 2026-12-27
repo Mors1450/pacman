@@ -391,7 +391,7 @@ class GuiApi:
             name, ctype = PAGES[path]
             return 200, (UI / name).read_bytes(), ctype
         routes = {"/api/app/projects": self.projects_view, "/api/app/memgraph": self.memory_graph, "/api/app/schedule": self.schedule_view, "/api/app/security": self.security_view, "/api/app/system": self.system_view, "/api/app/state": self.state, "/api/app/live": lambda: {"busy": bool(self._busy) or self.ctl.busy, "live": self.state_live()}, "/api/app/devices": self.devices, "/api/app/health": self.health, "/api/app/providers": self.app.router.provider_health, "/api/app/aiprov": self.ai_providers_view, "/api/app/models": self.app.router.model_catalog, "/api/app/activity": self.activity, "/api/app/performance": self.performance,
-                  "/api/app/capabilities": self.capabilities, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/trust": self.trust_view, "/api/app/startup": self.startup_view, "/api/app/agentcenter": lambda: __import__("pacman_ai.core.agentview", fromlist=["control_center"]).control_center(self.app), "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
+                  "/api/app/capabilities": self.capabilities, "/api/app/opcheck": self.opcheck_state, "/api/app/skills": lambda: __import__("pacman_ai.winapp.skills_page", fromlist=["view"]).view(self.app), "/api/app/permissions": self.permissions, "/api/app/imports": self.import_candidates, "/api/app/voices": self.voices, "/api/app/evolve": self.evolve_state, "/api/app/vault": self.vault_state, "/api/app/companion": self.companion_state, "/api/app/memories": self.memories, "/api/app/toolcheck": self.toolcheck, "/api/app/exam": self.exam_state, "/api/app/taskbench": self.taskbench_state, "/api/app/tbtargets": self.taskbench_targets, "/api/app/trust": self.trust_view, "/api/app/startup": self.startup_view, "/api/app/agentcenter": lambda: __import__("pacman_ai.core.agentview", fromlist=["control_center"]).control_center(self.app), "/api/app/bugreport": self.bugreport, "/api/app/opmissions": self.opmissions_view}
         fn = routes.get(path)
         if fn is None:
             return None
@@ -399,7 +399,7 @@ class GuiApi:
 
     def post(self, path: str, body: dict):
         fn = {"/api/app/send": self.send, "/api/app/approve": self.approve, "/api/app/setting": self.setting, "/api/app/voice": self.voice_action,
-              "/api/app/test": self.test, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
+              "/api/app/test": self.test, "/api/app/opcheck_run": self.opcheck_run, "/api/app/ollama": self.ollama_action, "/api/app/fix": self.fix, "/api/app/permission": self.permission,
               "/api/app/import": self.do_import, "/api/app/update": self.update_action, "/api/app/resume": self.resume, "/api/app/window": self.window,
               "/api/app/clear": self.clear, "/api/app/stop": self.stop, "/api/app/conv": self.conversation, "/api/app/task": self.task_action, "/api/app/tool": self.tool, "/api/app/phone": self.phone_action, "/api/app/secact": self.security_action, "/api/app/schedact": self.schedule_action, "/api/app/projact": self.project_action, "/api/app/msg": self.message, "/api/app/evolve": self.evolve_action, "/api/app/vault": self.vault_action, "/api/app/companion": self.companion_action, "/api/app/voicepack": self.voicepack_action, "/api/app/memory": self.memory_action, "/api/app/upload": self.upload, "/api/app/fixall": self.fix_all, "/api/app/exam": self.exam_start, "/api/app/taskbench": self.taskbench_start, "/api/app/trust": self.trust_action, "/api/app/hearcheck": lambda b: self.hear.answer(b.get("answer")), "/api/app/audiocheck": lambda b: self.acheck.start(), "/api/app/screen-control": self.screen_control, "/api/app/aiprov": self.ai_providers_action, "/api/app/skills": lambda b: __import__("pacman_ai.winapp.skills_page", fromlist=["action"]).action(self.app, b), "/api/app/opact": self.opmissions_action, "/api/app/privacy": self.privacy_action, "/api/app/voicelog": self.voice_log, "/api/app/termpreview": self.terminal_preview, "/api/app/lanmap": self.lan_map}.get(path)
         if fn is None:
@@ -1459,6 +1459,31 @@ class GuiApi:
         raise ValueError("unknown action")
 
     MEMORY_KINDS = ("preference", "fact", "instruction", "project", "lesson")
+
+    # ---- 'Check Pakman can operate this PC' (winapp/opselftest.py): your click on the Capabilities page starts it
+    def opcheck_run(self, b: dict | None = None) -> dict:
+        st = getattr(self, "_opcheck", None)
+        if st and st.get("running"):
+            return {"ok": False, "message": "The check is already running."}
+        self._opcheck = {"running": True, "started": time.time(), "results": [], "text": ""}
+        self.app.audit.log("operator_selftest", by="you, on the Capabilities page")
+
+        def work():
+            try:
+                if os.name != "nt":
+                    res, text = [], "The operator self-test runs on Windows only."
+                else:
+                    from .opselftest import describe, run
+                    res = run()
+                    text = describe(res)
+            except Exception as e:  # noqa: BLE001 - report it, never hang the page
+                res, text = [], f"The check couldn't run: {type(e).__name__}: {e}"
+            self._opcheck = {"running": False, "started": self._opcheck["started"], "finished": time.time(), "results": res, "text": text}
+        threading.Thread(target=work, daemon=True, name="pakman-opcheck").start()
+        return {"ok": True, "message": "Started: Pakman opens its own Notepad window on its own temp file for a few seconds."}
+
+    def opcheck_state(self) -> dict:
+        return dict(getattr(self, "_opcheck", None) or {"running": False, "results": [], "text": ""})
 
     def capabilities(self) -> dict:
         """Unified, truthful inventory for the Capability Center.

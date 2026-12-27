@@ -1010,6 +1010,12 @@ function renderCapabilities(){
   $('cap-summary').textContent=rows.length+' of '+capabilityRows.length+' tools shown';
 }
 $('cap-refresh').onclick=loadCapabilities;
+// 'Can Pakman operate this PC?' - starts the real self-test (winapp/opselftest.py) and shows each check's result as it is
+$('opcheck-run').onclick=async()=>{ const b=$('opcheck-run'), o=$('opcheck-out'); b.disabled=true; o.textContent='Checking…';
+  try{ const r=await post('/api/app/opcheck_run',{}); if(!r.ok){ o.textContent=r.message; b.disabled=false; return }
+    const end=Date.now()+90000;
+    while(Date.now()<end){ await new Promise(z=>setTimeout(z,700)); const s=await api('/api/app/opcheck'); if(!s.running){ o.textContent=s.text||'No result.'; break } }
+  }catch(e){ o.textContent=e.message } b.disabled=false };
 $('cap-filter').oninput=renderCapabilities;
 $('cap-risk').onchange=renderCapabilities;
 document.querySelector('[data-tab=capabilities]').addEventListener('click',loadCapabilities);
