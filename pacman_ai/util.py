@@ -20,6 +20,30 @@ _PATTERNS = [re.compile(p) for p in (
 )]
 
 
+_KINDS = ("an Anthropic API key", "an API key (sk-...)", "a GitHub token", "an AWS access key", "a Slack token", "a private key")
+
+
+def secret_kinds(text: str) -> list[str]:
+    """Which kinds of secret appear in `text` - never the values. Includes any value held in Pakman's Vault this session."""
+    if not isinstance(text, str):
+        text = str(text)
+    found = []
+    for kind, pat in zip(_KINDS, _PATTERNS):
+        if pat.search(text) and kind not in found and not (kind == "an API key (sk-...)" and "an Anthropic API key" in found):
+            found.append(kind)
+    with _lock:
+        held = [v for v in _SECRETS if len(v) >= 8]
+    if any(v in text for v in held):
+        found.append("a value from your Vault")
+    return found
+
+
+def new_secrets(before: str, after: str) -> list[str]:
+    """Secret kinds that `after` has and `before` didn't (a change that ADDS a secret; one already there isn't new)."""
+    old = set(secret_kinds(before or ""))
+    return [k for k in secret_kinds(after) if k not in old]
+
+
 def register_secret(value: str | None) -> None:
     if value and len(value) >= 6:
         with _lock:

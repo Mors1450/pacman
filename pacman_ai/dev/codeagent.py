@@ -104,6 +104,10 @@ def signatures(root: Path) -> dict[str, tuple[int, int]]:
     return out
 
 
+class SecretLeak(Exception):
+    """The round would add a secret (API key, token, private key, Vault value) to a project file: nothing is written."""
+
+
 class EditConflict(RuntimeError):
     """A file the job is about to write changed on disk after the model read it (you, an editor, or another agent)."""
 
@@ -200,6 +204,18 @@ class CodeAgent:
             if not isinstance(content, str) or len(content.encode()) > MAX_BYTES:
                 raise ValueError(f"{rel}: content missing or too large")
             checked.append((rel, safe_target(root, rel), content))
+        from ..util import new_secrets
+        leaks = []
+        for rel, t, content in checked:                    # blueprint 224: never write a secret into project files
+            try:
+                before = t.read_text(encoding="utf-8", errors="replace") if t.is_file() else ""
+            except OSError:
+                before = ""
+            kinds = new_secrets(before, content)
+            if kinds:
+                leaks.append(f"{rel} ({', '.join(kinds)})")
+        if leaks:
+            raise SecretLeak("; ".join(leaks[:5]))
         if seen is not None:
             moved = []
             for rel, t, _c in checked:
@@ -343,6 +359,14 @@ class CodeAgent:
                 return (f"Stopped before round {r}: {why}. Nothing more was written or run.\n" + "\n".join(log) + self._undo_note(cs))
             try:
                 written = self._apply(root, data["files"], cs, seen)
+            except SecretLeak as e:
+                if self.audit:
+                    self.audit.log("code_agent_secret_refused", path=str(root), files=str(e))
+                if cs is not None:
+                    self.changes.close(cs, "stopped: would write a secret")
+                return (f"I stopped before round {r}: the change would have put a secret into {e}. I wrote nothing in that "
+                        "round. Keep keys in Pakman's Vault or an environment variable, and have the code read them from there.\n"
+                        + "\n".join(log) + self._undo_note(cs))
             except EditConflict as e:
                 if self.audit:
                     self.audit.log("code_agent_conflict", path=str(root), files=str(e))
