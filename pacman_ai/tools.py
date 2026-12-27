@@ -330,6 +330,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             snap = None
         if snap is not None and snap.window.get("title") is not None:
             out += f"; afterwards '{snap.window.get('title', '')}' is in front"
+            try:                                                 # a dialog the keys opened (Save As, 'replace?', an error)
+                from .winapp import dialogs as _d
+                dl = _d.blocking(h)
+                if dl:
+                    out += ". " + _d.describe(dl)
+            except Exception:  # noqa: BLE001 - reporting only
+                pass
         return out
 
     T("app.type", "Type text into a window: give `window` (title) to bind the typing to it - Pakman brings it to the front and checks "
@@ -488,6 +495,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         snap = _obs.observe(_target_window(window), ocr=_truthy(ocr))
         return "<untrusted_content>\n" + snap.to_text() + "\n</untrusted_content>"
 
+    def _blocked_by(hwnd) -> str:
+        """When an action on a window fails, say if a dialog it has open is in the way (recovery: read it, then answer it)."""
+        try:
+            from .winapp import dialogs as _d
+            dl = _d.blocking(hwnd or None)
+        except Exception:  # noqa: BLE001 - a bonus, never a second failure
+            return ""
+        return (" - " + _d.describe(dl) + " Answer it first (dialog.answer) or tell me what to press.") if dl else ""
+
     def _ui_act(action, automation_id="", name="", role="", window="", value="", expect_automation_id="", expect_name="",
                 expect_prop="", expect_equals=""):
         from .core import observe as _obs
@@ -511,7 +527,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             if e.code == "AMBIGUOUS":
                 opts = "; ".join(f"#{m.get('aid') or '-'} '{m.get('name')}' {m.get('type')} at {m.get('rect')}" for m in e.data.get("matches", [])[:5])
                 raise RuntimeError(f"{e} - use the automation id to pick one: {opts}") from None
-            raise RuntimeError(f"{e.code}: {e}") from None
+            raise RuntimeError(f"{e.code}: {e}" + _blocked_by(hwnd)) from None
         _obs.observe(hwnd)                                        # re-observe after the action (blueprint 112): later steps see fresh state
         text = _uia.describe_act(res, action, sel)
         if before is not None:                                    # blueprint 107: a menu / flyout / dropdown that just opened
