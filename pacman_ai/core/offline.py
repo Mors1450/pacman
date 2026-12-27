@@ -354,6 +354,10 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # DNS records (winapp/dnsrecords.py, blueprint 427) - before research/lookup rules
+        (r"^(?:(?:what are|show(?: me)?|list|look up|get|check|find)(?: the)? )?(a|aaaa|mx|txt|ns|cname|soa|srv|caa|dns|name ?server) records? (?:for|of|on) ([a-z0-9.-]+\.[a-z]{2,})\??$",
+         lambda m: _tool("net.dns", {"domain": m.group(2), "type": {"dns": "all", "name server": "NS", "nameserver": "NS"}.get(m.group(1), m.group(1).upper())})),
+        (r"^(?:nslookup|dig|dns lookup|resolve) ([a-z0-9.-]+\.[a-z]{2,})$", lambda m: _tool("net.dns", {"domain": m.group(1), "type": "all"})),
         (r"^(un)?pin (?:my )?note (?:number |#)?(\d+)(?: to the top)?$", lambda m: _tool("note.pin", {"id": m.group(2), "on": not m.group(1)})),
         # bulk rename undo (blueprint 352) - before the generic "undo" rules
         (r"^(?:please )?(?:undo|revert|reverse) (?:the |that |my |last )?(?:bulk |batch )?renam(?:e|ing)(?: of (?:the |those )?files)?$|^put (?:the )?(?:file )?names back$",

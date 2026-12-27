@@ -1954,6 +1954,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda target="", **kw: _nmap.unauthorise(app.cfg, target), 1)
     T("scan.authorized", "Which hosts and networks Pakman may scan with Nmap", {}, lambda: _nmap.authorised_list(app.cfg), 0)
     from .intel import netlookup as _nl
+    from .winapp import dnsrecords as _dns
+    T("net.dns", "DNS records of a domain (A, AAAA, MX, TXT, NS, CNAME, SOA, SRV, CAA) through Windows' own resolver",
+      {"domain": "domain name", "type?": "one record type, or all"},
+      lambda domain="", type="all", **kw: _dns.describe(_dns.lookup(domain or kw.get("name", ""), type)), 1, untrusted=True)
     T("net.public_ip", "This PC's public IP address as the internet sees it, with the APPROXIMATE area and network owner "
       "(asks api.ipify.org, ipinfo.io and the RDAP registry)", {}, lambda: _nl.report_ip(""), 1, untrusted=True)
     T("ip.info", "Public facts about an IP address: approximate area (never a person's precise location), network owner/ASN, "
