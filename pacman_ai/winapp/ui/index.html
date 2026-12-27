@@ -365,6 +365,7 @@
         <div class="card"><h3>How careful Pakman is</h3>
           <label>Autonomy<select id="s-security.autonomy"><option value="cautious">Cautious – asks for most things</option><option value="balanced">Balanced – asks for risky things</option><option value="autonomous">Autonomous – asks only for dangerous things</option></select></label>
           <label>Approval times out after (seconds)<input id="s-security.approval_timeout" type="number" min="10" max="600"></label>
+          <label>Clipboard reading<select id="s-privacy.clipboard_read"><option value="allow">Allowed</option><option value="ask">Ask me each time</option><option value="never">Never</option></select></label>
           <label>Never visit these websites (comma-separated, subdomains included)<input id="s-web.blocked_domains" type="text" placeholder="e.g. example.com, ads.example.net"></label>
           <label>Only visit these websites (leave empty to allow every site that isn't blocked)<input id="s-web.only_domains" type="text" placeholder="empty = no allow-list"></label>
           <div class="dim small">Anything that moves money, signs something or messages people always asks first. Deleting system files and similar are blocked.</div></div>

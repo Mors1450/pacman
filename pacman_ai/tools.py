@@ -2452,7 +2452,18 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"save_to?": "desktop | documents | pictures | downloads"}, _shot,
       lambda a: (max(1, g.path_risk(str(desk.folder_path(str(a.get("save_to")).lower())), write=True)[0]), "saves a screenshot")
       if str(a.get("save_to") or "").lower() in ("desktop", "documents", "pictures", "downloads") else (1, "takes a screenshot"))
-    T("clipboard.get", "Read the clipboard", {}, lambda: clipboard.get(), 1, untrusted=True)
+    def _clip_policy():
+        v = str(app.cfg.get("privacy.clipboard_read", "allow") or "allow").lower()
+        return v if v in ("allow", "ask", "never") else "ask"           # an unknown value is treated as the careful one
+
+    def _clip_get():
+        if _clip_policy() == "never":
+            return ("Your privacy setting says Pakman never reads the clipboard (Security > Clipboard reading). "
+                    "Paste the text here instead, or change the setting.")
+        return clipboard.get()
+    T("clipboard.get", "Read the clipboard (your privacy setting decides: allow, ask each time, or never)", {}, _clip_get,
+      lambda a: (3, "reads your clipboard (your setting: ask each time)") if _clip_policy() == "ask" else (1, "reads your clipboard"),
+      untrusted=True)
     T("clipboard.set", "Put text on the clipboard", {"text": "text"}, lambda text: clipboard.set(text), 2)
 
     T("system.info", "CPU, memory, disk, temperature, battery, uptime", {}, lambda: sysinfo.info_text(app.security.last_sample or None), 0)
