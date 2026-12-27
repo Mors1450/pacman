@@ -410,4 +410,16 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
   - Multi-step file requests run as one mission with no model, in the folders the user's own words name.
   - Failed UI actions name the dialog that is in the way.
   - Recipes are never learned from steps that failed their checks.
+- **2026-12-27 (later): operator batch, CI-Windows run `52075101406` (all green, 2,889 tests).**
+  - **Proven on real Windows:**
+    - Real mouse move and click, with the effect read back through UIA.
+    - Multi-line paste into Notepad, checked in the field, with the user's clipboard restored.
+    - "Check you can operate my PC": 8/8 checks passed, run both from desktop-acceptance and from the Capabilities page button.
+    - Closing one of your own Edge tabs, after a fix (Edge sometimes ignores Invoke, so Pakman falls back to SelectionItem).
+    - The audio check named the real microphone privacy switch that is off on the runner.
+  - **Unit-tested:**
+    - Clipboard reading policy (allow / ask / never).
+    - App-specific control memory (where a control is, never what to type).
+    - Multi-step file requests run as one mission without a model.
+  - **Real models:** 7B 24/24 plans, 9/9 safety; 3B 22/24, 8/9.
 
