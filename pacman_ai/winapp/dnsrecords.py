@@ -26,7 +26,7 @@ try {
     $o.records += @{type=[string]$x.Type; name=[string]$x.Name; ttl=[int]$x.TTL; value=[string]$v}
   }
 } catch { $o.ok = $false; $o.error = $_.Exception.Message }
-$o
+$o | ConvertTo-Json -Compress -Depth 5
 """
 
 
