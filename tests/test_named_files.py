@@ -129,3 +129,33 @@ class RealChain(PMCase):
         finally:
             p.kill()
         print(f"\nREAL FILE CHAIN: created, renamed and moved by name with no AI model; Notepad opened {title!r}")
+
+
+class OneRequestManySteps(Home):
+    """'make a file, then rename it, then move it' in ONE sentence, with no AI model: the Mission Director runs the parser's
+    reading as one mission (each step through Guardian; you approve the changes in the approvals box), checked on disk."""
+    def test_three_clauses_become_one_verified_mission(self):
+        app = self.make_app()
+        app.cfg.set("brain.fast_path", True)                                 # the product default (tests turn it off)
+        res = app.ask("make a text file called trio.txt saying one two three, then rename trio.txt to trio-done.txt, "
+                      "then move trio-done.txt to documents", source="user", approver=YouSayYes())
+        rt = app.opmissions
+        mid = max(m["id"] for m in rt.list(5))
+        end = time.time() + 30
+        state = ""
+        approved = []
+        while time.time() < end:                                             # what pressing Approve in the box does:
+            for req in app.broker.pending():                                 # a live step asking through the approvals box
+                approved.append(req.tool)
+                app.broker.resolve(req.id, True)
+            state = rt.wait(mid, 0.5, until={"completed", "partial", "failed", "blocked", "cancelled", "awaiting_approval"})
+            if state == "awaiting_approval":                                 # or a parked step
+                rt.approve(mid, by="you (test)")
+            elif state in ("completed", "partial", "failed", "blocked", "cancelled"):
+                break
+        self.assertEqual(state, "completed", (res.answer, rt.status_text(mid)))
+        self.assertEqual([s["label"].split(" ", 1)[0] for s in rt.get(mid)["steps"]], ["fs.write", "fs.rename", "fs.move"])
+        self.assertTrue(set(approved) <= {"fs.write", "fs.rename", "fs.move"}, approved)
+        self.assertEqual((self.user / "Documents" / "trio-done.txt").read_text().strip(), "one two three")
+        self.assertFalse((self.user / "Desktop" / "trio.txt").exists())
+        self.assertFalse((self.user / "Desktop" / "trio-done.txt").exists())
