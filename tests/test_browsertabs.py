@@ -216,3 +216,26 @@ class SelectionSettles(unittest.TestCase):
         self.assertGreaterEqual(len(reads), 3)
         reads.clear()
         self.assertFalse(B._selected_soon(1, "Never", elements, wait=0.3))
+
+
+class EdgeExtras(unittest.TestCase):
+    """Edge adds hover/status text to a tab's accessible name (CI-Windows run 52080448926). The tab is still that tab."""
+    def test_clean_names(self):
+        self.assertEqual(B.clean_name("Pakman Tab Alpha - Memory usage - 19.2 MB"), "Pakman Tab Alpha")
+        self.assertEqual(B.clean_name("Lofi beats - YouTube - Audio playing"), "Lofi beats - YouTube")
+        self.assertEqual(B.clean_name("Inbox - Gmail"), "Inbox - Gmail")                # a normal ' - ' title is kept
+
+    def test_suffixed_selected_tab_counts_and_is_pressed_by_its_current_name(self):
+        pressed, sel = [], {"v": False}
+
+        def elements(hwnd, *a):
+            name = "Alpha - Memory usage - 3.1 MB" if sel["v"] else "Alpha"
+            return {"elements": [{"type": "TabItem", "name": name, "selected": sel["v"]},
+                                 {"type": "TabItem", "name": "Bravo", "selected": not sel["v"]}]}
+
+        def act(how, s, h):
+            pressed.append((how, s["name"]))
+            sel["v"] = True
+        self.assertTrue(B._press_tab(1, "Alpha", act, elements))
+        self.assertEqual(pressed, [("invoke", "Alpha")])
+        self.assertEqual(B.tabs_of(1, elements)[0]["name"], "Alpha")

@@ -312,8 +312,19 @@ class FilesPageInRealBrowser(ChatInRealBrowser):
                 p.click("[data-tab=files]")
                 p.fill("#f-path", work)
                 p.press("#f-path", "Enter")
-                p.wait_for_selector(".fbrow:has-text('notes.txt')")
+                try:
+                    p.wait_for_selector(".fbrow:has-text('notes.txt')", timeout=15000)
+                except Exception:  # noqa: BLE001 - say what the page showed instead
+                    raise AssertionError(f"folder not listed: path box {p.input_value('#f-path')!r}, showing "
+                                         f"{p.inner_text('#fb-path')!r}, message {p.inner_text('#f-out')!r}") from None
                 self.assertIn("photos", p.inner_text(".fbrow >> nth=0"))                # folders first
+                self.assertFalse(p.is_disabled("#fb-up"))                                 # Up works (it was dead since 17 Dec)
+                was = p.inner_text("#fb-path")
+                p.click("#fb-up")
+                p.wait_for_function("w => document.querySelector('#fb-path').textContent !== w", arg=was)
+                p.wait_for_selector(".fbrow:has-text('work')")
+                p.click(".fbrow button.fbname:has-text('work')")
+                p.wait_for_selector(".fbrow:has-text('notes.txt')")
                 row = ".fbrow:has-text('notes.txt')"
                 p.click(row + " button:has-text('Copy')")
                 self.until(lambda: os.path.exists(os.path.join(work, "notes (copy).txt")))
