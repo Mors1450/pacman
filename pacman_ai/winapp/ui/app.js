@@ -1261,7 +1261,8 @@ let fbPath='', fbArm='', fbSeq=0;
 function fmtSize(n){ return n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':n>=1e3?Math.round(n/1e3)+' KB':n+' B' }
 async function fbLoad(path){ const seq=++fbSeq, typed=$('f-path').value; let d; try{ d=await api('/api/app/files?path='+encodeURIComponent(path||'')) }catch(e){ if(seq===fbSeq) $('f-out').textContent=e.message; return }
   if(seq!==fbSeq) return;                                    // a newer folder was asked for while this one loaded: keep the newer one
-  fbPath=d.path; $('fb-path').textContent=d.path; if($('f-path').value===typed) $('f-path').value=d.path;   // never overwrite what you typed meanwhile $('fb-up').disabled=!d.parent; $('fb-up').onclick=()=>fbLoad(d.parent);
+  fbPath=d.path; $('fb-path').textContent=d.path; if($('f-path').value===typed) $('f-path').value=d.path;   // never overwrite what you typed meanwhile
+  $('fb-up').disabled=!d.parent; $('fb-up').onclick=()=>fbLoad(d.parent);   // (this line was swallowed by the comment above since 17 Dec)
   const pl=$('fb-places'); clear(pl); for(const p of d.places){ const b=el('button','chip',p.split(/[\\/]/).pop()||p); b.onclick=()=>fbLoad(p); pl.append(b) }
   const box=$('fb-list'); clear(box); if(!d.items.length) box.append(el('div','dim small','Empty folder.'));
   const join=n=>d.path+(d.path.endsWith(d.sep)?'':d.sep)+n;
@@ -1279,7 +1280,7 @@ $('fb-new').onclick=()=>{ const r=el('div','fbrow'); const inp=el('input'); inp.
   inp.addEventListener('keydown',async e=>{ if(e.key==='Enter'&&inp.value.trim()){ await runTool('fs.mkdir',{path:fbPath+(fbPath.endsWith('\\')||fbPath.endsWith('/')?'':'/')+inp.value.trim()},$('f-out')); fbLoad(fbPath) } if(e.key==='Escape') fbLoad(fbPath) }) };
 $('f-list').onclick=()=>fbLoad($('f-path').value.trim());
 $('f-path').addEventListener('keydown',e=>{ if(e.key==='Enter') fbLoad($('f-path').value.trim()) });
-document.querySelector('[data-tab=files]').addEventListener('click',()=>{ if(!fbPath) fbLoad('') });
+document.querySelector('[data-tab=files]').addEventListener('click',()=>{ if(!fbPath && !fbSeq) fbLoad('') });   // not if you already asked for a folder
 
 
 /* Pakman desktop control: live screenshots are explicitly enabled and only polled while the Screen Control tab is visible. */
