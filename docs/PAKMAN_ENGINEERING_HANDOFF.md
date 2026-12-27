@@ -322,3 +322,16 @@ Proposal: make `game.install/uninstall` thin aliases of `apps.install/uninstall`
 - **Chat ledger:** `core/worklog.py` adds a line built from the tools' own results when 2+ actions ran and one failed. Speech gets one short sentence instead (`worklog.spoken`).
 - **Hold-to-talk:** `winapp/hotkey.HoldWatch` and `Voice.hold_start` / `Voice.hold_end`. While the key is held, the voice loop stays in command mode and ignores pause endpoints.
 - **Watchdog:** workers set `_busy_since` around each pass. A stuck pass is reported once, and a second copy is never started.
+
+## Notes from Claude Code (2026-12-27): desktop-operator building blocks
+
+These are general capabilities. Reuse them instead of writing per-app code:
+
+- **Dialogs:** `winapp/dialogs.py` handles dialogs generically. `blocking(hwnd)` finds the dialogs a window owns, or a dialog in front, and reads them through UIA. `answer(button)` presses one of that dialog's own buttons and checks the dialog closed. Password, sign-in and consent dialogs are never answered. Failed `ui.act` calls and keys that open a dialog now report the dialog.
+- **Files by name:** `filesystem.find_named` finds a bare name in the usual user folders. One match is used; none or several raise an error and Pakman never guesses. `dst_folder` maps "documents" and similar words to the real folder. Scope checks use `specialists.resolve_arg`, which resolves `~`, known folders and bare names.
+- **Director access:** a parser-planned mission built from the user's own words may also use the folders those words name (`missionrt._named_folders`). The folder must be under the user's home and can't be the home folder itself. A plan written by a model never widens access this way.
+- **Office files:** `computer/officeedit.py` edits existing Office files. It rewrites only the parts that change, keeps a backup and reads each change back. Read Office zip parts with `util.zip_read`.
+- **Pasting:** `winapp/paste.py` pastes, checks the focused field, and puts the user's clipboard back unless privacy mode or the `privacy.clipboard_read=never` policy is on.
+- **App control memory:** `intel/appcontrols.py` records where a named control is in a given app. It never stores what to type or click. It is used only when the name alone finds nothing or more than one control.
+- **Self-test:** `winapp/opselftest.py` is the real-PC self-test (8 checks). It works only on its own temp files and its own Notepad window. It runs in desktop-acceptance and from the Capabilities page.
+- **Value checks:** compare UIA values with `uia_native.same_value`, because rich-edit controls add a trailing CR.
