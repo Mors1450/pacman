@@ -387,3 +387,28 @@ class ThroughTheTools(PMCase, RealTestWindow):
     test_a_vanished_control_and_a_closed_window_fail_honestly = None
     test_the_general_control_list_types_winforms_controls = None
     test_ocr_reads_only_the_observed_window_and_is_labelled_a_guess = None
+
+
+@unittest.skipUnless(WIN, "real Windows mouse input")
+class RealMouse(unittest.TestCase):
+    """The real mouse (SetCursorPos + SendInput through computer/mouse.py, not a fake user32): move onto a button found by
+    UIA, click it, and read the effect back through UIA - the click really reached the right control."""
+    setUp, tearDown, start, label = RealTestWindow.setUp, RealTestWindow.tearDown, RealTestWindow.start, RealTestWindow.label
+
+    def test_move_and_click_a_real_button(self):
+        from pacman_ai.computer import mouse
+        hwnd, _title, _p = self.start("mouse")
+        self.d.focus_hwnd(hwnd)
+        btn = next(e for e in self.U.elements(hwnd)["elements"] if e.get("aid") == "pmCount")
+        x, y, w, h = btn["rect"]
+        cx, cy = x + w // 2, y + h // 2
+        before = self.label(hwnd)
+        mouse.move(cx, cy)
+        import ctypes
+        pt = (ctypes.c_long * 2)()
+        ctypes.windll.user32.GetCursorPos(pt)
+        self.assertEqual((pt[0], pt[1]), (cx, cy))                       # the cursor is really there
+        mouse.click(cx, cy)
+        after = wait_for(lambda: self.label(hwnd) if self.label(hwnd) != before else "", 5)
+        self.assertEqual(after, str(int(before) + 1), "the click didn't reach the button")
+        print(f"\nREAL MOUSE: moved to ({cx},{cy}), clicked pmCount; label {before} -> {after}")
