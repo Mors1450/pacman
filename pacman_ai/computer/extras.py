@@ -51,10 +51,84 @@ def bulk_rename(folder: str, apply: bool = False, **kw) -> str:
     shown = "\n".join(f"{a}  ->  {b}" for a, b in plan[:15]) + (f"\n...and {len(plan) - 15} more" if len(plan) > 15 else "")
     if not apply:
         return f"{len(plan)} files would be renamed:\n{shown}"
-    d = Path(os.path.expanduser(folder))
-    for a, b in plan:
-        (d / a).rename(d / b)
-    return f"Renamed {len(plan)} files:\n{shown}"
+    d = Path(os.path.expanduser(folder)).resolve()
+    journal = _rename_journal_dir() / time.strftime("rename-%Y%m%d-%H%M%S.json")
+    i = 1
+    while journal.exists():                                   # two in one second: never overwrite an undo record
+        journal = journal.with_name(journal.stem.split("~")[0] + f"~{i}.json")
+        i += 1
+    record = {"folder": str(d), "ts": time.time(), "renames": [list(x) for x in plan], "done": 0, "undone": False}
+    _write_json(journal, record)                              # written BEFORE the first rename, so a crash can still be undone
+    for n, (a, b) in enumerate(plan):
+        try:
+            (d / a).rename(d / b)
+        except OSError as e:
+            back = _undo_pairs(d, plan[:n])
+            record.update(done=0, undone=True, error=f"{a}: {e}")
+            _write_json(journal, record)
+            return (f"Renaming stopped at {a} ({e}). I put back the {back} file(s) already renamed, so the folder is as it was.")
+        record["done"] = n + 1
+    _write_json(journal, record)
+    missing = [b for _a, b in plan if not (d / b).exists()]
+    if missing:
+        return f"Renamed {len(plan)} files, but {len(missing)} can't be found under the new name (e.g. {missing[0]}). 'undo the rename' puts them back."
+    return f"Renamed {len(plan)} files (checked: all exist under the new names). Say 'undo the rename' to put them back.\n{shown}"
+
+
+def _rename_journal_dir() -> Path:
+    from .. import paths
+    return paths.sub("undo")
+
+
+def _write_json(path: Path, data: dict) -> None:
+    import json
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _undo_pairs(d: Path, pairs) -> int:
+    back = 0
+    for a, b in reversed(list(pairs)):
+        if (d / b).exists() and not (d / a).exists():
+            (d / b).rename(d / a)
+            back += 1
+    return back
+
+
+def undo_rename() -> str:
+    """Put back the latest bulk rename (blueprint 352). Each file goes back only if it still has the new name and the old
+    name is free; anything changed since is left alone and named."""
+    import json
+    logs = sorted(_rename_journal_dir().glob("rename-*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    rec, path = None, None
+    for p in logs:
+        try:
+            r = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not r.get("undone") and r.get("done"):
+            rec, path = r, p
+            break
+    if rec is None:
+        return "There's no bulk rename to undo."
+    d = Path(rec["folder"])
+    pairs = rec["renames"][: int(rec["done"])]
+    back, skipped = 0, []
+    for a, b in reversed(pairs):
+        if not (d / b).exists():
+            skipped.append(f"{b} (not there any more)")
+        elif (d / a).exists():
+            skipped.append(f"{a} (that name is taken again)")
+        else:
+            (d / b).rename(d / a)
+            back += 1
+    rec["undone"] = True
+    _write_json(path, rec)
+    out = f"Put back {back} of {len(pairs)} file names in {d}."
+    if skipped:
+        out += " Left alone: " + "; ".join(skipped[:8]) + ("..." if len(skipped) > 8 else "")
+    return out
 
 
 # ------------------------------------------------------------------ screen recording

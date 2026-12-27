@@ -2563,6 +2563,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("scene.end", "End the current PC scene and put every setting back exactly as it was (checked)", {}, lambda: _scenes().end(), 1)
     T("system.dnd", "Do Not Disturb: silence (on) or restore (off) Windows pop-up notifications", {"on": "true or false"},
       lambda on: extras.dnd(str(on).lower() not in ("false", "0", "no", "off")), 1)
+    T("fs.undo_rename", "Undo the latest bulk rename (each file goes back only if nothing changed it since)", {},
+      lambda: extras.undo_rename(), 2)
     T("fs.bulk_rename", "Rename many files in a folder at once (find/replace, prefix, suffix, numbering). Shows the plan unless apply=true, which asks first.",
       {"folder": "folder", "find?": "text to replace", "replace?": "replacement", "prefix?": "add before name", "suffix?": "add after name", "number?": "add 001, 002...", "pattern?": "glob like *.jpg", "apply?": "true to really rename"},
       lambda folder, find="", replace="", prefix="", suffix="", number=False, pattern="*", apply=False: extras.bulk_rename(

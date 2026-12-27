@@ -354,6 +354,9 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # bulk rename undo (blueprint 352) - before the generic "undo" rules
+        (r"^(?:please )?(?:undo|revert|reverse) (?:the |that |my |last )?(?:bulk |batch )?renam(?:e|ing)(?: of (?:the |those )?files)?$|^put (?:the )?(?:file )?names back$",
+         lambda m: _tool("fs.undo_rename", {})),
         # website rules: "unblock X for pakman" is a site, not an app (before control.allow_app)
         (r"^(?:unblock|allow) ([a-z0-9][a-z0-9.-]*\.[a-z]{2,}) (?:for (?:pakman|you)|in pakman)$", lambda m: _tool("sites.unblock", {"domain": m.group(1)})),
         # Windows privacy switches for the mic/camera (blueprint 62): read-only, before the microphone-fixing rules
