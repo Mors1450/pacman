@@ -2177,6 +2177,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("note.list", "List your notes", {"count?": "default 15"}, lambda count=15: app.notes.list(_num(count, 15, int)), 0)
     T("note.search", "Search your notes", {"query": "words"}, lambda query: app.notes.search(query), 0)
     T("note.show", "Read a note", {"id": "note number"}, lambda id: app.notes.show(_num(id, 0, int)), 0)
+    T("note.pin", "Pin a note to the top of your notes (or unpin it)", {"id": "note number", "on?": "false to unpin"},
+      lambda id, on=True: app.notes.pin(_num(id, 0, int), str(on).lower() not in ("false", "0", "no", "off")), 1)
     T("note.delete", "Delete a note (file is kept in Pakman's trash)", {"id": "note number"}, lambda id: app.notes.delete(_num(id, 0, int)), 2)
     # ---- self-study
     T("learn.topic", "Add something to Pakman's self-study list (it researches it from the web and remembers it with sources)", {"topic": "what to learn", "now?": "true to research immediately"},

@@ -354,6 +354,7 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(un)?pin (?:my )?note (?:number |#)?(\d+)(?: to the top)?$", lambda m: _tool("note.pin", {"id": m.group(2), "on": not m.group(1)})),
         # bulk rename undo (blueprint 352) - before the generic "undo" rules
         (r"^(?:please )?(?:undo|revert|reverse) (?:the |that |my |last )?(?:bulk |batch )?renam(?:e|ing)(?: of (?:the |those )?files)?$|^put (?:the )?(?:file )?names back$",
          lambda m: _tool("fs.undo_rename", {})),

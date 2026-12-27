@@ -15,6 +15,9 @@ class Notes:
     def __init__(self, db):
         self.db = db
         db.script("CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, title TEXT, body TEXT, tags TEXT, source TEXT, created REAL, updated REAL, path TEXT);")
+        cols = {r["name"] for r in db.query("PRAGMA table_info(notes)")}
+        if "pinned" not in cols:                                   # blueprint 325: pin notes to the top (migrated in place)
+            db.run("ALTER TABLE notes ADD COLUMN pinned INTEGER DEFAULT 0")
 
     def _write(self, nid: int, title: str, body: str, tags: str) -> str:
         d = paths.sub("notes")
@@ -46,12 +49,20 @@ class Notes:
         return f"added to note #{nid}"
 
     def list(self, n: int = 15) -> str:
-        rows = self.db.query("SELECT id,title,tags,source,created FROM notes ORDER BY updated DESC LIMIT ?", (int(n),))
-        return "\n".join(f"#{r['id']}  {time.strftime('%b %d', time.localtime(r['created']))}  {r['title']}" + (f"  [{r['tags']}]" if r["tags"] else "") for r in rows) or "No notes yet. Say: 'take a note: ...'"
+        rows = self.db.query("SELECT id,title,tags,source,created,pinned FROM notes ORDER BY pinned DESC, updated DESC LIMIT ?", (int(n),))
+        return "\n".join(("📌 " if r["pinned"] else "") + f"#{r['id']}  {time.strftime('%b %d', time.localtime(r['created']))}  {r['title']}"
+                         + (f"  [{r['tags']}]" if r["tags"] else "") for r in rows) or "No notes yet. Say: 'take a note: ...'"
+
+    def pin(self, nid: int, on: bool = True) -> str:
+        r = self.db.one("SELECT id, title FROM notes WHERE id=?", (int(nid),))
+        if not r:
+            raise ValueError("no such note")
+        self.db.run("UPDATE notes SET pinned=? WHERE id=?", (1 if on else 0, r["id"]))
+        return f"{'Pinned' if on else 'Unpinned'} note #{r['id']}: {r['title']}" + (" (it stays at the top of your notes)" if on else "")
 
     def search(self, q: str, n: int = 8) -> str:
         like = f"%{q.strip()}%"
-        rows = self.db.query("SELECT * FROM notes WHERE title LIKE ? OR body LIKE ? OR tags LIKE ? ORDER BY updated DESC LIMIT ?", (like, like, like, int(n)))
+        rows = self.db.query("SELECT * FROM notes WHERE title LIKE ? OR body LIKE ? OR tags LIKE ? ORDER BY pinned DESC, updated DESC LIMIT ?", (like, like, like, int(n)))
         return "\n".join(f"#{r['id']}  {r['title']}\n     {r['body'][:140].replace(chr(10), ' ')}" for r in rows) or f"No notes matching '{q}'."
 
     def show(self, nid: int) -> str:
