@@ -354,6 +354,11 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # dialogs blocking the app in front (winapp/dialogs.py)
+        (r"^(?:what (?:does|did) (?:the|this|that) (?:dialog|pop-?up|message box|box|window) say|what'?s (?:this|that|the) (?:dialog|pop-?up|message box)(?: saying| about)?|read (?:the|this|that) (?:dialog|pop-?up|message box)|is there a (?:dialog|pop-?up) open)\??$",
+         lambda m: _tool("dialog.read", {})),
+        (r"^(?:press|click|choose|hit|pick|select) ['\"]?(.{1,40}?)['\"]? (?:in|on) (?:the|this|that) (?:dialog|pop-?up|message box)$",
+         lambda m: _tool("dialog.answer", {"button": m.group(1)})),
         # wake this PC from sleep (winapp/waketimer.py, blueprint 118)
         (r"^(?:wake (?:up )?(?:my |the |this )?(?:pc|computer|laptop)(?: up)?|set (?:a )?wake (?:timer|time|up time)(?: for)?|turn (?:my |the )?(?:pc|computer) on) (?:at |for )?((?:tomorrow |today )?(?:at )?\d{1,2}(?::\d{2})?\s*(?:am|pm)?|\d{4}-\d{2}-\d{2}[ t]\d{1,2}:\d{2})$",
          lambda m: _tool("power.wake_at", {"time": m.group(1).strip()})),

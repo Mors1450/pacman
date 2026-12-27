@@ -317,6 +317,12 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("app.type", "Type text into a window: give `window` (title) to bind the typing to it - Pakman brings it to the front and checks "
       "first, and stops if another window comes forward; without it, into whatever window is active", {"text": "text to type", "window?": "window title"},
       lambda text, window="": _keyboard(lambda: apps.type_text(text), window), 2)
+    from .winapp import dialogs as _dlg
+    T("dialog.read", "What does the pop-up / dialog in front say? Reads any dialog blocking the app in front: its message and buttons",
+      {}, lambda: _dlg.describe(_dlg.blocking()), 0, untrusted=True)
+    T("dialog.answer", "Press ONE button of the dialog blocking the app in front, by its name (e.g. 'Don't Save', 'Replace', 'OK'), "
+      "then check it closed. Never answers password or sign-in dialogs", {"button": "the button's name"},
+      lambda button="", **kw: _dlg.answer(button or kw.get("name", "")), 3, untrusted=True)
     T("dialog.file", "Fill the Save As / Open dialog that's in front with a file path and press Save/Open; checks the result (never answers 'replace?')",
       {"path": "full file path", "mode?": "save (default) or open"},
       lambda path, mode="save": __import__("pacman_ai.winapp.filedialog", fromlist=["fill"]).fill(path, mode),
