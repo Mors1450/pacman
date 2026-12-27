@@ -200,3 +200,19 @@ class RealChromiumUIA(unittest.TestCase):
             subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
             time.sleep(1)
             shutil.rmtree(prof, True)
+
+
+class SelectionSettles(unittest.TestCase):
+    """Chromium marks the clicked tab selected a moment later (CI-Windows run 52013737161): the read-back waits, reads only."""
+    def test_late_selection_counts(self):
+        reads = []
+
+        def elements(hwnd, *a, **k):
+            reads.append(1)
+            sel = len(reads) >= 3
+            return {"elements": [{"type": "TabItem", "name": "Late", "selected": sel},
+                                 {"type": "TabItem", "name": "Other", "selected": not sel}]}
+        self.assertTrue(B._selected_soon(1, "Late", elements, wait=2))
+        self.assertGreaterEqual(len(reads), 3)
+        reads.clear()
+        self.assertFalse(B._selected_soon(1, "Never", elements, wait=0.3))
