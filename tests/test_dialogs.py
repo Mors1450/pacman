@@ -98,3 +98,24 @@ class RealNotepadPrompt(unittest.TestCase):
         finally:
             if p.poll() is None:
                 p.kill()
+
+
+class InFailures(PMCase):
+    """A failed UI action says which dialog is in the way (MOCK uia + dialogs, labelled)."""
+    def test_ui_act_failure_names_the_blocking_dialog(self):
+        from unittest import mock
+        from pacman_ai.winapp import uia
+        app = self.make_app()
+        t = app.registry.get("ui.act")
+        err = uia.UiaError("DISABLED", "the control is disabled", {})
+        with mock.patch.object(uia, "act", side_effect=err), \
+             mock.patch.object(D, "blocking", return_value=[{"hwnd": 5, "title": "Notepad", "text": ["Save changes?"],
+                                                             "buttons": ["Save", "Don't Save"], "password": False}]), \
+             mock.patch("pacman_ai.core.observe.observed_element", return_value=None), \
+             mock.patch("pacman_ai.core.observe.foreground_hwnd", return_value=11), \
+             mock.patch("pacman_ai.winapp.desktop_win.window_pid", side_effect=OSError("no win32 here")):
+            with self.assertRaises(RuntimeError) as e:
+                t.fn("invoke", name="Save", window="")
+        self.assertIn("DISABLED", str(e.exception))
+        self.assertIn("A dialog 'Notepad' is open: Save changes?. Buttons: Save, Don't Save", str(e.exception))
+        self.assertIn("dialog.answer", str(e.exception))
