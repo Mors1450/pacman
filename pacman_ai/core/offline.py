@@ -371,6 +371,8 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:check|test) (?:that |whether |if )?you can (?:operate|control|use|drive) (?:my |this )?(?:pc|computer|desktop|windows)\??$|^(?:run )?(?:the )?(?:desktop |pc )?operator self-?test$",
+         lambda m: _tool("operator.selftest", {})),
         # everyday file operations by name (computer/filesystem.find_named finds a bare name in your usual folders)
         (r"^rename (?:the (?:file|folder) )?['\"]?([^'\"]{1,200}?\.[a-z0-9]{1,6}|[^'\"]{1,200}? folder)['\"]? (?:to|as) ['\"]?([^'\"/\\]{1,120}?)['\"]?$",
          lambda m: _tool("fs.rename", {"path": re.sub(r"^(?:the|my) | folder$", "", m.group(1)), "new_name": m.group(2)})),
