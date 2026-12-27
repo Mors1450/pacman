@@ -145,7 +145,7 @@ class RealEdge(unittest.TestCase):
             other = "Bravo" if target == "Alpha" else "Alpha"
             out = B.close(f"Pakman Tab {other}")
             print("REAL CLOSE:", out)
-            self.assertTrue(out.startswith(f"Closed 'Pakman Tab {other}'"), out)
+            self.assertTrue(out.startswith(f"Closed 'Pakman Tab {other}'"), f"{out} | tabs now: {B.describe(B.listing())}")
             left = [t["name"] for w in B.listing() if w["hwnd"] == wins[0]["hwnd"] for t in w["tabs"]]
             self.assertFalse(any(other in n for n in left), left)
             self.assertTrue(any(target in n for n in left), left)
