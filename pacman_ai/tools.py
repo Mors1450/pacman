@@ -124,6 +124,20 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return worst
         return f
 
+    def named(v):
+        """A bare file name is judged by the file it really means (found in the usual folders), not by the current folder."""
+        try:
+            from .computer.filesystem import dst_folder, find_named
+            folder = dst_folder(v)
+            return str(folder) if folder is not None else str(find_named(v))
+        except Exception:  # noqa: BLE001 - not found / ambiguous: judge the text as given (the tool then explains)
+            return v
+
+    def named_write_risk(*keys):
+        def f(a):
+            return write_risk(*keys)({k: (named(a.get(k, ".")) if k in keys else v) for k, v in {**{k: a.get(k, ".") for k in keys}, **a}.items()})
+        return f
+
     def untrusted_path(a):
         from .security.trust import is_untrusted_path
         return is_untrusted_path(a.get("path", ""))
@@ -273,9 +287,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path, content: fs.write(path, content), write_risk("path"))
     T("fs.append", "Append text to a file", {"path": "file path", "content": "text"}, lambda path, content: fs.append(path, content), write_risk("path"))
     T("fs.mkdir", "Create a directory", {"path": "directory path"}, lambda path: fs.mkdir(path), write_risk("path"))
-    T("fs.move", "Move/rename a file or folder", {"src": "from", "dst": "to"}, lambda src, dst: fs.move(src, dst),
-      lambda a: (max(2, write_risk("src", "dst")(a)[0]), "moves files"))
-    T("fs.copy", "Copy a file or folder", {"src": "from", "dst": "to"}, lambda src, dst: fs.copy(src, dst), write_risk("dst"))
+    T("fs.move", "Move/rename a file or folder (a bare name like 'notes.txt' is found in your usual folders; 'documents' etc. mean "
+      "those folders; checked after)", {"src": "from", "dst": "to"}, lambda src, dst: fs.move(src, dst),
+      lambda a: (max(2, named_write_risk("src", "dst")(a)[0]), "moves files"))
+    T("fs.rename", "Rename a file or folder in place (a bare name like 'notes.txt' is found in your usual folders; never overwrites; checked)",
+      {"path": "the file or folder", "new_name": "the new name"}, lambda path, new_name: fs.rename(path, new_name),
+      lambda a: (max(2, named_write_risk("path")(a)[0]), "renames"))
+    T("fs.copy", "Copy a file or folder", {"src": "from", "dst": "to"}, lambda src, dst: fs.copy(src, dst), named_write_risk("dst"))
     T("fs.delete", "Delete a file or folder (moves it to Pakman's trash, recoverable)", {"path": "what to delete"},
       lambda path: fs.delete(path), lambda a: (max(2, write_risk("path")(a)[0]), "deletes (to trash)"))
     T("fs.search", "Find files by name and/or contained text", {"root?": "folder (default .)", "name?": "filename part or glob", "text?": "text inside files"},

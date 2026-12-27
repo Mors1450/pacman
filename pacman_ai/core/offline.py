@@ -303,6 +303,23 @@ def normalize(text: str) -> str:
     return " ".join(_fix_word(w, i == 0) for i, w in enumerate(low.split(" ")))
 
 
+def _named_target(name: str, folder: str | None) -> str:
+    """Where a new file goes: '<known folder>/<name>' for desktop/documents/downloads..., a folder of that name on the Desktop
+    or in Documents if one exists, else the Desktop (the user can see it there)."""
+    known = {"desktop": "~/Desktop", "documents": "~/Documents", "downloads": "~/Downloads", "pictures": "~/Pictures",
+             "music": "~/Music", "videos": "~/Videos"}
+    f = (folder or "").strip().lower()
+    if not f:
+        return "~/Desktop/" + name
+    if f in known:
+        return known[f] + "/" + name
+    try:
+        from ..computer.filesystem import find_named
+        return str(find_named(folder.strip()) / name)
+    except (OSError, LookupError):
+        return "~/Desktop/" + folder.strip() + "/" + name
+
+
 def intent(text: str) -> dict | None:
     """The parser's best guess. If fixing typos / another language changes the words, the fixed text is tried FIRST: a typo used to
     reach a catch-all as typed ('open my downlaods' -> an app called 'my downlaods', 'open file exploer' -> read a document
@@ -354,6 +371,13 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # everyday file operations by name (computer/filesystem.find_named finds a bare name in your usual folders)
+        (r"^rename (?:the (?:file|folder) )?['\"]?([^'\"]{1,200}?\.[a-z0-9]{1,6}|[^'\"]{1,200}? folder)['\"]? (?:to|as) ['\"]?([^'\"/\\]{1,120}?)['\"]?$",
+         lambda m: _tool("fs.rename", {"path": re.sub(r"^(?:the|my) | folder$", "", m.group(1)), "new_name": m.group(2)})),
+        (r"^(move|copy) (?:the (?:file|folder) )?['\"]?([^'\"]{1,200}?\.[a-z0-9]{1,6})['\"]? (?:to|into) (?:my |the )?['\"]?([^'\"]{1,200}?)['\"]?(?: folder)?$",
+         lambda m: _tool("fs.move" if m.group(1) == "move" else "fs.copy", {"src": m.group(2), "dst": m.group(3)})),
+        (r"^(?:make|create|write) (?:a |me a )?(?:new )?(?:text )?file (?:called|named) ['\"]?([^'\"/\\]{1,120}?\.[a-z0-9]{1,6})['\"]?(?: (?:in|on) (?:my |the )?([a-z][\w ]{0,40}?)(?: folder)?)? (?:saying|that says|containing|with the text|with) ['\"]?(.{1,2000}?)['\"]?$",
+         lambda m: _tool("fs.write", {"path": _named_target(m.group(1), m.group(2)), "content": m.group(3)})),
         # edit existing Office files (computer/officeedit.py)
         (r"^(?:in|inside) (.{1,200}?\.(?:docx|pptx)),? (?:replace|change) ['\"]?(.{1,200}?)['\"]? (?:with|to) ['\"]?(.{0,200}?)['\"]?$",
          lambda m: _tool("doc.replace", {"path": m.group(1).strip("'\""), "find": m.group(2), "replace": m.group(3)})),

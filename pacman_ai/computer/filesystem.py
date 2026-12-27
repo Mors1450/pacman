@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import re
 import shutil
 import stat
 import time
@@ -18,13 +19,71 @@ def resolve(path: str) -> Path:
     return user_path(path).resolve()
 
 
+SEARCH_FOLDERS = ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos")
+
+
+def find_named(name: str, depth: int = 3, limit: int = 20000) -> Path:
+    """A file or folder the user named without a path ('hello.txt', 'Taxes 2026'): an existing path wins; otherwise it is
+    looked for in the usual folders (Desktop, Documents, Downloads, Pictures, Music, Videos; 3 levels deep). Exactly one
+    match is used; none or several raise with the places found - Pakman never guesses between two files."""
+    from ..paths import known_folder
+    p = resolve(name)
+    if p.exists():
+        return p
+    raw = str(name or "").strip().strip('"')
+    if not raw or any(c in raw for c in "/\\") or raw.startswith("~") or re.match(r"^[A-Za-z]:", raw):
+        raise FileNotFoundError(f"{p} doesn't exist")
+    want, hits, seen = raw.lower(), [], 0
+    for f in SEARCH_FOLDERS:
+        try:
+            base = known_folder(f)
+        except Exception:  # noqa: BLE001 - a known folder Windows doesn't have
+            continue
+        if not base.is_dir():
+            continue
+        stack = [(base, 0)]
+        while stack and seen < limit:
+            d, lvl = stack.pop()
+            try:
+                entries = list(os.scandir(d))
+            except OSError:
+                continue
+            for e in entries:
+                seen += 1
+                if e.name.startswith((".", "~$")) or e.name.lower() in ("desktop.ini", "$recycle.bin", "node_modules"):
+                    continue
+                if e.name.lower() == want and Path(e.path) not in hits:
+                    hits.append(Path(e.path))
+                try:
+                    if e.is_dir(follow_symlinks=False) and lvl + 1 < depth:
+                        stack.append((Path(e.path), lvl + 1))
+                except OSError:
+                    pass
+    if not hits:
+        raise FileNotFoundError(f"I couldn't find '{raw}' in your {', '.join(SEARCH_FOLDERS[:-1])} or {SEARCH_FOLDERS[-1]} folders "
+                                f"({depth} levels deep). Give me the folder it's in.")
+    if len(hits) > 1:
+        raise LookupError(f"There's more than one '{raw}': " + "; ".join(str(h) for h in hits[:6]) + ". Say which one (its folder).")
+    return hits[0]
+
+
+def dst_folder(dst: str) -> Path | None:
+    """'documents', 'my desktop', 'the downloads folder', '~/Documents/School' or an existing folder -> that folder; else None."""
+    from ..paths import known_folder
+    t = re.sub(r"^(?:my |the )|\s+folder$", "", str(dst or "").strip().lower()).strip()
+    if t in tuple(f.lower() for f in SEARCH_FOLDERS):
+        return known_folder(t.capitalize())
+    p = resolve(dst)
+    return p if p.is_dir() else None
+
+
 class FileSystem:
     def __init__(self, backups):
         self.backups = backups
         self.trash = paths.sub("trash")
 
     def read(self, path: str, start: int = 0, max_chars: int = 12000) -> str:
-        p = resolve(path)
+        p = find_named(path)
         if p.is_dir():
             raise IsADirectoryError(f"{p} is a directory (use fs.list)")
         raw = p.read_bytes()[: 4 * 1024 * 1024]
@@ -93,14 +152,39 @@ class FileSystem:
         return f"created {resolve(path)}"
 
     def move(self, src: str, dst: str) -> str:
-        s, d = resolve(src), resolve(dst)
+        s = find_named(src)
+        d = dst_folder(dst)
+        if d is not None:
+            d = d / s.name
+        else:
+            d = resolve(dst)
         if d.exists() and d.is_file():
             self.backups.backup_file(d)
         shutil.move(str(s), str(d))
-        return f"moved {s} -> {d}"
+        if not d.exists() or s.exists():
+            raise OSError(f"the move of {s.name} didn't take: check {d}")
+        return f"moved {s} -> {d} (checked: it's there and gone from where it was)"
+
+    def rename(self, src: str, new_name: str) -> str:
+        """Give a file or folder a new name in the same folder; never overwrites, checked after."""
+        s = find_named(src)
+        new = str(new_name or "").strip().strip('"')
+        if not new or any(c in new for c in '/\\:*?"<>|'):
+            raise ValueError("the new name must be a plain name, without folders or any of / \\ : * ? \" < > |")
+        if "." not in new and s.suffix and s.is_file():
+            new += s.suffix                                             # 'rename notes.txt to ideas' keeps .txt
+        d = s.with_name(new)
+        if d.exists() and d.resolve() != s.resolve():
+            raise FileExistsError(f"{d.name} already exists in {s.parent}; I didn't overwrite it")
+        s.rename(d)
+        if not d.exists():
+            raise OSError(f"the rename didn't take: {d} isn't there")
+        return f"renamed {s.name} -> {d.name} in {s.parent} (checked)"
 
     def copy(self, src: str, dst: str) -> str:
-        s, d = resolve(src), resolve(dst)
+        s = find_named(src)
+        folder = dst_folder(dst)
+        d = folder / s.name if folder is not None else resolve(dst)
         if d.is_file():
             self.backups.backup_file(d)
         if s.is_dir():
