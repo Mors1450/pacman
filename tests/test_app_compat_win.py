@@ -20,6 +20,15 @@ def _exe(*candidates):
     return ""
 
 
+class SameValue(unittest.TestCase):
+    def test_trailing_line_breaks_only(self):
+        from pacman_ai.winapp.uia_native import same_value
+        self.assertTrue(same_value("Pakman\r", "Pakman"))
+        self.assertTrue(same_value("a\r\n", "a"))
+        self.assertFalse(same_value("Pakman ", "Pakman"))
+        self.assertFalse(same_value("Pak", "Pakman"))
+
+
 @unittest.skipUnless(WIN, "real Windows apps")
 class GenericOperator(unittest.TestCase):
     def launch(self, exe, title_part):
@@ -118,8 +127,9 @@ class GenericOperator(unittest.TestCase):
         sel = {"type": "Edit"} if len(edit) == 1 else {"type": "Edit", "name": edit[0].get("name")}
         uia.act("set_value", sel, hwnd, value="Pakman")
         again = [e for e in uia.elements(hwnd, 300)["elements"] if e.get("type") == "Edit"]
-        self.assertTrue(any(str(e.get("value")) == "Pakman" for e in again), again)
-        texts = self.child_text(hwnd, {"EDIT"})
-        self.assertIn("Pakman", texts)                                # win32 agrees with UIA
+        from pacman_ai.winapp.uia_native import same_value
+        self.assertTrue(any(same_value(e.get("value"), "Pakman") for e in again), again)   # rich edits add a trailing CR
+        texts = self.child_text(hwnd, {"EDIT", "RICHEDIT20W", "RICHEDIT50W"})
+        self.assertTrue(any(t.rstrip("\r\n") == "Pakman" for t in texts), texts)       # win32 agrees with UIA
         p.kill()
         print("  Character Map: set_value read back by UIA and by win32")
