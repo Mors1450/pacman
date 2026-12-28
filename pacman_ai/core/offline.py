@@ -329,6 +329,23 @@ _CLOSE_APPS = ("edge", "microsoft edge", "chrome", "google chrome", "firefox", "
                "file explorer", "explorer", "paint", "calculator", "slack", "zoom", "obs", "vlc", "wordpad")
 
 
+def _find_kind(kind: str, folder: str):
+    """'find all excel files' / 'find my .psd files' - only a kind of file it knows ('big files' is a size question)."""
+    from ..computer import fileops
+    from ..computer.organize import kind_exts
+    k = kind.strip().lower()
+    if not (fileops.KINDS.get(k) or fileops.KINDS.get(k.removesuffix("s")) or fileops.KINDS.get(k.removesuffix(" files"))):
+        from ..computer.organize import CATEGORIES
+        known = {e for exts in list(CATEGORIES.values()) + list(fileops.KINDS.values()) for e in exts}
+        try:
+            exts = kind_exts(k)
+        except ValueError:
+            return None
+        if not k.startswith(".") and not set(exts) <= known:
+            return None                                # 'big files', 'old files': not a file type
+    return _tool("files.find_kind", {"kind": kind, "folder": folder})
+
+
 def _kind_move(kind: str, src: str, dst: str):
     """'move all pdfs from downloads to documents' - only for a kind of file it knows, between known folders or paths."""
     from ..computer.organize import kind_exts
@@ -478,7 +495,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:open (?:the )?folder (?:where|that has|with) (?:my |the )?['\"]?(.{1,150}?)['\"]?(?: is| in it)?|show me where (?:my |the )?['\"]?(.{1,150}?)['\"]? is|where(?:'s| is| did you put| did i put| did i save) (?:my |the )?['\"]?([^'\"/\\ ]{1,150}?\.[a-z0-9]{1,6})['\"]?)\??$",
          lambda m: _tool("files.reveal", {"path": (m.group(1) or m.group(2) or m.group(3)).strip()})),
         (r"^(?:(?:find|list) (?:all |every )?|show(?: me)? (?:all|every) )(?:my |the |of my )?(excel files|spreadsheets|pdfs|word documents|word files|documents|photos|pictures|images|videos|songs|music files|presentations|powerpoints|zips|zip files|screenshots|\.[a-z0-9]{1,8} files|[a-z0-9]{2,5} files)(?: (?:on|in) (?:my |the )?([a-z][\w ]{1,30}?)(?: folder)?)?$",
-         lambda m: _tool("files.find_kind", {"kind": m.group(1), "folder": m.group(2) or ""})),
+         lambda m: _find_kind(m.group(1), m.group(2) or "")),
         (r"^how (?:big|large) is (?:my |the )?(downloads|documents|desktop|pictures|music|videos)(?: folder)?\??$|^how (?:big|large) is (?:my |the )?([a-z][\w .-]{1,60}?) folder\??$",
          lambda m: _tool("files.size", {"folder": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:what'?s|what is|show me what'?s|list what'?s) (?:in|inside) (?:my |the )?['\"]?([^'\"]{1,150}?\.zip)['\"]?\??$",
