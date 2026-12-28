@@ -21,7 +21,8 @@ class Routes(unittest.TestCase):
                         ("lock the screen", ("system.lock", {}))):
             got = i(q)
             self.assertEqual((got["tool"], got["args"]), want, q)
-        self.assertEqual(i("switch to chrome")["tool"], "app.focus")             # a window, not a sound device
+        self.assertEqual(i("switch to chrome")["tool"], "app.focus")
+        self.assertEqual(i("which window is in front")["tool"], "screen.context")             # a window, not a sound device
         self.assertEqual(i("lock the screen in 5 minutes")["args"], {"minutes": 5})   # later, never now
         self.assertEqual(i("cancel the lock")["tool"], "system.cancel_lock")
         self.assertIsNone(i("end the call"))
