@@ -22,7 +22,7 @@ REMOTE_SOURCES = frozenset({"phone", "companion"})
 
 REMOTE_DENY_PREFIXES = ("admin.", "sandbox.", "vault.", "self.", "evolve.", "selftrain.", "skillpack.", "plugin.", "integration.",
                         "backup.restore", "trigger.", "schedule.", "overnight.", "bg.", "protocol.", "autopilot.", "mission.",
-                        "plan.", "dev.", "git.")
+                        "plan.", "dev.", "git.", "logins.")
 REMOTE_DENY = frozenset({
     "terminal.run", "code.build", "site.build", "pacman.quit", "exam.run", "selftest.run", "tools.selftest",
     "history.enable", "activity.enable", "voice.enroll", "voice.guest", "wakefree.set", "web.login",
@@ -31,7 +31,7 @@ REMOTE_DENY = frozenset({
 # read-only status inside the denied families: "how's my mission going?" from the phone is fine
 REMOTE_READ_OK = frozenset({"mission.status", "plan.status", "bg.list", "schedule.list", "trigger.list", "overnight.list",
                             "overnight.show", "autopilot.status", "autopilot.checkpoints", "evolve.status", "selftrain.status",
-                            "plugin.list", "integration.list", "skillpack.list", "protocol.list"})
+                            "plugin.list", "integration.list", "skillpack.list", "protocol.list", "logins.list"})
 # never need a phone confirmation by prefix (public web reads): still subject to the risk-level rule
 REMOTE_FREE = frozenset({"browser.search", "browser.fetch"})
 # Confirmed on the phone whatever their risk level: private READS (screen, camera, clipboard, mail, history...) and actions that

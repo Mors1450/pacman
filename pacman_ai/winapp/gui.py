@@ -942,8 +942,10 @@ class GuiApi:
     def vault_state(self) -> dict:
         v = self.app.vault
         from ..ext import keyring
-        return {"exists": v.exists(), "locked": v.locked, "names": [] if v.locked else sorted(v.names()), "remembered": keyring.remembered(),
-                "can_remember": keyring.available()}
+        from ..security import logins
+        return {"exists": v.exists(), "locked": v.locked,
+                "names": [] if v.locked else sorted(n for n in v.names() if not n.startswith(logins.PREFIX)),
+                "logins": logins.listing(v), "remembered": keyring.remembered(), "can_remember": keyring.available()}
 
     def vault_action(self, b: dict) -> dict:
         """Create / unlock / lock the encrypted vault and store secrets (API keys etc.) from the window. Secret values are never sent back."""
@@ -972,6 +974,8 @@ class GuiApi:
             v.set(name, str(b["value"]))
         elif act == "delete":
             v.delete(str(b.get("name")))
+        elif act in ("login_save", "login_generate", "login_delete", "login_copy"):
+            return self._login_action(act, b)
         else:
             raise ValueError("unknown action")
         if act in ("create", "unlock") and b.get("remember"):
@@ -981,6 +985,34 @@ class GuiApi:
             self.app.audit.log("vault_remembered", note="vault password protected with Windows DPAPI for this user")
             return {"message": "Vault unlocked. This PC will unlock it by itself next time.", **self.vault_state()}
         return {"message": {"create": "Vault created and unlocked.", "unlock": "Vault unlocked.", "lock": "Vault locked.", "set": "Saved.", "delete": "Removed."}[act], **self.vault_state()}
+
+    def _login_action(self, act: str, b: dict) -> dict:
+        """Saved website logins (security/logins.py). The password goes from this page straight into the encrypted Vault;
+        it is never sent back to the page, the AI model or the log - 'Make a strong one' and 'Copy' use the clipboard (cleared after 30 s)."""
+        from ..security import logins
+        v = self.app.vault
+        if v.locked:
+            raise ValueError("unlock the vault first")
+        site, user = str(b.get("site") or ""), str(b.get("username") or "")
+        if act == "login_save":
+            msg = logins.save(v, site, user, str(b.get("password") or ""))
+        elif act == "login_generate":
+            pw = logins.generate(int(b.get("length") or 20))
+            msg = logins.save(v, site, user, pw)
+            logins.copy_for_a_moment(pw)
+            msg += " A new random password is on your clipboard for 30 seconds - paste it into the site's 'new password' box."
+        elif act == "login_copy":
+            pw = logins.password_for(v, site, user)
+            if not pw:
+                raise ValueError("no such saved login")
+            logins.copy_for_a_moment(pw)
+            msg = "Password copied. The clipboard clears in 30 seconds."
+        else:
+            if not logins.delete(v, site, user):
+                raise ValueError("no such saved login")
+            msg = f"Deleted the saved login for {user} on {logins.site_of(site)}."
+        self.app.audit.log(act, site=logins.site_of(site), username=user)
+        return {"message": msg, **self.vault_state()}
 
     def evolve_state(self) -> dict:
         e = self.app.evolve

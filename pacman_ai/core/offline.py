@@ -371,6 +371,17 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # saved website logins (security/logins.py) - the password itself never goes through chat
+        (r"^(?:log|sign) (?:me )?(?:in|into|in to|on to|onto) (?:my )?([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?: account)?(?: as ([^\s]{1,120}))?$",
+         lambda m: _tool("web.login", {"url": m.group(1), **({"username": m.group(2)} if m.group(2) else {})})),
+        (r"^(?:make|generate|create|give me) (?:a |me a )?(?:new |strong |random |secure )*password for ([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?: (?:as|for|username|user|with username) ([^\s]{1,120}))$",
+         lambda m: _tool("logins.new_password", {"site": m.group(1), "username": m.group(2)})),
+        (r"^(?:save|remember|store|keep) (?:my |a |the )?(?:password|login|log-?in)(?: for ([a-z0-9][a-z0-9.-]*\.[a-z]{2,}))?(.*)$",
+         lambda m: _tool("logins.how_to_save", {"site": m.group(1) or "", **({"typed_more": True} if m.group(2).strip(" .!?") else {})})),
+        (r"^(?:what|which|show(?: me)?|list)(?: my)? (?:passwords|logins|saved logins|saved passwords)(?: (?:have you|do you have|are) saved| do you have)?\??$",
+         lambda m: _tool("logins.list", {})),
+        (r"^copy (?:my |the )?(?:password for ([a-z0-9][a-z0-9.-]*\.[a-z]{2,})|([a-z0-9][a-z0-9.-]*\.[a-z]{2,}) password)$",
+         lambda m: _tool("logins.copy", {"site": m.group(1) or m.group(2)})),
         (r"^(?:check|test) (?:that |whether |if )?you can (?:operate|control|use|drive) (?:my |this )?(?:pc|computer|desktop|windows)\??$|^(?:run )?(?:the )?(?:desktop |pc )?operator self-?test$",
          lambda m: _tool("operator.selftest", {})),
         # everyday file operations by name (computer/filesystem.find_named finds a bare name in your usual folders)

@@ -515,6 +515,13 @@
           <div class="row"><button id="vault-go" class="primary">Unlock</button><button id="vault-lock" class="ghost">Lock</button><button id="vault-forget" class="ghost" hidden>Forget on this PC</button></div>
           <label>Secret name (e.g. smtp_password)<input id="vault-name"></label><label>Secret value<input id="vault-val" type="password" autocomplete="off"></label>
           <div class="row"><button id="vault-save" class="primary">Save secret</button></div><div id="vault-names" class="small mono"></div></div>
+        <div class="card"><h3>Saved logins</h3>
+          <p class="small dim">Website passwords live in the encrypted Vault. Pakman types one only when the browser's address bar shows that same site, and never shows it in chat. Type passwords here, not in chat.</p>
+          <label>Website (e.g. github.com)<input id="login-site" autocomplete="off"></label>
+          <label>Username or email<input id="login-user" autocomplete="off"></label>
+          <label>Password<input id="login-pw" type="password" autocomplete="new-password"></label>
+          <div class="row"><button id="login-save" class="primary">Save login</button><button id="login-gen" class="ghost">Make a strong one</button></div>
+          <div id="login-list" class="small"></div></div>
         <div class="card"><h3>AI engine</h3>
           <label>Ollama address<input id="s-brain.ollama_url" placeholder="http://127.0.0.1:11434"></label>
           <label>Creativity (0 = precise, 1.5 = loose)<input id="s-brain.temperature" type="number" min="0" max="1.5" step="0.1"></label>

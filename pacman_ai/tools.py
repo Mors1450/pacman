@@ -2558,29 +2558,82 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path="", args="", error="": debugger.explain(error) if error else debugger.run_and_debug(app.sandbox, path, args), 2)
     T("dev.fix_screen", "Read the error currently on the screen (terminal, editor, browser, installer) and diagnose it",
       {}, lambda: __import__("pacman_ai.dev.screenfix", fromlist=["diagnose"]).diagnose(__import__("pacman_ai.intel.vision", fromlist=["ocr"]).ocr(screenshot.capture()) or ""), 1, untrusted=True)
-    def _web_login(url, username, secret, submit=True):
+    def _web_login(url, username="", secret="", submit=True):
+        """Log in with a password from the Vault - typed only into a browser whose address bar shows that same site."""
         import time as _t
-        pw = app.vault.get(secret)
-        if not pw:
-            return f"no secret named '{secret}' in the vault (or the vault is locked). Add it in the Vault tab first."
-        browser.open_url(url)
-        _t.sleep(5)
-        ok, proc = apps.foreground_is_browser()
-        if not ok:                                         # never type a password into whatever happens to be in front
-            return (f"I opened {short(url, 60)} but the window in front is {proc}, not a web browser, so I didn't type anything. "
-                    "Click the page's username box and ask me again.")
-        apps.type_text(username)                           # stops (and says so) if another window takes focus while typing
-        apps.press_key("Tab")
-        ok, proc = apps.foreground_is_browser()
-        if not ok:
-            return f"The window in front changed to {proc} after the username, so I didn't type the password."
-        apps.type_text(pw)
-        if str(submit).lower() not in ("false", "0", "no"):
-            apps.press_key("Return")
-        return f"typed the login for {username} on {short(url, 60)}" + (" and pressed Enter" if str(submit).lower() not in ("false", "0", "no") else "") + ". The password was not shown anywhere."
-    T("web.login", "Log in to a website for you: opens the page, types the username, then the password from the vault (never shown), and presses Enter. Click the username box first if the page doesn't focus it. Asks you first.",
-      {"url": "login page", "username": "your username or email", "secret": "vault name holding the password", "submit?": "press Enter after (default true)"},
-      _web_login, lambda a: (3, "log in at " + short(str(a.get("url", "")), 60) + " as " + short(str(a.get("username", "")), 40)))
+        from .security import logins as _lg
+        site = _lg.site_of(url)
+        if secret:                                         # the older form: a named vault secret, same site check below
+            pw, user = app.vault.get(secret), username
+            if not pw:
+                return f"no secret named '{secret}' in the vault (or it's locked). Add it on the Vault page first."
+        elif app.vault.locked:
+            return "Your Vault is locked, so I can't use a saved password. Unlock it on the Vault page first."
+        else:
+            found = [x for x in _lg.listing(app.vault) if x["site"] == site] or _lg.for_host(app.vault, site)
+            if username:
+                found = [x for x in found if x["username"].lower() == str(username).lower()]
+            if not found:
+                return (f"I don't have a saved login for {site}" + (f" as {username}" if username else "")
+                        + ". Save it on the Vault page (Saved logins) - never in chat, because chat goes to the AI model.")
+            if len(found) > 1:
+                return f"You have more than one login for {site}: " + ", ".join(x["username"] for x in found) + ". Say which username."
+            user = found[0]["username"]
+            pw = _lg.password_for(app.vault, found[0]["site"], user)
+        if not user:
+            return "Say which username or email to log in with."
+        browser.open_url(url if "://" in str(url) else "https://" + str(url))
+        _t.sleep(3)
+        from .core.observe import foreground_hwnd as _fg
+        typed, msg = _lg.fill(_fg(), site, user, pw, str(submit).lower() not in ("false", "0", "no"))
+        if typed:
+            app.audit.log("web_login", site=site, username=user)
+        return msg if typed else f"I opened {short(str(url), 60)}. " + msg
+    T("web.login", "Log in to a website with a password saved in your Vault (Saved logins). Types it only after the browser's address "
+      "bar shows that same site; never into a look-alike. Asks you first.",
+      {"url": "the site or its login page", "username?": "which saved login, if you have several", "secret?": "(older) a vault secret name",
+       "submit?": "press Enter after (default true)"},
+      _web_login, lambda a: (3, "log in at " + short(str(a.get("url", "")), 60) + (" as " + short(str(a.get("username", "")), 40) if a.get("username") else "")))
+
+    def _login_new(site, username, length=20):
+        from .security import logins as _lg
+        if app.vault.locked:
+            return "Your Vault is locked. Unlock it on the Vault page first."
+        pw = _lg.generate(int(length or 20))
+        msg = _lg.save(app.vault, site, username, pw)
+        _lg.copy_for_a_moment(pw)
+        return (msg + f" It's a new random {len(pw)}-character password, on your clipboard for 30 seconds so you can paste it into "
+                "the site's 'new password' box. I never show it here.")
+    T("logins.how_to_save", "How to save a website password safely (on the Vault page, never in chat)", {"site?": "website", "typed_more?": "internal"},
+      lambda site="", typed_more=False: (("I didn't save anything from that message. If it contained your password, it is now in this "
+                       "chat's history - changing that password on the site is the safe move. " if typed_more else "") + f"To save your password{' for ' + site if site else ''}: Settings > Saved logins - type the site, your username "
+                       "and the password there (or press 'Make a strong one'). Please don't type passwords in chat: chat text goes to the "
+                       "AI model. Or say 'make a strong password for <site> as <username>' and I'll create and save one for you."), 0)
+    T("logins.list", "Which website logins are saved in your Vault (sites and usernames only - never passwords)", {},
+      lambda: (lambda L: "Your Vault is locked." if app.vault.locked else ("No saved logins yet. Add them on the Vault page." if not L else
+               "Saved logins:\n" + "\n".join(f"  {x['site']} - {x['username']}" for x in L)))(
+          __import__("pacman_ai.security.logins", fromlist=["listing"]).listing(app.vault)), 0)
+    T("logins.new_password", "Make a strong random password for a site, save it in your Vault, and put it on the clipboard for 30 s "
+      "(it is never shown or sent anywhere)", {"site": "website", "username": "your username/email there", "length?": "12-64, default 20"},
+      _login_new, lambda a: (2, "save a new password for " + short(str(a.get("site", "")), 60)))
+    def _login_copy(site, username=""):
+        from .security import logins as _lg
+        if app.vault.locked:
+            return "Your Vault is locked. Unlock it on the Vault page first."
+        found = [x for x in _lg.for_host(app.vault, _lg.site_of(site)) if not username or x["username"].lower() == str(username).lower()]
+        if not found:
+            return f"No saved login for {site}."
+        if len(found) > 1:
+            return f"More than one login for {site}: " + ", ".join(x["username"] for x in found) + ". Say which."
+        _lg.copy_for_a_moment(_lg.password_for(app.vault, found[0]["site"], found[0]["username"]))
+        app.audit.log("login_copied", site=found[0]["site"], username=found[0]["username"])
+        return f"Copied the password for {found[0]['username']} on {found[0]['site']}; the clipboard clears in 30 seconds."
+    T("logins.copy", "Copy a saved password to the clipboard for 30 seconds (then cleared) - never shown",
+      {"site": "website", "username?": "which login"}, _login_copy,
+      lambda a: (3, "copy your saved password for " + short(str(a.get("site", "")), 60)))
+    T("logins.forget", "Delete a saved website login from your Vault (asks first)", {"site": "website", "username": "which login"},
+      lambda site, username: ("Deleted the saved login." if __import__("pacman_ai.security.logins", fromlist=["delete"]).delete(app.vault, site, username)
+                              else "There was no such saved login."), 3)
     def _site_build(spec, name="my-site"):
         import re as _re
         slug = _re.sub(r"[^a-z0-9-]+", "-", str(name).lower()).strip("-") or "my-site"

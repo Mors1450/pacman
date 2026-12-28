@@ -575,7 +575,20 @@ async function loadVault(){
   if(v.remembered) $('vault-state').textContent += ' This PC remembers the password (unlocks by itself at start).';
   $('vault-forget').hidden = !v.remembered; $('vault-remember').disabled = !v.can_remember;
   for(const n of v.names){ const r=el('div',null,n+'  '); const x=el('button','ghost','Remove'); x.onclick=async()=>{ await post('/api/app/vault',{action:'delete',name:n}); loadVault() }; r.append(x); names.append(r) }
+  const ll=$('login-list'); clear(ll);
+  if(v.locked){ ll.textContent='Unlock the vault to see and add saved logins.' }
+  else if(!(v.logins||[]).length){ ll.textContent='No saved logins yet.' }
+  for(const L of (v.logins||[])){
+    const r=el('div','row', L.site+' - '+L.username+'  ');
+    const c=el('button','ghost','Copy password'); c.setAttribute('aria-label','Copy password for '+L.username+' on '+L.site);
+    c.onclick=async()=>{ try{ toast((await post('/api/app/vault',{action:'login_copy',site:L.site,username:L.username})).message) }catch(e){toast(e.message)} };
+    const d=el('button','ghost','Delete'); d.setAttribute('aria-label','Delete saved login for '+L.username+' on '+L.site);
+    d.onclick=async()=>{ if(!confirm('Delete the saved login for '+L.username+' on '+L.site+'? This cannot be undone.')) return; try{ toast((await post('/api/app/vault',{action:'login_delete',site:L.site,username:L.username})).message) }catch(e){toast(e.message)} loadVault() };
+    r.append(c,d); ll.append(r) }
 }
+async function saveLogin(gen){ try{ const r=await post('/api/app/vault',{action:gen?'login_generate':'login_save',site:$('login-site').value,username:$('login-user').value,password:gen?'':$('login-pw').value}); $('login-pw').value=''; toast(r.message); $('login-site').value=''; $('login-user').value='' }catch(e){toast(e.message)} loadVault() }
+$('login-save').onclick = ()=>saveLogin(false);
+$('login-gen').onclick = ()=>saveLogin(true);
 $('vault-forget').onclick = async()=>{ try{ toast((await post('/api/app/vault',{action:'forget'})).message) }catch(e){toast(e.message)} loadVault() };
 $('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value,remember:$('vault-remember').checked}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
 $('vault-lock').onclick = async()=>{ try{ await post('/api/app/vault',{action:'lock'}) }catch(e){toast(e.message)} loadVault() };
