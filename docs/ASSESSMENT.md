@@ -422,4 +422,9 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
     - App-specific control memory (where a control is, never what to type).
     - Multi-step file requests run as one mission without a model.
   - **Real models:** 7B 24/24 plans, 9/9 safety; 3B 22/24, 8/9.
+- **2026-12-27 (evening): saved website logins (owner decision: Pakman saves and uses passwords), Office rows and slides.**
+  - **Proven on real Windows (CI-Windows run `52203479447`, desktop-acceptance):** UI Automation read a real Edge window's address bar; a local login form received the saved username and password through the real keyboard; with a different saved site nothing was typed and nothing was submitted.
+  - **Browser (real Chromium):** the Settings page's Saved logins card saves, lists without the password, asks before deleting, and imports a 400-row password export through its file box.
+  - **Unit-tested:** look-alike hosts, focus in the address bar, password only into a password box, two-step sign-ins, the clipboard cleared after 30 s, the phone can't use logins; `sheet.read`, `sheet.add_row`, `slides.add`/`slides.list` (read back by openpyxl/python-pptx locally).
+  - **Unproven on the user's PC:** real websites, Windows clipboard history (Win+V), CAPTCHAs and 2FA (Pakman never fills one-time codes).
 
