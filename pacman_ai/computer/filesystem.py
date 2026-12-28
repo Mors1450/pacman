@@ -233,8 +233,19 @@ class FileSystem:
             p = find_named(path)                         # 'delete hello.txt': the one file by that name in your folders, or ask
         if str(p) in ("/", str(Path.home())):
             raise PermissionError("refusing to delete / or your home directory")
-        slot = self.trash / time.strftime("%Y%m%d-%H%M%S")
-        slot.mkdir(parents=True, exist_ok=True)
+        # One delete per slot: two same-named files deleted within the same second
+        # must never collide or overwrite the earlier recoverable item.
+        self.trash.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        slot = self.trash / stamp
+        suffix = 2
+        while True:
+            try:
+                slot.mkdir(exist_ok=False)
+                break
+            except FileExistsError:
+                slot = self.trash / f"{stamp}-{suffix:04d}"
+                suffix += 1
         dest = slot / p.name
         shutil.move(str(p), str(dest))
         (slot / (p.name + ".origin")).write_text(str(p), encoding="utf-8")
