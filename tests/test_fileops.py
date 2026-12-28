@@ -13,7 +13,7 @@ from pacman_ai.computer import fileops as F
 from pacman_ai.core import offline
 
 
-class Files(PMCase):
+class _Home(PMCase):
     def setUp(self):
         super().setUp()
         self.u = Path(self.home) / "userhome"
@@ -26,6 +26,8 @@ class Files(PMCase):
             self.addCleanup(p.stop)
         self.app = self.make_app()
 
+
+class Files(_Home):
     def test_open_by_bare_name_checks_a_window(self):
         (self.u / "Documents" / "report.pdf").write_bytes(b"%PDF-1.4")
         started = []
@@ -96,6 +98,24 @@ class Files(PMCase):
         self.assertEqual(todo.read_text(), "eggs\nbuy milk\n")
         with self.assertRaises(FileNotFoundError):
             self.app.registry.get("fs.append").fn(path="nothere.txt", content="x", line=True)   # never a new file in Pakman's folder
+
+
+class FindKind(_Home):
+    def test_lists_that_kind_newest_first(self):
+        a, b = self.u / "Documents" / "a.xlsx", self.u / "Downloads" / "sub" / "b.csv"
+        b.parent.mkdir()
+        a.write_text("a")
+        b.write_text("b")
+        os.utime(a, (time.time() - 500, time.time() - 500))
+        (self.u / "Desktop" / "c.pdf").write_text("c")
+        out = F.find_kind("excel files")
+        self.assertIn("2 excel files found", out)
+        self.assertLess(out.index("b.csv"), out.index("a.xlsx"))
+        self.assertNotIn("c.pdf", out)
+        self.assertIn("c.pdf", F.find_kind("pdfs", "desktop"))
+        self.assertIn("found no", F.find_kind(".psd files"))
+        self.assertEqual(offline.intent("find all excel files"), {"tool": "files.find_kind", "args": {"kind": "excel files", "folder": ""}})
+        self.assertEqual(offline.intent("show me my photos")["tool"], "app.open_path")       # still opens Pictures, as before
 
 
 class Phrases(PMCase):
