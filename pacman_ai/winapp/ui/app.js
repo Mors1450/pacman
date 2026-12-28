@@ -15,11 +15,30 @@ function showTab(name){
   $('app').classList.toggle('jvmode', name==='pakman'); document.body.classList.toggle('jvbody', name==='pakman');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   document.querySelectorAll('.tabpane').forEach(p => p.classList.toggle('on', p.id === 'tab-'+name));
+  if(name==='home') loadLists();
   if(name==='voice'){ loadDevices(); loadVoiceLog() } if(name==='ai'){ loadPerformance(); loadAIProviders() } if(name==='activity') loadActivity(); if(name==='health'){ loadHealth(); tbLoad(); tbTargets(); suLoad() } if(name==='evolve') loadEvolve(); if(name==='memory') loadMemory();
   if(name==='screen' && screenLive) refreshScreenPreview();
   if(name==='security') loadPerms(); if(name==='settings'){ loadImports(); loadVault() } if(name==='voice'||name==='ai'||name==='settings'||name==='security'||name==='evolve') fillSettings(true);
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---- Home: your lists (to-do, shopping, ...)
+function renderLists(d){
+  const box=$('lists'); clear(box); const ls=(d&&d.lists)||[];
+  if(!ls.length){ box.append(el('div','dim','No lists yet. Type items below, or say "add milk to my shopping list".')); return }
+  for(const L of ls){
+    box.append(el('div','listname',L.name));
+    for(const it of L.items){
+      const r=el('div','row listitem'); const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=it.done;
+      cb.setAttribute('aria-label',(it.done?'Untick ':'Tick ')+it.item+' on '+L.name);
+      cb.onchange=async()=>{ try{ renderLists(await post('/api/app/lists',{action:cb.checked?'done':'undone',id:it.id})) }catch(e){toast(e.message)} };
+      const t=el('span',it.done?'dim':null,it.item);
+      const x=el('button','ghost','Remove'); x.setAttribute('aria-label','Remove '+it.item+' from '+L.name);
+      x.onclick=async()=>{ try{ renderLists(await post('/api/app/lists',{action:'remove',id:it.id})) }catch(e){toast(e.message)} };
+      r.append(cb,t,x); box.append(r) } } }
+async function loadLists(){ try{ renderLists(await api('/api/app/lists')) }catch(e){} }
+$('list-add').onclick=async()=>{ try{ const r=await post('/api/app/lists',{action:'add',list:$('list-name').value||'to-do',items:$('list-items').value});
+  $('list-items').value=''; toast(r.message); renderLists(r) }catch(e){toast(e.message)} };
 
 // ---- settings binding: every element with id s-<key> is a setting
 function settingEls(){return [...document.querySelectorAll('[id^="s-"]')]}

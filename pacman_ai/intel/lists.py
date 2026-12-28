@@ -121,3 +121,19 @@ class Lists:
         n = len([r for r in self._items(ln) if r["done"] or not done_only])
         self.db.run("DELETE FROM list_items WHERE list=?" + (" AND done=1" if done_only else ""), (ln,))
         return f"Cleared {n} item{'s' if n != 1 else ''} from your {ln} list" + (" (the crossed-off ones)" if done_only else "") + "."
+
+    def view(self) -> list[dict]:
+        """Every list with its items, for the Home page."""
+        out: dict[str, list] = {}
+        for r in self.db.query("SELECT * FROM list_items ORDER BY list, done, id"):
+            out.setdefault(r["list"], []).append({"id": r["id"], "item": r["item"], "done": bool(r["done"])})
+        return [{"name": k, "items": v} for k, v in out.items()]
+
+    def set_done(self, item_id: int, done: bool) -> bool:
+        self.db.run("UPDATE list_items SET done=?, done_at=? WHERE id=?", (1 if done else 0, time.time() if done else None, int(item_id)))
+        rows = self.db.query("SELECT done FROM list_items WHERE id=?", (int(item_id),))
+        return bool(rows) and bool(rows[0]["done"]) == bool(done)
+
+    def delete_id(self, item_id: int) -> bool:
+        self.db.run("DELETE FROM list_items WHERE id=?", (int(item_id),))
+        return not self.db.query("SELECT id FROM list_items WHERE id=?", (int(item_id),))

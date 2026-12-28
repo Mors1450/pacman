@@ -365,3 +365,4 @@ textarea{width:100%;box-sizing:border-box;font:inherit}
 .tl-bar.tl-uncertain,.tl-bar.tl-blocked{background:#ff9f43}.tl-bar.tl-cancelled,.tl-bar.tl-skipped{background:#8a8fa3}
 @media (prefers-reduced-motion: reduce){.tl-bar{transition:none}}
 details.optimeline[open]{flex-basis:100%;width:100%;min-width:420px}
+.listname{font-weight:600;margin-top:6px}
