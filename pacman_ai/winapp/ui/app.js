@@ -589,6 +589,10 @@ async function loadVault(){
 async function saveLogin(gen){ try{ const r=await post('/api/app/vault',{action:gen?'login_generate':'login_save',site:$('login-site').value,username:$('login-user').value,password:gen?'':$('login-pw').value}); $('login-pw').value=''; toast(r.message); $('login-site').value=''; $('login-user').value='' }catch(e){toast(e.message)} loadVault() }
 $('login-save').onclick = ()=>saveLogin(false);
 $('login-gen').onclick = ()=>saveLogin(true);
+$('login-import').onchange = async(ev)=>{ const f=ev.target.files && ev.target.files[0]; if(!f) return;
+  try{ if(f.size>5000000) throw new Error('that file is too big to be a password export');
+    const r=await post('/api/app/vault',{action:'login_import',csv:await f.text()}); toast(r.message) }catch(e){toast(e.message)}
+  ev.target.value=''; loadVault() };
 $('vault-forget').onclick = async()=>{ try{ toast((await post('/api/app/vault',{action:'forget'})).message) }catch(e){toast(e.message)} loadVault() };
 $('vault-go').onclick = async()=>{ try{ const ex=(await api('/api/app/vault')).exists; const r=await post('/api/app/vault',{action:ex?'unlock':'create',password:$('vault-pw').value,remember:$('vault-remember').checked}); $('vault-pw').value=''; toast(r.message) }catch(e){toast(e.message)} loadVault() };
 $('vault-lock').onclick = async()=>{ try{ await post('/api/app/vault',{action:'lock'}) }catch(e){toast(e.message)} loadVault() };

@@ -974,7 +974,7 @@ class GuiApi:
             v.set(name, str(b["value"]))
         elif act == "delete":
             v.delete(str(b.get("name")))
-        elif act in ("login_save", "login_generate", "login_delete", "login_copy"):
+        elif act in ("login_save", "login_generate", "login_delete", "login_copy", "login_import"):
             return self._login_action(act, b)
         else:
             raise ValueError("unknown action")
@@ -994,6 +994,11 @@ class GuiApi:
         if v.locked:
             raise ValueError("unlock the vault first")
         site, user = str(b.get("site") or ""), str(b.get("username") or "")
+        if act == "login_import":
+            n = logins.import_csv(v, str(b.get("csv") or ""))
+            self.app.audit.log("login_import", **n)
+            return {"message": f"Imported: {n['added']} new, {n['updated']} updated, {n['unchanged']} already saved, {n['skipped']} "
+                               "skipped. Now delete the exported file - it holds your passwords unencrypted.", **self.vault_state()}
         if act == "login_save":
             msg = logins.save(v, site, user, str(b.get("password") or ""))
         elif act == "login_generate":

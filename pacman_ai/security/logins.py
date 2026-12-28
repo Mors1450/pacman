@@ -82,6 +82,40 @@ def password_for(vault, site: str, username: str) -> str | None:
     return vault.get(_name(site, username))
 
 
+def import_csv(vault, text: str) -> dict:
+    """Import logins from a browser's password export (Edge/Chrome/Brave/Firefox CSV: name,url,username,password; Firefox
+    uses 'url,username,password,...'). Existing logins are kept unless the password differs, then updated. Returns counts
+    only - never a password. Rows without a website, username or password are skipped."""
+    import csv
+    import io
+    if vault.locked:
+        raise ValueError("unlock the Vault first (Vault page)")
+    if len(text or "") > 5_000_000:
+        raise ValueError("that file is too big to be a password export")
+    rows = list(csv.DictReader(io.StringIO((text or "").lstrip("\ufeff"))))
+    if not rows or not {"url", "username", "password"} <= {str(k).strip().lower() for k in rows[0].keys() if k}:
+        raise ValueError("that isn't a browser password export (it needs url, username and password columns)")
+    added = updated = same = skipped = 0
+    for r in rows:
+        r = {str(k).strip().lower(): (v or "") for k, v in r.items() if k}
+        try:
+            site, user, pw = site_of(r.get("url", "")), r.get("username", "").strip(), r.get("password", "")
+            name = _name(site, user)
+        except ValueError:
+            skipped += 1
+            continue
+        if not pw:
+            skipped += 1
+            continue
+        old = vault.get(name)
+        if old == pw:
+            same += 1
+            continue
+        vault.set(name, pw)
+        added, updated = (added + 1, updated) if old is None else (added, updated + 1)
+    return {"added": added, "updated": updated, "unchanged": same, "skipped": skipped}
+
+
 def generate(length: int = 20) -> str:
     """A strong random password: letters, digits and symbols, at least one of each (secrets module)."""
     length = max(12, min(int(length), 64))

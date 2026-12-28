@@ -25,7 +25,7 @@ from .. import paths
 from ..util import redact, short
 
 MAX_BODY = 8192
-MAX_UPLOAD = 28 * 1024 * 1024        # /api/app/upload only (a 20 MB file in base64)
+MAX_UPLOAD = 28 * 1024 * 1024        # /api/app/upload (a 20 MB file in base64) and /api/app/vault (a password-export .csv)
 
 PAGE = b"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pakman HUD</title><link rel="stylesheet" href="/hud.css"></head><body>
@@ -315,7 +315,7 @@ class HudServer:
                     return
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
-                    if n > (MAX_UPLOAD if self.path.split("?")[0] == "/api/app/upload" else MAX_BODY):
+                    if n > (MAX_UPLOAD if self.path.split("?")[0] in ("/api/app/upload", "/api/app/vault") else MAX_BODY):
                         self._json(413, {"error": "too large"})
                         return
                     body = json.loads(self.rfile.read(n) or b"{}")
