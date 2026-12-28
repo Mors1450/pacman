@@ -2577,25 +2577,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         import time as _t
         from .security import logins as _lg
         site = _lg.site_of(url)
-        if secret:                                         # the older form: a named vault secret, same site check below
-            pw, user = app.vault.get(secret), username
-            if not pw:
-                return f"no secret named '{secret}' in the vault (or it's locked). Add it on the Vault page first."
-        elif app.vault.locked:
+        if secret:                                         # the older form typed ANY vault secret (an API key too) into a page
+            return (f"I no longer type general Vault secrets into web pages - a password must be saved as a login for {site} "
+                    "(Settings > Saved logins), so it can only ever go to that site.")
+        if app.vault.locked:
             return "Your Vault is locked, so I can't use a saved password. Unlock it on the Vault page first."
-        else:
-            found = [x for x in _lg.listing(app.vault) if x["site"] == site] or _lg.for_host(app.vault, site)
-            if username:
-                found = [x for x in found if x["username"].lower() == str(username).lower()]
-            if not found:
-                return (f"I don't have a saved login for {site}" + (f" as {username}" if username else "")
-                        + ". Save it on the Vault page (Saved logins) - never in chat, because chat goes to the AI model.")
-            if len(found) > 1:
-                return f"You have more than one login for {site}: " + ", ".join(x["username"] for x in found) + ". Say which username."
-            user = found[0]["username"]
-            pw = _lg.password_for(app.vault, found[0]["site"], user)
-        if not user:
-            return "Say which username or email to log in with."
+        found = [x for x in _lg.listing(app.vault) if x["site"] == site] or _lg.for_host(app.vault, site)
+        if username:
+            found = [x for x in found if x["username"].lower() == str(username).lower()]
+        if not found:
+            return (f"I don't have a saved login for {site}" + (f" as {username}" if username else "")
+                    + ". Save it on the Vault page (Saved logins) - never in chat, because chat goes to the AI model.")
+        if len(found) > 1:
+            return f"You have more than one login for {site}: " + ", ".join(x["username"] for x in found) + ". Say which username."
+        user = found[0]["username"]
+        pw = _lg.password_for(app.vault, found[0]["site"], user)
         browser.open_url(url if "://" in str(url) else "https://" + str(url))
         _t.sleep(3)
         from .core.observe import foreground_hwnd as _fg
