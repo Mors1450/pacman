@@ -400,6 +400,9 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^lock (?:my |the )?(?:screen|computer|pc|laptop) (?:in|after) (\d{1,4}) ?(minutes?|mins?|hours?|hrs?)$",
+         lambda m: _tool("system.lock", {"minutes": int(m.group(1)) * (60 if m.group(2).startswith("h") else 1)})),
+        (r"^(?:cancel|stop|don'?t do) (?:the )?(?:screen )?lock(?: timer)?$", lambda m: _tool("system.cancel_lock", {})),
         (r"^(?:open|show(?: me)?|go to) (?:the |my )?(display|sound|bluetooth|wi-?fi|network|personali[sz]ation|apps|update|windows update|privacy|storage|notifications?|keyboard|mouse|power|battery|accessibility|text size)(?: settings| setting| options)$|^open (?:the )?settings (?:for|of) (?:the |my )?(display|sound|bluetooth|wi-?fi|network|storage|notifications|keyboard|mouse|power|battery|accessibility)$",
          lambda m: _tool("system.settings", {"page": _settings_page(m.group(1) or m.group(2))})),
         (r"^make (?:the )?text (?:bigger|larger)(?: in windows| on (?:my )?(?:screen|pc))?$|^(?:change|increase) (?:the )?text size$",

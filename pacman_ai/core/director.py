@@ -558,8 +558,11 @@ def _validate(comp, registry, request: str = "", drop_unrequested: bool = False)
             # (qwen2.5:3b, CI run 51551572620): "check my PC health" planned on the Windows Operator, which can also read it.
             sp = SP.get("intelligence_analyst")
         params = tool.all_args()
-        if len(params) == 1 and len(args) == 1 and next(iter(args)) not in params:
-            args = {params[0]: next(iter(args.values()))}      # a one-argument tool: the model's single value under another name
+        if len(params) == 1 and len(args) == 1 and next(iter(args)) not in params and (
+                params[0] in tool.required() or not _changes(registry, tool_name, {})):
+            # a one-argument tool: the model's single value under another name. Not for an OPTIONAL argument of a tool that
+            # changes things: 'system.lock(now=true)' must not become 'lock in true minutes' - it's refused as unknown instead
+            args = {params[0]: next(iter(args.values()))}
         missing = [key for key in tool.required() if key not in args]
         unknown = [key for key in args if key not in params]
         if unknown and not params and not _changes(registry, tool_name, {}):

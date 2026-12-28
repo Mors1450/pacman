@@ -2260,7 +2260,44 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("admin.block_site", "Block or unblock a website on this PC via the hosts file (needs administrator: Windows will ask)",
       {"domain": "e.g. example.com", "unblock?": "true to unblock"},
       lambda domain, unblock=False: _admin("unblock_site" if str(unblock).lower() in ("1", "true", "yes") else "block_site", domain=domain), 3)
-    T("system.lock", "Lock the screen", {}, lambda: desk.lock(), 1)
+    _lock_timer = {"t": None, "at": 0.0}
+
+    def _lock(minutes=0):
+        import threading
+        mins = _num(minutes, 0, float) or 0
+        if mins <= 0:
+            return desk.lock()
+        if mins > 24 * 60:
+            return "That's more than a day away - pick a time within 24 hours."
+        if _lock_timer["t"] is not None:
+            _lock_timer["t"].cancel()
+
+        def fire():
+            _lock_timer["t"] = None
+            if getattr(app.guardian, "estopped", False):
+                return                                       # Emergency Stop cancels pending actions
+            try:
+                desk.lock()
+                app.audit.log("delayed_lock", minutes=mins)
+            except Exception as e:  # noqa: BLE001
+                app.audit.log("delayed_lock_failed", error=str(e)[:120])
+        t = threading.Timer(mins * 60, fire)
+        t.daemon = True
+        t.start()
+        _lock_timer.update(t=t, at=time.time() + mins * 60)
+        return (f"I'll lock the screen in {mins:g} minute{'s' if mins != 1 else ''} (at {time.strftime('%H:%M', time.localtime(_lock_timer['at']))}). "
+                "Say 'cancel the lock' to stop it. (Only while Pakman is running.)")
+
+    def _cancel_lock():
+        if _lock_timer["t"] is None:
+            return "There's no lock waiting."
+        _lock_timer["t"].cancel()
+        _lock_timer["t"] = None
+        return "Cancelled - the screen won't lock."
+    T("system.lock", "Lock the screen now, or in N minutes", {"minutes?": "wait this long first (max 1440)"}, _lock, 1)
+    T("system.cancel_lock", "Cancel a lock that is waiting ('lock the screen in 5 minutes')", {}, _cancel_lock, 0)
+    if app.bus:
+        app.bus.subscribe(lambda ev: _cancel_lock() if ev.get("kind") == "estop" and _lock_timer["t"] is not None else None)
     T("system.cancel_shutdown", "Cancel a shutdown or restart that was just requested (Windows)", {}, lambda: _cancel_shutdown(), 1)
     T("system.screen_off", "Turn the monitor off", {}, lambda: desk.screen_off(), 1)
     T("media.control", "Control whatever is playing: play, pause, toggle, next, previous, stop", {"action": "play|pause|toggle|next|previous|stop"}, lambda action: desk.media(action), 1)
