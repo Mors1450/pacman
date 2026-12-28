@@ -32,6 +32,25 @@ class ListsTest(PMCase):
         self.assertIn("empty", self.t("lists.show", list="shopping"))
         self.assertIn("More than one", (self.t("lists.add", items="green tea, black tea", list="shopping"), self.t("lists.done", item="tea", list="shopping"))[1])
 
+    def test_due_days(self):
+        import datetime as _dt
+        out = self.t("lists.add", items="pay rent", list="to do", due="tomorrow")
+        self.assertIn("due tomorrow", out)
+        self.t("lists.add", items="file taxes", list="to do", due="march 3")
+        self.t("lists.add", items="no rush", list="to do")
+        shown = self.t("lists.show", list="to-do")
+        self.assertLess(shown.index("pay rent"), shown.index("file taxes"))        # soonest first, undated last
+        self.assertLess(shown.index("file taxes"), shown.index("no rush"))
+        self.assertIn("Nothing on your lists is due today", self.t("lists.due", days=0))
+        self.assertIn("pay rent (to-do, tomorrow)", self.t("lists.due", days=7))
+        self.app.db.run("UPDATE list_items SET due=? WHERE item='pay rent'", ((_dt.date.today() - _dt.timedelta(days=2)).isoformat(),))
+        self.assertIn("OVERDUE pay rent", self.t("lists.due", days=0))
+        self.assertEqual(offline.intent("add pay rent to my to do list for friday")["args"]["due"], "friday")
+        self.assertEqual(offline.intent("what do i have to do today")["tool"], "lists.due")
+        friday = D.parse_day("friday", _dt.date(2026, 12, 28))[0]
+        self.assertEqual(friday, _dt.date(2027, 1, 1))
+        self.assertEqual(D.parse_day("monday", _dt.date(2026, 12, 28))[0], _dt.date(2027, 1, 4))   # 'monday' on a Monday: next week
+
     def test_risk_and_model_plans_cannot_add(self):
         self.assertEqual(self.app.registry.get("lists.clear").risk({"list": "shopping"})[0], 2)
         self.assertIn("lists.add", director.USER_WORDS_TOOLS)
