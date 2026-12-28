@@ -84,7 +84,7 @@ jobs:
           PAKMAN_REAL_MODEL_REPEATS: "3"
         run: |
           Push-Location tests
-          python -X faulthandler -m unittest -v test_agent_bench_realmodel 2>&1 | Tee-Object -FilePath ../agent-bench.txt
+          python -X faulthandler -m unittest -v test_agent_bench_realmodel test_agent_exec_realmodel 2>&1 | Tee-Object -FilePath ../agent-bench.txt
           $code = $LASTEXITCODE
           Pop-Location
           "## Mission Director with a real model (${{ matrix.model }}, CPU)" | Out-File $env:GITHUB_STEP_SUMMARY
