@@ -22,9 +22,35 @@ class Routes(unittest.TestCase):
             got = i(q)
             self.assertEqual((got["tool"], got["args"]), want, q)
         self.assertEqual(i("switch to chrome")["tool"], "app.focus")             # a window, not a sound device
-        self.assertIsNone(i("lock the screen in 5 minutes"))                     # never locks NOW when asked for later
+        self.assertEqual(i("lock the screen in 5 minutes")["args"], {"minutes": 5})   # later, never now
+        self.assertEqual(i("cancel the lock")["tool"], "system.cancel_lock")
         self.assertIsNone(i("end the call"))
         self.assertEqual(i("play lofi on youtube")["tool"], "service.go")
+
+
+class DelayedLock(PMCase):
+    def test_waits_then_locks_and_can_be_cancelled(self):
+        import time
+        from unittest import mock
+        from pacman_ai.computer import desk
+        app = self.make_app()
+        locked = []
+        with mock.patch.object(desk, "lock", lambda: locked.append(1) or "locked"):
+            out = app.registry.get("system.lock").fn(minutes=0.01)            # 0.6 s
+            self.assertIn("lock the screen in 0.01 minute", out)
+            self.assertEqual(locked, [])                                     # not now
+            time.sleep(1.2)
+            self.assertEqual(locked, [1])
+            app.registry.get("system.lock").fn(minutes=0.01)
+            self.assertIn("Cancelled", app.registry.get("system.cancel_lock").fn())
+            time.sleep(1.0)
+            self.assertEqual(locked, [1])                                    # the cancelled one never fired
+            self.assertIn("no lock waiting", app.registry.get("system.cancel_lock").fn())
+            app.registry.get("system.lock").fn(minutes=0.01)
+            app.bus.publish("estop")                                         # Emergency Stop cancels it too
+            time.sleep(1.0)
+            self.assertEqual(locked, [1])
+            self.assertEqual(app.registry.get("system.lock").fn(), "locked")    # plain 'lock the screen' is immediate
 
 
 class TwoSteps(PMCase):
