@@ -658,6 +658,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda x1, y1, x2, y2: _watched_click(x1, y1, do=lambda: mouse.drag(x1, y1, x2, y2)), 2)
     T("mouse.scroll", "Scroll the window under the mouse", {"direction": "up|down", "amount?": "notches (default 3)"},
       lambda direction="down", amount=3: _watched_click(*mouse._win_pos(), do=lambda: mouse.scroll(direction, _num(amount, 3, int))), 1)
+    T("screen.find_text", "Find words in the window you're using (page text, buttons, fields - what a screen reader gets, via UI "
+      "Automation): how many times and where. Read-only; looks behind Pakman if you typed the request in Pakman",
+      {"text": "what to look for"},
+      lambda text: (lambda F: F.describe(F.find(text)))(__import__("pacman_ai.winapp.findtext", fromlist=["find"])), 0, untrusted=True)
     T("screen.read", "Read all text on the screen with OCR (no AI model needed)", {},
       lambda: __import__("pacman_ai.intel.vision", fromlist=["ocr"]).ocr(screenshot.capture()) or "(no text found)", 1, untrusted=True)
     T("doc.read", "Read a document: txt/md/code, html, docx, pptx, pdf, or an image (OCR)", {"path": "file path", "max_chars?": "limit"},

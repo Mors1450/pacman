@@ -429,6 +429,39 @@ def foreground_hwnd() -> int:
     return int(u.GetForegroundWindow() or 0)
 
 
+def user_window(own_pid: int | None = None, foreground=None, next_window=None, pid_of=None, usable=None) -> int:
+    """The window the user is working in: the one in front, or - when that is Pakman's own window (you typed the request
+    there) - the next visible, titled, non-minimised window below it in the z-order. 0 when there is none."""
+    import ctypes
+    own = os.getpid() if own_pid is None else own_pid
+    u = ctypes.windll.user32 if (next_window is None or pid_of is None or usable is None) else None
+    if next_window is None:
+        u.GetWindow.restype = ctypes.c_void_p
+        next_window = lambda h: int(u.GetWindow(ctypes.c_void_p(h), 2) or 0)          # noqa: E731 - GW_HWNDNEXT
+    if pid_of is None:
+        def pid_of(h):
+            pid = ctypes.c_ulong()
+            u.GetWindowThreadProcessId(ctypes.c_void_p(h), ctypes.byref(pid))
+            return int(pid.value)
+    if usable is None:
+        def usable(h):
+            if not (u.IsWindowVisible(ctypes.c_void_p(h)) and not u.IsIconic(ctypes.c_void_p(h))
+                    and u.GetWindowTextLengthW(ctypes.c_void_p(h)) > 0 and not u.GetWindow(ctypes.c_void_p(h), 4)):   # no owner
+                return False
+            buf = ctypes.create_unicode_buffer(64)
+            u.GetClassNameW(ctypes.c_void_p(h), buf, 64)
+            return buf.value not in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")   # not the desktop/taskbar
+    h = int((foreground or foreground_hwnd)() or 0)
+    if h and pid_of(h) != own:
+        return h
+    seen = 0
+    while h and seen < 500:
+        h, seen = next_window(h), seen + 1
+        if h and usable(h) and pid_of(h) != own:
+            return h
+    return 0
+
+
 def observe(hwnd: int | None = None, *, uia: bool = True, ocr: bool = False, max_elements: int = 250,
             identity=None, uia_elements=None, ocr_fn=None, private_fn=None, now=time.time, toasts=None) -> Snapshot:
     """Observe one window (default: the one in front). The callables are injectable for unit tests; on Windows they default to

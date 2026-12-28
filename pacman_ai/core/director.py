@@ -115,6 +115,13 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
         it = dict(it, args=dict(it.get("args") or {}))
+        if it["tool"] == "app.key" and not it["args"].get("window") and steps:
+            # "..., select all, copy this / save it": keys go to the window the previous step worked in
+            prev = steps[-1]
+            win = (prev["args"].get("window") if prev["tool"] in ("app.type", "app.key") else
+                   prev["args"].get("name") if prev["tool"] == "app.open" else "")
+            if win:
+                it["args"]["window"] = win
         for k, v in list(it["args"].items()):          # 'install discord and open IT' -> open discord (measured: it opened "it")
             if isinstance(v, str) and v.strip().lower() in ("it", "them", "that", "this", "that one", "this one"):
                 prev = steps[-1]["args"] if steps else {}
