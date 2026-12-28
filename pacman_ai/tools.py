@@ -3157,7 +3157,105 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("reminder.add", "Set a reminder", {"when": "natural language, e.g. 'in 10 minutes to stretch' or 'tomorrow at 9am'", "text?": "message (optional if included in 'when')"},
       lambda when, text="": app.reminders.add(when, text), 1)
     T("reminder.list", "List reminders", {}, lambda: app.reminders.list(), 0)
-    T("reminder.cancel", "Cancel a reminder", {"id": "reminder id"}, lambda id: app.reminders.cancel(int(id)), 1)
+    def _reminder_cancel(id="", text="", all=False):
+        rows = [r for r in app.scheduler.list() if r["kind"] == "reminder"]
+        if str(id or "").strip().lstrip("#").isdigit():
+            return app.reminders.cancel(int(str(id).strip().lstrip("#")))
+        if _truthy(all):
+            if not rows:
+                return "You have no reminders to cancel."
+            for r in rows:
+                app.scheduler.remove(r["id"])
+            left = [r for r in app.scheduler.list() if r["kind"] == "reminder"]
+            return f"Cancelled all {len(rows)} reminder{'s' if len(rows) != 1 else ''}" + (" (checked)." if not left else f"; {len(left)} couldn't be removed.")
+        want = str(text or "").strip().lower()
+        hits = [r for r in rows if want and want in str(r["payload"].get("text", r["name"])).lower()]
+        if not hits:
+            return f"No reminder about '{text}'. " + app.reminders.list()
+        if len(hits) > 1:
+            return "Several reminders match: " + "; ".join(f"#{r['id']} {r['payload'].get('text', r['name'])}" for r in hits) + ". Say which number."
+        return app.reminders.cancel(hits[0]["id"])
+    T("reminder.cancel", "Cancel a reminder by its number, by words in it ('the one about the bank'), or all of them",
+      {"id?": "reminder number", "text?": "words in the reminder", "all?": "true = cancel every reminder"}, _reminder_cancel,
+      lambda a: (2 if _truthy(a.get("all")) else 1, "cancel " + ("ALL your reminders" if _truthy(a.get("all")) else "a reminder")))
+
+    def _until(date):
+        from .intel import datecalc
+        return datecalc.until(date)
+    T("date.until", "How many days until a date or holiday ('Christmas', 'March 3', '3/15/2027'); calendar maths on this PC", {"date": "date or holiday"},
+      _until, 0)
+    T("date.weekday", "Which day of the week a date falls on", {"date": "date or holiday"},
+      lambda date: __import__("pacman_ai.intel.datecalc", fromlist=["weekday_of"]).weekday_of(date), 0)
+    _sw = {"start": None, "acc": 0.0, "laps": []}
+
+    def _fmt(sec):
+        m, s_ = divmod(sec, 60)
+        h, m = divmod(int(m), 60)
+        return (f"{h}:{m:02d}:{s_:05.2f}" if h else f"{m}:{s_:05.2f}")
+
+    def _stopwatch(action="start"):
+        a = str(action or "start").lower()
+        run = (time.time() - _sw["start"]) if _sw["start"] else 0.0
+        total = _sw["acc"] + run
+        if a == "start":
+            if _sw["start"]:
+                return f"The stopwatch is already running: {_fmt(total)}."
+            _sw["start"] = time.time()
+            return "Stopwatch started." if not _sw["acc"] else f"Stopwatch resumed from {_fmt(_sw['acc'])}."
+        if a in ("stop", "pause"):
+            if not _sw["start"]:
+                return "The stopwatch isn't running." + (f" It shows {_fmt(_sw['acc'])}." if _sw["acc"] else "")
+            _sw.update(start=None, acc=total)
+            return f"Stopped at {_fmt(total)}."
+        if a == "lap":
+            if not _sw["start"]:
+                return "The stopwatch isn't running."
+            _sw["laps"].append(total)
+            return f"Lap {len(_sw['laps'])}: {_fmt(total)}."
+        if a == "reset":
+            _sw.update(start=None, acc=0.0, laps=[])
+            return "Stopwatch reset."
+        return (f"Stopwatch: {_fmt(total)} ({'running' if _sw['start'] else 'stopped'})" +
+                (f"; laps {', '.join(_fmt(x) for x in _sw['laps'])}" if _sw["laps"] else "") + ".") if (total or _sw["start"]) else "The stopwatch isn't running."
+    T("clock.stopwatch", "Stopwatch: start, stop, lap, reset, or status", {"action?": "start|stop|lap|reset|status"}, _stopwatch, 0)
+    T("text.spell", "Spell a word letter by letter", {"word": "the word"},
+      lambda word: (lambda w: f"{w}: " + " - ".join(c.upper() for c in w if not c.isspace()))(str(word or "").strip().strip("'\".?!")), 0)
+
+    def _forget_about(text):
+        q = str(text or "").strip()
+        if not q:
+            return "Say what to forget."
+        words = [w for w in re.findall(r"[a-z0-9']+", q.lower()) if w not in ("my", "the", "a", "an", "about", "that", "is", "what")]
+        hits = [m for m in app.memory.search(q, k=10) if all(w in str(m.get("text", "")).lower() for w in words)]
+        if not hits:
+            return f"I don't have a memory about '{q}'."
+        if len(hits) > 1:
+            return "More than one memory matches: " + "; ".join(f"#{m['id']} {short(str(m['text']), 60)}" for m in hits[:6]) + \
+                ". Say 'forget memory #<number>'."
+        app.memory.forget(int(hits[0]["id"]))
+        still = [m for m in app.memory.search(q, k=10) if m["id"] == hits[0]["id"]]
+        return f"Forgot: {short(str(hits[0]['text']), 80)}" + (" (checked: it's gone)." if not still else " - but it still shows up; check the Memory page.")
+    T("memory.forget_about", "Forget the memory about something ('forget my locker code'); if several match, lists them",
+      {"text": "what to forget"}, _forget_about, lambda a: (2, "forget what you saved about " + short(str(a.get("text", "")), 60)))
+
+    T("lists.add", "Add items to one of your lists (to-do, shopping, or any name) - only from your own words", {"list": "to-do|shopping|<name>", "items": "comma/and-separated"},
+      lambda items, **kw: app.lists.add(kw.get("list") or "to-do", items), 1)
+    T("lists.show", "Show one of your lists (to-do, shopping, ...)", {"list?": "which list (default to-do)"},
+      lambda **kw: app.lists.show(kw.get("list") or "to-do"), 0)
+    T("lists.all", "Which lists you have and how many items are left on each", {}, lambda: app.lists.all(), 0)
+    T("lists.done", "Cross an item off a list", {"list?": "which list", "item": "the item"},
+      lambda item, **kw: app.lists.done(kw.get("list") or _list_with(item), item), 1)
+    T("lists.remove", "Remove an item from a list", {"list?": "which list", "item": "the item"},
+      lambda item, **kw: app.lists.remove(kw.get("list") or _list_with(item), item), 1)
+    T("lists.clear", "Empty a list (or only its crossed-off items)", {"list": "which list", "done_only?": "true = only crossed-off"},
+      lambda **kw: app.lists.clear(kw.get("list") or "to-do", _truthy(kw.get("done_only"))),
+      lambda a: (1 if _truthy(a.get("done_only")) else 2, "empty your " + str(a.get("list") or "to-do") + " list"))
+
+    def _list_with(item):
+        """The list an item is on, when you didn't say ('cross off milk')."""
+        want = str(item or "").strip().lower()
+        rows = app.db.query("SELECT DISTINCT list FROM list_items WHERE done=0 AND lower(item) LIKE ?", (f"%{want}%",))
+        return rows[0]["list"] if len(rows) == 1 else "to-do"
     T("schedule.add", "Schedule Pakman to do something later or repeatedly", {"when": "e.g. 'every day at 8:00'", "prompt?": "task for Pakman", "command?": "shell command instead"},
       lambda when, prompt="", command="": _schedule_add(app, when, prompt, command),
       lambda a: (max(2, g.command_risk(a["command"])[0]) if a.get("command") else 2, "schedules autonomous work"))

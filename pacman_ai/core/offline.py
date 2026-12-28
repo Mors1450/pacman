@@ -346,6 +346,35 @@ def _settings_page(word: str) -> str:
             "accessibility": "accessibility", "text size": "accessibility"}.get(w, w)
 
 
+def _list_show(name: str):
+    n = str(name or "").strip().lower()
+    if n in ("set", "wait", "black", "white", "hit", "track", "mailing", "price", "contact", "contacts", "process", "task", "app", "apps",
+             "window", "file", "files", "reminder", "reminders", "song", "songs"):
+        return None                                   # 'show me the set list' / 'the task list' etc. are not one of your lists
+    return _tool("lists.show", {"list": n or "to-do"})
+
+
+def _unit_q(one: str, many: str):
+    """'how many ounces in a pound' -> convert 1 pound to ounces - only when both are units the converter knows."""
+    from ..computer import mathlab
+    q = f"1 {one.strip()} to {many.strip()}"
+    try:
+        mathlab.convert_text(q)
+    except Exception:  # noqa: BLE001 - 'how many people in the world' is not a unit question
+        return None
+    return _tool("math.convert", {"text": q})
+
+
+def _date_weekday(text: str):
+    from ..intel import datecalc
+    import datetime as _d
+    try:
+        datecalc.parse_day(text, _d.date.today())
+    except (ValueError, OverflowError):
+        return None
+    return _tool("date.weekday", {"date": text.strip()})
+
+
 def intent(text: str) -> dict | None:
     """The parser's best guess. If fixing typos / another language changes the words, the fixed text is tried FIRST: a typo used to
     reach a catch-all as typed ('open my downlaods' -> an app called 'my downlaods', 'open file exploer' -> read a document
@@ -400,6 +429,25 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:show(?: me)?|open|read(?: me)?|what'?s on) (?:my |the )?(to ?do|to-do|todo|shopping|grocery|packing|reading|wish|gift|christmas) list\??$",
+         lambda m: _tool("lists.show", {"list": m.group(1)})),
+        # dates, stopwatch, spelling, units
+        (r"^how (?:long|many days|many weeks) (?:is it )?(?:until|till|til|to|before) (.{2,40}?)\??$|^how many days (?:are there )?(?:until|till|left until) (.{2,40}?)\??$",
+         lambda m: _tool("date.until", {"date": (m.group(1) or m.group(2)).strip()})),
+        (r"^what day (?:of the week )?(?:is|was|will be|does) (.{2,40}?)(?: (?:fall on|be|on))?\??$", lambda m: _date_weekday(m.group(1))),
+        (r"^(?:what day is it|what'?s today|what is today|what'?s the day today|what day is today)\??$", lambda m: _tool("system.time", {})),
+        (r"^(?:start|begin) (?:a |the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "start"})),
+        (r"^(?:stop|pause) (?:the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "stop"})),
+        (r"^(?:reset|clear) (?:the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "reset"})),
+        (r"^(?:lap|stopwatch lap|lap time)$", lambda m: _tool("clock.stopwatch", {"action": "lap"})),
+        (r"^(?:how long has the stopwatch been running|stopwatch(?: time| status)?|what does the stopwatch say)\??$", lambda m: _tool("clock.stopwatch", {"action": "status"})),
+        (r"^(?:how do (?:you|i) )?spell ['\"]?([a-z][a-z' -]{0,40}?)['\"]?\??$|^how is ['\"]?([a-z][a-z'-]{0,40})['\"]? spelled\??$",
+         lambda m: _tool("text.spell", {"word": m.group(1) or m.group(2)})),
+        (r"^how many ([a-z ]{2,25}?) (?:are )?(?:in|per) (?:a |an |one )?([a-z ]{2,25}?)\??$", lambda m: _unit_q(m.group(2), m.group(1))),
+        (r"^(?:cancel|delete|remove|clear) (?:all )?(?:of )?my reminders$", lambda m: _tool("reminder.cancel", {"all": True})),
+        (r"^(?:cancel|delete|remove) (?:the |my )?reminder (?:about|to|for) (.{2,80}?)$", lambda m: _tool("reminder.cancel", {"text": m.group(1)})),
+        (r"^(?:cancel|delete|remove) reminder #?(\d{1,6})$", lambda m: _tool("reminder.cancel", {"id": m.group(1)})),
+        (r"^wake me(?: up)? (?:at|by) (.{1,20}?)$", lambda m: _tool("reminder.add", {"when": "at " + m.group(1), "text": "Wake up!"})),
         (r"^(?:which|what) (?:window|app|program) (?:is|am i) (?:in front|active|focused|using|in use)(?: now)?\??$|^what am i (?:using|in) (?:right )?now\??$",
          lambda m: _tool("screen.context", {})),
         (r"^(?:is|why is) (?:my |the )?(" + "|".join(sorted((re.escape(k) for k in _CLOSE_APPS), key=len, reverse=True))
@@ -1655,6 +1703,19 @@ def _intent(text: str) -> dict | None:
          r"locker (?:code|number|combination)|(?:wife|husband|partner|girlfriend|boyfriend|mom|mum|dad|mother|father|sister|brother|"
          r"son|daughter|dog|cat|pet|teacher|boss|best friend)(?:'s (?:name|birthday|number))?)\??$",
          lambda m: _tool("memory.search", {"query": "my " + m.group(1)})),
+        # 'forget my locker code' - after every specific 'forget my mood data' style rule
+        (r"^(?:forget|delete|remove) (?:what i told you about |the memory about |that )?(my .{2,80}?)$", lambda m: _tool("memory.forget_about", {"text": m.group(1)})),
+        # your lists (intel/lists.py) - LAST, so specific lists (scan list, reading list of a project...) keep their own rules
+        (r"^(?:add|put) (.{1,300}?) (?:to|on|onto) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list$",
+         lambda m: _tool("lists.add", {"list": m.group(2) or "to-do", "items": m.group(1)})),
+        (r"^(?:what'?s|what is|show(?: me)?|read(?: me)?|open) (?:on )?(?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list\??$|^what'?s on (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list\??$",
+         lambda m: _list_show(m.group(1) or m.group(2) or "")),
+        (r"^(?:what|which) lists? (?:do i have|have i got)\??$|^show (?:me )?(?:all )?my lists$", lambda m: _tool("lists.all", {})),
+        (r"^(?:cross off|tick off|check off|mark off|mark) (.{1,120}?)(?: as done| done)?(?: (?:on|from) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list)?$",
+         lambda m: _tool("lists.done", {"item": m.group(1), **({"list": m.group(2)} if m.group(2) else {})})),
+        (r"^(?:remove|take|delete) (.{1,120}?) (?:from|off) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list$",
+         lambda m: _tool("lists.remove", {"item": m.group(1), "list": m.group(2) or "to-do"})),
+        (r"^(?:clear|empty|wipe) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list$", lambda m: _tool("lists.clear", {"list": m.group(1) or "to-do"})),
     ]
     try:
         from .style import parse_request as _style_req

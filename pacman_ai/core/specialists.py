@@ -28,7 +28,7 @@ from urllib.parse import urlparse
 # secrets, personal memory writes and quitting. The user can still do all of these directly.
 GLOBAL_DENY = ("mission.*", "plan.*", "autopilot.*", "bg.start", "agent.*", "op.*", "protocol.run", "schedule.add", "trigger.add",
                "self.*", "evolve.*", "selftrain.*", "plugin.*", "skillpack.install", "vault.*", "memory.add", "memory.forget",
-               "memory.correct", "pacman.quit", "estop.*", "mode.set", "alias.set",
+               "memory.correct", "memory.forget_about", "lists.add", "lists.clear", "pacman.quit", "estop.*", "mode.set", "alias.set",
                "memory.forget_last", "voice.listen", "privacy.mode", "ai.mode", "learning.approve", "learning.rollback", "skills.rollback", "admin.*",
                "backlog.approve", "control.allow_app", "control.block_app", "browser.history", "browser.history_access", "journal.*")
 
@@ -97,7 +97,7 @@ _SCOPES = {
          "news.headlines", "weather.get", "kb.search", "memory.search", "fs.read", "fs.list", "fs.search", "doc.read", "tools.find",
          "apps.find", "apps.installed", "image.find", "calendar.today", "calendar.upcoming", "sports.score", "price.get",
          "shop.compare", "shop.list", "math.calc", "math.convert", "math.derive", "math.solve", "math.stats", "math.system",
-         "lecture.ask", "track.package", "artifact.*", "review.*"),
+         "date.until", "date.weekday", "text.spell", "lecture.ask", "track.package", "artifact.*", "review.*"),
         Budget(12, 25, 900.0)),
     "windows_operator": (
         "SPECIALIST: WINDOWS OPERATOR. Observe first (which window is in front, what the controls are), then do one action at a "
@@ -136,7 +136,7 @@ _SCOPES = {
         + _COMMON_RULES,
         ("memory.search", "memory.about_me", "memory.related", "kb.search", "note.search", "note.show", "note.list", "tools.find",
          "chat.recall", "chat.last_session", "goal.list", "calendar.week", "calendar.free", "meeting.prep", "study.plan", "reminder.list", "history.recent", "history.search", "person.birthdays",
-         "school.homework", "school.grades", "mail.unread", "mail.read", "artifact.*", "review.*"),
+         "school.homework", "school.grades", "mail.unread", "mail.read", "lists.show", "lists.all", "artifact.*", "review.*"),
         Budget(8, 15, 300.0)),
 }
 

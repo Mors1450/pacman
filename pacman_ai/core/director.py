@@ -42,7 +42,7 @@ ANALYST_FIRST = ("health.", "system.info", "system.cleanup", "disk.", "storage."
 # The Memory Agent is read-only for everything it decides itself. It may SAVE only what the user literally said ("...and
 # remember I prefer dark mode"): steps the parser built from the user's own words, flagged `user_words` by the runtime
 # itself (owner decision 2026-12-20). Model-written plans and delegated runs can never carry that flag.
-USER_WORDS_TOOLS = ("memory.add", "note.add")
+USER_WORDS_TOOLS = ("memory.add", "note.add", "lists.add")
 
 # Follow-on parts a tool ALREADY does, so they are folded into its step instead of becoming a step of their own (or a reason to
 # call a model). code.build runs the project's tests in the sandbox, fixes failures and reports "tests PASSED/FAILED" itself
