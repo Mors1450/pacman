@@ -366,3 +366,4 @@ textarea{width:100%;box-sizing:border-box;font:inherit}
 @media (prefers-reduced-motion: reduce){.tl-bar{transition:none}}
 details.optimeline[open]{flex-basis:100%;width:100%;min-width:420px}
 .listname{font-weight:600;margin-top:6px}
+.listscard{align-self:start}   /* its own height: the live numbers in other cards must not make it jump */

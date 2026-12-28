@@ -3238,6 +3238,31 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("memory.forget_about", "Forget the memory about something ('forget my locker code'); if several match, lists them",
       {"text": "what to forget"}, _forget_about, lambda a: (2, "forget what you saved about " + short(str(a.get("text", "")), 60)))
 
+    def _timers():
+        return [r for r in app.scheduler.list() if r["kind"] == "reminder" and "timer" in str(r["payload"].get("text", r["name"])).lower()]
+
+    def _timer_left():
+        ts = _timers()
+        if not ts:
+            return "No timer is running."
+        out = []
+        for r in sorted(ts, key=lambda r: r["next_run"]):
+            left = max(0, int(r["next_run"] - time.time()))
+            m, s_ = divmod(left, 60)
+            h, m = divmod(m, 60)
+            out.append((f"{h}h {m}m" if h else f"{m}m {s_:02d}s" if m else f"{s_}s") + f" left (rings at {time.strftime('%H:%M', time.localtime(r['next_run']))})")
+        return ("Timer: " if len(out) == 1 else "Timers: ") + "; ".join(out) + "."
+
+    def _timer_cancel():
+        ts = _timers()
+        if not ts:
+            return "No timer is running."
+        for r in ts:
+            app.scheduler.remove(r["id"])
+        return f"Cancelled {'the timer' if len(ts) == 1 else f'{len(ts)} timers'}" + (" (checked)." if not _timers() else " - but one is still there; check Reminders.")
+    T("timer.left", "How much time is left on your timer(s)", {}, _timer_left, 0)
+    T("timer.cancel", "Cancel your running timer(s)", {}, _timer_cancel, 1)
+
     T("lists.add", "Add items to one of your lists (to-do, shopping, or any name) - only from your own words", {"list": "to-do|shopping|<name>", "items": "comma/and-separated"},
       lambda items, **kw: app.lists.add(kw.get("list") or "to-do", items), 1)
     T("lists.show", "Show one of your lists (to-do, shopping, ...)", {"list?": "which list (default to-do)"},
