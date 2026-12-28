@@ -105,7 +105,7 @@ _SCOPES = {
         "sending, deleting or buying, stop: that needs the user's approval. " + _COMMON_RULES,
         ("app.*", "ports.stop", "taskbar.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.write", "fs.append", "fs.copy", "fs.move", "fs.rename", "fs.undo_rename", "fs.mkdir", "dialog.read", "dialog.answer", "operator.selftest",
-         "doc.read", "doc.replace", "doc.append", "sheet.get_cell", "sheet.set_cell", "power.wake_list", "power.wake_at", "power.wake_cancel",
+         "doc.read", "doc.replace", "doc.append", "sheet.get_cell", "sheet.set_cell", "sheet.read", "sheet.add_row", "slides.add", "slides.list", "power.wake_list", "power.wake_at", "power.wake_cancel",
          "system.info", "system.settings", "system.volume", "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.open", "project.find", "project.review", "project.explain", "files.recent", "files.zip", "files.organize", "files.organize_undo", "files.latest_download",
          "audio.devices", "audio.set_default", "audio.test_tone", "bluetooth.devices", "display.list", "display.modes", "focus.start",
          "focus.stop", "focus.status", "layout.list", "layout.restore", "layout.save", "printer.list", "printer.jobs", "scanner.list",
@@ -128,7 +128,7 @@ _SCOPES = {
         "(files on disk, running apps, windows, visible controls). Report passed / failed / could not verify with the evidence. "
         "Never fix anything yourself. " + _COMMON_RULES,
         ("fs.read", "fs.list", "fs.info", "fs.search", "app.running", "app.windows", "apps.installed", "apps.progress", "ui.elements", "screen.context", "screen.observe", "media.now",
-         "system.info", "browser.page", "dialog.read", "doc.read", "sheet.get_cell", "tools.find", "artifact.*", "review.*"),
+         "system.info", "browser.page", "dialog.read", "doc.read", "sheet.get_cell", "sheet.read", "slides.list", "tools.find", "artifact.*", "review.*"),
         Budget(10, 20, 600.0)),
     "memory_context": (
         "SPECIALIST: MEMORY & CONTEXT AGENT. Find what Pakman already knows that is relevant to the objective (memories, notes, "

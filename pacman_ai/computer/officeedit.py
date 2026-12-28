@@ -69,9 +69,14 @@ def _rewrite(p: Path, changed: dict[str, bytes]) -> None:
     try:
         with zipfile.ZipFile(p) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
             budget = [ZIP_MEMBER_LIMIT * 4]
+            have = set()
             for info in src.infolist():
                 data = changed[info.filename] if info.filename in changed else zip_read(src, info, budget=budget)
                 dst.writestr(info, data)
+                have.add(info.filename)
+            for name, data in changed.items():                       # new parts (a new slide)
+                if name not in have:
+                    dst.writestr(name, data)
         os.replace(tmp, p)
     except PermissionError:
         raise OfficeEditError(f"{p.name} is open in another program (probably Office). Close it there and ask again.") from None
@@ -245,7 +250,7 @@ def get_cell(path: str, ref: str, sheet: str = "") -> str:
         return _cell_value(cell.group(0), _shared(z)) if cell else ""
 
 
-def set_cell(path: str, ref: str, value, sheet: str = "") -> str:
+def set_cell(path: str, ref: str, value, sheet: str = "", backup: bool = True) -> str:
     """Set one cell to a number or text. A formula in that cell is replaced only if you asked for that cell."""
     p = _open(path, (".xlsx", ".xlsm"))
     m = _REF.match(str(ref or "").strip())
@@ -297,9 +302,246 @@ def set_cell(path: str, ref: str, value, sheet: str = "") -> str:
         wb2 = re.sub(r"<calcPr\b", '<calcPr fullCalcOnLoad="1"', wb, count=1) if "<calcPr" in wb else \
             wb.replace("</workbook>", '<calcPr fullCalcOnLoad="1"/></workbook>')
         changed["xl/workbook.xml"] = wb2.encode("utf-8")
-    backup = _backup(p)
+    backup = _backup(p) if backup else "(made before this change)"
     _rewrite(p, changed)
     got = get_cell(str(p), ref, name)
     if got.strip() != sval.strip():
         raise OfficeEditError(f"I wrote {p.name} but {ref} reads back as '{got}', not '{sval}'; the original is at {backup}")
     return f"Set {name}!{ref} to '{sval}' in {p.name} (checked by reading it back). Backup: {backup}"
+
+
+def _col_letters(n: int) -> str:
+    s = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _rows(z: zipfile.ZipFile, part: str) -> list[tuple[int, dict[int, str]]]:
+    """[(row number, {column number: shown value})] for every row with a cell, in order."""
+    xml = zip_read(z, part).decode("utf-8")
+    shared = _shared(z)
+    out = []
+    for rm in re.finditer(r'<row\b[^>]*\br="(\d+)"[^>]*?(?:/>|>(.*?)</row>)', xml, re.S):
+        cells = {}
+        for cm in re.finditer(r'<c\b[^>]*\br="([A-Z]+)\d+"[^>]*?(?:/>|>.*?</c>)', rm.group(2) or "", re.S):
+            v = _cell_value(cm.group(0), shared)
+            f = re.search(r"<f>(.*?)</f>", cm.group(0), re.S)
+            if f and v == "":
+                from html import unescape
+                v = "=" + unescape(f.group(1))
+            if v != "":
+                cells[_col_num(cm.group(1))] = v
+        if cells:
+            out.append((int(rm.group(1)), cells))
+    return out
+
+
+def read_sheet(path: str, sheet: str = "", max_rows: int = 40) -> str:
+    """The used cells of a sheet as a small table (row numbers and column letters), at most `max_rows` rows."""
+    p = _open(path, (".xlsx", ".xlsm"))
+    with zipfile.ZipFile(p) as z:
+        name, part = _sheet_part(z, sheet)
+        rows = _rows(z, part)
+    if not rows:
+        return f"{p.name} › {name} is empty."
+    cols = sorted({c for _, cells in rows for c in cells})
+    shown = rows[:max(1, min(int(max_rows), 500))]
+    lines = ["     " + " | ".join(_col_letters(c) for c in cols)]
+    for r, cells in shown:
+        lines.append(f"{r:>4} " + " | ".join(str(cells.get(c, ""))[:40] for c in cols))
+    more = f"\n(+{len(rows) - len(shown)} more rows)" if len(rows) > len(shown) else ""
+    return f"{p.name} › {name} ({len(rows)} rows used):\n" + "\n".join(lines) + more
+
+
+def append_row(path: str, values, sheet: str = "") -> str:
+    """Add one row under the last used row, starting in the sheet's first used column (A for an empty sheet).
+    Every cell is read back; the original is backed up first."""
+    if isinstance(values, str):
+        values = [v.strip() for v in re.split(r"\s*[,;|]\s*", values)]
+    values = [str(v) for v in (values or [])]
+    if not values or not any(v.strip() for v in values):
+        raise OfficeEditError("give the values for the new row, e.g. '27 Dec, coffee, 4.50'")
+    if len(values) > 200:
+        raise OfficeEditError("that's more than 200 columns")
+    p = _open(path, (".xlsx", ".xlsm"))
+    with zipfile.ZipFile(p) as z:
+        name, part = _sheet_part(z, sheet)
+        rows = _rows(z, part)
+        xml = zip_read(z, part).decode("utf-8")
+    last = max((int(n) for n in re.findall(r'<row\b[^>]*\br="(\d+)"', xml)), default=0)
+    used_last = rows[-1][0] if rows else 0
+    row = max(last, used_last) + 1 if rows else 1
+    first = min((c for _, cells in rows for c in cells), default=1)
+    if row > 1048576:
+        raise OfficeEditError("the sheet is full")
+    refs, backup = [], _backup(p)
+    for i, v in enumerate(values):
+        if v == "":
+            continue
+        ref = f"{_col_letters(first + i)}{row}"
+        set_cell(str(p), ref, v, name, backup=False)           # each one inserted in order and read back
+        refs.append(ref)
+    got = [get_cell(str(p), r, name) for r in refs]
+    want = [v for v in values if v != ""]
+    if [g.strip() for g in got] != [w.strip() for w in want]:
+        raise OfficeEditError(f"I added row {row} to {p.name} but it reads back as {got}")
+    return f"Added row {row} to {p.name} › {name}: {', '.join(want)} (checked by reading it back). Backup: {backup}"
+
+
+# ------------------------------------------------------------------ PowerPoint: add a slide to an existing deck
+P_NS = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+        'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"')
+_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+
+def _rel_target(rels: str, rid: str) -> str:
+    m = re.search(rf'<Relationship\b[^>]*\bId="{re.escape(rid)}"[^>]*>', rels)
+    t = re.search(r'\bTarget="([^"]+)"', m.group(0)) if m else None
+    return t.group(1) if t else ""
+
+
+def _deck_order(z: zipfile.ZipFile) -> list[str]:
+    """Slide part names in the order the deck shows them (presentation.xml's slide list)."""
+    pres = zip_read(z, "ppt/presentation.xml").decode("utf-8")
+    rels = zip_read(z, "ppt/_rels/presentation.xml.rels").decode("utf-8")
+    out = []
+    for rid in re.findall(r'<p:sldId\b[^>]*\br:id="([^"]+)"', pres):
+        t = _rel_target(rels, rid).lstrip("/")
+        out.append(t if t.startswith("ppt/") else "ppt/" + t)
+    return out
+
+
+def _slide_title(xml: str) -> str:
+    from html import unescape
+    for sp in re.findall(r"<p:sp>.*?</p:sp>", xml, re.S):
+        if re.search(r'<p:ph\b[^>]*\btype="(?:title|ctrTitle)"', sp):
+            return " ".join(unescape(t) for t in re.findall(r"<a:t>(.*?)</a:t>", sp, re.S)).strip()
+    return ""
+
+
+def slide_titles(path: str) -> list[str]:
+    p = _open(path, (".pptx",))
+    with zipfile.ZipFile(p) as z:
+        return [_slide_title(zip_read(z, n).decode("utf-8")) for n in _deck_order(z)]
+
+
+def _layout_for(z: zipfile.ZipFile, order: list[str]) -> tuple[str, str, str]:
+    """(layout part, title ph xml, body ph xml) - the layout of the last slide that has a title and a body, else any
+    layout in the deck with both. Placeholders are copied from the layout so the new slide inherits its look."""
+    names = set(z.namelist())
+
+    def phs(layout):
+        xml = zip_read(z, layout).decode("utf-8")
+        title = body = None
+        for ph in re.findall(r"<p:ph\b[^>]*/>|<p:ph\b[^>]*>.*?</p:ph>", xml, re.S):
+            typ = (re.search(r'\btype="([^"]+)"', ph) or [None, ""])[1]
+            idx = (re.search(r'\bidx="(\d+)"', ph) or [None, ""])[1]
+            if typ in ("title", "ctrTitle") and title is None:
+                title = f'<p:ph type="{typ}"/>'
+            elif typ in ("", "body", "obj") and idx and body is None:
+                body = f'<p:ph{" type=" + chr(34) + typ + chr(34) if typ else ""} idx="{idx}"/>'
+        return title, body
+
+    cands = []
+    for n in reversed(order):
+        rp = n.replace("ppt/slides/", "ppt/slides/_rels/") + ".rels"
+        if rp in names:
+            rels = zip_read(z, rp).decode("utf-8")
+            m = re.search(r'Target="\.\./slideLayouts/(slideLayout\d+\.xml)"', rels)
+            if m:
+                cands.append("ppt/slideLayouts/" + m.group(1))
+    cands += sorted(n for n in names if re.fullmatch(r"ppt/slideLayouts/slideLayout\d+\.xml", n))
+    for layout in dict.fromkeys(cands):
+        if layout in names:
+            t, b = phs(layout)
+            if t and b:
+                return layout, t, b, "<p:spPr/>", "<p:spPr/>", ""
+    # the layout has no placeholders (slides carry their own positions): copy the last title+text slide's boxes instead
+    for n, layout in zip(reversed(order), cands):
+        xml = zip_read(z, n).decode("utf-8") if n in names else ""
+        t = b = None
+        for spx in re.findall(r"<p:sp>.*?</p:sp>", xml, re.S):
+            ph = re.search(r"<p:ph\b[^>]*/>", spx)
+            pr = re.search(r"<p:spPr\b.*?</p:spPr>|<p:spPr\s*/>", spx, re.S)
+            if not ph:
+                continue
+            if re.search(r'type="(?:title|ctrTitle)"', ph.group(0)) and t is None:
+                t = (ph.group(0), pr.group(0) if pr else "<p:spPr/>")
+            elif re.search(r'idx="\d+"', ph.group(0)) and not re.search(r'type="(?:dt|ftr|sldNum|pic)"', ph.group(0)) and b is None:
+                ppr = re.search(r"<a:pPr\b[^>]*/>|<a:pPr\b.*?</a:pPr>", spx, re.S)     # its bullet style, if the slide set one
+                b = (ph.group(0), pr.group(0) if pr else "<p:spPr/>", ppr.group(0) if ppr else "")
+        if t and b:
+            return layout, t[0], b[0], t[1], b[1], b[2]
+    raise OfficeEditError("this deck has no slide layout with a title and a text box, so I can't add a matching slide")
+
+
+def add_slide(path: str, title: str, bullets=None, after: int | None = None) -> str:
+    """Add a title + bullets slide to an EXISTING .pptx, using the deck's own layout (so it matches its design), at the
+    end or after slide `after`. Backed up first; the deck is re-read to check the slide is there, in place, with that text."""
+    title = str(title or "").strip()
+    if not title:
+        raise OfficeEditError("say the new slide's title")
+    if isinstance(bullets, str):
+        bullets = [b.strip() for b in re.split(r"\s*(?:\n|;|\|)\s*", bullets) if b.strip()]
+    bullets = [str(b).strip().lstrip("-*•").strip() for b in (bullets or []) if str(b).strip().lstrip("-*•").strip()]
+    p = _open(path, (".pptx",))
+    with zipfile.ZipFile(p) as z:
+        names = set(z.namelist())
+        order = _deck_order(z)
+        pres = zip_read(z, "ppt/presentation.xml").decode("utf-8")
+        prels = zip_read(z, "ppt/_rels/presentation.xml.rels").decode("utf-8")
+        ctypes = zip_read(z, "[Content_Types].xml").decode("utf-8")
+        layout, t_ph, b_ph, t_pr, b_pr, b_ppr = _layout_for(z, order)
+    n = 1 + max([int(x) for x in re.findall(r"ppt/slides/slide(\d+)\.xml", " ".join(names))] or [0])
+    part = f"ppt/slides/slide{n}.xml"
+    rids = [int(x) for x in re.findall(r'\bId="rId(\d+)"', prels)]
+    rid = f"rId{max(rids or [0]) + 1}"
+    sid = max([int(x) for x in re.findall(r'<p:sldId\b[^>]*\bid="(\d+)"', pres)] or [255]) + 1
+
+    def sp(i, name, ph, pr, paras):
+        return (f'<p:sp><p:nvSpPr><p:cNvPr id="{i}" name="{escape(name)}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>'
+                f'<p:nvPr>{ph}</p:nvPr></p:nvSpPr>{pr}<p:txBody><a:bodyPr/><a:lstStyle/>{paras}</p:txBody></p:sp>')
+    tpara = f'<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>{escape(title)}</a:t></a:r></a:p>'
+    bparas = "".join(f'<a:p>{b_ppr}<a:r><a:rPr lang="en-US" dirty="0"/><a:t>{escape(b)}</a:t></a:r></a:p>' for b in bullets) \
+        or '<a:p><a:endParaRPr lang="en-US"/></a:p>'
+    slide = (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld {P_NS}><p:cSld><p:spTree>'
+             '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>'
+             + sp(2, "Title 1", t_ph, t_pr, tpara) + sp(3, "Content Placeholder 2", b_ph, b_pr, bparas) +
+             '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
+    srels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+             f'<Relationship Id="rId1" Type="{_REL}/slideLayout" Target="../slideLayouts/{layout.rsplit("/", 1)[1]}"/></Relationships>')
+    prels2 = prels.replace("</Relationships>", f'<Relationship Id="{rid}" Type="{_REL}/slide" Target="slides/slide{n}.xml"/></Relationships>')
+    entry = f'<p:sldId id="{sid}" r:id="{rid}"/>'
+    if "<p:sldIdLst" not in pres:
+        pres2 = re.sub(r"(<p:sldMasterIdLst>.*?</p:sldMasterIdLst>)", r"\1<p:sldIdLst>" + entry + "</p:sldIdLst>", pres, count=1, flags=re.S)
+    else:
+        items = list(re.finditer(r"<p:sldId\b[^>]*/>", pres))
+        k = len(items) if after is None else max(0, min(int(after), len(items)))
+        if pres.find("<p:sldIdLst/>") >= 0:
+            pres2 = pres.replace("<p:sldIdLst/>", "<p:sldIdLst>" + entry + "</p:sldIdLst>", 1)
+        elif k == 0:
+            at = pres.index(">", pres.index("<p:sldIdLst")) + 1
+            pres2 = pres[:at] + entry + pres[at:]
+        else:
+            at = items[k - 1].end()
+            pres2 = pres[:at] + entry + pres[at:]
+    ctypes2 = ctypes if f'PartName="/{part}"' in ctypes else ctypes.replace(
+        "</Types>", f'<Override PartName="/{part}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/></Types>')
+    backup = _backup(p)
+    _rewrite(p, {part: slide.encode("utf-8"), part.replace("ppt/slides/", "ppt/slides/_rels/") + ".rels": srels.encode("utf-8"),
+                 "ppt/_rels/presentation.xml.rels": prels2.encode("utf-8"), "ppt/presentation.xml": pres2.encode("utf-8"),
+                 "[Content_Types].xml": ctypes2.encode("utf-8")})
+    with zipfile.ZipFile(p) as z:
+        order2 = _deck_order(z)
+        got = zip_read(z, part).decode("utf-8") if part in z.namelist() else ""
+    pos = order2.index(part) + 1 if part in order2 else 0
+    want_pos = len(order) + 1 if after is None else max(0, min(int(after), len(order))) + 1
+    from html import unescape
+    texts = [unescape(t) for t in re.findall(r"<a:t>(.*?)</a:t>", got, re.S)]
+    if pos != want_pos or _slide_title(got) != title or texts[1:] != bullets:
+        raise OfficeEditError(f"I wrote {p.name} but the new slide doesn't read back right (position {pos}); the original is at {backup}")
+    return (f"Added slide {pos} '{title}'" + (f" with {len(bullets)} bullet(s)" if bullets else "") +
+            f" to {p.name} using its own layout (checked by reading the deck back; it now has {len(order2)} slides). Backup: {backup}")

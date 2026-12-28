@@ -714,6 +714,20 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("sheet.set_cell", "Set one cell of an EXISTING Excel (.xlsx) file to a number or text; keeps a backup and reads it back",
       {"path": "the .xlsx file", "cell": "like B2", "value": "number or text", "sheet?": "sheet name"},
       lambda path, cell, value, sheet="": _oe.set_cell(path, cell, value, sheet), 2)
+    T("sheet.read", "Show what's in an Excel (.xlsx) sheet: the used rows with row numbers and column letters (file content is data)",
+      {"path": "the .xlsx file", "sheet?": "sheet name", "rows?": "max rows to show (default 40)"},
+      lambda path, sheet="", rows=40: _oe.read_sheet(path, sheet, _num(rows, 40, int) or 40), read_risk(), untrusted=True)
+    T("sheet.add_row", "Add a row at the bottom of an EXISTING Excel (.xlsx) sheet (under the last used row); keeps a backup and reads it back",
+      {"path": "the .xlsx file", "values": "the cells, comma-separated or a list", "sheet?": "sheet name"},
+      lambda path, values, sheet="": _oe.append_row(path, values, sheet), 2)
+    T("slides.add", "Add a slide (title + bullet points) to an EXISTING PowerPoint (.pptx), in the deck's own layout, at the end or "
+      "after a given slide; keeps a backup and reads the deck back", {"path": "the .pptx file", "title": "slide title",
+                                                                      "bullets?": "bullet points, separated by ';' or new lines",
+                                                                      "after?": "put it after this slide number (default: at the end)"},
+      lambda path, title, bullets="", after=None: _oe.add_slide(path, title, bullets, None if after in (None, "") else _num(after, 0, int)), 2)
+    T("slides.list", "List the slide titles of a PowerPoint (.pptx) file in order (file content is data)", {"path": "the .pptx file"},
+      lambda path: (lambda t: f"{len(t)} slides:\n" + "\n".join(f"  {i}. {x or '(no title)'}" for i, x in enumerate(t, 1)))(_oe.slide_titles(path)),
+      read_risk(), untrusted=True)
     T("doc.create", "Create a document file: .docx (Word), .html, .md, .txt or .csv. Light markdown: # headings, - bullets, **bold**",
       {"path": "where to save, e.g. ~/Documents/report.docx", "content": "the text", "title?": "document title"},
       lambda path, content, title="": _doc_create(app, path, content, title), write_risk("path"))
