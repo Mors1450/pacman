@@ -335,6 +335,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path: _fops.reveal(path), 0)
     T("files.size", "How big a folder is (files, subfolders, the biggest files); read-only", {"folder": "downloads/documents/... or a path"},
       lambda folder: _fops.folder_size(folder), 0)
+    T("files.find_kind", "List files of one kind ('excel files', 'PDFs', 'photos') in a folder or in Desktop/Documents/Downloads, newest first (read-only)",
+      {"kind": "e.g. excel files, pdfs, photos, word documents, .psd", "folder?": "folder"},
+      lambda kind, folder="": _fops.find_kind(kind, folder), 0)
     T("files.zip_list", "List what's inside a .zip without extracting it", {"path": "the .zip"}, lambda path: _fops.zip_list(path), 0, untrusted=True)
     T("fs.duplicate", "Make a copy of a file or folder next to it, named like Explorer does ('report - Copy.pdf'); checked",
       {"path": "file name or path"}, lambda path: _fops.duplicate(path),

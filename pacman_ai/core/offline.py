@@ -395,6 +395,8 @@ def _intent(text: str) -> dict | None:
         (r"^open (?:the |my )?(?:file )?['\"]?([^'\"/\\]{1,150}?\.(?:pdf|docx?|xlsx?|xlsm|pptx?|txt|md|csv|rtf|odt|png|jpe?g|gif|webp|heic|bmp|mp4|mov|mkv|mp3|wav|m4a|zip|json|log|html?))['\"]?$", lambda m: _tool("files.open", {"path": m.group(1)})),
         (r"^(?:open (?:the )?folder (?:where|that has|with) (?:my |the )?['\"]?(.{1,150}?)['\"]?(?: is| in it)?|show me where (?:my |the )?['\"]?(.{1,150}?)['\"]? is|where(?:'s| is| did you put| did i put| did i save) (?:my |the )?['\"]?([^'\"/\\ ]{1,150}?\.[a-z0-9]{1,6})['\"]?)\??$",
          lambda m: _tool("files.reveal", {"path": (m.group(1) or m.group(2) or m.group(3)).strip()})),
+        (r"^(?:(?:find|list) (?:all |every )?|show(?: me)? (?:all|every) )(?:my |the |of my )?(excel files|spreadsheets|pdfs|word documents|word files|documents|photos|pictures|images|videos|songs|music files|presentations|powerpoints|zips|zip files|screenshots|\.[a-z0-9]{1,8} files|[a-z0-9]{2,5} files)(?: (?:on|in) (?:my |the )?([a-z][\w ]{1,30}?)(?: folder)?)?$",
+         lambda m: _tool("files.find_kind", {"kind": m.group(1), "folder": m.group(2) or ""})),
         (r"^how (?:big|large) is (?:my |the )?(downloads|documents|desktop|pictures|music|videos)(?: folder)?\??$|^how (?:big|large) is (?:my |the )?([a-z][\w .-]{1,60}?) folder\??$",
          lambda m: _tool("files.size", {"folder": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:what'?s|what is|show me what'?s|list what'?s) (?:in|inside) (?:my |the )?['\"]?([^'\"]{1,150}?\.zip)['\"]?\??$",

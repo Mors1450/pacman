@@ -218,3 +218,34 @@ def newest(kind: str = "file", folder: str = "") -> Path:
     if best is None:
         raise FileNotFoundError(f"I found no {kind} in " + ", ".join(str(f) for f in folders))
     return best[1]
+
+
+def find_kind(kind: str, folder: str = "", limit: int = 40) -> str:
+    """'find all excel files': files of one kind in a folder or in Desktop/Documents/Downloads (3 levels), newest first."""
+    from . import desk
+    from .organize import kind_exts
+    k = str(kind or "").strip().lower()
+    exts = KINDS.get(k) or KINDS.get(k.removesuffix("s")) or KINDS.get(k.removesuffix(" files")) or kind_exts(k)
+    folders = [place(folder)] if folder else [desk.folder_path(f) for f in ("desktop", "documents", "downloads")]
+    hits = []
+    for f in folders:
+        if not f.is_dir():
+            continue
+        for root, dirs, names in os.walk(f, followlinks=False):
+            if len(Path(root).relative_to(f).parts) >= 3:
+                dirs[:] = []
+            dirs[:] = [d for d in dirs if not d.startswith(".")]
+            for n in names:
+                if not n.startswith(("~$", ".")) and Path(n).suffix.lower() in exts:
+                    q = Path(root, n)
+                    try:
+                        hits.append((q.stat().st_mtime, q))
+                    except OSError:
+                        pass
+    if not hits:
+        return f"I found no {kind} in " + ", ".join(str(f) for f in folders) + "."
+    hits.sort(reverse=True)
+    lines = [f"{len(hits)} {kind} found (newest first):"] + [f"  {q}" for _m, q in hits[:limit]]
+    if len(hits) > limit:
+        lines.append(f"  (+{len(hits) - limit} more)")
+    return "\n".join(lines)
