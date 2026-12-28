@@ -26,6 +26,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from .. import paths
 from . import web
@@ -592,6 +593,28 @@ class Session:
         out = paths.sub("screenshots") / time.strftime("browser-%Y%m%d-%H%M%S.png")
         out.write_bytes(base64.b64decode(data))
         return str(out)
+
+    def save_pdf(self, folder: str | None = None) -> str:
+        """Save the open page as a PDF (Chromium's own print-to-PDF) into Downloads under the page's title; never
+        overwrites. Checked: the file starts like a PDF and has pages."""
+        self._need_page()
+        from ..paths import known_folder
+        base = Path(folder) if folder else known_folder("Downloads")
+        base.mkdir(parents=True, exist_ok=True)
+        title = str(self.js("document.title") or "") or urllib.parse.urlparse(self.url).hostname or "page"
+        stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", title).strip(" .")[:80] or "page"
+        out, n = base / f"{stem}.pdf", 2
+        while out.exists():
+            out, n = base / f"{stem} ({n}).pdf", n + 1
+        data = base64.b64decode(self.cmd("Page.printToPDF", {"printBackground": True}, timeout=90)["data"])
+        tmp = out.with_name(out.name + ".part")
+        tmp.write_bytes(data)
+        os.replace(tmp, out)
+        raw = out.read_bytes()
+        pages = len(re.findall(rb"/Type\s*/Page(?!s)", raw))
+        if not raw.startswith(b"%PDF-") or pages < 1:
+            raise BrowserError(f"I wrote {out} but it doesn't read back as a PDF with pages")
+        return f"Saved '{title[:80]}' as a PDF: {out} ({pages} page{'s' if pages != 1 else ''}, {len(raw) // 1024} KB, checked)."
 
     def search(self, query: str, n: int = 8) -> list[dict]:
         """Web search in a real browser page (engines often block scripts but not browsers). Returns [{title,url,snippet}]."""

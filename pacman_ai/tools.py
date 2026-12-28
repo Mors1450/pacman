@@ -2435,6 +2435,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda: _wb().enter(), lambda a: (_wb().enter_risk(), "press Enter on " + short(_wb().url, 60)), untrusted=True)
     T("browser.back", "Go back a page in Pakman's browser", {}, lambda: _wb().back(), 1, untrusted=True)
     T("browser.snap", "Screenshot the page in Pakman's browser (returns the file path)", {}, lambda: "saved " + _wb().screenshot(), 1)
+    def _save_pdf():
+        s = getattr(app, "webagent", None)
+        if s is None or not s.alive() or not s.url:
+            return ("Pakman's own browser has no page open, so there's nothing for me to save. For a page in your own browser, "
+                    "press Ctrl+P and pick 'Save as PDF' (say 'print this' and I'll open that for you).")
+        return s.save_pdf()
+    T("browser.save_pdf", "Save the page open in Pakman's browser as a PDF in Downloads (never overwrites; checked)", {}, _save_pdf, 1)
     T("browser.close", "Close Pakman's browser window", {}, lambda: _wb().close(), 1)
     T("browser.tabs", "List the tabs open in Pakman's browser window", {}, lambda: _wb().tabs(), 1, untrusted=True)
     from .winapp import browsertabs as _btabs

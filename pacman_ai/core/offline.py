@@ -1499,6 +1499,8 @@ def _intent(text: str) -> dict | None:
         (r"^redo(?: that| it)?$", lambda m: _tool("app.key", {"combo": "ctrl+y"})),
         (r"^save (?:it|this|this file|the file|my work|the document|this document)(?: now)?$", lambda m: _tool("app.key", {"combo": "ctrl+s"})),
         (r"^(?:print (?:this|it|the page|this page|the document)|open the print (?:dialog|window))$", lambda m: _tool("app.key", {"combo": "ctrl+p"})),
+        (r"^(?:save|export|download|turn|make) (?:this|the|that)(?: web)? page (?:as|to|into) (?:a )?pdf$|^(?:save|print) (?:this|it|the page) (?:as|to) (?:a )?pdf$",
+         lambda m: _tool("browser.save_pdf", {})),
         (r"^(?:find|look for|search for|is there(?: an?| the)?|do you see(?: an?| the)?|where(?:'s| is)(?: the)?) ['\"]?(.{1,80}?)['\"]? (?:on|in) (?:this|the|my) (?:page|screen|window|document)\??$|"
          r"^(?:find|search) (?:on|in) (?:this|the) (?:page|window|document) for ['\"]?(.{1,80}?)['\"]?$",
          lambda m: _tool("screen.find_text", {"text": (m.group(1) or m.group(2)).strip()})),
