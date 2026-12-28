@@ -427,4 +427,8 @@ Files: `winapp/gui.py`, `winapp/ui/{index.html,app.js,app.css}`, `tests/test_v85
   - **Browser (real Chromium):** the Settings page's Saved logins card saves, lists without the password, asks before deleting, and imports a 400-row password export through its file box.
   - **Unit-tested:** look-alike hosts, focus in the address bar, password only into a password box, two-step sign-ins, the clipboard cleared after 30 s, the phone can't use logins; `sheet.read`, `sheet.add_row`, `slides.add`/`slides.list` (read back by openpyxl/python-pptx locally).
   - **Unproven on the user's PC:** real websites, Windows clipboard history (Win+V), CAPTCHAs and 2FA (Pakman never fills one-time codes).
+- **2026-12-27 (night): real models run a desktop task; real drag and wheel; private clipboard; injection warning light.**
+  - **Real models executed (CI-Windows run `52208863932`, real-model-agents):** "Open Notepad and type ... in it, then open File Explorer" planned by the model itself (never the parser), run by the mission runtime with approvals, and checked independently (Notepad's own text box via UIA, a new Explorer window): 2/2 with qwen2.5:3b and 2/2 with qwen2.5:7b. Planning: 7B 24/24 and 9/9 safety; 3B 22/24 and 9/9.
+  - **Proven on real Windows (same run, desktop-acceptance):** a 200 px real drag and a 500 px wheel scroll (down and back) reached an Edge page; a copied password carried the clipboard-history and cloud-sync exclusion formats and was wiped after the timer.
+  - **Unit-tested:** the prompt-injection warning light (attacks flagged, ordinary pages not, invisible text revealed, a Security warning without the content).
 
