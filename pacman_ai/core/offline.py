@@ -339,6 +339,13 @@ def _kind_move(kind: str, src: str, dst: str):
     return _tool("files.move_kind", {"kind": kind, "from": src.strip(), "to": dst.strip()})
 
 
+def _settings_page(word: str) -> str:
+    w = str(word or "").lower().replace("-", "")
+    return {"wifi": "wifi", "network": "wifi", "personalization": "personalization", "personalisation": "personalization",
+            "update": "updates", "windows update": "updates", "notification": "notifications", "power": "power", "battery": "battery",
+            "accessibility": "accessibility", "text size": "accessibility"}.get(w, w)
+
+
 def intent(text: str) -> dict | None:
     """The parser's best guess. If fixing typos / another language changes the words, the fixed text is tried FIRST: a typo used to
     reach a catch-all as typed ('open my downlaods' -> an app called 'my downlaods', 'open file exploer' -> read a document
@@ -388,9 +395,21 @@ def _intent(text: str) -> dict | None:
         mi = None                                            # a playback control, not "search YouTube for 'pause'" - the media-key rule below
     else:
         mi = None if re.match(r"^(?:un)?block\s|^(?:close|switch to|go to|change to|jump to|go back to|switch back to) (?:the |my )?(?:tab |.{1,40} tab$)", low) else media_intent(t)   # "block youtube.com" / "close tab youtube" are not YouTube requests
+    if mi is not None and re.search(r"\b(?:and|then)\s+(?:then\s+)?(?:go to|open|visit|type|write|search|click|press)\b", low):
+        mi = None                                            # "open chrome and go to youtube.com" is two steps (the Director), not a YouTube search
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:open|show(?: me)?|go to) (?:the |my )?(display|sound|bluetooth|wi-?fi|network|personali[sz]ation|apps|update|windows update|privacy|storage|notifications?|keyboard|mouse|power|battery|accessibility|text size)(?: settings| setting| options)$|^open (?:the )?settings (?:for|of) (?:the |my )?(display|sound|bluetooth|wi-?fi|network|storage|notifications|keyboard|mouse|power|battery|accessibility)$",
+         lambda m: _tool("system.settings", {"page": _settings_page(m.group(1) or m.group(2))})),
+        (r"^make (?:the )?text (?:bigger|larger)(?: in windows| on (?:my )?(?:screen|pc))?$|^(?:change|increase) (?:the )?text size$",
+         lambda m: _tool("system.settings", {"page": "accessibility"})),
+        (r"^(?:switch|change|set) (?:the )?(?:sound|audio|output|speaker)s? (?:to|over to) (?:my |the )?(.{2,40}?)$|^(?:switch|change) to (?:my |the )?(headphones|headset|speakers|earbuds|airpods|monitor speakers|tv)$|^use (?:my |the )?(headphones|headset|speakers|earbuds|airpods) for (?:sound|audio)$",
+         lambda m: _tool("audio.set_default", {"kind": "output", "name": (m.group(1) or m.group(2) or m.group(3)).strip()})),
+        (r"^(?:force (?:close|quit)|kill|end task(?: for| on)?) (?:the )?(" + "|".join(sorted((re.escape(k) for k in _CLOSE_APPS), key=len, reverse=True))
+         + r"|[\w.-]{1,40}\.exe)(?: app| process| program)?$", lambda m: _tool("app.kill", {"name": m.group(1).strip()})),
+        (r"^what'?s my wi-?fi(?: network)? called\??$|^(?:which|what) wi-?fi (?:am i|is this pc|is the pc) (?:on|connected to)\??$|^how (?:strong|good) is (?:my |the )?wi-?fi(?: signal)?\??$",
+         lambda m: _tool("net.diagnose", {})),
         # everyday file requests by name (computer/fileops.py); file extensions here are never read as web addresses
         (r"^open (?:the |my )?(?:file )?['\"]?([^'\"/\\]{1,150}?\.(?:pdf|docx?|xlsx?|xlsm|pptx?|txt|md|csv|rtf|odt|png|jpe?g|gif|webp|heic|bmp|mp4|mov|mkv|mp3|wav|m4a|zip|json|log|html?))['\"]?$", lambda m: _tool("files.open", {"path": m.group(1)})),
         (r"^(?:open (?:the )?folder (?:where|that has|with) (?:my |the )?['\"]?(.{1,150}?)['\"]?(?: is| in it)?|show me where (?:my |the )?['\"]?(.{1,150}?)['\"]? is|where(?:'s| is| did you put| did i put| did i save) (?:my |the )?['\"]?([^'\"/\\ ]{1,150}?\.[a-z0-9]{1,6})['\"]?)\??$",
@@ -1583,7 +1602,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:cancel|delete)\s+reminder\s+#?(\d+)", lambda m: _tool("reminder.cancel", {"id": m.group(1)})),
         (r"^(?:mark\s+)?(?:complete|finish|done)\s+goal\s+#?(\d+)|^goal\s+#?(\d+)\s+(?:is\s+)?done", lambda m: _tool("goal.done", {"id": m.group(1) or m.group(2)})),
         (r"^(?:copy|put)\s+(.+?)\s+(?:to|on|onto)\s+(?:the\s+)?clipboard$", lambda m: _tool("clipboard.set", {"text": m.group(1)})),
-        (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)", lambda m: _tool("system.lock", {}, "Locking the screen")),
+        (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)(?!.*\b(?:in|after|at)\s+\d)", lambda m: _tool("system.lock", {}, "Locking the screen")),   # 'in 5 minutes' is not now
         # "open the first result / the next link" is about the page, not an app called "first result"
         (rf"^(?:open|launch|start)\s+(?!(?:the\s+)?(?:first|second|third|next|last|top)\s+(?:result|link|one)s?$)(?!.*\b(?:and|then)\s+(?:then\s+)?{_ACTION}\b)(?:the\s+)?(?:app\s+|application\s+)?(.+)$",
          lambda m: _tool("app.open", {"name": m.group(1)}, f"Opening {m.group(1)}")),

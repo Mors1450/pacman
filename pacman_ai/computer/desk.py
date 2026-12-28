@@ -232,6 +232,7 @@ _SETTINGS_PAGES = {
     "storage": "storagesense", "about": "about", "startup apps": "startupapps",
     "notifications": "notifications", "keyboard": "keyboard", "mouse": "mousetouchpad",
     "multitasking": "multitasking", "date and time": "dateandtime",
+    "accessibility": "easeofaccess-display", "text size": "easeofaccess-display", "power": "powersleep", "battery": "batterysaver",
 }
 
 
