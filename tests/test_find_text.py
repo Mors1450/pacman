@@ -5,7 +5,7 @@ import unittest
 from pacman_ai.core import observe, offline
 from pacman_ai.winapp import findtext as F
 
-PAGE = {"window": {"title": "Cat facts - Microsoft Edge"}, "elements": [
+PAGE = {"window": {"title": "Cat facts - Microsoft\u200b Edge"}, "elements": [
     {"type": "Text", "name": "Cats sleep 16 hours a day. Cats purr."},
     {"type": "Button", "name": "Submit"},
     {"type": "Hyperlink", "name": "More about cats"},
@@ -23,7 +23,7 @@ class Find(unittest.TestCase):
         self.assertEqual(r["matches"], 3)                          # two in the text, one in the link; never the password box
         out = F.describe(r)
         self.assertIn('Found "cats" 3 times', out)
-        self.assertIn("Cat facts - Microsoft Edge", out)
+        self.assertIn("Cat facts - Microsoft Edge", out)                 # Edge's zero-width space is dropped (CI run 52221957567)
         self.assertNotIn("cats123", out)
 
     def test_role_words_mean_a_control_of_that_kind(self):

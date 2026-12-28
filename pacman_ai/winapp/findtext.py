@@ -47,14 +47,17 @@ def find(text: str, hwnd: int | None = None, elements=None, window=None, title_o
             "scanned": len(els.get("elements", []))}
 
 
+_INVISIBLE = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")   # Edge puts a zero-width space in its own title
+
+
 def describe(r: dict) -> str:
-    where = f"'{r['window']}'" if r["window"] else "the window"
+    where = f"'{_INVISIBLE.sub('', r['window'])}'" if r["window"] else "the window"
     if not r["matches"]:
         return (f"I don't see \"{r['text']}\" in {where} (I read {r['scanned']} controls' text through UI Automation; text "
                 "that's only in a picture wouldn't show up there - say 'read my screen' to use OCR).")
     lines = [f"Found \"{r['text']}\" {r['matches']} time{'s' if r['matches'] != 1 else ''} in {where}:"]
     for h in r["hits"][:6]:
-        lines.append(f"  - {h['type'] or 'text'}: {h['where']}")
+        lines.append(f"  - {h['type'] or 'text'}: {_INVISIBLE.sub('', h['where'])}")
     if len(r["hits"]) > 6:
         lines.append(f"  (+{len(r['hits']) - 6} more places)")
     return "\n".join(lines)

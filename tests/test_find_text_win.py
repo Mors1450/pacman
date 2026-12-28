@@ -30,7 +30,7 @@ class RealFind(unittest.TestCase):
             self.assertEqual(r["matches"], 3)
             self.assertEqual(findtext.find("submit button", hwnd)["matches"], 1)
             self.assertEqual(findtext.find("giraffe", hwnd)["matches"], 0)
-            print(f"\nREAL FIND TEXT: {findtext.describe(r)}")
+            print("\nREAL FIND TEXT: " + findtext.describe(r).encode("ascii", "replace").decode())
         finally:
             subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
             time.sleep(1)
