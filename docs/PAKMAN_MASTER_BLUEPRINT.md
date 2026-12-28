@@ -1356,7 +1356,7 @@ Features 381-407 (27). Status: EXISTS 6, PARTIAL 20, SAFETY GATE 1.
 > **Sources:** `pacman_ai/computer/sysinfo.py`, `pacman_ai/security/monitor_win.py`, `pacman_ai/selftest.py`, `pacman_ai/winapp/selftest.py`, `pacman_ai/winapp/bugreport.py`, `pacman_ai/computer/cleanup.py`  
 > **Tests:** `test_v89_sysinfo_win.py` (RealWindows), `test_v99_windows_sysinfo.py`, `test_systems.py` (real Windows monitors), `test_v27a.py` (SelfTest, Cleanup), `test_v89_cleanup_win.py` (RealWindows), `test_v81_voice_evolve.py` (SelfTestHarness)  
 > **Evidence:** CI-Windows (real Windows APIs; installed `Pakman.exe --selftest` in e2e); Unit.  
-> **Limitations:** `load` is None on Windows and every consumer must accept it. Bug bundle redacts secrets; it is not reviewed by a test for every secret type.
+> **Limitations:** `load` is None on Windows and every consumer must accept it. 385: since 2026-12-28 redaction covers the key formats of every provider Pakman connects to (OpenAI project keys and OpenRouter keys used to slip past; Google, xAI, Groq, Hugging Face, fine-grained GitHub, Stripe, Telegram bot tokens, JWTs, bearer tokens and passwords in web addresses were not caught at all), and a test plants every one of them, a Vault value and a saved-login password in the crash, audit and mistakes logs and checks the bundle holds none (`test_bugreport_secrets.py`, CI-Windows run 52326158819). A secret in a format not on that list and not in the Vault would still get through.
 
 #### 15.2 Device inventory and control
 
