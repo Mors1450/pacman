@@ -219,6 +219,23 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return max(1, r[0], g.path_risk(src, write=False)[0]), "creates a zip of " + short(src, 60)
     T("files.zip", "Zip a folder or file into a NEW .zip next to it (never overwrites; up to 2 GB)", {"path": "folder or file (or downloads/documents/desktop...)"},
       lambda path: _zipper.zip_path(_zip_target(path)), _zip_risk)
+
+    def _unzip_src(path) -> str:
+        from .computer.filesystem import find_named
+        try:
+            return str(find_named(str(path or "").strip().strip('"')))
+        except Exception:  # noqa: BLE001 - not found / ambiguous: the tool explains
+            return str(path or "")
+
+    def _unzip_risk(a):
+        src = _unzip_src(a.get("path", ""))
+        r = g.path_risk(str(Path(src).expanduser().parent), write=True)        # a NEW folder is written next to it
+        return max(1, r[0], g.path_risk(src, write=False)[0]), "unzips " + short(src, 60) + " into a new folder"
+    T("files.unzip", "Extract a .zip into a NEW folder next to it (never overwrites; refuses zip-slip paths, links, password zips "
+      "and zip bombs; checks every file came out)", {"path": "the .zip (a bare name is found in your usual folders)"},
+      lambda path: _zipper.unzip_path(str(__import__("pacman_ai.computer.filesystem", fromlist=["find_named"]).find_named(
+          str(path or "").strip().strip('"')))),
+      _unzip_risk)
     T("net.ip", "This PC's local IP address on the network (no command, nothing sent)", {}, _local_ip, 0)
     T("net.diagnose", "Why is the internet not working / slow? Checks Wi-Fi, router, DNS and internet and says the cause and fix (changes nothing)",
       {}, lambda: __import__("pacman_ai.winapp.netdiag", fromlist=["report"]).report(), 0)
@@ -295,7 +312,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (max(2, named_write_risk("path")(a)[0]), "renames"))
     T("fs.copy", "Copy a file or folder", {"src": "from", "dst": "to"}, lambda src, dst: fs.copy(src, dst), named_write_risk("dst"))
     T("fs.delete", "Delete a file or folder (moves it to Pakman's trash, recoverable)", {"path": "what to delete"},
-      lambda path: fs.delete(path), lambda a: (max(2, write_risk("path")(a)[0]), "deletes (to trash)"))
+      lambda path: fs.delete(path), lambda a: (max(2, named_write_risk("path")(a)[0]), "deletes " + short(named(str(a.get("path", ""))), 80) + " (to Pakman's trash)"))
     T("fs.search", "Find files by name and/or contained text", {"root?": "folder (default .)", "name?": "filename part or glob", "text?": "text inside files"},
       lambda root=".", name="", text="": fs.search(root, name, text), read_risk("root"))
     T("fs.info", "File size/permissions/modified time", {"path": "path"}, lambda path: fs.info(path), read_risk())
@@ -308,6 +325,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("app.windows", "List open windows", {}, lambda: apps.list_windows(), 0)
     T("app.focus", "Bring a window to the front", {"title": "window title text"}, lambda title: apps.focus(title), 1)
     T("app.close", "Ask a window to close", {"title": "window title text"}, lambda title: apps.close(title), 2)
+    def _close_all(**kw):
+        from .winapp import closeapp
+        name = str(kw.get("app") or "")
+        return closeapp.describe(name, closeapp.close_all(name, cfg=app.cfg))
+    T("app.close_all", "Close every window of an app (like clicking each X - it can still ask to save; nothing is killed) and check "
+      "they closed; a 'save changes?' prompt is read back to you, not answered", {"app": "e.g. notepad, chrome, word"}, _close_all,
+      lambda a: (2, "close every " + short(str(a.get("app") or ""), 40) + " window"))
     def _into(window):
         """Keyboard input bound to a window: bring exactly that window to the front and check it, or refuse (nothing is typed)."""
         if not str(window or "").strip():
@@ -2519,7 +2543,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     T("system.info", "CPU, memory, disk, temperature, battery, uptime", {}, lambda: sysinfo.info_text(app.security.last_sample or None), 0)
     T("system.processes", "Top processes", {"sort?": "cpu|mem", "n?": "how many"}, lambda sort="cpu", n=10: _processes(app, sort, _num(n, 10, int)), 0)
-    T("system.time", "Current date and time", {}, lambda: time.strftime("%A, %B %d %Y, %H:%M:%S %Z"), 0)
+    T("system.time", "Current date and time here, or in another city/country (world clock, no internet needed)", {"place?": "e.g. Tokyo"},
+      lambda place="": (__import__("pacman_ai.intel.worldclock", fromlist=["time_in"]).time_in(place) if str(place or "").strip()
+                        else time.strftime("%A, %B %d %Y, %H:%M:%S %Z")), 0)
 
     def _recent(folder="downloads", days=1, kind=""):
         """Newest files in one of your folders ('the file I downloaded yesterday'). Read-only; names, sizes and times only."""

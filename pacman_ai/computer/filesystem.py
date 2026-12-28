@@ -197,7 +197,7 @@ class FileSystem:
     def delete(self, path: str) -> str:
         p = resolve(path)
         if not p.exists() and not p.is_symlink():
-            raise FileNotFoundError(str(p))
+            p = find_named(path)                         # 'delete hello.txt': the one file by that name in your folders, or ask
         if str(p) in ("/", str(Path.home())):
             raise PermissionError("refusing to delete / or your home directory")
         slot = self.trash / time.strftime("%Y%m%d-%H%M%S")

@@ -320,6 +320,11 @@ def _named_target(name: str, folder: str | None) -> str:
         return "~/Desktop/" + folder.strip() + "/" + name
 
 
+_CLOSE_APPS = ("edge", "microsoft edge", "chrome", "google chrome", "firefox", "brave", "opera", "notepad", "word", "microsoft word",
+               "excel", "powerpoint", "outlook", "teams", "spotify", "discord", "steam", "vs code", "vscode", "visual studio code",
+               "file explorer", "explorer", "paint", "calculator", "slack", "zoom", "obs", "vlc", "wordpad")
+
+
 def intent(text: str) -> dict | None:
     """The parser's best guess. If fixing typos / another language changes the words, the fixed text is tried FIRST: a typo used to
     reach a catch-all as typed ('open my downlaods' -> an app called 'my downlaods', 'open file exploer' -> read a document
@@ -371,6 +376,22 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # close an app's windows, checked (winapp/closeapp.py); unknown names keep the older close-by-title rule below
+        (r"^(?:close|quit|exit|shut) (?:down )?(?:all |every )?(?:of )?(?:my |the )?(?:open )?(" + "|".join(sorted((re.escape(k) for k in _CLOSE_APPS), key=len, reverse=True))
+         + r")(?: app| windows?| program)?(?: (?:for me|now|please))?$",
+         lambda m: _tool("app.close_all", {"app": m.group(1)})),
+        (r"^close (?:all|every) (?:of )?(?:my |the )?(?:open )?(?!tabs?\b)([a-z][\w.+-]{1,30}) windows?$",
+         lambda m: _tool("app.close_all", {"app": m.group(1)})),
+        (r"^(?:unzip|extract|unpack|decompress|open up) (?:the |my |this )?['\"]?([^'\"]{1,200}?\.zip)['\"]?(?: (?:here|for me|please))?$",
+         lambda m: _tool("files.unzip", {"path": m.group(1)})),
+        (r"^(?:delete|remove|trash|bin|get rid of) (?:the (?:file|folder) |my )?['\"]?([^'\"/\\]{1,200}?\.[a-z0-9]{1,6})['\"]?(?: (?:for me|please))?$",
+         lambda m: _tool("fs.delete", {"path": m.group(1)})),
+        (r"^(?:what(?:'s| is) the (?:time|local time)|what time is it|what'?s the time|current time|time)(?: right now| now)? in ([a-z][\w .'/-]{1,40}?)(?: right now| now)?\??$",
+         lambda m: _tool("system.time", {"place": m.group(1)})),
+        (r"^how much (?:ram|memory)(?: do i have| is| have i got)?(?: free| left| available| used| in use)?(?: on (?:my |this )?(?:pc|computer))?\??$",
+         lambda m: _tool("system.info", {})),
+        (r"^(?:which|what) (?:apps|programs|things) (?:start|run|open|launch) (?:with windows|when (?:i|my pc|windows) (?:log in|sign in|start|starts|boot|boots)|at (?:startup|boot|login))\??$",
+         lambda m: _tool("startup.list", {})),
         # saved website logins (security/logins.py) - the password itself never goes through chat
         (r"^(?:log|sign) (?:me )?(?:in|into|in to|on to|onto) (?:my )?([a-z0-9][a-z0-9.-]*\.[a-z]{2,})(?: account)?(?: as ([^\s]{1,120}))?$",
          lambda m: _tool("web.login", {"url": m.group(1), **({"username": m.group(2)} if m.group(2) else {})})),
