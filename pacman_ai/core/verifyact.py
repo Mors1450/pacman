@@ -32,6 +32,7 @@ class Verifier:
             "fs.write": self._file_written, "fs.append": self._file_written, "fs.delete": self._file_gone,
             "app.open": self._app_running, "media.control": self._media, "fs.mkdir": self._dir_made,
             "system.volume": self._volume, "system.theme": self._theme, "app.close": self._app_closed,
+            "app.close_all": self._program_closed,
             "project.open": self._project_window,
         }
         # Windows state readers for the read-back checks (injectable: unit tests pass labelled fakes; None = Windows default)
@@ -156,6 +157,19 @@ class Verifier:
                 return True, f"no {name} window is open"
             self.sleep(0.5)
         return False, f"a {name} window is still open"
+
+    def _program_closed(self, a, out):
+        """Closed means no window of that PROGRAM is left (looked up again, not taken from the tool's own report)."""
+        name = str(a.get("app") or "").strip()
+        if not name:
+            return None
+        try:
+            from ..winapp import closeapp
+            left = closeapp.targets(name)
+        except Exception:  # noqa: BLE001 - not on Windows / can't enumerate
+            return None
+        return (not left), (f"no {name} window is open" if not left else
+                            f"{len(left)} {name} window(s) still open: " + ", ".join(t for _h, t in left[:3]))
 
     def _project_window(self, a, out):
         """Opened means a window showing the project folder's name appeared (VS Code and Explorer both put it in the title).

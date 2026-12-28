@@ -380,8 +380,6 @@ def _intent(text: str) -> dict | None:
         (r"^(?:close|quit|exit|shut) (?:down )?(?:all |every )?(?:of )?(?:my |the )?(?:open )?(" + "|".join(sorted((re.escape(k) for k in _CLOSE_APPS), key=len, reverse=True))
          + r")(?: app| windows?| program)?(?: (?:for me|now|please))?$",
          lambda m: _tool("app.close_all", {"app": m.group(1)})),
-        (r"^close (?:all|every) (?:of )?(?:my |the )?(?:open )?(?!tabs?\b)([a-z][\w.+-]{1,30}) windows?$",
-         lambda m: _tool("app.close_all", {"app": m.group(1)})),
         (r"^(?:unzip|extract|unpack|decompress|open up) (?:the |my |this )?['\"]?([^'\"]{1,200}?\.zip)['\"]?(?: (?:here|for me|please))?$",
          lambda m: _tool("files.unzip", {"path": m.group(1)})),
         (r"^(?:delete|remove|trash|bin|get rid of) (?:the (?:file|folder) |my )?['\"]?([^'\"/\\]{1,200}?\.[a-z0-9]{1,6})['\"]?(?: (?:for me|please))?$",

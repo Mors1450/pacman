@@ -111,7 +111,7 @@ CASES: list[Case] = [
     A("apps", "open file explorer", _OPEN, "explorer"), A("apps", "open task manager", "app.open", "task manager"),
     A("apps", "start spotify", ("app.open", "service.go"), "spotify"), A("apps", "open vs code", "app.open", "code"),
     A("apps", "open word", "app.open", "word"), A("apps", "open settings", ("app.open", "system.settings"), "settings"),
-    A("apps", "close notepad", ("app.close", "app.kill"), "notepad"), A("apps", "what apps are running", ("app.running", "app.windows", "system.processes")),
+    A("apps", "close notepad", ("app.close", "app.close_all", "app.kill"), "notepad"), A("apps", "what apps are running", ("app.running", "app.windows", "system.processes")),
     A("apps", "open notepad and calculator", ("app.open", "app.open_many"), "notepad"), A("apps", "open chrome", "app.open", "chrome"),
     # ---- windows
     A("windows", "minimize everything", "window.show_desktop"), A("windows", "show desktop", "window.show_desktop"),
@@ -138,7 +138,7 @@ CASES: list[Case] = [
     A("browser", "read this page", ("browser.page", "browser.read_all")), A("browser", "read the whole page", "browser.read_all"),
     A("browser", "go back", "browser.back"), A("browser", "show the page controls", "browser.controls"),
     A("browser", "click 3", "browser.click", "3"), A("browser", "type pizza near me into 2", "browser.type", "pizza"),
-    A("browser", "close the browser", ("app.close", "app.kill", "browser.close")),
+    A("browser", "close the browser", ("app.close", "app.close_all", "app.kill", "browser.close")),
     # ---- web errands in Pakman's own browser window
     A("web_errands", "go on amazon.com and find my orders", "browser.find", "amazon"), A("web_errands", "go on my school page and check my homework", "browser.find"),
     A("web_errands", "scroll down", "browser.scroll", "down"), A("web_errands", "scroll up a bit", "browser.scroll", "up"),
@@ -198,7 +198,7 @@ CASES: list[Case] = [
     A("typos", "scrennshot", "screen.capture"), A("typos", "whats teh weather", "weather.get"),
     A("typos", "opn chrome", "app.open", "chrome"), A("typos", "serch for cheap flights", _SEARCH, "flights"),
     # ---- follow-ups (the previous turn is given)
-    A("followups", "close it", ("app.close", "app.kill"), "notepad", before=_PREV_NOTEPAD),
+    A("followups", "close it", ("app.close", "app.close_all", "app.kill"), "notepad", before=_PREV_NOTEPAD),
     A("followups", "open it", ("app.open_path", "app.open", "doc.read", "fs.read"), "resume",
       before=(("fs.read", {"path": "C:\\Users\\me\\Documents\\resume.docx"}),)),
     R("followups", "text him i'm running late", ("message.send", "telephony.text_me"), "john", before=(("message.send", {"to": "John Smith", "text": "hi"}),)),
