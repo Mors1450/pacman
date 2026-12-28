@@ -3263,6 +3263,31 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("timer.left", "How much time is left on your timer(s)", {}, _timer_left, 0)
     T("timer.cancel", "Cancel your running timer(s)", {}, _timer_cancel, 1)
 
+    def _mail_compose(to, text, subject="", open=True):
+        who = str(to or "").strip()
+        addr = who
+        if "@" not in who:
+            c = app.contacts.find(who)
+            if c is None or not c.get("email"):
+                opts = app.contacts.ambiguous(who) if hasattr(app.contacts, "ambiguous") else []
+                return (f"Which {who}? " + ", ".join(opts) + "." if len(opts) > 1 else
+                        f"I don't have an email address for {who}. Save it with 'add contact {who} email name@example.com', or say the address.")
+            addr = c["email"]
+        did = app.mailtriage.compose(addr, text, subject)
+        out = f"Draft #{did} to {addr}" + (f" ({who})" if who != addr else "") + ". NOT sent."
+        if _truthy(open):
+            saved = app.mailtriage.export(did)
+            path = saved.split("Saved ", 1)[1].split(". ", 1)[0]
+            try:
+                os.startfile(path)                               # noqa: S606 - Pakman's own .eml; the mail app opens it unsent
+                out += " It's open in your mail app as an unsent message - check it and press Send yourself."
+            except (OSError, AttributeError):
+                out += f" Saved as {path} - open it in your mail app and send it yourself."
+        return out
+    T("mail.compose", "Write a NEW email draft from your words (to a contact or address) and open it in your mail app, unsent - you press Send",
+      {"to": "contact name or email address", "text": "what it should say", "subject?": "subject (default: from the first sentence)",
+       "open?": "open it in the mail app (default true)"}, _mail_compose, 1)
+
     T("lists.add", "Add items to one of your lists (to-do, shopping, or any name) - only from your own words", {"list": "to-do|shopping|<name>", "items": "comma/and-separated"},
       lambda items, **kw: app.lists.add(kw.get("list") or "to-do", items), 1)
     T("lists.show", "Show one of your lists (to-do, shopping, ...)", {"list?": "which list (default to-do)"},

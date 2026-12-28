@@ -440,6 +440,8 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("timer.left", {})),
         (r"^(?:cancel|stop|delete|kill) (?:my |the |all )?(?:my )?timers?$", lambda m: _tool("timer.cancel", {})),
         (r"^(?:check|show(?: me)?|open|what'?s on) (?:my )?calendar(?: today| for today)?\??$", lambda m: _tool("calendar.today", {})),
+        (r"^(?:write|draft|compose|start) (?:an? )?(?:new )?e-?mail (?:to|for) ([\w.@+'-]{2,60}(?: [a-z]{2,20})?) (?:saying|that says|telling (?:him|her|them)|to say|about) (.{2,1500})$",
+         lambda m: _tool("mail.compose", {"to": m.group(1), "text": m.group(2)})),
         (r"^(?:start|begin) (?:a |the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "start"})),
         (r"^(?:stop|pause) (?:the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "stop"})),
         (r"^(?:reset|clear) (?:the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "reset"})),
