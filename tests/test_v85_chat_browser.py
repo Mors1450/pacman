@@ -16,14 +16,20 @@ except Exception:  # noqa: BLE001
 
 @unittest.skipUnless(HAVE, "playwright is not installed")
 class ChatInRealBrowser(PMCase):
-    def until(self, cond, secs=15):
+    def until(self, cond, secs=15, state=None):
         import time
         end = time.time() + secs
         while time.time() < end:
             if cond():
                 return
             time.sleep(0.1)
-        self.fail("timed out waiting for the page")
+        extra = ""
+        if state:                                       # what the page showed - the Files step flaked on CI without a clue
+            try:
+                extra = ": " + state()
+            except Exception as e:  # noqa: BLE001
+                extra = f": (couldn't read the page: {e})"
+        self.fail("timed out waiting for the page" + extra)
 
     def serve(self, app):
         from pacman_ai.interface.hud import HudServer
@@ -95,7 +101,9 @@ class ChatInRealBrowser(PMCase):
                 p.click("[data-tab=files]")                                                           # the Files page runs a real tool
                 p.fill("#f-path", d)
                 p.click("#f-list")
-                self.until(lambda: "visible-file.txt" in p.inner_text("#fb-list"))                  # the folder browser lists it
+                self.until(lambda: "visible-file.txt" in p.inner_text("#fb-list"), 25,                # the folder browser lists it
+                           state=lambda: f"fb-path={p.inner_text('#fb-path')!r} f-out={p.inner_text('#f-out')[:200]!r} "
+                                         f"f-path={p.input_value('#f-path')!r} list={p.inner_text('#fb-list')[:200]!r}")
                 p.click("[data-tab=assistant]")
                 p.unroute("**/api/app/send")
                 p.fill("#ask", "")
