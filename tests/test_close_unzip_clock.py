@@ -154,6 +154,15 @@ class Phrases(PMCase):
         out = tool.fn(path="hello.txt")
         self.assertIn("moved", out)
         self.assertFalse((home / "Documents" / "hello.txt").exists())
+        from pacman_ai.core.verifyact import Verifier
+        v = Verifier()
+        ok, why = v.check("fs.delete", {"path": "hello.txt"}, out)                  # judged on the file it really meant
+        self.assertTrue(ok, why)
+        self.assertIn(str(home / "Documents" / "hello.txt"), why)
+        self.assertIsNone(v.check("fs.delete", {"path": "hello.txt"}, "something else"))   # a bare name alone: no false pass
+        (home / "Documents" / "two.txt").write_text("x")
+        ok, _ = v.check("fs.delete", {"path": str(home / "Documents" / "two.txt")}, "")
+        self.assertFalse(ok)                                                      # still there: not gone
         app.registry.get("system.time")
         self.assertIn("Tokyo", app.registry.get("system.time").fn(place="Tokyo"))
 
