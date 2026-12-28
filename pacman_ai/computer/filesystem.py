@@ -192,7 +192,11 @@ class FileSystem:
         else:
             d.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(s, d)
-        return f"copied {s} -> {d}"
+        if s.is_file() and (not d.is_file() or d.stat().st_size != s.stat().st_size):
+            raise OSError(f"the copy of {s.name} didn't come out right: check {d}")
+        if s.is_dir() and not d.is_dir():
+            raise OSError(f"the copy of {s.name} didn't take: check {d}")
+        return f"copied {s} -> {d} (checked: it's there" + (" with the same size)" if s.is_file() else ")")
 
     def delete(self, path: str) -> str:
         p = resolve(path)

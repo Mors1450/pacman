@@ -78,9 +78,10 @@ class Verifier:
         return True, f"{p} is on disk"
 
     def _file_gone(self, a, out):
-        p = self._path(a)
-        if not p:
-            return None
+        m = re.search(r"^moved (.+?) to trash \(", out or "")        # the path it really meant (a bare name was looked up)
+        p = m.group(1) if m else self._path(a)
+        if not p or (not m and not os.path.isabs(p)):
+            return None                                            # a bare name we can't place: no claim either way
         return (not os.path.exists(p)), (f"{p} is gone" if not os.path.exists(p) else f"{p} is still there")
 
     def _dir_made(self, a, out):
