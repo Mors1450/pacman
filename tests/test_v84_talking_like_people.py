@@ -659,7 +659,7 @@ class WebToolsTests(unittest.TestCase):
         risk = tool.risk({"url": "https://example.com", "username": "me", "secret": "x"})
         self.assertGreaterEqual(risk[0] if isinstance(risk, tuple) else risk, 3)          # always asks
         out = tool.fn(url="https://example.com", username="me", secret="nope")
-        self.assertIn("no secret", out)
+        self.assertIn("no longer type general Vault secrets", out)      # 2026-12-27: only site-bound saved logins are typed
         self.assertEqual(offline.intent("make me a website for my bakery")["tool"], "site.build")
 
 
