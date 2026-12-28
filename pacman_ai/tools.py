@@ -318,7 +318,42 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda path=".", depth=1: fs.list(path, _num(depth, 1, int)), read_risk())
     T("fs.write", "Write a file (existing file is backed up first)", {"path": "file path", "content": "full file content"},
       lambda path, content: fs.write(path, content), write_risk("path"))
-    T("fs.append", "Append text to a file", {"path": "file path", "content": "text"}, lambda path, content: fs.append(path, content), write_risk("path"))
+    T("fs.append", "Add text at the end of a file (a bare name is the existing file in your folders; line=true adds it as its own line; checked)",
+      {"path": "file path or name", "content": "text", "line?": "true = as a new line"},
+      lambda path, content, line=False: fs.append(path, content, _truthy(line)), named_write_risk("path"))
+    from .computer import fileops as _fops
+
+    def _open_risk(a):
+        nm = str(a.get("path", ""))
+        if _fops.runs_code(nm):
+            return 3, "open " + short(named(nm), 70) + " - this RUNS a program or script"
+        return max(1, read_risk("path")({"path": named(nm)})[0]), "open " + short(named(nm), 70)
+    T("files.open", "Open a file or folder by name with its usual app ('open report.pdf'); a bare name is found in your folders; "
+      "checks a window for it appeared. Programs/scripts always ask first", {"path": "file name or path"},
+      lambda path: _fops.open_file(path), _open_risk)
+    T("files.reveal", "Show where a file is: opens its folder in File Explorer with it highlighted (not opened)", {"path": "file name or path"},
+      lambda path: _fops.reveal(path), 0)
+    T("files.size", "How big a folder is (files, subfolders, the biggest files); read-only", {"folder": "downloads/documents/... or a path"},
+      lambda folder: _fops.folder_size(folder), 0)
+    T("files.zip_list", "List what's inside a .zip without extracting it", {"path": "the .zip"}, lambda path: _fops.zip_list(path), 0, untrusted=True)
+    T("fs.duplicate", "Make a copy of a file or folder next to it, named like Explorer does ('report - Copy.pdf'); checked",
+      {"path": "file name or path"}, lambda path: _fops.duplicate(path),
+      lambda a: (max(1, named_write_risk("path")(a)[0]), "copy " + short(named(str(a.get("path", ""))), 70)))
+    T("fs.restore", "Bring back something Pakman deleted (from Pakman's trash) to where it was - the newest by that name, or the "
+      "last thing deleted; never overwrites", {"name?": "file name (blank = the last thing deleted)"},
+      lambda name="": _fops.restore(fs.trash, name), 2)
+
+    def _newest(kind="file", folder="", open=False):
+        f = _fops.newest(kind or "file", folder or "")
+        age = time.time() - f.stat().st_mtime
+        when = "just now" if age < 90 else f"{int(age // 60)} minutes ago" if age < 3600 else f"{int(age // 3600)} hours ago" if age < 172800 else f"{int(age // 86400)} days ago"
+        if _truthy(open):
+            return f"Your newest {kind or 'file'} is {f.name} (changed {when}). " + _fops.open_file(str(f))
+        return f"Your newest {kind or 'file'} is {f} (changed {when})."
+    T("files.newest", "The newest file of a kind (word document, pdf, photo, spreadsheet...) in a folder or in Documents/Desktop/"
+      "Downloads; open=true opens it", {"kind?": "word document|pdf|photo|excel|powerpoint|video|song|zip|file", "folder?": "folder",
+                                        "open?": "true to open it"}, _newest,
+      lambda a: (1 if _truthy(a.get("open")) else 0, "find your newest " + str(a.get("kind") or "file")))
     T("fs.mkdir", "Create a folder (checked; says so if it already exists)", {"path": "folder path", "unique?": "true = pick a free name like 'New folder (2)'"},
       lambda path, unique=False: fs.mkdir(path, _truthy(unique)), write_risk("path"))
     T("fs.move", "Move/rename a file or folder (a bare name like 'notes.txt' is found in your usual folders; 'documents' etc. mean "
@@ -2232,7 +2267,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     # ---- pull things up in your browser + research notes
     def _latest_download():
         """'pull up my last download': show the newest file in Downloads (selected in Explorer). It is NOT run or opened."""
-        folder = Path.home() / "Downloads"
+        folder = desk.folder_path("downloads")                                    # Windows' real Downloads (may be elsewhere)
         files = [f for f in folder.iterdir() if f.is_file() and not f.name.startswith(".")
                  and f.suffix.lower() not in (".crdownload", ".part", ".tmp", ".partial")] if folder.is_dir() else []
         if not files:
@@ -2240,10 +2275,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         f = max(files, key=lambda x: x.stat().st_mtime)
         age = time.time() - f.stat().st_mtime
         when = "just now" if age < 90 else f"{int(age // 60)} minutes ago" if age < 3600 else f"{int(age // 3600)} hours ago" if age < 172800 else f"{int(age // 86400)} days ago"
-        if os.name == "nt":
-            subprocess.Popen(["explorer", "/select,", str(f)])                    # highlights it; doesn't open it
-        else:
-            desk.open_path("downloads")
+        subprocess.Popen(["explorer", "/select,", str(f)])                        # highlights it; doesn't open it
         return f"Your newest download is {f.name} ({when}). I opened Downloads with it highlighted."
 
     def _now_playing():

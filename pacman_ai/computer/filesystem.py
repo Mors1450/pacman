@@ -138,14 +138,32 @@ class FileSystem:
         os.replace(tmp, p)
         return f"wrote {len(content)} chars to {p}" + (f" (previous version backed up)" if backup else "")
 
-    def append(self, path: str, content: str) -> str:
+    def append(self, path: str, content: str, line: bool = False) -> str:
+        """Add text at the end. A bare name ('todo.txt') is the existing file of that name in your folders. line=True adds
+        it as its own line (a line break first if the file doesn't end with one). Read back after."""
         p = resolve(path)
+        if not p.exists():
+            raw = str(path or "").strip().strip('"')
+            if not any(c in raw for c in "/\\") and not raw.startswith("~"):
+                p = find_named(raw)                      # an existing file by that name, or say none / which one
         if p.exists():
             self.backups.backup_file(p)
+        text = content
+        if line:
+            ends = True
+            if p.exists() and p.stat().st_size:
+                with open(p, "rb") as f:
+                    f.seek(-1, os.SEEK_END)
+                    ends = f.read(1) in (b"\n", b"\r")
+            text = ("" if ends else "\n") + content.rstrip("\r\n") + "\n"
         p.parent.mkdir(parents=True, exist_ok=True)
         with open(p, "a", encoding="utf-8") as f:
-            f.write(content)
-        return f"appended {len(content)} chars to {p}"
+            f.write(text)
+        with open(p, encoding="utf-8", errors="replace") as f:
+            tail = f.read()[-len(text) - 4:]
+        if text.strip() and text.strip() not in tail:
+            raise OSError(f"the text didn't land at the end of {p}")
+        return f"appended {len(content)} chars to {p} (checked)"
 
     def mkdir(self, path: str, unique: bool = False) -> str:
         """Make a folder (and its parents). unique=True picks a free name ('New folder (2)') like Explorer does;

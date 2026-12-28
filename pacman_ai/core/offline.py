@@ -10,6 +10,10 @@ from .brain import Backend
 
 ADDRESS = "sir"          # set from config persona.address at start-up
 _URL = re.compile(r"^(?:https?://)?(?:[\w-]+\.)+[a-z]{2,}(?:[/:?#]\S*)?$", re.I)
+# 'open report.pdf' is a file, not a website: a bare name ending like a document/media file is never read as an address
+# (.zip and .mov are real top-level domains too - with no scheme and no path they are taken as files)
+_FILE_LIKE = re.compile(r"^[^/\s:]+\.(?:pdf|docx?|xlsx?|xlsm|pptx?|txt|md|csv|rtf|odt|png|jpe?g|gif|webp|heic|bmp|mp4|mov|mkv|"
+                        r"mp3|wav|m4a|zip|json|log|html?|py|exe|msi)$", re.I)
 
 _WAKE = re.compile(r"^\s*(?:(?:hey|ok|okay|yo)\s+)?(?:pac\s?man|pak\s?man|jarvis)\s*[,:!.]?\s*", re.I)
 
@@ -374,7 +378,8 @@ def _intent(text: str) -> dict | None:
     mission_status = re.fullmatch(r"mission\.status(?:\s+#?(\d+))?", low)
     if mission_status:
         return _tool("mission.status", {"id": mission_status.group(1) or ""})
-    if _URL.match(re.sub(r"^(?:open|go to|visit)\s+", "", low).strip()) and low.startswith(("open ", "go to ", "visit ")) or _URL.match(low):
+    _target = re.sub(r"^(?:open|go to|visit)\s+", "", low).strip()
+    if not _FILE_LIKE.match(_target) and (_URL.match(_target) and low.startswith(("open ", "go to ", "visit ")) or _URL.match(low)):
         url = re.sub(r"^(?:open|go to|visit)\s+", "", t.strip(), flags=re.I)
         return _tool("browser.open", {"url": url if url.startswith("http") else "https://" + url}, f"Opening {url}")
     from ..computer.services import ALIAS_PATTERN
@@ -386,6 +391,33 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # everyday file requests by name (computer/fileops.py); file extensions here are never read as web addresses
+        (r"^open (?:the |my )?(?:file )?['\"]?([^'\"/\\]{1,150}?\.(?:pdf|docx?|xlsx?|xlsm|pptx?|txt|md|csv|rtf|odt|png|jpe?g|gif|webp|heic|bmp|mp4|mov|mkv|mp3|wav|m4a|zip|json|log|html?))['\"]?$", lambda m: _tool("files.open", {"path": m.group(1)})),
+        (r"^(?:open (?:the )?folder (?:where|that has|with) (?:my |the )?['\"]?(.{1,150}?)['\"]?(?: is| in it)?|show me where (?:my |the )?['\"]?(.{1,150}?)['\"]? is|where(?:'s| is| did you put| did i put| did i save) (?:my |the )?['\"]?([^'\"/\\ ]{1,150}?\.[a-z0-9]{1,6})['\"]?)\??$",
+         lambda m: _tool("files.reveal", {"path": (m.group(1) or m.group(2) or m.group(3)).strip()})),
+        (r"^how (?:big|large) is (?:my |the )?(downloads|documents|desktop|pictures|music|videos)(?: folder)?\??$|^how (?:big|large) is (?:my |the )?([a-z][\w .-]{1,60}?) folder\??$",
+         lambda m: _tool("files.size", {"folder": (m.group(1) or m.group(2)).strip()})),
+        (r"^(?:what'?s|what is|show me what'?s|list what'?s) (?:in|inside) (?:my |the )?['\"]?([^'\"]{1,150}?\.zip)['\"]?\??$",
+         lambda m: _tool("files.zip_list", {"path": m.group(1)})),
+        (r"^(?:show me |list |what'?s |what is )?(?:what'?s |everything )?(?:in|inside) (?:my |the )?(downloads|documents|desktop|pictures|music|videos)(?: folder)?\??$",
+         lambda m: _tool("fs.list", {"path": "~/" + m.group(1).capitalize()})),
+        (r"^(?:make|create) (?:a )?(?:copy|duplicate) of (?:my |the )?['\"]?([^'\"/\\]{1,150}?\.[a-z0-9]{1,6})['\"]?$|^duplicate (?:my |the )?['\"]?([^'\"/\\]{1,150}?\.[a-z0-9]{1,6})['\"]?$",
+         lambda m: _tool("fs.duplicate", {"path": m.group(1) or m.group(2)})),
+        (r"^(?:restore|bring back|recover|undelete) (?:my |the )?['\"]?([^'\"/\\]{1,150}?\.[a-z0-9]{1,6})['\"]?(?: from (?:the )?(?:trash|bin|recycle bin))?$",
+         lambda m: _tool("fs.restore", {"name": m.group(1)})),
+        (r"^(?:undo (?:the |that |my )?(?:last )?delet(?:e|ion)|bring (?:it|that) back|restore (?:the |what you |what i )?(?:last )?(?:deleted )?(?:file|thing|deleted))$",
+         lambda m: _tool("fs.restore", {})),
+        (r"^(?:what'?s|what is|show me|find) (?:the |my )?(?:newest|latest|most recent|last) (file|word document|document|pdf|photo|picture|screenshot|spreadsheet|excel file|presentation|powerpoint|video|song|zip)s?(?: (?:on|in) (?:my |the )?([a-z][\w ]{1,30}?)(?: folder)?)?\??$",
+         lambda m: _tool("files.newest", {"kind": m.group(1).replace(" file", "") if m.group(1) != "file" else "file", "folder": m.group(2) or ""})),
+        (r"^open (?:the |my )?(?:newest|latest|most recent|last) (word document|document|pdf|photo|picture|screenshot|spreadsheet|excel file|presentation|powerpoint|video|song)s?(?: (?:on|in|from) (?:my |the )?([a-z][\w ]{1,30}?)(?: folder)?)?$",
+         lambda m: _tool("files.newest", {"kind": m.group(1).replace(" file", ""), "folder": m.group(2) or "", "open": True})),
+        (r"^(?:create|make) (?:a |an )?(?:new )?(?:empty )?(?:text )?file (?:called|named) ['\"]?([^'\"/\\]{1,120}?\.[a-z0-9]{1,6})['\"]?(?: (?:on|in) (?:my |the )?(desktop|documents|downloads))?$",
+         lambda m: _tool("fs.write", {"path": _named_target(m.group(1), m.group(2)), "content": ""})),
+        (r"^(?:add|append|write|put) ['\"]?(.{1,500}?)['\"]? (?:to|on|into|at the end of) (?:my |the )?['\"]?([^'\"/\\ ]{1,120}?\.(?:txt|md|csv|log))['\"]?$",
+         lambda m: _tool("fs.append", {"path": m.group(2), "content": m.group(1), "line": True})),
+        (r"^what does (?:my |the )?['\"]?([^'\"/\\]{1,120}?\.(?:txt|md|csv|log|json))['\"]? say\??$", lambda m: _tool("fs.read", {"path": m.group(1)})),
+        (r"^(?:put|send) (?:my |the |this )?(?:pc|computer|laptop) to sleep$|^sleep (?:my |the |this )?(?:pc|computer|laptop)$",
+         lambda m: _tool("system.power", {"action": "suspend"})),
         (r"^(?:move|put|shift) (?:all )?(?:of )?(?:the |my )?(.{2,30}?) (?:from|in|out of) (?:my |the )?([a-z][\w ]{1,30}?)(?: folder)? (?:to|into) (?:my |the )?([a-z][\w ]{1,30}?)(?: folder)?$",
          lambda m: _kind_move(m.group(1), m.group(2), m.group(3))),
         # close an app's windows, checked (winapp/closeapp.py); unknown names keep the older close-by-title rule below

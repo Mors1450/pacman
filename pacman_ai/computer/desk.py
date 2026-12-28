@@ -72,7 +72,8 @@ def open_path(path: str) -> str:
     from ..paths import user_path
     p = folder_path(key) if key in FOLDERS else user_path(path)
     if not p.exists():
-        raise FileNotFoundError(f"{p} doesn't exist")
+        from .filesystem import find_named
+        p = find_named(path)                     # 'report.pdf': the one file of that name in your folders, or say none/which
     from ..winapp import desktop_win
     return desktop_win.open_path(p)
 
