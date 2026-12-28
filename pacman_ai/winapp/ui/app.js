@@ -32,7 +32,7 @@ function renderLists(d){
       const r=el('div','row listitem'); const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=it.done;
       cb.setAttribute('aria-label',(it.done?'Untick ':'Tick ')+it.item+' on '+L.name);
       cb.onchange=async()=>{ try{ renderLists(await post('/api/app/lists',{action:cb.checked?'done':'undone',id:it.id})) }catch(e){toast(e.message)} };
-      const t=el('span',it.done?'dim':null,it.item);
+      const t=el('span',it.done?'dim':null,it.item+(it.due&&!it.done?'  (due '+it.due+')':''));
       const x=el('button','ghost','Remove'); x.setAttribute('aria-label','Remove '+it.item+' from '+L.name);
       x.onclick=async()=>{ try{ renderLists(await post('/api/app/lists',{action:'remove',id:it.id})) }catch(e){toast(e.message)} };
       r.append(cb,t,x); box.append(r) } } }

@@ -136,7 +136,7 @@ _SCOPES = {
         + _COMMON_RULES,
         ("memory.search", "memory.about_me", "memory.related", "kb.search", "note.search", "note.show", "note.list", "tools.find",
          "chat.recall", "chat.last_session", "goal.list", "calendar.week", "calendar.free", "meeting.prep", "study.plan", "reminder.list", "history.recent", "history.search", "person.birthdays",
-         "school.homework", "school.grades", "mail.unread", "mail.read", "lists.show", "lists.all", "artifact.*", "review.*"),
+         "school.homework", "school.grades", "mail.unread", "mail.read", "lists.show", "lists.all", "lists.due", "artifact.*", "review.*"),
         Budget(8, 15, 300.0)),
 }
 

@@ -3288,8 +3288,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"to": "contact name or email address", "text": "what it should say", "subject?": "subject (default: from the first sentence)",
        "open?": "open it in the mail app (default true)"}, _mail_compose, 1)
 
-    T("lists.add", "Add items to one of your lists (to-do, shopping, or any name) - only from your own words", {"list": "to-do|shopping|<name>", "items": "comma/and-separated"},
-      lambda items, **kw: app.lists.add(kw.get("list") or "to-do", items), 1)
+    T("lists.add", "Add items to one of your lists (to-do, shopping, or any name) - only from your own words; optional due day",
+      {"list": "to-do|shopping|<name>", "items": "comma/and-separated", "due?": "e.g. friday, tomorrow, March 3"},
+      lambda items, **kw: app.lists.add(kw.get("list") or "to-do", items, kw.get("due") or ""), 1)
+    T("lists.due", "What's due on your lists today (or in the next N days), overdue first", {"days?": "0 = today, 7 = this week"},
+      lambda days=0: app.lists.due(_num(days, 0, int) or 0), 0)
     T("lists.show", "Show one of your lists (to-do, shopping, ...)", {"list?": "which list (default to-do)"},
       lambda **kw: app.lists.show(kw.get("list") or "to-do"), 0)
     T("lists.all", "Which lists you have and how many items are left on each", {}, lambda: app.lists.all(), 0)

@@ -1729,8 +1729,10 @@ def _intent(text: str) -> dict | None:
         # 'forget my locker code' - after every specific 'forget my mood data' style rule
         (r"^(?:forget|delete|remove) (?:what i told you about |the memory about |that )?(my .{2,80}?)$", lambda m: _tool("memory.forget_about", {"text": m.group(1)})),
         # your lists (intel/lists.py) - LAST, so specific lists (scan list, reading list of a project...) keep their own rules
-        (r"^(?:add|put) (.{1,300}?) (?:to|on|onto) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list$",
-         lambda m: _tool("lists.add", {"list": m.group(2) or "to-do", "items": m.group(1)})),
+        (r"^(?:add|put) (.{1,300}?) (?:to|on|onto) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list(?: (?:for|by|due|due on|before|on) ([a-z0-9][\w /-]{1,20}))?$",
+         lambda m: _tool("lists.add", {"list": m.group(2) or "to-do", "items": m.group(1), **({"due": m.group(3)} if m.group(3) else {})})),
+        (r"^what'?s due on my (?:to ?do |to-do )?lists?(?: (today|tomorrow|this week|in the next (\d{1,2}) days))?\??$|^what do i (?:have|need) to do (today|this week)\??$",
+         lambda m: _tool("lists.due", {"days": 7 if "week" in (m.group(1) or m.group(3) or "") else 1 if (m.group(1) == "tomorrow") else int(m.group(2)) if m.group(2) else 0})),
         (r"^(?:what'?s|what is|show(?: me)?|read(?: me)?|open) (?:on )?(?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list\??$|^what'?s on (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list\??$",
          lambda m: _list_show(m.group(1) or m.group(2) or "")),
         (r"^(?:what|which) lists? (?:do i have|have i got)\??$|^show (?:me )?(?:all )?my lists$", lambda m: _tool("lists.all", {})),

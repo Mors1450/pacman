@@ -51,6 +51,14 @@ def parse_day(text: str, today: dt.date) -> tuple[dt.date, str]:
     t = re.sub(r"^(?:next|this) ", "", t)
     if t in ("tomorrow",):
         return today + dt.timedelta(days=1), "tomorrow"
+    if t in ("today", "tonight"):
+        return today, "today"
+    days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+    wd = t.removesuffix("s") if t.removesuffix("s") in days else t[:3] if t[:3] in [d[:3] for d in days] and len(t) <= 4 else t
+    for i, d in enumerate(days):
+        if wd in (d, d[:3]):
+            ahead = (i - today.weekday()) % 7 or 7                  # 'friday' on a Friday means next Friday
+            return today + dt.timedelta(days=ahead), d.title()
     if t in HOLIDAYS:
         d = HOLIDAYS[t](today.year)
         if d < today:
