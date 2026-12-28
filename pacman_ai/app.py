@@ -193,6 +193,7 @@ class PacMan:
         self.orchestrator.verifier.reminders = lambda: self.reminders.list()
         self.orchestrator.phrases = self.phrases
         self.bus.subscribe(lambda ev: self.stop_talking() if ev.get("kind") == "voice_stop" else None)
+        self.bus.subscribe(self._injection_warning)
         self.bus.subscribe(self._log_voice_trouble)
         self.bus.subscribe(self._estop_voice)
         self._voice_before_estop = False
@@ -731,6 +732,22 @@ class PacMan:
                 self.audit.log("voice_estop_error", error=f"{type(e).__name__}: {str(e)[:160]}")
         self._estop_voice_thread = threading.Thread(target=work, daemon=True, name="pacman-estop-voice")
         self._estop_voice_thread.start()
+
+    def _injection_warning(self, ev: dict) -> None:
+        """Outside content that tried to give an AI instructions becomes a Security warning (tool and kind only - never
+        the content, which may be private)."""
+        if ev.get("kind") != "injection_suspected":
+            return
+        sec = getattr(self, "security", None)
+        if sec is None:
+            return
+        tool, kinds = str(ev.get("tool") or "?"), [str(k) for k in ev.get("kinds") or []]
+        try:
+            sec.raise_alert("medium" if any(k in ("asks to leak", "hidden text", "asks for actions") for k in kinds) else "low",
+                            "prompt-injection", f"Content read by {tool} contained text aimed at an AI ({', '.join(kinds)}). "
+                            "Pakman treated it as data and did not follow it.", key=f"inj:{tool}:{','.join(sorted(kinds))}")
+        except Exception:  # noqa: BLE001
+            pass
 
     def _log_voice_trouble(self, ev: dict) -> None:
         """Mic restarts and voice fallbacks go in the activity log in plain words, so 'the mic keeps resetting' has a reason."""

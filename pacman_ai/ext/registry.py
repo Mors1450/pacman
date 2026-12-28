@@ -293,6 +293,15 @@ class ToolRegistry:
         is_untrusted = bool(tool.untrusted(clean) if callable(tool.untrusted) else tool.untrusted)
         if is_untrusted:
             ctx.tainted = True
+            try:                                            # a warning light on outside content (security/injection.py)
+                from ..security import injection
+                text, kinds = injection.check(text)
+                if kinds:
+                    self.audit.log("injection_suspected", tool=name, kinds=kinds)
+                    if self.bus:
+                        self.bus.publish("injection_suspected", tool=name, kinds=kinds, task_id=ctx.task_id)
+            except Exception:  # noqa: BLE001 - never lose the tool's result over the check
+                pass
         self.audit.log("tool_result", tool=name, ok=ok, secs=round(dt, 2), preview=short(text, 200))
         if self.bus:
             self.bus.publish("tool_end", tool=name, ok=ok, secs=dt, task_id=ctx.task_id)
