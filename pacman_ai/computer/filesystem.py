@@ -147,9 +147,20 @@ class FileSystem:
             f.write(content)
         return f"appended {len(content)} chars to {p}"
 
-    def mkdir(self, path: str) -> str:
-        resolve(path).mkdir(parents=True, exist_ok=True)
-        return f"created {resolve(path)}"
+    def mkdir(self, path: str, unique: bool = False) -> str:
+        """Make a folder (and its parents). unique=True picks a free name ('New folder (2)') like Explorer does;
+        otherwise an existing folder is reported as already there, not as created."""
+        p = resolve(path)
+        if unique:
+            n, base = 2, p
+            while p.exists():
+                p, n = base.with_name(f"{base.name} ({n})"), n + 1
+        elif p.is_dir():
+            return f"{p} already exists - nothing to create"
+        p.mkdir(parents=True, exist_ok=False)
+        if not p.is_dir():
+            raise OSError(f"the folder {p} didn't appear")
+        return f"created {p} (checked)"
 
     def move(self, src: str, dst: str) -> str:
         s = find_named(src)

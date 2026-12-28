@@ -319,7 +319,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("fs.write", "Write a file (existing file is backed up first)", {"path": "file path", "content": "full file content"},
       lambda path, content: fs.write(path, content), write_risk("path"))
     T("fs.append", "Append text to a file", {"path": "file path", "content": "text"}, lambda path, content: fs.append(path, content), write_risk("path"))
-    T("fs.mkdir", "Create a directory", {"path": "directory path"}, lambda path: fs.mkdir(path), write_risk("path"))
+    T("fs.mkdir", "Create a folder (checked; says so if it already exists)", {"path": "folder path", "unique?": "true = pick a free name like 'New folder (2)'"},
+      lambda path, unique=False: fs.mkdir(path, _truthy(unique)), write_risk("path"))
     T("fs.move", "Move/rename a file or folder (a bare name like 'notes.txt' is found in your usual folders; 'documents' etc. mean "
       "those folders; checked after)", {"src": "from", "dst": "to"}, lambda src, dst: fs.move(src, dst),
       lambda a: (max(2, named_write_risk("src", "dst")(a)[0]), "moves files"))

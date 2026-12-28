@@ -85,7 +85,8 @@ class Verifier:
         return (not os.path.exists(p)), (f"{p} is gone" if not os.path.exists(p) else f"{p} is still there")
 
     def _dir_made(self, a, out):
-        p = self._path(a)
+        m = re.search(r"^created (.+?) \(checked\)", out or "")           # the folder really made ('New folder (2)')
+        p = m.group(1) if m else self._path(a)
         return None if not p else (os.path.isdir(p), f"{p} " + ("exists" if os.path.isdir(p) else "wasn't created"))
 
     def _app_running(self, a, out):
