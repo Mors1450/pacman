@@ -400,6 +400,10 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:is|why is) (?:my |the )?(" + "|".join(sorted((re.escape(k) for k in _CLOSE_APPS), key=len, reverse=True))
+         + r") (?:not responding|responding|frozen|stuck|hanging|hung)\??$", lambda m: _tool("app.responding", {"app": m.group(1)})),
+        (r"^(?:is (?:anything|something|any app|an app) (?:frozen|stuck|not responding|hung)|what'?s (?:frozen|not responding)|which apps? (?:is|are) (?:frozen|not responding))\??$",
+         lambda m: _tool("app.responding", {})),
         (r"^lock (?:my |the )?(?:screen|computer|pc|laptop) (?:in|after) (\d{1,4}) ?(minutes?|mins?|hours?|hrs?)$",
          lambda m: _tool("system.lock", {"minutes": int(m.group(1)) * (60 if m.group(2).startswith("h") else 1)})),
         (r"^(?:cancel|stop|don'?t do) (?:the )?(?:screen )?lock(?: timer)?$", lambda m: _tool("system.cancel_lock", {})),

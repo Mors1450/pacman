@@ -385,6 +385,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         from .winapp import closeapp
         name = str(kw.get("app") or "")
         return closeapp.describe(name, closeapp.close_all(name, cfg=app.cfg))
+    T("app.responding", "Is an app (or anything) frozen? Windows' own not-responding check on its windows; read-only",
+      {"app?": "e.g. chrome (blank = every window)"},
+      lambda **kw: __import__("pacman_ai.winapp.closeapp", fromlist=["responding"]).responding(str(kw.get("app") or "")), 0)
     T("app.close_all", "Close every window of an app (like clicking each X - it can still ask to save; nothing is killed) and check "
       "they closed; a 'save changes?' prompt is read back to you, not answered", {"app": "e.g. notepad, chrome, word"}, _close_all,
       lambda a: (2, "close every " + short(str(a.get("app") or ""), 40) + " window"))

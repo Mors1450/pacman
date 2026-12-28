@@ -105,3 +105,23 @@ def describe(app: str, r: dict) -> str:
         s += f" '{p['window']}' is asking: {said or p['title'] or 'something'}" + (f" ({btns})" if btns else "") + \
              " - say 'press <button> in the dialog' to answer it, or answer it yourself."
     return s
+
+
+def responding(app: str = "", windows=None, proc_name=None, cls=None, pid_of=None, hung=None, foreground=None) -> str:
+    """'is chrome responding?' / 'is anything frozen?': Windows' own hung-window test (IsHungAppWindow: the window hasn't
+    processed messages for about 5 seconds) for that program's windows, or for every window when no app is named."""
+    from . import desktop_win as d
+    hung = hung or (lambda h: bool(ctypes.windll.user32.IsHungAppWindow(ctypes.c_void_p(h))))
+    if app:
+        found = targets(app, windows, proc_name, cls, -1, pid_of)
+        if not found:
+            return f"No {app} windows are open."
+    else:
+        found = [(h, t) for h, t in (windows or d._windows)()]
+    frozen = [(h, t) for h, t in found if hung(h)]
+    if not frozen:
+        return (f"{app.title() if app else 'Every open window'} is responding ({len(found)} window{'s' if len(found) != 1 else ''} checked)."
+                if app else f"Nothing looks frozen - all {len(found)} windows are responding.")
+    names = ", ".join(f"'{t}' ({(proc_name or d._proc_name)(h)})" for h, t in frozen[:5])
+    return (f"Not responding: {names}. Windows sometimes recovers on its own within a minute; if not, say 'force close "
+            f"{(proc_name or d._proc_name)(frozen[0][0]).removesuffix('.exe')}' (I'll ask first and show exactly what ends - unsaved work is lost).")
