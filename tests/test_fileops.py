@@ -83,6 +83,16 @@ class Files(_Home):
         self.assertIn("Restored", self.app.registry.get("fs.restore").fn())          # 'undo the delete': the last one
         self.assertTrue((self.u / "Desktop" / "b.txt").exists())
 
+    def test_trash_list(self):
+        self.assertIn("empty", self.app.registry.get("fs.trash_list").fn())
+        (self.u / "Documents" / "gone.txt").write_text("x")
+        self.app.registry.get("fs.delete").fn(path="gone.txt")
+        out = self.app.registry.get("fs.trash_list").fn()
+        self.assertIn("gone.txt - deleted", out)
+        self.assertIn(str(self.u / "Documents"), out)
+        self.assertEqual(offline.intent("what did you delete")["tool"], "fs.trash_list")
+        self.assertEqual(offline.intent("open the recycle bin")["args"], {"path": "recycle bin"})
+
     def test_newest_of_a_kind_and_append_a_line(self):
         old, new = self.u / "Documents" / "old.docx", self.u / "Desktop" / "new.docx"
         old.write_text("o")

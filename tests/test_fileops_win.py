@@ -43,5 +43,20 @@ class RealOpenAndReveal(unittest.TestCase):
         self.assertIn("Explorer is showing it", out)
 
 
+@unittest.skipUnless(os.name == "nt", "real Windows desktop")
+class RealRecycleBin(RealOpenAndReveal):
+    test_open_shows_a_window_and_reveal_opens_its_folder = None
+
+    def test_recycle_bin_opens_in_explorer(self):
+        from pacman_ai.computer import desk
+        desk.open_path("recycle bin")
+        end, new = time.time() + 15, []
+        while time.time() < end and not new:
+            new = [t for h, t in self.d._windows() if h not in self.before and "explorer" in self.d._proc_name(h)]
+            time.sleep(0.3)
+        print("REAL RECYCLE BIN window: " + repr(new[:1]).encode("ascii", "replace").decode())
+        self.assertTrue(new, "no Explorer window opened for the Recycle Bin")
+
+
 if __name__ == "__main__":
     unittest.main()
