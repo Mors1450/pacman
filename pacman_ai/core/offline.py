@@ -380,7 +380,7 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("logins.how_to_save", {"site": m.group(1) or "", **({"typed_more": True} if m.group(2).strip(" .!?") else {})})),
         (r"^(?:what|which|show(?: me)?|list)(?: my)? (?:passwords|logins|saved logins|saved passwords)(?: (?:have you|do you have|are) saved| do you have)?\??$",
          lambda m: _tool("logins.list", {})),
-        (r"^copy (?:my |the )?(?:password for ([a-z0-9][a-z0-9.-]*\.[a-z]{2,})|([a-z0-9][a-z0-9.-]*\.[a-z]{2,}) password)$",
+        (r"^(?:copy|what'?s|what is|tell me|show me|give me) (?:my |the )?(?:password for ([a-z0-9][a-z0-9.-]*\.[a-z]{2,})|([a-z0-9][a-z0-9.-]*\.[a-z]{2,}) password)\??$",
          lambda m: _tool("logins.copy", {"site": m.group(1) or m.group(2)})),
         (r"^(?:check|test) (?:that |whether |if )?you can (?:operate|control|use|drive) (?:my |this )?(?:pc|computer|desktop|windows)\??$|^(?:run )?(?:the )?(?:desktop |pc )?operator self-?test$",
          lambda m: _tool("operator.selftest", {})),

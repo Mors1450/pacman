@@ -145,7 +145,20 @@ def copy_for_a_moment(text: str, seconds: float = 30.0, clip_set=None, clip_get=
     """Put a password on the clipboard and wipe it after `seconds` - only if it's still the clipboard's content then."""
     global _clear_timer
     from ..computer import clipboard
-    put, get = clip_set or clipboard.set, clip_get or clipboard.get
+    if clip_set is None:
+        from ..winapp import desktop_win
+
+        def put(t):                                                  # Windows: kept out of Win+V history and cloud sync
+            if not t:
+                return desktop_win.clipboard_clear()
+            try:
+                return desktop_win.clipboard_set_private(t)
+            except RuntimeError:
+                desktop_win.clipboard_clear()
+                raise
+    else:
+        put = clip_set
+    get = clip_get or clipboard.get
     put(text)
     if _clear_timer is not None:
         _clear_timer.cancel()

@@ -488,6 +488,50 @@ def clipboard_set(text: str) -> str:
     return f"copied {len(text)} characters to the clipboard (checked)"
 
 
+PRIVATE_CLIP = (
+    # a secret on the clipboard: keep it OUT of Windows clipboard history (Win+V) and cloud clipboard sync, and tell
+    # clipboard monitors to ignore it (the formats Windows documents for password managers)
+    "[Console]::InputEncoding=[Text.Encoding]::UTF8;$t=[Console]::In.ReadToEnd();"
+    "Add-Type -AssemblyName System.Windows.Forms;"
+    "$d=New-Object System.Windows.Forms.DataObject;"
+    "$d.SetData([System.Windows.Forms.DataFormats]::UnicodeText,$t);"
+    "foreach($f in 'CanIncludeInClipboardHistory','CanUploadToCloudClipboard'){"
+    "$d.SetData($f,(New-Object System.IO.MemoryStream(,[byte[]](0,0,0,0))))};"
+    "$d.SetData('ExcludeClipboardContentFromMonitorProcessing',(New-Object System.IO.MemoryStream(,[byte[]](1,0,0,0))));"
+    "[System.Windows.Forms.Clipboard]::SetDataObject($d,$true,5,100);"
+    "$o=@{formats=@([System.Windows.Forms.Clipboard]::GetDataObject().GetFormats())};$o | ConvertTo-Json -Compress -Depth 5"
+)
+
+
+def clipboard_set_private(text: str) -> dict:
+    """Put a secret on the clipboard excluded from clipboard history and cloud sync; checks the text and the exclusion
+    formats are there. Returns {'formats': [...]} - never the text."""
+    r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-Command", PRIVATE_CLIP],
+                       input=text, capture_output=True, text=True, encoding="utf-8", timeout=20, creationflags=CREATE_NO_WINDOW)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[:160] or "couldn't set the clipboard")
+    import json as _json
+    try:
+        fm = _json.loads(r.stdout.strip().splitlines()[-1]).get("formats") or []
+    except (ValueError, IndexError):
+        fm = []
+    if "CanIncludeInClipboardHistory" not in fm:
+        raise RuntimeError("Windows didn't accept the 'keep out of clipboard history' marker, so I cleared it again")
+    try:
+        back = clipboard_get(len(text) + 16)
+    except RuntimeError:
+        back = None
+    if back is None or back.replace("\r\n", "\n").rstrip("\n") != text.replace("\r\n", "\n").rstrip("\n"):
+        raise RuntimeError("Windows didn't keep the text on the clipboard (another app may be holding it) - try again")
+    return {"formats": fm}
+
+
+def clipboard_clear() -> None:
+    subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-Command",
+                    "Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.Clipboard]::Clear()"],
+                   capture_output=True, text=True, timeout=20, creationflags=CREATE_NO_WINDOW)
+
+
 SHOT_SCRIPT = (
     # DPI-aware first: otherwise Windows hands a scaled-down virtual screen to PowerShell and at 125-150 % only part is captured
     "Add-Type -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();' -Name D -Namespace PMShot;"

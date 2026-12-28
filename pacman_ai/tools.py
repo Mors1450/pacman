@@ -2637,7 +2637,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return f"More than one login for {site}: " + ", ".join(x["username"] for x in found) + ". Say which."
         _lg.copy_for_a_moment(_lg.password_for(app.vault, found[0]["site"], found[0]["username"]))
         app.audit.log("login_copied", site=found[0]["site"], username=found[0]["username"])
-        return f"Copied the password for {found[0]['username']} on {found[0]['site']}; the clipboard clears in 30 seconds."
+        return (f"I won't show passwords in chat, so I copied the one for {found[0]['username']} on {found[0]['site']} - paste it "
+                "where you need it; the clipboard clears in 30 seconds.")
     T("logins.copy", "Copy a saved password to the clipboard for 30 seconds (then cleared) - never shown",
       {"site": "website", "username?": "which login"}, _login_copy,
       lambda a: (3, "copy your saved password for " + short(str(a.get("site", "")), 60)))
