@@ -58,6 +58,16 @@ class CloseAll(unittest.TestCase):
         self.assertEqual(posted, [])
         self.assertIn("blocked list", C.describe("notepad", r))
 
+    def test_responding(self):
+        wins = [(1, "a - Notepad"), (2, "Inbox - Outlook")]
+        kw = dict(windows=lambda: wins, proc_name=lambda h: {1: "notepad.exe", 2: "olk.exe"}[h], cls=lambda h: "X", pid_of=lambda h: h)
+        self.assertIn("Notepad is responding (1 window checked)", C.responding("notepad", hung=lambda h: False, **kw))
+        out = C.responding("", hung=lambda h: h == 2, **kw)
+        self.assertIn("Not responding: 'Inbox - Outlook' (olk.exe)", out)
+        self.assertIn("force close olk", out)
+        self.assertIn("No chrome windows", C.responding("chrome", hung=lambda h: False, **kw))
+        self.assertEqual(offline.intent("is chrome responding")["tool"], "app.responding")
+
     def test_names(self):
         self.assertEqual(C.exe_names("Chrome"), {"chrome.exe"})
         self.assertEqual(C.exe_names("all notepad windows".removeprefix("all ")), {"notepad.exe"})

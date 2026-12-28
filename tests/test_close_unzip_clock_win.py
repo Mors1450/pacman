@@ -59,6 +59,13 @@ class RealCloseAll(PMCase):
         self.assertEqual(self.mine(), [])
         print(f"\nREAL CLOSE ALL: {closeapp.describe('notepad', r)}")
 
+    def test_a_live_notepad_is_responding(self):
+        self.open_two()
+        from pacman_ai.winapp import closeapp
+        out = closeapp.responding("notepad")
+        print("\nREAL RESPONDING: " + out)
+        self.assertIn("is responding", out)
+
     def test_unsaved_text_is_reported_not_discarded(self):
         subprocess.Popen(["notepad.exe"])
         h = wait_for(lambda: (self.mine() or [0])[0], 20)
