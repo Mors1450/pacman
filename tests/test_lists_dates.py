@@ -96,6 +96,19 @@ class ForgetAndReminders(PMCase):
         self.assertEqual(app.registry.get("reminder.cancel").risk({"all": True})[0], 2)
         self.assertEqual(offline.intent("wake me up at 7am")["args"], {"when": "at 7am", "text": "Wake up!"})
 
+    def test_timer_left_and_cancel(self):
+        app = self.make_app()
+        self.assertEqual(app.registry.get("timer.left").fn(), "No timer is running.")
+        app.reminders.add("in 5 minutes", "timer finished")
+        app.reminders.add("in 1 hour", "call the bank")                       # not a timer: left alone
+        left = app.registry.get("timer.left").fn()
+        self.assertRegex(left, r"Timer: [45]m \d\ds left \(rings at \d\d:\d\d\)\.")
+        self.assertIn("Cancelled the timer (checked)", app.registry.get("timer.cancel").fn())
+        self.assertIn("call the bank", app.reminders.list())
+        for q, tool in (("how much time is left on my timer", "timer.left"), ("cancel the timer", "timer.cancel"),
+                        ("check my calendar", "calendar.today")):
+            self.assertEqual(offline.intent(q)["tool"], tool, q)
+
 
 if __name__ == "__main__":
     unittest.main()

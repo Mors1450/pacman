@@ -43,7 +43,7 @@ class ListsCard(PMCase):
             page.click("#list-add")
             page.wait_for_function("() => document.querySelector('#lists').textContent.includes('eggs')")
             self.assertEqual(page.input_value("#list-items"), "")
-            page.check("input[aria-label='Tick milk on shopping']")
+            page.click("input[aria-label='Tick milk on shopping']")          # the card re-renders, so wait for the new state, not .check()
             page.wait_for_selector("input[aria-label='Untick milk on shopping']")
             rows = {r["item"]: r["done"] for r in app.db.query("SELECT item, done FROM list_items WHERE list='shopping'")}
             self.assertEqual(rows, {"milk": 1, "eggs": 0})
