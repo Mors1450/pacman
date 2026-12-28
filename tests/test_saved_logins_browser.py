@@ -58,6 +58,21 @@ class SavedLoginsPage(PMCase):
             page.click("button[aria-label='Delete saved login for bob@example.com on github.com']")
             page.wait_for_function("() => document.querySelector('#login-list').textContent.includes('No saved logins')")
             self.assertEqual(logins.listing(app.vault), [])
+            # import a browser's password export through the page's file box (bigger than an ordinary request)
+            import os
+            import tempfile
+            d = tempfile.mkdtemp()
+            f = os.path.join(d, "Microsoft Edge Passwords.csv")
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write("name,url,username,password,note\n")
+                for i in range(400):
+                    fh.write(f"site{i},https://site{i}.example.com/login,user{i},Imp!pass-{i:04d}-xyz,\n")
+            self.assertGreater(os.path.getsize(f), 8192)
+            page.set_input_files("#login-import", f)
+            page.wait_for_function("() => document.querySelector('#login-list').textContent.includes('site399.example.com')", timeout=15000)
+            self.assertEqual(len(logins.listing(app.vault)), 400)
+            self.assertNotIn("Imp!pass-0007-xyz", page.content())
+            self.assertEqual(logins.password_for(app.vault, "site7.example.com", "user7"), "Imp!pass-0007-xyz")
             b.close()
         self.assertEqual(errs, [])
         print("\nSAVED LOGINS PAGE: saved, listed without the password, delete asked first, then removed")

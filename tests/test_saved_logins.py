@@ -117,6 +117,35 @@ class VaultLogins(PMCase):
             gui.vault_action({"action": "login_save", "site": "github.com", "username": "bob", "password": "x"})
 
 
+class ImportExport(PMCase):
+    def test_imports_a_chrome_edge_export(self):
+        app = self.make_app()
+        app.vault.init("correct horse battery")
+        self.addCleanup(app.vault.lock)
+        logins.save(app.vault, "github.com", "bob", "old-Passw0rd!x")
+        csv_text = ("\ufeffname,url,username,password,note\n"
+                    "github.com,https://github.com/session,bob,N3w-Passw0rd!x,\n"           # changed -> updated
+                    "reddit,https://www.reddit.com/login,bob,Rd!pass-12345,\n"              # new
+                    "Bad,not a url,bob,x,\n"                                                 # skipped
+                    "nopw,https://example.org,me,,\n")                                       # skipped (no password)
+        n = logins.import_csv(app.vault, csv_text)
+        self.assertEqual(n, {"added": 1, "updated": 1, "unchanged": 0, "skipped": 2})
+        self.assertNotIn("Rd!pass-12345", repr(n))
+        self.assertEqual(logins.password_for(app.vault, "reddit.com", "bob"), "Rd!pass-12345")
+        self.assertEqual(logins.password_for(app.vault, "github.com", "bob"), "N3w-Passw0rd!x")
+        self.assertEqual(logins.import_csv(app.vault, csv_text)["unchanged"], 2)            # running it again changes nothing
+        firefox = '"url","username","password","httpRealm"\n"https://example.com","me","Ff!pass-998877",""\n'
+        self.assertEqual(logins.import_csv(app.vault, firefox)["added"], 1)
+        with self.assertRaises(ValueError):
+            logins.import_csv(app.vault, "a,b\n1,2\n")
+        from pacman_ai.winapp.gui import GuiApi
+        gui = GuiApi.__new__(GuiApi)
+        gui.app = app
+        r = gui.vault_action({"action": "login_import", "csv": csv_text})
+        self.assertIn("delete the exported file", r["message"])
+        self.assertNotIn("Rd!pass-12345", repr(r))
+
+
 class WebLogin(PMCase):
     """web.login with a fake browser/keyboard (labelled mocks): what gets typed, and when it refuses."""
 
