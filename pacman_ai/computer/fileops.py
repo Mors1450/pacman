@@ -249,3 +249,18 @@ def find_kind(kind: str, folder: str = "", limit: int = 40) -> str:
     if len(hits) > limit:
         lines.append(f"  (+{len(hits) - limit} more)")
     return "\n".join(lines)
+
+
+def trash_list(trash: Path, n: int = 25) -> str:
+    """What Pakman has deleted (its own trash, newest first) and where each came from."""
+    items = _trash_items(Path(trash))
+    if not items:
+        return "Pakman's trash is empty. (Things you deleted yourself are in the Windows Recycle Bin - say 'open the recycle bin'.)"
+    lines = [f"Pakman's trash ({len(items)} item(s), newest first) - say 'restore <name>' to bring one back:"]
+    for item, origin in items[:n]:
+        slot = item.parent.name
+        when = f"{slot[:4]}-{slot[4:6]}-{slot[6:8]} {slot[9:11]}:{slot[11:13]}" if len(slot) >= 13 else slot
+        lines.append(f"  {item.name} - deleted {when}, from {origin.parent}")
+    if len(items) > n:
+        lines.append(f"  (+{len(items) - n} more)")
+    return "\n".join(lines)

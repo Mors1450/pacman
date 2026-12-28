@@ -69,6 +69,10 @@ def folder_path(key: str) -> Path:
 def open_path(path: str) -> str:
     """Open a file or folder with the default app. Folder keywords: downloads, documents, desktop, pictures, music, videos, home."""
     key = path.strip().lower().rstrip("/")
+    if key in ("recycle bin", "the recycle bin", "recycling bin", "bin"):
+        from ..winapp import desktop_win
+        desktop_win.open_shell("shell:RecycleBinFolder")
+        return "asked File Explorer to open the Recycle Bin"
     from ..paths import user_path
     p = folder_path(key) if key in FOLDERS else user_path(path)
     if not p.exists():

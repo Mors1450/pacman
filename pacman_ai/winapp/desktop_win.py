@@ -106,6 +106,12 @@ def list_apps(query: str = "") -> str:
     return "\n".join(names[:80]) or "no matching applications"
 
 
+def open_shell(target: str) -> None:
+    """A Windows shell folder by its shell: name (e.g. shell:RecycleBinFolder) in File Explorer."""
+    _need_windows()
+    subprocess.Popen(["explorer.exe", target], creationflags=CREATE_NO_WINDOW)
+
+
 def open_path(path: Path) -> str:
     _need_windows()
     os.startfile(str(path))                                   # noqa: S606

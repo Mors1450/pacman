@@ -342,6 +342,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("fs.duplicate", "Make a copy of a file or folder next to it, named like Explorer does ('report - Copy.pdf'); checked",
       {"path": "file name or path"}, lambda path: _fops.duplicate(path),
       lambda a: (max(1, named_write_risk("path")(a)[0]), "copy " + short(named(str(a.get("path", ""))), 70)))
+    T("fs.trash_list", "What Pakman has deleted (its own trash) and where each thing came from", {}, lambda: _fops.trash_list(fs.trash), 0)
     T("fs.restore", "Bring back something Pakman deleted (from Pakman's trash) to where it was - the newest by that name, or the "
       "last thing deleted; never overwrites", {"name?": "file name (blank = the last thing deleted)"},
       lambda name="": _fops.restore(fs.trash, name), 2)
