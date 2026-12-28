@@ -73,3 +73,23 @@ class MorePhrases(PMCase):
                         ("how much space is left on c", ("storage.drives", {}))):
             got = i(q)
             self.assertEqual((got["tool"], got["args"]), want, q)
+
+
+class Folders(PMCase):
+    def test_new_folder_gets_a_free_name_and_existing_is_said(self):
+        import tempfile
+        from pacman_ai.computer.filesystem import FileSystem
+        from pacman_ai.core.verifyact import Verifier
+        d = Path(tempfile.mkdtemp())
+        fs = FileSystem.__new__(FileSystem)
+        out1 = fs.mkdir(str(d / "New folder"), unique=True)
+        out2 = fs.mkdir(str(d / "New folder"), unique=True)
+        self.assertTrue((d / "New folder").is_dir() and (d / "New folder (2)").is_dir())
+        self.assertIn("New folder (2)", out2)
+        self.assertIn("already exists", fs.mkdir(str(d / "New folder")))
+        ok, why = Verifier().check("fs.mkdir", {"path": str(d / "New folder")}, out2)
+        self.assertTrue(ok)
+        self.assertIn("New folder (2)", why)
+        self.assertEqual(offline.intent("make a new folder on the desktop")["args"], {"path": "~/Desktop/New folder", "unique": True})
+        self.assertEqual(offline.intent("rename the folder photos to pictures"),
+                         {"tool": "fs.rename", "args": {"path": "photos", "new_name": "pictures"}})
