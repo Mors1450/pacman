@@ -258,6 +258,14 @@ class WebLogin(PMCase):
         self.assertIn("locked", self.login(url="github.com"))
         self.assertEqual(self.typed, [])
 
+    def test_copy_never_shows_it(self):
+        clip = {}
+        with mock.patch.object(logins, "copy_for_a_moment", lambda t, *a, **k: clip.__setitem__("v", t)):
+            out = self.app.registry.get("logins.copy").fn(site="github.com")
+        self.assertEqual(clip["v"], "Gh!pass-0001xyz")
+        self.assertNotIn("Gh!pass-0001xyz", out)
+        self.assertIn("won't show passwords", out)
+
     def test_always_asks_and_phone_cant(self):
         from pacman_ai.ext.companion import policy
         for name in ("web.login", "logins.copy", "logins.forget"):
@@ -277,7 +285,8 @@ class Phrases(unittest.TestCase):
                  "sign in to reddit.com as bob": ("web.login", {"url": "reddit.com", "username": "bob"}),
                  "make a strong password for github.com as bob@x.com": ("logins.new_password", {"site": "github.com", "username": "bob@x.com"}),
                  "what passwords have you saved": ("logins.list", {}),
-                 "copy my github.com password": ("logins.copy", {"site": "github.com"})}
+                 "copy my github.com password": ("logins.copy", {"site": "github.com"}),
+                 "what's my password for github.com?": ("logins.copy", {"site": "github.com"})}
         for q, (tool, args) in cases.items():
             got = offline.intent(q)
             self.assertEqual((got["tool"], got["args"]), (tool, args), q)

@@ -103,5 +103,26 @@ class RealEdgeLogin(unittest.TestCase):
         print(f"\nREAL LOOK-ALIKE REFUSAL: {msg}")
 
 
+@unittest.skipUnless(os.name == "nt", "the real Windows clipboard")
+class RealPrivateClipboard(unittest.TestCase):
+    def test_copied_password_skips_history_and_is_wiped(self):
+        from pacman_ai.computer import clipboard
+        from pacman_ai.security import logins
+        from pacman_ai.winapp import desktop_win
+        r = desktop_win.clipboard_set_private("Clip!probe-2026")
+        self.assertIn("CanIncludeInClipboardHistory", r["formats"])
+        self.assertIn("CanUploadToCloudClipboard", r["formats"])
+        self.assertEqual(clipboard.get(), "Clip!probe-2026")
+        logins.copy_for_a_moment("Clip!probe-2027", 1.5)
+        self.assertEqual(clipboard.get(), "Clip!probe-2027")
+        time.sleep(3)
+        try:
+            after = clipboard.get()
+        except RuntimeError:
+            after = ""
+        self.assertNotEqual(after, "Clip!probe-2027")
+        print(f"\nREAL PRIVATE CLIPBOARD: formats {r['formats']}; wiped after the timer")
+
+
 if __name__ == "__main__":
     unittest.main()
