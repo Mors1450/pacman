@@ -14,7 +14,7 @@ class BrowserPhrases(PMCase):
         self.assertEqual(i("search the web for python")["tool"], "browser.search")
         self.assertEqual(i("open a new tab")["args"], {"combo": "ctrl+t"})
         self.assertEqual(i("close this tab")["args"], {"combo": "ctrl+w"})
-        self.assertEqual(i("close spotify")["args"], {"title": "spotify"})
+        self.assertEqual(i("close spotify"), {"tool": "app.close_all", "args": {"app": "spotify"}})   # the app, checked (2026-12-27), not a tab
         self.assertEqual(i("refresh the page")["args"], {"combo": "f5"})
         self.assertEqual(i("zoom in")["args"], {"combo": "ctrl+plus"})
         self.assertIsNone(i("open the first result"))

@@ -13,7 +13,7 @@ class DesktopPhrases(PMCase):
     def test_routes(self):
         i = offline.intent
         self.assertIsNone(i("close all my windows"))                       # never a fuzzy close on "all my windows"
-        self.assertEqual(i("close spotify")["args"], {"title": "spotify"})
+        self.assertEqual(i("close spotify"), {"tool": "app.close_all", "args": {"app": "spotify"}})   # by its program, checked (2026-12-27)
         self.assertEqual(i("show my desktop")["tool"], "window.show_desktop")
         self.assertEqual(i("open my desktop folder")["tool"], "app.open_path")
         self.assertEqual(i("show me my largest files"), {"tool": "storage.largest", "args": {"path": "~"}})

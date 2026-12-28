@@ -21,7 +21,7 @@ PLANS = {
     "pause the music and tell me the time": [("windows_operator", "media.control"), ("windows_operator", "system.time")],
     "check for windows updates and tell me my storage": [("intelligence_analyst", "system.updates"), ("intelligence_analyst", "disk.usage")],
     "open steam and download cs2": [("windows_operator", "app.open"), ("windows_operator", "apps.install")],
-    "what apps are running and close chrome": [("windows_operator", "app.running"), ("windows_operator", "app.close")],
+    "what apps are running and close chrome": [("windows_operator", "app.running"), ("windows_operator", "app.close_all")],
     "remind me in 10 minutes to stretch and open spotify": [("windows_operator", "reminder.add"), ("windows_operator", "service.go")],
     "search the web for rtx 5090 reviews and summarise them": [("research_agent", "research.run")],
 }
