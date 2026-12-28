@@ -325,6 +325,16 @@ _CLOSE_APPS = ("edge", "microsoft edge", "chrome", "google chrome", "firefox", "
                "file explorer", "explorer", "paint", "calculator", "slack", "zoom", "obs", "vlc", "wordpad")
 
 
+def _kind_move(kind: str, src: str, dst: str):
+    """'move all pdfs from downloads to documents' - only for a kind of file it knows, between known folders or paths."""
+    from ..computer.organize import kind_exts
+    try:
+        kind_exts(kind)
+    except ValueError:
+        return None
+    return _tool("files.move_kind", {"kind": kind, "from": src.strip(), "to": dst.strip()})
+
+
 def intent(text: str) -> dict | None:
     """The parser's best guess. If fixing typos / another language changes the words, the fixed text is tried FIRST: a typo used to
     reach a catch-all as typed ('open my downlaods' -> an app called 'my downlaods', 'open file exploer' -> read a document
@@ -376,6 +386,8 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:move|put|shift) (?:all )?(?:of )?(?:the |my )?(.{2,30}?) (?:from|in|out of) (?:my |the )?([a-z][\w ]{1,30}?)(?: folder)? (?:to|into) (?:my |the )?([a-z][\w ]{1,30}?)(?: folder)?$",
+         lambda m: _kind_move(m.group(1), m.group(2), m.group(3))),
         # close an app's windows, checked (winapp/closeapp.py); unknown names keep the older close-by-title rule below
         (r"^(?:close|quit|exit|shut) (?:down )?(?:all |every )?(?:of )?(?:my |the )?(?:open )?(" + "|".join(sorted((re.escape(k) for k in _CLOSE_APPS), key=len, reverse=True))
          + r")(?: app| windows?| program)?(?: (?:for me|now|please))?$",
@@ -1497,6 +1509,17 @@ def _intent(text: str) -> dict | None:
         (r"^copy (?:this|the selection|the selected text|what'?s selected|what i(?:'ve| have) selected)$", lambda m: _tool("app.key", {"combo": "ctrl+c"})),
         (r"^paste$", lambda m: _tool("app.key", {"combo": "ctrl+v"})),
         (r"^redo(?: that| it)?$", lambda m: _tool("app.key", {"combo": "ctrl+y"})),
+        (r"^(?:go|make (?:it|this|the window)|switch to) full ?screen(?: mode)?$", lambda m: _tool("window.arrange", {"action": "fullscreen"})),
+        (r"^(?:exit|leave|get out of|close) full ?screen(?: mode)?$", lambda m: _tool("window.arrange", {"action": "restore"})),
+        (r"^(?:reopen|re-open|bring back|restore) (?:the |that |my )?(?:last )?closed tab$|^undo close tab$", lambda m: _tool("app.key", {"combo": "ctrl+shift+t"})),
+        (r"^(?:bookmark|favou?rite) (?:this|the) (?:page|site|tab)$|^add (?:this|the) (?:page|site) to (?:my )?(?:bookmarks|favou?rites)$",
+         lambda m: _tool("app.key", {"combo": "ctrl+d"})),
+        (r"^(?:what'?s|what is|how'?s|how is) (?:my |the )?battery(?: at| level| percentage| doing)?\??$|^battery(?: level| percentage)?\??$",
+         lambda m: _tool("battery.check", {})),
+        (r"^how long (?:has|have) (?:my |this |the )?(?:pc|computer|laptop|system) been (?:on|up|running)\??$|^(?:what'?s|show) (?:my )?uptime\??$",
+         lambda m: _tool("system.info", {})),
+        (r"^how much (?:space|room|storage) (?:is |do i have )?(?:left|free)(?: on (?:my |the )?(?:[a-z]:?|[a-z] drive|drives?|disk|ssd|hard drive|pc|computer))?\??$",
+         lambda m: _tool("storage.drives", {})),
         (r"^save (?:it|this|this file|the file|my work|the document|this document)(?: now)?$", lambda m: _tool("app.key", {"combo": "ctrl+s"})),
         (r"^(?:print (?:this|it|the page|this page|the document)|open the print (?:dialog|window))$", lambda m: _tool("app.key", {"combo": "ctrl+p"})),
         (r"^(?:save|export|download|turn|make) (?:this|the|that)(?: web)? page (?:as|to|into) (?:a )?pdf$|^(?:save|print) (?:this|it|the page) (?:as|to) (?:a )?pdf$",

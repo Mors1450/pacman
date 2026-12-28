@@ -207,6 +207,22 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (max(3, g.path_risk(_zip_target(a.get("folder") or "downloads"), write=True)[0]), "moves many files into subfolders (undoable)")
       if _truthy(a.get("apply")) else (g.path_risk(_zip_target(a.get("folder") or "downloads"), write=False)[0], "preview only"))
     T("files.organize_undo", "Undo the last folder organize (moves the files back)", {}, lambda: _organize.undo(), 2)
+
+    def _kind_folders(a):
+        return _zip_target(a.get("from") or "downloads"), _zip_target(a.get("to") or "")
+
+    def _move_kind_risk(a):
+        try:
+            src, dst = _kind_folders(a)
+            pl = _organize.plan_kind(a.get("kind", ""), src, dst)
+        except Exception as e:  # noqa: BLE001 - the tool explains; still ask
+            return 3, f"move files: {short(str(e), 80)}"
+        r = max(3, g.path_risk(src, write=True)[0], g.path_risk(dst, write=True)[0])
+        return r, f"move {len(pl['moves'])} {a.get('kind')} from {short(src, 50)} to {short(dst, 50)} (undoable)"
+    T("files.move_kind", "Move all files of one kind ('PDFs', 'photos', '.docx files') from one folder to another - top level only, "
+      "never overwrites, each move checked, undo with 'undo the organize'. The approval shows how many",
+      {"kind": "e.g. pdfs, photos, word documents, .zip", "from": "folder (downloads/desktop/documents... or a path)", "to": "folder"},
+      lambda kind, to, **kw: _organize.move_kind(kind, *_kind_folders({"from": kw.get("from"), "to": to})), _move_kind_risk)
     from .computer import zipper as _zipper
 
     def _zip_target(path) -> str:
