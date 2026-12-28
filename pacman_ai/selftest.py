@@ -275,7 +275,7 @@ def install_crash_handlers() -> None:
 def bugreport(app, out: str | None = None) -> str:
     """A single redacted text file with everything needed to diagnose a problem. Contains no passwords/keys."""
     lines = [f"Pakman v{__version__} bug report  {time.strftime('%Y-%m-%d %H:%M:%S')}",
-             f"OS: {platform.platform()}  Python {platform.python_version()}  session: {os.environ.get('XDG_SESSION_TYPE', '?')}",
+             f"OS: {platform.platform()}  Python {platform.python_version()}  session: {os.environ.get('SESSIONNAME', '?')}",
              f"Brain: {app.router.active_label()}  sandbox: {app.sandbox.mode}  tools: {len(app.registry.names())}", "", "== self-test =="]
     lines.append(render(run(app, say=lambda r: None)))
     lines += ["", "== recent crashes =="]

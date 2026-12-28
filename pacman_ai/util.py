@@ -10,17 +10,29 @@ import time
 
 _SECRETS: set[str] = set()
 _lock = threading.Lock()
-_PATTERNS = [re.compile(p) for p in (
-    r"sk-ant-[A-Za-z0-9_\-]{16,}",
-    r"sk-[A-Za-z0-9]{20,}",
-    r"gh[pousr]_[A-Za-z0-9]{30,}",
-    r"AKIA[0-9A-Z]{16}",
-    r"xox[baprs]-[A-Za-z0-9\-]{10,}",
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----",
-)]
-
-
-_KINDS = ("an Anthropic API key", "an API key (sk-...)", "a GitHub token", "an AWS access key", "a Slack token", "a private key")
+# (kind shown to people, pattern). Covers the key formats of the providers Pakman connects to, plus common tokens. A value
+# saved in the Vault is redacted by its exact text as well (register_secret), whatever its shape.
+_SECRET_FORMS = (
+    ("an Anthropic API key", r"sk-ant-[A-Za-z0-9_\-]{16,}"),
+    ("an API key (sk-...)", r"sk-(?:proj|or-v1|or|svcacct|admin)-[A-Za-z0-9_\-]{16,}"),        # OpenAI project/service keys, OpenRouter
+    ("an API key (sk-...)", r"sk-[A-Za-z0-9]{20,}"),                                          # OpenAI legacy, DeepSeek
+    ("a GitHub token", r"gh[pousr]_[A-Za-z0-9]{30,}"),
+    ("a GitHub token", r"github_pat_[A-Za-z0-9_]{40,}"),
+    ("an AWS access key", r"AKIA[0-9A-Z]{16}"),
+    ("a Slack token", r"xox[baprs]-[A-Za-z0-9\-]{10,}"),
+    ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
+    ("a Google API key", r"AIza[0-9A-Za-z_\-]{35}"),
+    ("an xAI API key", r"xai-[A-Za-z0-9]{20,}"),
+    ("a Groq API key", r"gsk_[A-Za-z0-9]{20,}"),
+    ("a Hugging Face token", r"hf_[A-Za-z0-9]{30,}"),
+    ("a Stripe key", r"(?:sk|rk)_live_[A-Za-z0-9]{20,}"),
+    ("a Telegram bot token", r"\b\d{8,10}:AA[A-Za-z0-9_\-]{30,}\b"),
+    ("a sign-in token (JWT)", r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
+    ("a bearer token", r"(?i)(?<=\bbearer )[A-Za-z0-9._~+/\-]{20,}=*"),
+    ("a password in a web address", r"(?i)(?<=://)[^/\s:@]{1,64}:[^/\s@]{1,128}(?=@)"),
+)
+_PATTERNS = [re.compile(p) for _k, p in _SECRET_FORMS]
+_KINDS = tuple(k for k, _p in _SECRET_FORMS)
 
 
 def secret_kinds(text: str) -> list[str]:
