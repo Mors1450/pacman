@@ -400,6 +400,8 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        (r"^(?:which|what) (?:window|app|program) (?:is|am i) (?:in front|active|focused|using|in use)(?: now)?\??$|^what am i (?:using|in) (?:right )?now\??$",
+         lambda m: _tool("screen.context", {})),
         (r"^(?:is|why is) (?:my |the )?(" + "|".join(sorted((re.escape(k) for k in _CLOSE_APPS), key=len, reverse=True))
          + r") (?:not responding|responding|frozen|stuck|hanging|hung)\??$", lambda m: _tool("app.responding", {"app": m.group(1)})),
         (r"^(?:is (?:anything|something|any app|an app) (?:frozen|stuck|not responding|hung)|what'?s (?:frozen|not responding)|which apps? (?:is|are) (?:frozen|not responding))\??$",
