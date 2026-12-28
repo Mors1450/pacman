@@ -126,6 +126,7 @@ class FindKind(_Home):
         self.assertIn("found no", F.find_kind(".psd files"))
         self.assertEqual(offline.intent("find all excel files"), {"tool": "files.find_kind", "args": {"kind": "excel files", "folder": ""}})
         self.assertEqual(offline.intent("show me my photos")["tool"], "app.open_path")       # still opens Pictures, as before
+        self.assertEqual(offline.intent("find big files")["tool"], "storage.largest")          # a size question, not a '.big' file type
 
 
 class Phrases(PMCase):
