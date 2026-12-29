@@ -108,6 +108,31 @@ class SecretLeak(Exception):
     """The round would add a secret (API key, token, private key, Vault value) to a project file: nothing is written."""
 
 
+def normalize_reply(data) -> dict | None:
+    """The model's reply as {'files': {path: content}, ...}, accepting the shapes small models actually send: a files list
+    of {path|name|file, content|code|text} objects, or a bare {path: content} map. None when no file content is there."""
+    if isinstance(data, list):
+        data = {"files": data}
+    if not isinstance(data, dict):
+        return None
+    files = data.get("files")
+    if isinstance(files, list):
+        out = {}
+        for f in files:
+            if isinstance(f, dict):
+                path = f.get("path") or f.get("name") or f.get("file") or f.get("filename")
+                body = f.get("content") if "content" in f else f.get("code", f.get("text"))
+                if isinstance(path, str) and isinstance(body, str):
+                    out[path] = body
+        files = out
+    if files is None and data and all(isinstance(k, str) and "." in k and isinstance(v, str) for k, v in data.items()):
+        files = dict(data)                                # {"calc.py": "..."} with no wrapper
+        data = {}
+    if not isinstance(files, dict) or not files or not all(isinstance(v, str) for v in files.values()):
+        return None
+    return {**data, "files": files}
+
+
 class TestsProtected(RuntimeError):
     """The model tried to rewrite the project's existing tests to make them pass. They define what must work, so the round is
     refused (nothing written) unless you asked for the tests themselves to change."""
@@ -215,9 +240,20 @@ class CodeAgent:
         if comp.backend == "offline":
             from ..core.router import why_no_model
             raise RuntimeError("I couldn't write that code: " + why_no_model(self.router))
-        data = extract_json(comp.text)
-        if not data or not isinstance(data.get("files"), dict) or not data["files"]:
-            raise RuntimeError("the model didn't return files in the expected format")
+        data = normalize_reply(extract_json(comp.text))
+        if data is None:
+            # measured (qwen2.5:3b, CI run 52626550747): one malformed reply ended the whole job. Ask ONCE more, showing the
+            # exact shape wanted; a second bad reply is an honest failure.
+            again = self.router.complete(
+                [{"role": "user", "content": msg},
+                 {"role": "assistant", "content": str(comp.text or "")[:4000]},
+                 {"role": "user", "content": 'That reply could not be used. Reply with ONLY one JSON object, exactly like '
+                                             '{"files": {"path/name.py": "the FULL new content of the file"}, "notes": "what you changed"} '
+                                             "- no markdown, no other text."}],
+                system, hint="hard", max_tokens=6000, temperature=0.1, json_mode=True)
+            data = normalize_reply(extract_json(again.text))
+        if data is None:
+            raise RuntimeError("the model didn't return files in the expected format (asked twice)")
         return data
 
     def _apply(self, root: Path, files: dict, cs: int | None = None, seen: dict | None = None, protected: set | None = None,
