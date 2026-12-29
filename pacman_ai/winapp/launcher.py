@@ -371,6 +371,11 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(code)                                    # the self-test must always end: a lingering helper thread must not keep the process alive
+    if "--upgrade-check" in argv:                          # after installing over an older version: does the new one read YOUR data?
+        from . import upgradecheck
+        code = upgradecheck.run(argv[argv.index("--out") + 1] if "--out" in argv else None)
+        sys.stdout.flush()
+        os._exit(code)
     if "--version" in argv:
         from .. import __version__
         print(__version__)
