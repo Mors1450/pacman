@@ -242,7 +242,12 @@ class Scope:
         for k in ("source", "dest"):                      # xfer.copy: 'file:<name>' ends are files too
             v = str(args.get(k) or "")
             if v.lower().startswith("file:"):
-                items.append((k, v.split(":", 1)[1].strip()))
+                name = v.split(":", 1)[1].strip().strip('"')
+                if k == "dest" and resolve_arg(name) == name and not any(c in name for c in "/\\") \
+                        and not re.match(r"^[A-Za-z]:", name) and not name.startswith("~"):
+                    from ..paths import user_path              # a NEW bare-named file: where the transfer will write it
+                    name = str(user_path("~/Desktop/" + name))
+                items.append((k, name))
         for k, v in items:
             if v in (None, ""):
                 continue
