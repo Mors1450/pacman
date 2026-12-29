@@ -135,6 +135,18 @@ class MissionScope(unittest.TestCase):
         self.assertIn("outside", sc._path_problem({"source": "window:x", "dest": "file:C:/Windows/evil.txt"}))
         self.assertIn("outside", sc._path_problem({"source": "file:C:/Users/x/secret.txt", "dest": f"file:{ok_dir}/a.txt"}))
 
+    def test_a_new_bare_named_file_is_judged_where_it_will_land(self):
+        import tempfile
+        from pacman_ai import paths
+        from pacman_ai.core.specialists import Scope, get
+        desk = Path(tempfile.mkdtemp()) / "Desktop"
+        desk.mkdir()
+        with mock.patch.object(paths, "user_path", lambda p: Path(str(p).replace("~/Desktop", str(desk)))):
+            ok = Scope(get("windows_operator"), paths=[str(desk)])
+            self.assertEqual(ok._path_problem({"source": "window:x", "dest": "file:pm-new-orders-xyz.txt"}), "")
+            no = Scope(get("windows_operator"), paths=[tempfile.mkdtemp()])
+            self.assertIn("outside", no._path_problem({"source": "window:x", "dest": "file:pm-new-orders-xyz.txt"}))
+
 
 if __name__ == "__main__":
     unittest.main()
