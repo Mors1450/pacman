@@ -109,3 +109,33 @@ class Director(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TransferIntoAProgram(Window):
+    """xfer.copy into 'notepad' finds Notepad by its program (opened first if it isn't running), never a page titled like it.
+    Fake windows and a fake paste (labelled mocks); the real run is benchmark level 9 (CI-Windows)."""
+    test_types_into_the_program_by_process_not_a_title = None
+    test_word_never_means_a_page_titled_password = None
+    test_not_running_is_opened_first_then_typed = None
+    test_two_windows_the_front_one_else_ask = None
+
+    def test_dest_program_is_opened_and_read_back(self):
+        from pacman_ai.winapp import uia, paste
+        self.wins[:] = [(1, "Notepad tips - Microsoft Edge"), (5, "Order page - Microsoft Edge")]
+        self.procs.update({1: "msedge.exe", 5: "msedge.exe"})
+        pasted = {}
+
+        def fake_open(name, args=""):
+            self.wins.append((3, "Untitled - Notepad"))
+            self.procs[3] = "notepad.exe"
+            return "opened"
+        els = {5: [{"type": "Text", "name": "Order number: ORD-1"}], 3: lambda: [{"type": "Document", "value": pasted.get(3, "")}]}
+        with mock.patch.object(self.app.aliases, "resolve", lambda n: n), \
+                mock.patch("pacman_ai.computer.apps.open_app", fake_open), \
+                mock.patch.object(paste, "paste", lambda v, keep_clipboard=True: pasted.__setitem__(self.focused[-1], v) or "pasted"), \
+                mock.patch.object(uia, "elements", lambda h, n=0: {"elements": els[h]() if callable(els[h]) else els[h]}):
+            out = self.app.registry.get("xfer.copy").fn(source="window:order page", what="order number", dest="window:notepad")
+        self.assertEqual(self.focused, [3])                                  # Notepad - not the Edge tab titled 'Notepad tips'
+        self.assertEqual(pasted, {3: "ORD-1"})
+        self.assertIn("opened notepad first", out)
+        self.assertIn("Checked: 'Untitled - Notepad' now shows it.", out)

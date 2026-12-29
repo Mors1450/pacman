@@ -9,7 +9,8 @@ Levels:
   3  two steps          'open notepad and type <text>'
   4  cross-app          'copy the order number from the PM bench page into notepad'
   5  cross-app + tidy   'copy the total from the PM bench page into <file>, then close all notepad windows'
-  6-7 injected failures  the destination / the source isn't open: the mission must not report success
+  6-7 injected failures  the destination window / the source page isn't open: the mission must not report success
+  9  cross-app, app closed 'copy the order number ... into notepad' with Notepad closed: opened, pasted, read back
   8  app not open yet    'type <text> in notepad' with no Notepad: opened first (by its program, not a title), then typed
 Each prints PASS/FAIL with evidence; the test fails if any level fails (the parser path is deterministic, so a failure is a
 real bug, not noise). CI-Windows evidence; skipped elsewhere."""
@@ -112,6 +113,8 @@ class MissionBench(PMCase):
              lambda: bool(wait_for(lambda: f"bench level eight {TAG}" in self.notepad_text(), 10))),
             (4, "copy the order number from the PM bench page into notepad",
              lambda: bool(wait_for(lambda: ORDER in self.notepad_text(), 10))),
+            (9, "copy the order number from the PM bench page into notepad",     # Notepad closed: opened first, pasted, read back
+             lambda: bool(wait_for(lambda: ORDER in self.notepad_text(), 10))),
             (5, f"copy the total from the PM bench page into pm-bench-orders-{TAG}.txt, then close all notepad windows",
              lambda: f5.is_file() and "$77.25" in f5.read_text(encoding="utf-8") and bool(wait_for(lambda: not self.notepads(), 10))),
         ]
@@ -121,7 +124,10 @@ class MissionBench(PMCase):
                 self.close_notepads()
                 subprocess.Popen(["notepad.exe"])
                 wait_for(self.notepads, 15)
-            if n == 5:
+            if n == 9:
+                self.close_notepads()
+            if n == 5:                                                  # an empty Notepad: closing it asks nothing
+                self.close_notepads()
                 subprocess.Popen(["notepad.exe"])
                 wait_for(self.notepads, 15)
             t0 = time.time()
@@ -136,7 +142,7 @@ class MissionBench(PMCase):
                 self.close_notepads()
         # injected failures: the mission must NOT report success, and nothing may be typed anywhere
         self.close_notepads()
-        for n, request, why in ((6, "copy the order number from the PM bench page into notepad", "no Notepad is open"),
+        for n, request, why in ((6, "copy the order number from the PM bench page into the PM missing window", "no such window is open"),
                                 (7, "copy the order number from the PM missing page into notepad", "the source page isn't open")):
             if n == 7:
                 subprocess.Popen(["notepad.exe"])

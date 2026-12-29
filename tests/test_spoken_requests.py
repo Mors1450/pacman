@@ -34,6 +34,12 @@ class Spoken(unittest.TestCase):
             with self.subTest(q=q):
                 self.assertNotIn(self.route(q)[0], ("system.sleep", "system.shutdown", "power.sleep", "system.lock"))
 
+    def test_multiline_and_odd_spacing_never_loop(self):
+        # was: a prompt with a newline never compared equal after clean-up, so intent() recursed until the stack ran out
+        offline.intent("Translate to spanish:\n<text>\nWhere is the station?\n</text>")
+        offline.intent("um\n\tplease \n can you")
+        self.assertEqual(offline.intent("could you\nopen notepad")["tool"], "app.open")
+
     def test_depolite_keeps_the_command(self):
         d = offline.depolite
         self.assertEqual(d("Um, could you possibly open Notepad, please?"), "open Notepad")
