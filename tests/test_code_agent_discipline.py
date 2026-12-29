@@ -295,3 +295,39 @@ class KeepsTheTests(Discipline):
         self.assertIn("round 1: wrote calc.py (left out its edits to the existing tests: tests/test_calc.py) -> tests PASSED", out)
         self.assertEqual((root / "tests" / "test_calc.py").read_text(encoding="utf-8"), TEST)
         self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), GOOD)
+
+
+class SmallModelReplies(Discipline):
+    """Measured on CI (qwen2.5:3b): one malformed reply ended the whole job. The shapes small models send are accepted, and a
+    reply that can't be used is asked for once more with the exact shape - a second bad one fails honestly (scripted replies)."""
+    test_notes_come_first_even_when_the_folder_is_big = None
+    test_a_green_project_is_left_alone_without_asking_the_model = None
+    test_the_model_sees_the_real_failure_first_and_the_end_compares = None
+    test_no_change_means_no_rerun_and_an_honest_stop = None
+    test_failed_tests_rerun_first_then_the_whole_suite = None
+    test_failing_ids_are_read_from_pytest_summary = None
+
+    def test_shapes(self):
+        n = codeagent.normalize_reply
+        self.assertEqual(n({"files": [{"path": "a.py", "content": "x"}], "notes": "n"}), {"files": {"a.py": "x"}, "notes": "n"})
+        self.assertEqual(n([{"name": "a.py", "code": "x"}]), {"files": {"a.py": "x"}})
+        self.assertEqual(n({"calc.py": "def add(a, b):\n    return a + b\n"})["files"], {"calc.py": "def add(a, b):\n    return a + b\n"})
+        self.assertIsNone(n({"notes": "I fixed it"}))
+        self.assertIsNone(n(None))
+
+    def test_a_bad_reply_is_asked_for_again_once(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        b = self.script(app, ["Sure! Here is the fix: change - to +", {"files": [{"path": "calc.py", "content": GOOD}]}])
+        out = app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertIn("Built it in 1 round(s)", out)
+        self.assertIn("Reply with ONLY one JSON object", str(b.seen[1]))
+
+    def test_two_bad_replies_fail_honestly(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        self.script(app, ["no idea", "still no idea"])
+        with self.assertRaises(RuntimeError) as e:
+            app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertIn("asked twice", str(e.exception))
+        self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), BAD_SUB)
