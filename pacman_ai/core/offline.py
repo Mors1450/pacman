@@ -1078,6 +1078,9 @@ def _intent(text: str) -> dict | None:
         (r"^search (?:on )?(google|bing|duckduckgo) for (.+)$",
          lambda m: _tool("browser.google" if m.group(1) == "google" else "browser.search", {"query": m.group(2).strip()})),
         (r"^search (?:on )?([a-z][a-z0-9 .]{1,20}?) for (.+)$", lambda m: _service_search(m.group(1), m.group(2))),
+        # 'open youtube and search for lofi' is ONE job: YouTube's own search (not the web search the second half alone means)
+        (r"^(?:open|go to|launch|pull up|bring up) ([a-z][a-z0-9 .]{1,20}?),? (?:and|then|and then) (?:search|look) (?:it )?(?:for |up )?(.+)$",
+         lambda m: _service_search(m.group(1), m.group(2))),
         (r"^(?:show|go to)(?: me)? (?:my |the )?desktop$", lambda m: _tool("window.show_desktop", {})),
         # your own to-dos are your goals (the Tasks page is Pakman's running jobs)
         (r"^(?:what are|show|list)(?: me)? my (?:tasks|to-?dos?)(?: list)?\??$|^what(?:'s| is) (?:on )?my to-?do(?: list)?\??$",
