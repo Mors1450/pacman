@@ -1959,6 +1959,36 @@ Features 621-630 (10). Status: EXPERIMENTAL 10.
 
 ## 10. Priority roadmap
 
+### 10.0 Owner priorities (2026-12-29) - these come first
+
+The owner set five priorities on 2026-12-29. Each one is measured on CI-Windows against a real desktop, and on the owner's
+PC where hardware is involved. A unit test alone never closes one. The item numbers are the existing features each one
+advances.
+
+1. **Real-world mission benchmark** (items 160-190, 571-592).
+   - A growing set of written requests, from one step to many steps, across several real Windows apps.
+   - Each request is planned by the Director (parser or a real model), run by the mission runtime with approvals, and checked independently of Pakman's own reports.
+   - Pass rates are published per level and per model. No hand-scripted plans count.
+   - Start: `test_multiapp_mission_win.py` (a typed plan) and `test_agent_exec_realmodel.py` (a model plan, two apps).
+2. **Cross-app intelligence** (items 92-128, 347-365).
+   - Pakman reads information in one app (a web page, a file, a dialog, a document) and puts it into another (Notepad, a file, an Office document, an email draft).
+   - It then confirms that the right information arrived: the value is read back at the destination and compared with the source.
+   - Start: `app.paste` reads the field back; `screen.find_text` reads page text.
+3. **Mission reliability** (items 160-190).
+   - Better planning (resolve ambiguity before acting).
+   - Error recovery: a failed step is retried only when that's safe and idempotent; otherwise the mission asks or re-plans the rest.
+   - Cancellation that stops a running step.
+   - Verification of every step.
+   - Measured by the benchmark above, including injected failures (closed windows, blocked dialogs, missing files).
+4. **Coding agent** (items 191-235).
+   - Understand a project, change code, run its tests, fix failures in bounded rounds, and show exactly what changed (a diff and test results).
+   - It never adds secrets and never touches files outside the project.
+   - Measured on real small repositories with failing tests.
+5. **Voice and vision** (items 31-90).
+   - Talking to Pakman and having it operate the screen should feel natural: short spoken answers, barge-in, "this"/"that" resolved from what's on screen, and spoken confirmations before risky actions.
+   - It should narrate what it's doing only when that's useful.
+   - Measured on the owner's PC (microphone, speakers) with Voice Doctor, plus CI for the screen half.
+
 ### 10.1 Current state (at d7cba36)
 
 - **Builds and tests.** The full suite (2050 tests) is green and blocking on CI-Windows. The installer gate runs 27 test files and then install → launch → self-test → upgrade (data kept) → uninstall (data kept).
