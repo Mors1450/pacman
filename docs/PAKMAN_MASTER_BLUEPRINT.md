@@ -1970,24 +1970,35 @@ advances.
    - Each request is planned by the Director (parser or a real model), run by the mission runtime with approvals, and checked independently of Pakman's own reports.
    - Pass rates are published per level and per model. No hand-scripted plans count.
    - Start: `test_multiapp_mission_win.py` (a typed plan) and `test_agent_exec_realmodel.py` (a model plan, two apps).
+   - Progress: `test_mission_bench_win.py` has 8 levels (one app; a file; open+type; type into an app that isn't open yet; page -> Notepad; page -> file + close all; two injected failures that must not report success). CI-Windows run 52530209294: 7/8, with level 5 failing on a mission-scope bug (a new bare-named file was judged by the current folder, not the Desktop it is written to). That bug is fixed in the next push, which has not been run on CI yet.
 2. **Cross-app intelligence** (items 92-128, 347-365).
    - Pakman reads information in one app (a web page, a file, a dialog, a document) and puts it into another (Notepad, a file, an Office document, an email draft).
    - It then confirms that the right information arrived: the value is read back at the destination and compared with the source.
    - Start: `app.paste` reads the field back; `screen.find_text` reads page text.
+   - Progress: `xfer.copy` (core/xfer.py) copies a labelled value from a window, a file or the clipboard into a window or a file. It reads the value back at the destination; a transfer that can't be confirmed is a FAILED step. Word and Excel files are read as text and written as a paragraph or a row, then read back; nothing is ever written raw into a binary or a new Office file. Evidence: CI-Windows (real Edge -> Notepad and -> a file) and unit tests on real .docx/.xlsx files.
 3. **Mission reliability** (items 160-190).
    - Better planning (resolve ambiguity before acting).
    - Error recovery: a failed step is retried only when that's safe and idempotent; otherwise the mission asks or re-plans the rest.
    - Cancellation that stops a running step.
    - Verification of every step.
    - Measured by the benchmark above, including injected failures (closed windows, blocked dialogs, missing files).
+   - Progress:
+     - Typing is bound to the program (by process, not by a title guess). A program that isn't running is opened first. When several windows match, the one in front is used; otherwise Pakman asks which.
+     - 'open X and <action>' is no longer treated as opening two apps.
+     - Evidence: CI-Windows benchmark levels 3 and 8.
 4. **Coding agent** (items 191-235).
    - Understand a project, change code, run its tests, fix failures in bounded rounds, and show exactly what changed (a diff and test results).
    - It never adds secrets and never touches files outside the project.
    - Measured on real small repositories with failing tests.
+   - Progress:
+     - Every job report ends with a unified diff, and `code.diff` shows it again.
+     - The existing tests are protected. A round that rewrites them is refused and the model is told to fix the code, unless you asked for the tests to change.
+     - `test_code_agent_realmodel.py` runs a real local model on three small projects (a one-line bug, implementing a function from its tests, a bug across two files). It checks independently that the original tests are untouched and pass; any false 'done' fails the test. The first CI result is still to come.
 5. **Voice and vision** (items 31-90).
    - Talking to Pakman and having it operate the screen should feel natural: short spoken answers, barge-in, "this"/"that" resolved from what's on screen, and spoken confirmations before risky actions.
    - It should narrate what it's doing only when that's useful.
    - Measured on the owner's PC (microphone, speakers) with Voice Doctor, plus CI for the screen half.
+   - Progress: spoken and polite phrasing reaches the same instant actions ('um, could you open notepad please', 'would you mind opening calculator'). Statements about yourself ('I want to sleep') are never turned into commands. Unit-tested; unproven by voice on the owner's PC.
 
 ### 10.1 Current state (at d7cba36)
 

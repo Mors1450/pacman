@@ -435,6 +435,35 @@ def _date_weekday(text: str):
     return _tool("date.weekday", {"date": text.strip()})
 
 
+# How people TALK to an assistant (and what speech recognition hands over): hesitations, a polite wrapper around the command.
+# Tried only when the words as said found nothing specific - a rule written for "can you hear me" still wins.
+_HESITATE = re.compile(r"\b(?:um+|uh+|erm+|er|hmm+|ah+)\b,?\s*", re.I)
+_OPENER = re.compile(r"^(?:(?:ok(?:ay)?|alright|all right|right|so|well|like|actually|now|hey|yo|and|oh)\s*,?\s+)+", re.I)
+# Only wrappers that hand Pakman a job: "I want to sleep" is about YOU (never 'sleep the PC'), so it stays as said.
+_ASK = re.compile(r"^(?:would you mind|do you mind|(?:can|could|would|will) you(?: please| possibly| just| quickly| maybe)?|"
+                  r"i (?:want|need|would like|'d like) you to|go ahead and|(?:can|could) i get you to|please)\s+", re.I)
+_GERUND = {"opening": "open", "closing": "close", "typing": "type", "playing": "play", "checking": "check", "turning": "turn",
+           "making": "make", "showing": "show", "setting": "set", "starting": "start", "stopping": "stop", "copying": "copy",
+           "pasting": "paste", "putting": "put", "taking": "take", "moving": "move", "finding": "find", "searching": "search",
+           "reading": "read", "saving": "save", "pausing": "pause", "muting": "mute", "locking": "lock", "running": "run"}
+
+
+def depolite(text: str) -> str:
+    """'um can you uh type hello in notepad please' -> 'type hello in notepad'; 'would you mind opening calculator' -> 'open calculator'."""
+    t = _WAKE.sub("", str(text or "").strip())
+    t = _HESITATE.sub("", t).strip(" ,")
+    for _ in range(3):
+        t2 = _ASK.sub("", _OPENER.sub("", t)).strip(" ,")
+        if t2 == t:
+            break
+        t = t2
+    t = re.sub(r"[,\s]+(?:please|for me|thanks|thank you|if you can|if you could|real quick|quickly)\s*[?!.]*$", "", t, flags=re.I)
+    w = t.split(" ", 1)
+    if w and w[0].lower() in _GERUND:
+        t = _GERUND[w[0].lower()] + (" " + w[1] if len(w) > 1 else "")
+    return re.sub(r"\s{2,}", " ", t).strip()
+
+
 def intent(text: str) -> dict | None:
     """The parser's best guess. If fixing typos / another language changes the words, the fixed text is tried FIRST: a typo used to
     reach a catch-all as typed ('open my downlaods' -> an app called 'my downlaods', 'open file exploer' -> read a document
@@ -442,6 +471,13 @@ def intent(text: str) -> dict | None:
     first = _intent(text)
     if first is not None and first.get("tool") not in _CATCH_ALL:
         return first                                         # a specific match is never second-guessed
+    plain = depolite(text)
+    if plain and plain.lower() != re.sub(r"\s+", " ", (text or "").strip().lower()):
+        it = intent(plain)                                   # the command inside 'um, could you ... please'
+        if it is not None and (first is None or it.get("tool") not in _CATCH_ALL):
+            it = dict(it)
+            it.setdefault("normalized", plain)
+            return it
     fixed = normalize(text)
     if fixed and fixed != re.sub(r"\s+", " ", (text or "").strip().lower().rstrip("?!. ")):
         it = _intent(fixed)
