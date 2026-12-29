@@ -106,7 +106,7 @@ _SCOPES = {
         ("app.*", "ports.stop", "taskbar.*", "window.*", "ui.*", "screen.*", "mouse.*", "dialog.file", "clipboard.get", "clipboard.set", "media.*", "browser.*", "game.*", "image.show", "fs.list",
          "fs.read", "fs.info", "fs.search", "fs.write", "fs.append", "fs.copy", "fs.move", "fs.rename", "fs.undo_rename", "fs.mkdir", "dialog.read", "dialog.answer", "operator.selftest",
          "doc.read", "doc.replace", "doc.append", "sheet.get_cell", "sheet.set_cell", "sheet.read", "sheet.add_row", "slides.add", "slides.list", "power.wake_list", "power.wake_at", "power.wake_cancel",
-         "system.info", "system.settings", "system.volume", "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.cancel_lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.open", "project.find", "project.review", "project.explain", "files.recent", "files.zip", "files.unzip", "files.move_kind", "files.open", "files.reveal", "files.size", "files.zip_list", "files.find_kind", "files.newest", "fs.duplicate", "fs.restore", "fs.trash_list", "files.organize", "files.organize_undo", "files.latest_download",
+         "system.info", "system.settings", "system.volume", "system.brightness", "system.theme", "audio.check", "tools.find", "apps.*", "service.go", "system.lock", "system.cancel_lock", "system.time", "eyes.explain", "reminder.*", "cleanup.run", "project.open", "project.find", "project.review", "project.explain", "files.recent", "files.zip", "files.unzip", "files.move_kind", "xfer.copy", "files.open", "files.reveal", "files.size", "files.zip_list", "files.find_kind", "files.newest", "fs.duplicate", "fs.restore", "fs.trash_list", "files.organize", "files.organize_undo", "files.latest_download",
          "audio.devices", "audio.set_default", "audio.test_tone", "bluetooth.devices", "display.list", "display.modes", "focus.start",
          "focus.stop", "focus.status", "layout.list", "layout.restore", "layout.save", "printer.list", "printer.jobs", "scanner.list",
          "system.dnd", "system.screen_off", "startup.list", "storage.drives", "storage.largest", "storage.duplicates",
@@ -238,8 +238,12 @@ class Scope:
     def _path_problem(self, args: dict) -> str:
         if self.paths is None:
             return ""
-        for k in PATH_KEYS:
-            v = args.get(k)
+        items = [(k, args.get(k)) for k in PATH_KEYS]
+        for k in ("source", "dest"):                      # xfer.copy: 'file:<name>' ends are files too
+            v = str(args.get(k) or "")
+            if v.lower().startswith("file:"):
+                items.append((k, v.split(":", 1)[1].strip()))
+        for k, v in items:
             if v in (None, ""):
                 continue
             if not self.paths:

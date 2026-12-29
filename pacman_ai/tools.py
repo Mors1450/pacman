@@ -444,6 +444,66 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"app?": "program, e.g. notepad.exe"}, lambda app_name="", **kw: app.app_controls.describe(app_name or kw.get("app", "")), 0)
     T("app.forget_controls", "Forget the app controls Pakman learned (one app, or all)", {"app?": "program, e.g. notepad.exe"},
       lambda app_name="", **kw: f"Forgot {app.app_controls.forget(app_name or kw.get('app', ''))} learned control(s).", 1)
+    def _xfer(source, dest, what=""):
+        from .core import xfer as _x
+        from .winapp import desktop_win as _dw, uia as _u
+
+        def read_file(name):
+            f = _fops.place(name)
+            if not f.is_file():
+                raise _x.XferError(f"{f} isn't a file")
+            if f.stat().st_size > 2_000_000:
+                raise _x.XferError(f"{f.name} is too big to read for this")
+            return f, f.read_text(encoding="utf-8", errors="replace")
+
+        def to_window(value, title):
+            h, t = _x.window_by_title(title, _dw._windows)
+            said = _keyboard(lambda: __import__("pacman_ai.winapp.paste", fromlist=["paste"]).paste(
+                value, keep_clipboard=not (app.cfg.get("privacy.mode", False) or _clip_policy() == "never")), t)
+            import time as _t
+            for _ in range(10):                                   # independent check: the window's own text boxes
+                vals = [str(e.get("value") or "") for e in _u.elements(h, 1500).get("elements", [])
+                        if e.get("type") in ("Edit", "Document") and not e.get("password")]
+                if any(value.strip() in v for v in vals):
+                    return f"Checked: '{t}' now shows it."
+                _t.sleep(0.3)
+            raise _x.XferError(f"I pasted into '{t}' but can't see the text there ({said[:120]}) - check it yourself")
+
+        def to_file(name, value):
+            raw = str(name or "").strip().strip('"')
+            try:
+                f = _fops.place(raw)
+                if f.is_dir():
+                    raise _x.XferError(f"{f} is a folder - name a file")
+                out = fs.append(str(f), value, True)
+            except FileNotFoundError:
+                f = Path(named(raw))
+                if not any(c in raw for c in "/\\") and not raw.startswith("~"):
+                    from .paths import user_path
+                    f = user_path("~/Desktop/" + raw)               # a NEW bare-named file goes on the Desktop (as 'make a text file' does)
+                fs.write(str(f), value.rstrip("\r\n") + "\n", overwrite=False)
+                out = f"created {f}"
+            text = Path(f).read_text(encoding="utf-8", errors="replace") if Path(f).is_file() else ""
+            if value.strip() not in text:
+                raise _x.XferError(f"{f} doesn't contain it after writing")
+            return f"Checked: {f} now contains it ({out.split(' (')[0]})."
+        try:
+            return _x.transfer(source, what, dest, windows=_dw._windows, elements=lambda h: _u.elements(h, 1500).get("elements", []),
+                               read_file=read_file, clip_get=_clip_get, to_window=to_window, to_file=to_file)
+        except (_x.XferError, LookupError, FileNotFoundError) as e:
+            return f"Nothing was copied: {e}."
+
+    def _xfer_risk(a):
+        d = str(a.get("dest", ""))
+        if d.lower().startswith("file:"):
+            r = named_write_risk("path")({"path": d.split(":", 1)[1]})
+            return max(2, r[0]), "copy " + (str(a.get("what") or "text")) + " into " + short(named(d.split(":", 1)[1]), 60)
+        return 2, "copy " + (str(a.get("what") or "text")) + " into the window '" + short(d.split(":", 1)[-1], 40) + "'"
+    T("xfer.copy", "Copy a piece of information from one app/file into another and CHECK it arrived: source 'window:<title words>' "
+      "(page/app text), 'file:<name>' or 'clipboard'; what = the label next to the value ('order number'), blank = the whole text; "
+      "dest 'window:<title words>' (pasted into its text box, read back) or 'file:<name>' (added as a line, read back)",
+      {"source": "window:<title>|file:<name>|clipboard", "what?": "label of the value, e.g. order number", "dest": "window:<title>|file:<name>"},
+      _xfer, _xfer_risk, untrusted=True)
     T("app.paste", "Paste text into a window in one go (multi-line text, code, long passages): uses the clipboard, puts YOUR clipboard "
       "back afterwards, and checks the text arrived in the focused field", {"text": "what to paste", "window?": "window title"},
       lambda text, window="": _keyboard(lambda: __import__("pacman_ai.winapp.paste", fromlist=["paste"]).paste(

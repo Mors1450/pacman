@@ -115,8 +115,9 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
         it = dict(it, args=dict(it.get("args") or {}))
-        if it["tool"] == "app.key" and not it["args"].get("window") and steps:
-            # "..., select all, copy this / save it": keys go to the window the previous step worked in
+        if it["tool"] in ("app.key", "app.type", "app.paste") and not it["args"].get("window") and steps:
+            # "open notepad and type X", "..., select all, copy this / save it": keys and typing go to the window the previous
+            # step worked in - never to whatever happens to be in front
             prev = steps[-1]
             win = (prev["args"].get("window") if prev["tool"] in ("app.type", "app.key") else
                    prev["args"].get("name") if prev["tool"] == "app.open" else "")

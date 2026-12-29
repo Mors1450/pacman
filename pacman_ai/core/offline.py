@@ -329,6 +329,30 @@ _CLOSE_APPS = ("edge", "microsoft edge", "chrome", "google chrome", "firefox", "
                "file explorer", "explorer", "paint", "calculator", "slack", "zoom", "obs", "vlc", "wordpad")
 
 
+_FOLDER_WORDS = {"desktop", "documents", "downloads", "pictures", "music", "videos", "home", "onedrive", "documents folder",
+                 "downloads folder", "desktop folder", "pictures folder"}
+
+
+def _xfer_end(words: str) -> str | None:
+    w = re.sub(r"\s+", " ", words.strip().strip("'\"")).removesuffix(" window").removesuffix(" app").strip()
+    if not w or w.lower() in _FOLDER_WORDS:
+        return None
+    if w.lower() in ("clipboard", "the clipboard", "my clipboard"):
+        return "clipboard"
+    if re.search(r"\.[a-z0-9]{1,6}$", w, re.I):
+        return "file:" + w
+    return "window:" + w
+
+
+def _xfer_rule(what: str, src: str, dst: str):
+    """Only when both ends are apps/windows, files or the clipboard - 'copy my photos from desktop to pictures' is a file copy."""
+    s, d = _xfer_end(src), _xfer_end(dst)
+    if not s or not d or d == "clipboard":
+        return None
+    w = re.sub(r"^(?:text|everything|all of it|it|all the text|whole thing|contents?)$", "", what.strip().lower())
+    return _tool("xfer.copy", {"source": s, "what": w, "dest": d})
+
+
 def _find_kind(kind: str, folder: str):
     """'find all excel files' / 'find my .psd files' - only a kind of file it knows ('big files' is a size question)."""
     from ..computer import fileops
@@ -446,6 +470,9 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # cross-app: 'copy the order number from the order page into notepad' (core/xfer.py) - first: it needs 'from ... into ...' and declines folders
+        (r"^(?:copy|put|take|transfer|grab) (?:the |my )?(.{2,60}?) (?:from|off|out of|on|in) (?:the |my )?(.{2,80}?) (?:in ?to|onto|over to|and paste it (?:in ?to|in)|and put it (?:in ?to|in)) (?:the |my |a )?(.{2,80}?)$",
+         lambda m: _xfer_rule(m.group(1), m.group(2), m.group(3))),
         (r"^(?:show(?: me)?|open|read(?: me)?|what'?s on) (?:my |the )?(to ?do|to-do|todo|shopping|grocery|packing|reading|wish|gift|christmas) list\??$",
          lambda m: _tool("lists.show", {"list": m.group(1)})),
         # dates, stopwatch, spelling, units
@@ -1681,7 +1708,8 @@ def _intent(text: str) -> dict | None:
         (r"^(?:list|show|what are)\s+(?:my\s+)?reminders$|^reminders$", lambda m: _tool("reminder.list", {})),
         (r"^(?:cancel|delete)\s+reminder\s+#?(\d+)", lambda m: _tool("reminder.cancel", {"id": m.group(1)})),
         (r"^(?:mark\s+)?(?:complete|finish|done)\s+goal\s+#?(\d+)|^goal\s+#?(\d+)\s+(?:is\s+)?done", lambda m: _tool("goal.done", {"id": m.group(1) or m.group(2)})),
-        (r"^(?:copy|put)\s+(.+?)\s+(?:to|on|onto)\s+(?:the\s+)?clipboard$", lambda m: _tool("clipboard.set", {"text": m.group(1)})),
+        (r"^(?:copy|put)\s+(.+?)\s+(?:to|on|onto)\s+(?:the\s+)?clipboard$",
+         lambda m: None if re.match(r"(?:the |my )?[\w-]+(?: [\w-]+)? from ", m.group(1)) else _tool("clipboard.set", {"text": m.group(1)})),   # 'the link from edge' is not literal text
         (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)(?!.*\b(?:in|after|at)\s+\d)", lambda m: _tool("system.lock", {}, "Locking the screen")),   # 'in 5 minutes' is not now
         # "open the first result / the next link" is about the page, not an app called "first result"
         (rf"^(?:open|launch|start)\s+(?!(?:the\s+)?(?:first|second|third|next|last|top)\s+(?:result|link|one)s?$)(?!.*\b(?:and|then)\s+(?:then\s+)?{_ACTION}\b)(?:the\s+)?(?:app\s+|application\s+)?(.+)$",
