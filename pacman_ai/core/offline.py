@@ -486,6 +486,8 @@ def _intent(text: str) -> dict | None:
         (r"^(?:check|show(?: me)?|open|what'?s on) (?:my )?calendar(?: today| for today)?\??$", lambda m: _tool("calendar.today", {})),
         (r"^(?:write|draft|compose|start) (?:an? )?(?:new )?e-?mail (?:to|for) ([\w.@+'-]{2,60}(?: [a-z]{2,20})?) (?:saying|that says|telling (?:him|her|them)|to say|about) (.{2,1500})$",
          lambda m: _tool("mail.compose", {"to": m.group(1), "text": m.group(2)})),
+        (r"^show (?:me )?the (?:code )?diff$|^(?:show(?: me)?|what) (?:exactly )?(?:what )?(?:code )?changes? (?:did you make|you made)(?: (?:in|to) the (?:code|project))?\??$|^what did you change in the (?:code|project)\??$",
+         lambda m: _tool("code.diff", {})),
         (r"^(?:start|begin) (?:a |the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "start"})),
         (r"^(?:stop|pause) (?:the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "stop"})),
         (r"^(?:reset|clear) (?:the )?stopwatch$", lambda m: _tool("clock.stopwatch", {"action": "reset"})),

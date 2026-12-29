@@ -116,6 +116,39 @@ class ChangeSets:
                          f"{len(c['files'])} file(s) ({new} new) in {c['root']}")
         return "\n".join(lines) + "\nUndo one with code.undo id=<number>."
 
+    def diff(self, cs: int | str | None = None, max_lines: int = 400) -> str:
+        """Exactly what a code job changed: a unified diff of every file, original (kept the first time it was written)
+        against the file now. New files show in full, deleted ones as removed. Secrets are redacted."""
+        import difflib
+        from ..util import redact
+        cs = self.latest() if cs in (None, "", "latest") else int(str(cs).lstrip("#"))
+        c = self.get(cs) if cs is not None else None
+        if not c:
+            return "No such code change."
+        root = Path(c["root"])
+        out, added, removed = [], 0, 0
+        for f in c["files"]:
+            rel = f["path"]
+            old_p = self.store / str(cs) / rel
+            try:
+                before = old_p.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True) if not f["new"] and old_p.is_file() else []
+                after = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines(keepends=True) if (root / rel).is_file() else []
+            except OSError as e:
+                out.append(f"--- {rel}: couldn't read ({e})\n")
+                continue
+            d = list(difflib.unified_diff(before, after, fromfile=("/dev/null" if f["new"] else f"a/{rel}"), tofile=f"b/{rel}", n=3))
+            added += sum(1 for x in d if x.startswith("+") and not x.startswith("+++"))
+            removed += sum(1 for x in d if x.startswith("-") and not x.startswith("---"))
+            if f["edited_since"]:
+                out.append(f"# note: {rel} was edited after Pakman wrote it - the diff shows the file as it is now\n")
+            out += [x if x.endswith("\n") else x + "\n" for x in d]
+        if not out:
+            return f"Change #{cs} changed no file content."
+        head = f"Change #{cs} ({c['title'][:60]}): {len(c['files'])} file(s), +{added} -{removed} lines\n"
+        body = out[:max_lines]
+        more = f"... ({len(out) - max_lines} more diff lines - code.diff shows the rest with max_lines)\n" if len(out) > max_lines else ""
+        return redact(head + "".join(body) + more)
+
     # ------------------------------------------------------------------ undo
     def latest(self) -> int | None:
         row = self.db.one("SELECT MAX(id) AS id FROM code_changesets WHERE status NOT IN ('undone')")

@@ -444,6 +444,20 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"app?": "program, e.g. notepad.exe"}, lambda app_name="", **kw: app.app_controls.describe(app_name or kw.get("app", "")), 0)
     T("app.forget_controls", "Forget the app controls Pakman learned (one app, or all)", {"app?": "program, e.g. notepad.exe"},
       lambda app_name="", **kw: f"Forgot {app.app_controls.forget(app_name or kw.get('app', ''))} learned control(s).", 1)
+    def _xfer_file_target(raw) -> str:
+        """The file a 'file:<name>' end really means: an existing file of that name in your folders, else (a new bare name)
+        the Desktop - the same place the transfer will write, so the approval judges the real path."""
+        raw = str(raw or "").strip().strip('"')
+        try:
+            return str(_fops.place(raw))
+        except FileNotFoundError:
+            if not any(c in raw for c in "/\\") and not raw.startswith("~"):
+                from .paths import user_path
+                return str(user_path("~/Desktop/" + raw))
+            return named(raw)
+        except Exception:  # noqa: BLE001 - several matches: judged as written (the transfer then asks which)
+            return raw
+
     def _xfer(source, dest, what=""):
         from .core import xfer as _x
         from .winapp import desktop_win as _dw, uia as _u
@@ -496,8 +510,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _xfer_risk(a):
         d = str(a.get("dest", ""))
         if d.lower().startswith("file:"):
-            r = named_write_risk("path")({"path": d.split(":", 1)[1]})
-            return max(2, r[0]), "copy " + (str(a.get("what") or "text")) + " into " + short(named(d.split(":", 1)[1]), 60)
+            target = _xfer_file_target(d.split(":", 1)[1])
+            r = write_risk("path")({"path": target})
+            return max(2, r[0]), "copy " + (str(a.get("what") or "text")) + " into " + short(target, 70)
         return 2, "copy " + (str(a.get("what") or "text")) + " into the window '" + short(d.split(":", 1)[-1], 40) + "'"
     T("xfer.copy", "Copy a piece of information from one app/file into another and CHECK it arrived: source 'window:<title words>' "
       "(page/app text), 'file:<name>' or 'clipboard'; what = the label next to the value ('order number'), blank = the whole text; "
@@ -813,6 +828,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       {"spec": "what to build or change", "path?": "project folder (default: a new folder under Documents\\PakmanProjects)", "test_cmd?": "test command (auto-detected if omitted)", "rounds?": "max fix rounds (default 5)", "lang?": "python|node|..."},
       lambda spec, path="", test_cmd=None, rounds=5, lang="python": app.code_agent.run(spec, path, test_cmd or None, _num(rounds, 5, int), lang),
       lambda a: _code_build_risk(app, a))
+    T("code.diff", "Show exactly what a code job changed: a unified diff of every file it wrote (default: the latest job)",
+      {"id?": "change number from code.changes", "max_lines?": "default 400"},
+      lambda id="", max_lines=400: app.code_changes.diff(id or None, _num(max_lines, 400, int) or 400), 0)
     T("code.changes", "List recent code jobs Pakman did (files written, new files, edited since) - each one can be undone",
       {"n?": "how many (default 8)"}, lambda n=8: app.code_changes.report(_num(n, 8, int)), 0)
     T("code.undo", "Undo one code job: restore every file it changed and remove files it created (files you edited since are left alone)",

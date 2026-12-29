@@ -322,7 +322,14 @@ class CodeAgent:
         return ("\nPlan: " + "; ".join(plan) if plan else "") + ("\nDone when: " + "; ".join(acc) if acc else "")
 
     def _undo_note(self, cs: int | None) -> str:
-        return f"\nEvery file it wrote can be put back in one step: code.undo id={cs} (or Projects > Code changes > Undo)." if cs else ""
+        if not cs:
+            return ""
+        diff = ""
+        try:
+            diff = "\n\nWHAT CHANGED (diff):\n" + self.changes.diff(cs, max_lines=120)
+        except Exception:  # noqa: BLE001 - the report must not fail over the diff
+            pass
+        return diff + f"\nEvery file it wrote can be put back in one step: code.undo id={cs} (or Projects > Code changes > Undo)."
 
     @staticmethod
     def _compare(base, out: str) -> str:
