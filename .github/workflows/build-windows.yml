@@ -92,12 +92,29 @@ jobs:
           (Get-Content agent-bench.txt | Select-String -Pattern "PASS|FAIL|REAL-MODEL|DIRECTOR END|skipped|Error|   = " | Select-Object -First 60) | Out-File $env:GITHUB_STEP_SUMMARY -Append
           "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
           exit $code
+      - name: Coding agent with a real model (small projects with failing tests)
+        if: always()
+        shell: pwsh
+        timeout-minutes: 30
+        env:
+          PAKMAN_REAL_MODEL: ${{ matrix.model }}
+        run: |
+          Push-Location tests
+          python -X faulthandler -m unittest -v test_code_agent_realmodel 2>&1 | Tee-Object -FilePath ../code-bench.txt
+          $code = $LASTEXITCODE
+          Pop-Location
+          "## Coding agent with a real model (${{ matrix.model }}, CPU)" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          (Get-Content code-bench.txt | Select-String -Pattern "CODE |REAL-MODEL|skipped|Error|round " | Select-Object -First 60) | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: agent-bench-${{ strategy.job-index }}
           path: |
             agent-bench.txt
+            code-bench.txt
             dist/agent-bench.json
 
   full-suite:

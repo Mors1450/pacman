@@ -238,3 +238,49 @@ class ShowsWhatChanged(Discipline):
         self.assertIn("calc.py", d)
         from pacman_ai.core import offline
         self.assertEqual(offline.intent("show me the diff")["tool"], "code.diff")
+
+
+class KeepsTheTests(Discipline):
+    """Owner priority 4: 'make the failing tests pass' means fix the CODE. A model that rewrites the existing tests to pass is
+    refused (nothing written that round) and told to fix the code; only when you ask for the tests to change may it touch them.
+    Scripted model replies (labelled fakes); the tests run for real."""
+    test_notes_come_first_even_when_the_folder_is_big = None
+    test_a_green_project_is_left_alone_without_asking_the_model = None
+    test_the_model_sees_the_real_failure_first_and_the_end_compares = None
+    test_no_change_means_no_rerun_and_an_honest_stop = None
+    test_failed_tests_rerun_first_then_the_whole_suite = None
+    test_failing_ids_are_read_from_pytest_summary = None
+
+    CHEAT = TEST.replace("self.assertEqual(sub(5, 3), 2)", "self.assertTrue(True)")
+
+    def test_a_rewritten_test_is_refused_then_the_code_is_fixed(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        b = self.script(app, [{"files": {"tests/test_calc.py": self.CHEAT}, "notes": "made it pass"},
+                              {"files": {"calc.py": GOOD}, "notes": "fixed sub"}])
+        out = app.code_agent.run("make the failing tests pass", str(root), fix_only=True)
+        self.assertIn("round 1: the model tried to change the existing tests (tests/test_calc.py) - refused", out)
+        self.assertIn("You may NOT change the existing tests", b.seen[1])
+        self.assertIn("Built it in 2 round(s)", out)
+        self.assertIn("The existing tests were kept exactly as they were.", out)
+        self.assertEqual((root / "tests" / "test_calc.py").read_text(encoding="utf-8"), TEST)   # never weakened
+        self.assertNotIn("test_calc.py", out.split("WHAT CHANGED (diff):")[1].split("code.undo")[0])
+
+    def test_a_model_that_only_cheats_ends_honestly_failed(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        self.script(app, [{"files": {"tests/test_calc.py": self.CHEAT}}, {"files": {"tests/test_calc.py": self.CHEAT}}])
+        out = app.code_agent.run("fix it", str(root), rounds=2, fix_only=True)
+        self.assertIn("I couldn't get all tests passing", out)
+        self.assertEqual((root / "tests" / "test_calc.py").read_text(encoding="utf-8"), TEST)
+
+    def test_new_tests_may_be_added_and_asked_for_edits_are_allowed(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        extra = "import unittest\nclass E(unittest.TestCase):\n    def test_x(self):\n        self.assertEqual(1, 1)\n"
+        self.script(app, [{"files": {"calc.py": GOOD, "tests/test_extra.py": extra}}])
+        self.assertIn("Built it in 1 round(s)", app.code_agent.run("fix it", str(root), fix_only=True))
+        self.assertTrue(codeagent.tests_may_change("update the test for the new sub behaviour"))
+        self.assertTrue(codeagent.tests_may_change("the test is wrong, fix sub"))
+        self.assertFalse(codeagent.tests_may_change("make the failing tests pass"))
+        self.assertFalse(codeagent.tests_may_change("fix the bug the tests show"))
