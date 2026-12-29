@@ -88,6 +88,9 @@ class MissionBench(PMCase):
                 break
             rt.approve(mid)
         plan = "; ".join(f"{s.get('tool')}{s.get('args')}" for s in steps)
+        if state != "completed":                                   # say WHY, so a failure is a finding, not a mystery
+            for r in self.app.db.query("SELECT idx, status, result, error FROM op_steps WHERE mission_id=? ORDER BY idx", (mid,)):
+                plan += f"\n    step {r['idx']} {r['status']}: {str(r['result'] or '')[:200]!r} {str(r['error'] or '')[:200]!r}"
         return state, how, plan
 
     def test_levels(self):
@@ -125,7 +128,7 @@ class MissionBench(PMCase):
             except Exception as e:  # noqa: BLE001 - a level that crashes is a FAIL with its reason
                 state, how, plan, ok = f"error: {type(e).__name__}: {e}", "", "", False
             results.append((n, ok))
-            print(f"[BENCH L{n} {'PASS' if ok else 'FAIL'}] {time.time() - t0:5.1f}s mission={state} plan({how}): {plan[:300]}")
+            print(f"[BENCH L{n} {'PASS' if ok else 'FAIL'}] {time.time() - t0:5.1f}s mission={state} plan({how}): {plan[:900]}")
             if n == 3:
                 self.close_notepads()
         # injected failures: the mission must NOT report success, and nothing may be typed anywhere

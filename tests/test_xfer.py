@@ -68,6 +68,11 @@ class Files(PMCase):
         level, why = app.registry.get("xfer.copy").risk({"source": "file:invoice.txt", "what": "total", "dest": "file:notes.txt"})
         self.assertGreaterEqual(level, 2)
         self.assertIn("notes.txt", why)
+        self.assertIn("Documents", why)                                             # judged by the file it really means
+        level, why = app.registry.get("xfer.copy").risk({"source": "file:invoice.txt", "what": "total", "dest": "file:brand-new.txt"})
+        self.assertEqual(level, 2)                                                  # a new name lands on your Desktop: an
+        self.assertIn("Desktop", why)                                               # ordinary write, not the current folder
+        self.assertIn("brand-new.txt", why)
         i = offline.intent
         self.assertEqual(i("copy the order number from the order page into notepad")["args"],
                          {"source": "window:order page", "what": "order number", "dest": "window:notepad"})

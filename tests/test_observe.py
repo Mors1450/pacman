@@ -139,6 +139,15 @@ class Tools(PMCase):
         self.assertFalse(r.ok)
         self.assertIn("matches 2 windows", r.output)
 
+    def test_several_matches_the_one_in_front_wins_otherwise_refused(self):
+        from pacman_ai.core import observe as O2
+        wins = [(1, "Untitled - Notepad"), (2, "Untitled - Notepad")]
+        with mock.patch.object(O2, "foreground_hwnd", lambda: 2):
+            self.assertEqual(O2.find_window("notepad", wins), 2)            # just opened, in front
+        with mock.patch.object(O2, "foreground_hwnd", lambda: 9):
+            with self.assertRaises(RuntimeError):
+                O2.find_window("notepad", wins)                             # neither is in front: say which
+
     def test_unseen_postcondition_is_never_reported_as_success(self):
         from pacman_ai.winapp import desktop_win
         res = {"ok": True, "how": "InvokePattern", "stale": False, "moved": False, "expect": {"met": False, "seen": {"name": "0"}}}

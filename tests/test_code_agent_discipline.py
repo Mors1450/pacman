@@ -211,3 +211,30 @@ class StopFromDashboard(PMCase):
         self.assertIn("Stopped before round 2: you asked it to stop", out)
         self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), BAD_SUB)
         self.assertEqual(codeagent.request_stop(""), "No code job is running.")
+
+
+class ShowsWhatChanged(Discipline):
+    """Owner priority 4: every code job ends with exactly what changed - a unified diff of each file (scripted model reply)."""
+    test_notes_come_first_even_when_the_folder_is_big = None
+    test_a_green_project_is_left_alone_without_asking_the_model = None
+    test_the_model_sees_the_real_failure_first_and_the_end_compares = None
+    test_no_change_means_no_rerun_and_an_honest_stop = None
+    test_failed_tests_rerun_first_then_the_whole_suite = None
+    test_failing_ids_are_read_from_pytest_summary = None
+
+    def test_report_and_code_diff_show_the_exact_lines(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        self.script(app, [{"files": {"calc.py": GOOD, "notes.md": "sub fixed\n"}, "notes": "fixed sub"}])
+        out = app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertIn("WHAT CHANGED (diff):", out)
+        self.assertIn("--- a/calc.py", out)
+        self.assertIn("-    return a + b", out)                          # the wrong line, removed
+        self.assertIn("+    return a - b", out)                          # the right line, added
+        self.assertIn("+++ b/notes.md", out)                              # a new file, in full
+        self.assertIn("--- /dev/null", out)
+        d = app.registry.get("code.diff").fn()
+        self.assertRegex(d, r"2 file\(s\), \+\d+ -1 lines")                 # how much changed, counted
+        self.assertIn("calc.py", d)
+        from pacman_ai.core import offline
+        self.assertEqual(offline.intent("show me the diff")["tool"], "code.diff")
