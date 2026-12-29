@@ -70,6 +70,21 @@ def role_for_tool(tool: str) -> str | None:
 NOT_CLAUSE = re.compile(r"(?:\s*[,;\u2013\u2014-]\s*(?:but\s+|and\s+)?|\s+(?:but|and)\s+)(?:please\s+)?(?:don'?t|do not|never|without)\b[^.]*\.?$", re.I)
 
 
+_SECOND_JOB = re.compile(r"\b(?:and (?:then )?|then )(?:save|close|open|type|copy|paste|send|email|print|move|delete|rename)\b", re.I)
+_LITERAL_TOOLS = {"app.type", "app.paste", "clipboard.set", "xfer.copy"}   # their text/ends take any words, so a whole-sentence
+                                                                            # match can hide a second job
+
+
+def _typed_window(step: dict) -> str:
+    """The window a step typed or pasted into ('' if it didn't): its bound window title or program."""
+    a = step.get("args") or {}
+    if step.get("tool") in ("app.type", "app.paste", "app.key"):
+        return str(a.get("window") or a.get("app") or "")
+    if step.get("tool") == "xfer.copy" and str(a.get("dest", "")).lower().startswith("window:"):
+        return str(a["dest"]).split(":", 1)[1].strip()
+    return ""
+
+
 def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None:
     """Steps from the offline parser, or None when any part needs judgment (then a model plans it, or the chat path does)."""
     # a closing "..., but don't reply to anyone" / "- don't change anything" is a CONSTRAINT, not a step: the parser plans the
@@ -86,6 +101,9 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
     leans = re.compile(r"\b(?:it|its|it's|them|they|their|that|those|this one)\b", re.I)
     if len(parts) > 1 and any(leans.search(p) for p in parts[1:]):   # '...and tell me how much space IT needs': the later part
         whole = intent(request)                         # leans on the first; the whole sentence may be one request. Only then -
+        if whole and (whole.get("tool") in _LITERAL_TOOLS or any(   # 'type hi in notepad and save it as x.txt': an argument
+                isinstance(v, str) and _SECOND_JOB.search(v) for v in (whole.get("args") or {}).values())):   # swallowed the
+            whole = None                                     # second job - plan the parts instead
         if whole and whole.get("tool") and registry.get(whole["tool"]) is not None and not any(   # otherwise it would DROP a part
                 (intent(p) or {}).get("tool") for p in parts[1:]) and role_for_tool(whole["tool"]):
             return [{"tool": whole["tool"], "args": dict(whole.get("args") or {}), "specialist": role_for_tool(whole["tool"]),
@@ -112,10 +130,22 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
                 from ..winapp.closeapp import ALIASES as _progs
                 if str(name).strip().lower() in _progs:
                     it["args"].update({"app": str(name).strip().lower(), "open": "false"})
-        if (not it or it.get("tool") == "clipboard.copy_last") and steps and steps[-1]["tool"] == "app.type" \
+        typed_into = _typed_window(steps[-1]) if steps else ""
+        if (not it or it.get("tool") == "clipboard.copy_last") and typed_into \
                 and re.fullmatch(r"(?:and |then )*save (?:it|that|the file|this)\.?", part.strip(), re.I):
             # "open notepad, write hi, and save it": Ctrl+S in the window that was just typed into
-            it = {"tool": "app.key", "args": {"combo": "ctrl+s", **({"window": steps[-1]["args"]["window"]} if steps[-1]["args"].get("window") else {})}}
+            it = {"tool": "app.key", "args": {"combo": "ctrl+s", "window": typed_into}}
+        sa = re.fullmatch(r"(?:and |then )*save (?:it|that|the file|this)(?: (?:to|on|in|into) (?:my |the )?(desktop|documents|downloads))?"
+                          r" as (?:a file called |a file named )?[\"']?([^\\/:*?\"<>|]{1,80}?\.[a-z0-9]{1,6})[\"']?"
+                          r"(?: (?:to|on|in|into) (?:my |the )?(desktop|documents|downloads))?\.?", part.strip(), re.I)
+        if sa and typed_into:
+            # "...and save it as notes.txt": Ctrl+S in THAT window, then the Save As box filled with the full path and the saved
+            # file checked on disk (dialog.file never answers a 'replace it?' question)
+            folder = (sa.group(1) or sa.group(3) or "desktop").lower()
+            path = "~/" + folder.capitalize() + "/" + sa.group(2).strip()
+            steps.append({"tool": "app.key", "args": {"combo": "ctrl+s", "window": typed_into}, "specialist": role_for_tool("app.key"),
+                          "depends_on": [len(steps)], "expect": "open the Save As box"})
+            it = {"tool": "dialog.file", "args": {"path": path, "mode": "save"}}
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
         it = dict(it, args=dict(it.get("args") or {}))
@@ -123,7 +153,7 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
             # "open notepad and type X", "..., select all, copy this / save it": keys and typing go to the window the previous
             # step worked in - never to whatever happens to be in front
             prev = steps[-1]
-            win = (prev["args"].get("window") if prev["tool"] in ("app.type", "app.key") else
+            win = (_typed_window(prev) if prev["tool"] in ("app.type", "app.key", "app.paste", "xfer.copy") else
                    prev["args"].get("name") if prev["tool"] == "app.open" else "")
             if win:
                 it["args"]["window"] = win

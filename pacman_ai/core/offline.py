@@ -376,6 +376,8 @@ def _sel_dest(words: str) -> str | None:
 
 def _xfer_rule(what: str, src: str, dst: str):
     """Only when both ends are apps/windows, files or the clipboard - 'copy my photos from desktop to pictures' is a file copy."""
+    if re.search(r"\b(?:and|then)\b", dst, re.I):        # '... into notepad and then save it': two jobs, the Director splits them
+        return None
     s, d = _xfer_end(src), _xfer_end(dst)
     if not s or not d or d == "clipboard":
         return None
