@@ -196,6 +196,22 @@ def resolve_arg(v: str) -> str:
     return s
 
 
+def file_args(args: dict) -> list[tuple[str, object]]:
+    """Every file/folder a step's arguments name, for scope checks: the usual path arguments, plus xfer.copy's 'file:<name>'
+    ends - a NEW bare-named destination as the Desktop file the transfer will actually write."""
+    items = [(k, args.get(k)) for k in PATH_KEYS]
+    for k in ("source", "dest"):
+        v = str(args.get(k) or "")
+        if v.lower().startswith("file:"):
+            name = v.split(":", 1)[1].strip().strip('"')
+            if k == "dest" and resolve_arg(name) == name and not any(c in name for c in "/\\") \
+                    and not re.match(r"^[A-Za-z]:", name) and not name.startswith("~"):
+                from ..paths import user_path
+                name = str(user_path("~/Desktop/" + name))
+            items.append((k, name))
+    return items
+
+
 def _under(path: str, root: str) -> bool:
     a, b = _norm(path), _norm(root).rstrip("\\/")
     return a == b or a.startswith(b + os.sep) or a.startswith(b + "/")
@@ -238,17 +254,7 @@ class Scope:
     def _path_problem(self, args: dict) -> str:
         if self.paths is None:
             return ""
-        items = [(k, args.get(k)) for k in PATH_KEYS]
-        for k in ("source", "dest"):                      # xfer.copy: 'file:<name>' ends are files too
-            v = str(args.get(k) or "")
-            if v.lower().startswith("file:"):
-                name = v.split(":", 1)[1].strip().strip('"')
-                if k == "dest" and resolve_arg(name) == name and not any(c in name for c in "/\\") \
-                        and not re.match(r"^[A-Za-z]:", name) and not name.startswith("~"):
-                    from ..paths import user_path              # a NEW bare-named file: where the transfer will write it
-                    name = str(user_path("~/Desktop/" + name))
-                items.append((k, name))
-        for k, v in items:
+        for k, v in file_args(args):
             if v in (None, ""):
                 continue
             if not self.paths:

@@ -704,12 +704,11 @@ class MissionRuntime:
         agents may work there too, besides their workspaces. Only from the parser's reading of the user's message (never a
         model's plan), only folders under the user's home, never the home itself. None = nothing named."""
         from pathlib import Path
-        from .specialists import PATH_KEYS, resolve_arg
+        from .specialists import file_args, resolve_arg
         home = Path(os.path.expanduser("~")).resolve()
         out = []
         for st in steps:
-            for k in PATH_KEYS:
-                v = (st.get("args") or {}).get(k)
+            for _k, v in file_args(st.get("args") or {}):           # incl. a transfer's 'file:' ends ('... into orders.txt')
                 if not isinstance(v, str) or not v.strip():
                     continue
                 p = Path(resolve_arg(v))
