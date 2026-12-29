@@ -606,10 +606,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         if d.lower().startswith("file:"):
             target = _xfer_file_target(d.split(":", 1)[1])
             r = write_risk("path")({"path": target})
-            # Keep the actual destination filename visible in the approval explanation. Truncating a long
-            # absolute path from the right can hide the basename/extension and make the approval ambiguous.
-            dest_label = f"{Path(target).parent.name}\\{Path(target).name}"
-            return max(2, r[0]), "copy " + (str(a.get("what") or "text")) + " into " + dest_label
+            # the full destination when it fits; otherwise its END (folder and file name) - cutting from the right could hide
+            # the name and extension and make the approval ambiguous
+            return max(2, r[0]), "copy " + (str(a.get("what") or "text")) + " into " + (target if len(target) <= 90 else "..." + target[-87:])
         return 2, "copy " + (str(a.get("what") or "text")) + " into the window '" + short(d.split(":", 1)[-1], 40) + "'"
     T("screen.selection", "The text you've SELECTED (highlighted) in the window you're working in - 'read this to me', 'what have I "
       "selected'. Read through UI Automation; the clipboard isn't touched and password boxes are never read", {},
