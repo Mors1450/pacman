@@ -69,7 +69,26 @@ def _photo_request(text: str) -> dict | None:
 _EDITOR = r"(vs ?code|visual studio code|visual studio|pycharm|intellij|sublime(?: text)?|notepad\+\+|cursor|my editor|file explorer|explorer)"
 # Words that start an action, not an app name: "open notepad AND WRITE hello" is two steps, never an app called "write hello"
 _ACTION = (r"(?:write|type|search|play|go|find|tell|check|make|create|send|close|show|put|move|snap|maximi[sz]e|minimi[sz]e|read|"
-           r"save|copy|paste|press|click|look|turn|set|switch|take|start|run|do)")
+           r"save|copy|paste|press|click|look|turn|set|switch|take|start|run|do|work|calculate|compute|add|ask|draw|edit|load|watch|"
+           r"listen|navigate|visit|enter|fill|sign|log|print|email|text|message|call|scroll|zoom|record|upload|download|translate)")
+# Programs you type into: "type hello in notepad" types into Notepad (opened first if needed), never 'hello in notepad' into
+# whatever happens to be in front. Matched by process, so 'word' can't hit a browser tab titled 'Password'.
+_TYPE_APPS = {"notepad": "notepad", "notepad++": "notepad++", "wordpad": "wordpad", "word": "word", "microsoft word": "word",
+              "excel": "excel", "onenote": "onenote", "sticky notes": "sticky notes", "vs code": "code", "vscode": "code",
+              "visual studio code": "code", "powerpoint": "powerpoint", "outlook": "outlook", "chrome": "chrome",
+              "google chrome": "chrome", "edge": "edge", "microsoft edge": "edge", "firefox": "firefox"}
+
+
+def _type_in_app(m):
+    text, where = m.group(1).strip(), m.group(2).strip().lower()
+    where = re.sub(r"^(?:the\s+|my\s+)", "", where)
+    where = re.sub(r"\s+(?:app|window|document|doc)$", "", where)
+    target = _TYPE_APPS.get(where)
+    if not target or not text:
+        return None
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1]
+    return _tool("app.type", {"text": text, "app": target}, f"Typing into {where}")
 _TEST_TOO = r"(?:,? (?:and |then )*(?:test it|run (?:its|the) tests?|make sure it works))?"
 # "...and email it to my teacher" is a second job, not part of what to build: a build rule must not swallow it into the spec
 # (the emailing would silently never happen). Such requests go to the Director's planner instead.
@@ -1698,6 +1717,8 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("screen.find_text", {"text": (m.group(1) or m.group(2)).strip()})),
         (r"^(?:find|search) (?:on|in) (?:this |the )?page$|^find in page$|^open (?:the )?find (?:bar|box)$",
          lambda m: _tool("app.key", {"combo": "ctrl+f"})),
+        (r"^(?:type|write out|enter)\s+(.+)\s+(?:in|into|in to)\s+(.+?)$", _type_in_app),
+        (r"^(?:write|put)\s+([\"'].+[\"'])\s+(?:in|into|in to)\s+(.+?)$", _type_in_app),
         (r"^(?:type|write out)\s+(.+)$", lambda m: _tool("app.type", {"text": m.group(1)})),
         (r"^(?:press|hit)\s+(.+)$", lambda m: _tool("app.key", {"combo": m.group(1).replace(" ", "+").replace("control", "ctrl")})),
         (r"^(?:switch to|focus|go to)\s+(?:the\s+)?(.+?)(?:\s+window)?$", lambda m: _tool("app.focus", {"title": m.group(1)})),

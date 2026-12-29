@@ -422,9 +422,43 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 pass
         return out
 
-    T("app.type", "Type text into a window: give `window` (title) to bind the typing to it - Pakman brings it to the front and checks "
-      "first, and stops if another window comes forward; without it, into whatever window is active", {"text": "text to type", "window?": "window title"},
-      lambda text, window="": _keyboard(lambda: apps.type_text(text), window), 2)
+    def _app_window(name, open_missing=True, wait=12.0):
+        """The ONE window of a program (found by its process, not a title guess: 'word' never means a page titled 'Password').
+        Not running and open_missing: open it, then wait for its new window. Several: the one in front, else say which."""
+        from .core import observe as _obs
+        from .winapp import closeapp
+        before = closeapp.targets(name)
+        opened = ""
+        if not before:
+            if open_missing:
+                _open_and_note(name)
+                opened = f"opened {name} first, "
+            end = time.time() + (wait if open_missing else 5.0)     # just opened by the step before: give its window a moment
+            while time.time() < end and not closeapp.targets(name):
+                time.sleep(0.25)
+        wins = closeapp.targets(name)
+        if not wins:
+            raise RuntimeError(f"{name} has no window open" + (" (I opened it, but no window appeared)" if opened else ""))
+        if len(wins) > 1:
+            fresh = [w for w in wins if w[0] not in {h for h, _t in before}]
+            front = _obs.foreground_hwnd()
+            pick = [w for w in wins if w[0] == front] or (fresh if len(fresh) == 1 else [])
+            if not pick:
+                raise RuntimeError(f"{name} has {len(wins)} windows ({'; '.join(t for _h, t in wins[:6])}) - say which one")
+            wins = pick
+        return wins[0][0], opened
+
+    def _type_into(text, window="", app_name="", open_missing=True):
+        if str(app_name or "").strip():
+            hwnd, opened = _app_window(str(app_name).strip(), _truthy(open_missing) if open_missing not in ("", None) else True)
+            return opened + _keyboard(lambda: apps.type_text(text), str(hwnd))
+        return _keyboard(lambda: apps.type_text(text), window)
+
+    T("app.type", "Type text into a window: give `app` (program name - opened first if it isn't running) or `window` (title) to bind "
+      "the typing to it - Pakman brings it to the front and checks first, and stops if another window comes forward; without either, "
+      "into whatever window is active", {"text": "text to type", "app?": "program, e.g. notepad, word", "window?": "window title",
+                                         "open?": "with app: open it if it isn't running (default true)"},
+      lambda text, window="", **kw: _type_into(text, window, kw.get("app", ""), kw.get("open", True)), 2)
     from .winapp import dialogs as _dlg
     T("dialog.read", "What does the pop-up / dialog in front say? Reads any dialog blocking the app in front: its message and buttons",
       {}, lambda: _dlg.describe(_dlg.blocking()), 0, untrusted=True)

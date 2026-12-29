@@ -18,6 +18,7 @@ ALIASES = {
     "vs code": "code.exe", "vscode": "code.exe", "visual studio code": "code.exe", "explorer": "explorer.exe",
     "file explorer": "explorer.exe", "paint": "mspaint.exe", "calculator": "calculatorapp.exe", "slack": "slack.exe",
     "zoom": "zoom.exe", "obs": "obs64.exe", "vlc": "vlc.exe", "task manager": "taskmgr.exe", "wordpad": "wordpad.exe",
+    "sticky notes": "microsoft.notes.exe", "onenote": "onenote.exe", "notepad++": "notepad++.exe",
 }
 SHELL_CLASSES_OK = {"CabinetWClass", "ExploreWClass"}        # explorer.exe windows that are folder windows
 

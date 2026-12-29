@@ -107,7 +107,11 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
                              part.strip(), re.I)
             if w:
                 # bound to that app's window: Pakman focuses it, checks, and stops if another window comes forward
-                it = {"tool": "app.type", "args": {"text": w.group(1) or w.group(2), "window": steps[-1]["args"].get("name", "")}}
+                name = steps[-1]["args"].get("name", "")
+                it = {"tool": "app.type", "args": {"text": w.group(1) or w.group(2), "window": name}}
+                from ..winapp.closeapp import ALIASES as _progs
+                if str(name).strip().lower() in _progs:
+                    it["args"].update({"app": str(name).strip().lower(), "open": "false"})
         if (not it or it.get("tool") == "clipboard.copy_last") and steps and steps[-1]["tool"] == "app.type" \
                 and re.fullmatch(r"(?:and |then )*save (?:it|that|the file|this)\.?", part.strip(), re.I):
             # "open notepad, write hi, and save it": Ctrl+S in the window that was just typed into
@@ -123,6 +127,10 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
                    prev["args"].get("name") if prev["tool"] == "app.open" else "")
             if win:
                 it["args"]["window"] = win
+                from ..winapp.closeapp import ALIASES as _progs
+                if it["tool"] == "app.type" and prev["tool"] == "app.open" and win.strip().lower() in _progs:
+                    # bound by the PROGRAM too (not just a title): two Notepads, or a page titled like it, can't take the text
+                    it["args"].update({"app": win.strip().lower(), "open": "false"})
         for k, v in list(it["args"].items()):          # 'install discord and open IT' -> open discord (measured: it opened "it")
             if isinstance(v, str) and v.strip().lower() in ("it", "them", "that", "this", "that one", "this one"):
                 prev = steps[-1]["args"] if steps else {}
