@@ -80,10 +80,11 @@ class RealModelExecutes(PMCase):
                             start=True, origin="director")
             state, end = "", time.time() + 180
             while time.time() < end:
-                state = rt.wait(mid, 60, until={"completed", "partial", "failed", "blocked", "cancelled", "awaiting_approval"})
-                if state != "awaiting_approval":
+                state = rt.wait(mid, 5, until={"completed", "partial", "failed", "blocked", "cancelled", "awaiting_approval"})
+                if state in ("completed", "partial", "failed", "blocked", "cancelled"):
                     break
-                rt.approve(mid)                               # what parked, exactly, as the user would in the app
+                if rt._waiting_steps(mid, None):              # a step parked - even while another branch is still running
+                    rt.approve(mid)                           # what parked, exactly, as the user would in the app
             # independent checks - not Pakman's own step results
             pads = wait_for(lambda: self.new_windows("notepad"), 10)
 
