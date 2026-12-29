@@ -78,15 +78,26 @@ def piper_config(model: str) -> str | None:
     return str(out)
 
 
+def _spoken_name(path: str) -> str:
+    """A path read aloud is just its last part ('orders.txt'), never the whole C:\\Users\\... trail."""
+    name = re.split(r"[\\/]", path.rstrip("\\/.,;:"))[-1]
+    return name if re.fullmatch(r"[\w .()-]{1,60}", name or "") else ""
+
+
 def clean_for_speech(text: str, limit: int = 400) -> str:
     """Make text pleasant to hear: no markdown, URLs, code, emoji or giant dumps."""
     text = re.split(r"(?im)^\s*\**sources?\**:?\**\s*$", text, maxsplit=1)[0]          # never read the source list out
     text = re.sub(r"\[\[image:[^\]]+\]\]|\bSaved (?:as|to) \S+", " ", text)
+    # verification details are for the screen: say THAT it was checked, not every window title and read-back
+    text = re.sub(r"\bChecked:[^\n]*?\b(?:now (?:shows|contains|has) it)\.", "Checked it arrived.", text)
+    text = re.sub(r"\s*\((?:read from:|into '|checked\b|left out its|opened \w+ first)[^()]*\)", "", text)
+    text = re.sub(r";\s*afterwards '[^'\n]*' is in front\.?", ".", text)
+    text = re.sub(r"\s+-\s+(?:Profile \d+\s+-\s+)?(?:Microsoft\W{0,2}\s*Edge|Google Chrome|Mozilla Firefox)\b", "", text)
     text = re.sub(r"(?m)^\s*[\[{].*[\"']\s*:.*$", " ", text)                           # a JSON line
     text = re.sub(r"```.*?```", " (code on screen) ", text, flags=re.S)
     text = re.sub(r"\[([^\]]+)\]\(https?:[^)]+\)", r"\1", text)
     text = re.sub(r"https?://\S+", " link ", text)
-    text = re.sub(r"(?:[A-Za-z]:\\|\\\\)[^\s'\"<>|]+", " ", text)                           # C:\\Users\\... paths
+    text = re.sub(r"(?:[A-Za-z]:\\|\\\\)[^\s'\"<>|]+", lambda m: " " + _spoken_name(m.group(0)) + re.search(r"[.,;:]*$", m.group(0)).group(0) + " ", text)   # C:\\Users\\...\\a.txt -> a.txt
     text = re.sub(r"\[\d+\]", "", text)                                                      # [1] citation marks
     text = re.sub(r"\b(?:I\s+)?(?:used|using|via|ran|called)\s+(?:the\s+)?`?(?:browser|image|fs|terminal|app|web|spotify|media|memory|system)\.[a-z_]{2,}`?(?:\s+tool)?[.,]?\s*(?:and\s+)?", "", text)
     text = re.sub(r"`?\b(?:browser|image|fs|terminal|app|calls|web|spotify|media|memory|system|desk|vision|dev|git|bg|learn|research|notes|phone|net|security|clipboard|window|kb|math|weather|schedule|task|agents?)\.[a-z_]{2,}\b`?", " ", text)
