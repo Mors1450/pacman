@@ -147,6 +147,18 @@ class MissionScope(unittest.TestCase):
             no = Scope(get("windows_operator"), paths=[tempfile.mkdtemp()])
             self.assertIn("outside", no._path_problem({"source": "window:x", "dest": "file:pm-new-orders-xyz.txt"}))
 
+    def test_your_words_naming_a_new_file_grant_its_folder(self):
+        import tempfile
+        from pacman_ai import paths
+        from pacman_ai.core.missionrt import MissionRuntime
+        home = Path(tempfile.mkdtemp())
+        desk = home / "Desktop"
+        desk.mkdir()
+        with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}), \
+                mock.patch.object(paths, "user_path", lambda p: Path(str(p).replace("~/Desktop", str(desk)))):
+            got = MissionRuntime._named_folders([{"tool": "xfer.copy", "args": {"source": "window:x", "dest": "file:pm-new-orders-xyz.txt"}}])
+        self.assertEqual(got, [str(desk.resolve())])
+
 
 if __name__ == "__main__":
     unittest.main()
