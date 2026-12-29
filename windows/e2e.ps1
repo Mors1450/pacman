@@ -7,6 +7,8 @@ $setup = Join-Path $dist "Pakman-Setup.exe"
 $inst = Join-Path $env:LOCALAPPDATA "Pakman-e2e"
 $data = Join-Path $env:APPDATA "PacMan"
 $env:PACMAN_NO_AUTODOWNLOAD = "1"      # CI has no GPU and must not start a multi-GB model download
+# the test's OWN helper Python, found before a later check takes Python off PATH (the installed app never uses it)
+$testPython = (Get-Command python -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch "WindowsApps" } | Select-Object -First 1).Source
 $results = New-Object System.Collections.ArrayList
 $failed = 0
 function Check([string]$name, [scriptblock]$body) {
@@ -134,7 +136,8 @@ c.execute("INSERT INTO memories(ts,kind,text,tags,importance) VALUES (?,?,?,?,?)
 c.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
 c.commit()
 '@ | Set-Content $py -Encoding UTF8
-    python $py $db
+    if (-not $testPython) { throw "no Python for the test helper (needed only to add the marker memory)" }
+    & $testPython $py $db
     if ($LASTEXITCODE -ne 0) { throw "couldn't add the marker memory to v4's database" }
     $v4ver = (Get-ItemProperty (Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like "Pakman*" }).PSPath).DisplayVersion
     Install-Pacman $setup
