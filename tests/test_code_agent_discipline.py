@@ -284,3 +284,14 @@ class KeepsTheTests(Discipline):
         self.assertTrue(codeagent.tests_may_change("the test is wrong, fix sub"))
         self.assertFalse(codeagent.tests_may_change("make the failing tests pass"))
         self.assertFalse(codeagent.tests_may_change("fix the bug the tests show"))
+
+    def test_code_and_a_rewritten_test_together_keeps_the_code_only(self):
+        # measured on CI: small models re-send the test files with their fix; the fix is kept, their test edits are not
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        b = self.script(app, [{"files": {"calc.py": GOOD, "tests/test_calc.py": self.CHEAT}}])
+        out = app.code_agent.run("fix the bug", str(root), fix_only=True)
+        self.assertIn("may NOT be changed", b.seen[0])                                   # told up front
+        self.assertIn("round 1: wrote calc.py (left out its edits to the existing tests: tests/test_calc.py) -> tests PASSED", out)
+        self.assertEqual((root / "tests" / "test_calc.py").read_text(encoding="utf-8"), TEST)
+        self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), GOOD)
