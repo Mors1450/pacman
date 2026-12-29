@@ -265,7 +265,7 @@ def overview(snap: Snapshot) -> list[str]:
 
 def find_window(title: str = "", windows=None) -> int:
     """The ONE visible window whose title matches (exact first, then substring); the window in front when no title is given.
-    Several matches are refused with their titles - Pakman never guesses which window was meant."""
+    Several matches: the one in front if it is one of them, otherwise refused with their titles - Pakman never guesses."""
     title = str(title or "").strip()
     if not title:
         h = foreground_hwnd()
@@ -285,6 +285,12 @@ def find_window(title: str = "", windows=None) -> int:
     if not hits:
         raise RuntimeError(f"no open window titled like '{title}'")
     if len(hits) > 1:
+        try:
+            front = foreground_hwnd()
+        except Exception:  # noqa: BLE001
+            front = 0
+        if front in hits:                                     # 'open notepad and type X': the one just opened is in front -
+            return front                                      # the window you are looking at, not a guess among the others
         titles = [t for h, t in windows if h in hits][:6]
         raise RuntimeError(f"'{title}' matches {len(hits)} windows ({'; '.join(titles)}) - say which one")
     return hits[0]
