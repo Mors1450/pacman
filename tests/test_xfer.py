@@ -83,6 +83,48 @@ class Files(PMCase):
         self.assertNotEqual(i("copy the link from edge to the clipboard")["tool"], "clipboard.set")   # was: literal text 'the link from edge'
 
 
+class OfficeFiles(PMCase):
+    """Real .docx/.xlsx files: a value is read out of a document's TEXT and written the document's own way (never raw text
+    into the zip), then read back; a binary or a new Office file is refused, so nothing is corrupted."""
+    def setUp(self):
+        super().setUp()
+        self.h = Path(self.home) / "u"
+        (self.h / "Documents").mkdir(parents=True)
+        from pacman_ai import paths
+        for p in (mock.patch.dict(os.environ, {"HOME": str(self.h), "USERPROFILE": str(self.h)}),
+                  mock.patch.object(paths, "known_folder", lambda n: self.h / n.capitalize())):
+            p.start()
+            self.addCleanup(p.stop)
+        from pacman_ai.computer import docwriter, xlsxwriter_min
+        docwriter.create(str(self.h / "Documents" / "invoice.docx"), "Invoice 9\nOrder number: ORD-88\nTotal: $12.40", "Invoice")
+        xlsxwriter_min.write(str(self.h / "Documents" / "budget.xlsx"), {"Spending": [["What", "Cost"], ["tea", "2"]]})
+        self.app = self.make_app()
+        self.copy = self.app.registry.get("xfer.copy").fn
+
+    def test_word_to_excel_and_back_into_word(self):
+        from pacman_ai.computer import officeedit as E
+        out = self.copy(source="file:invoice.docx", what="total", dest="file:budget.xlsx")
+        self.assertIn("Copied the total '$12.40'", out)
+        self.assertIn("Checked:", out)
+        self.assertIn("Total | $12.40", E.read_sheet(str(self.h / "Documents" / "budget.xlsx")))   # a real new row, not bytes
+        (self.h / "Documents" / "notes.docx").write_bytes((self.h / "Documents" / "invoice.docx").read_bytes())
+        out = self.copy(source="file:budget.xlsx", what="tea", dest="file:notes.docx")
+        self.assertIn("'2'", out)
+        self.assertEqual(E.texts(str(self.h / "Documents" / "notes.docx"))[-1], "2")
+
+    def test_refuses_what_would_be_corrupted(self):
+        (self.h / "Documents" / "photo.png").write_bytes(b"\x89PNG\r\n\x1a\n\0\0\0binary")
+        before = (self.h / "Documents" / "photo.png").read_bytes()
+        for dest in ("file:photo.png", "file:report.docx", "file:scan.pdf"):
+            with self.assertRaises(RuntimeError) as e:
+                self.copy(source="file:invoice.docx", what="total", dest=dest)
+            self.assertIn("Nothing was copied", str(e.exception))
+        self.assertEqual((self.h / "Documents" / "photo.png").read_bytes(), before)
+        self.assertFalse((self.h / "Desktop" / "report.docx").exists())
+        with self.assertRaises(RuntimeError):
+            self.copy(source="file:photo.png", what="total", dest="file:notes.txt")
+
+
 class MissionScope(unittest.TestCase):
     def test_file_ends_are_checked_against_the_agents_folders(self):
         import tempfile
