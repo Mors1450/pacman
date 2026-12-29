@@ -7,6 +7,7 @@ bytes and Explorer window independently. Runs only on real Windows with an expli
 import ctypes
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 import unittest
@@ -44,9 +45,7 @@ class RealModelFileMission(PMCase):
             if "notepad" in process:
                 pid = ctypes.c_ulong()
                 ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-                subprocess_result = __import__("subprocess").run(
-                    ["taskkill", "/PID", str(pid.value), "/F"], capture_output=True
-                )
+                subprocess.run(["taskkill", "/PID", str(pid.value), "/F"], capture_output=True)
             elif "explorer" in process:
                 ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)
         time.sleep(1)
@@ -55,6 +54,7 @@ class RealModelFileMission(PMCase):
 
     def test_model_plans_file_creation_save_and_explorer_handoff(self):
         from pacman_ai.core import director
+        from pacman_ai.winapp import uia
         app = self.make_app()
         app.cfg.set("brain.preferred_provider", "ollama")
         app.cfg.set("brain.ollama_model", MODEL)
@@ -86,7 +86,7 @@ class RealModelFileMission(PMCase):
         runtime = app.opmissions
         mission_id = runtime.create(
             request, steps, specialist=steps[0].get("specialist") or "windows_operator",
-            interactive=False, start=True, origin="director",
+            paths=[self.folder], interactive=False, start=True, origin="director",
         )
         state, deadline = "", time.time() + 240
         while time.time() < deadline:
@@ -108,19 +108,34 @@ class RealModelFileMission(PMCase):
         saved = bool(wait_for(saved_correctly, 10))
         folder_name = os.path.basename(self.folder)
 
-        def explorer_open():
-            return any(
-                hwnd not in self.before
+        def explorer_handle():
+            return next((
+                hwnd for hwnd, title in self.desktop._windows()
+                if hwnd not in self.before
                 and folder_name.lower() in title.lower()
                 and "explorer" in self.desktop._proc_name(hwnd)
-                for hwnd, title in self.desktop._windows()
-            )
+            ), 0)
 
-        explorer = bool(wait_for(explorer_open, 15))
-        ok = state == "completed" and saved and explorer
+        explorer_hwnd = wait_for(explorer_handle, 15)
+        explorer_lists_file = False
+        if explorer_hwnd:
+            stem = os.path.splitext(self.filename)[0]
+
+            def listed():
+                try:
+                    return any(
+                        element.get("name") in (self.filename, stem)
+                        for element in uia.elements(explorer_hwnd)["elements"]
+                    )
+                except uia.UiaError:
+                    return False
+
+            explorer_lists_file = bool(wait_for(listed, 15))
+        ok = state == "completed" and saved and explorer_lists_file
         print(
             f"[FILE MISSION {'PASS' if ok else 'FAIL'}] model={MODEL} state={state} "
-            f"saved_exact_text={saved} explorer_open={explorer} "
+            f"saved_exact_text={saved} explorer_open={bool(explorer_hwnd)} "
+            f"explorer_lists_file={explorer_lists_file} "
             f"elapsed={time.time() - started:.1f}s plan={plan}"
         )
         if not ok:
