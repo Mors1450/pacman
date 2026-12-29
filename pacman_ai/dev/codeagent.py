@@ -220,10 +220,12 @@ class CodeAgent:
             raise RuntimeError("the model didn't return files in the expected format")
         return data
 
-    def _apply(self, root: Path, files: dict, cs: int | None = None, seen: dict | None = None, protected: set | None = None) -> list[str]:
+    def _apply(self, root: Path, files: dict, cs: int | None = None, seen: dict | None = None, protected: set | None = None,
+               ignored: list | None = None) -> list[str]:
         """`seen`: signatures of the project when the model read it. A file that changed since (or appeared since) is somebody
         else's edit: the whole round is refused before anything is written (blueprint 227: never overwrite overlapping edits).
-        `protected`: the existing tests, which this job may not rewrite (TestsProtected; nothing is written)."""
+        `protected`: the existing tests, which this job may not rewrite: the model's versions of them are left out (listed in
+        `ignored`) and its code changes still apply; a round that ONLY rewrites tests is refused (TestsProtected)."""
         if len(files) > MAX_FILES:
             raise ValueError(f"too many files ({len(files)})")
         checked = []
@@ -243,7 +245,11 @@ class CodeAgent:
                     if not same:
                         touched.append(key)
             if touched:
-                raise TestsProtected(", ".join(sorted(touched)[:5]))
+                checked = [c for c in checked if c[1].relative_to(root.resolve()).as_posix() not in touched]
+                if ignored is not None:
+                    ignored.extend(sorted(touched))
+                if not checked:
+                    raise TestsProtected(", ".join(sorted(touched)[:5]))
         from ..util import new_secrets
         leaks = []
         for rel, t, content in checked:                    # blueprint 224: never write a secret into project files
@@ -343,11 +349,13 @@ class CodeAgent:
             return f"All the tests in {root} already pass - nothing to fix, so nothing was changed.\n\n{short(base[1], 600)}"
         before = f"\n\nTEST RESULT BEFORE ANY CHANGE:\n{base[1][-3500:]}" if base[0] is not None else ""
         seen = signatures(root)                           # what the model is about to read
-        data = self._ask(system, f"REQUEST: {spec}\n\nEXISTING PROJECT FILES (data):\n{snapshot(root)}{before}")
-        plan_note = self._plan_note(data)
         # Tests that already existed (and failed) are the definition of done: the model fixes the CODE, never the tests, unless
         # you asked for the tests to change ("update the test for the new format").
         protected = existing_tests(root) if base[0] is False and not tests_may_change(spec) else set()
+        keep = (f"\n\nThe existing tests ({', '.join(sorted(protected)[:6])}) define what must work and may NOT be changed: return "
+                "only the code files you change (do not return the test files)." if protected else "")
+        data = self._ask(system, f"REQUEST: {spec}{keep}\n\nEXISTING PROJECT FILES (data):\n{snapshot(root)}{before}")
+        plan_note = self._plan_note(data)
         cs = self.changes.begin(root.resolve(), spec) if self.changes is not None else None
         try:
             return self._rounds(root, spec, test_cmd, rounds, system, timeout, data, cs, base, seen, plan_note, protected)
@@ -408,8 +416,9 @@ class CodeAgent:
                 if cs is not None:
                     self.changes.close(cs, "stopped: " + why)
                 return (f"Stopped before round {r}: {why}. Nothing more was written or run.\n" + "\n".join(log) + self._undo_note(cs))
+            ignored: list[str] = []
             try:
-                written = self._apply(root, data["files"], cs, seen, protected)
+                written = self._apply(root, data["files"], cs, seen, protected, ignored)
             except TestsProtected as e:
                 if self.audit:
                     self.audit.log("code_agent_tests_kept", path=str(root), round=r, files=str(e))
@@ -443,7 +452,8 @@ class CodeAgent:
                 break
             passed, out = self._test(root, test_cmd, timeout, only)
             only = failing_tests(out) if passed is False else set()
-            log.append(f"round {r}: wrote {', '.join(written[:6])}{'...' if len(written) > 6 else ''} -> "
+            log.append(f"round {r}: wrote {', '.join(written[:6]) or 'nothing new'}{'...' if len(written) > 6 else ''}"
+                       + (f" (left out its edits to the existing tests: {', '.join(ignored[:4])})" if ignored else "") + " -> "
                        + ("tests PASSED" if passed else "no tests" if passed is None else "tests FAILED"))
             if self.bus:
                 self.bus.publish("code_round", round=r, passed=passed)
