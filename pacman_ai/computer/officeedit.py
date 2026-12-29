@@ -390,6 +390,25 @@ def append_row(path: str, values, sheet: str = "") -> str:
     return f"Added row {row} to {p.name} › {name}: {', '.join(want)} (checked by reading it back). Backup: {backup}"
 
 
+def texts(path: str, max_items: int = 20000) -> list[str]:
+    """The readable text pieces of an Office file, in reading order: Word paragraphs (body, headers, footers), PowerPoint
+    paragraphs slide by slide, or Excel cells row by row (every sheet). Used to pick ONE value out ('the total')."""
+    p = _open(path, (".docx", ".pptx", ".xlsx", ".xlsm"))
+    out: list[str] = []
+    with zipfile.ZipFile(p) as z:
+        if p.suffix.lower() in (".docx", ".pptx"):
+            tags = ("w:p", "w:t") if p.suffix.lower() == ".docx" else ("a:p", "a:t")
+            for part in _parts(p):
+                out += [t for t in _paragraph_texts(zip_read(z, part).decode("utf-8"), *tags) if t.strip()]
+        else:
+            parts = sorted((n for n in z.namelist() if re.fullmatch(r"xl/worksheets/sheet\d+\.xml", n)),
+                           key=lambda n: int(re.findall(r"\d+", n)[-1]))
+            for part in parts:
+                for _r, cells in _rows(z, part):
+                    out += [str(cells[c]) for c in sorted(cells)]
+    return out[:max_items]
+
+
 # ------------------------------------------------------------------ PowerPoint: add a slide to an existing deck
 P_NS = ('xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '

@@ -492,6 +492,17 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         except Exception:  # noqa: BLE001 - several matches: judged as written (the transfer then asks which)
             return raw
 
+    _OFFICE_TEXT = (".docx", ".xlsx", ".xlsm", ".pptx")
+    _PLAIN_TEXT = (".txt", ".md", ".csv", ".log", ".json", ".ini", ".cfg", ".yaml", ".yml", ".xml", ".html", ".htm", ".py", ".js",
+                   ".ts", ".css", ".tsv", ".rtf")
+
+    def _looks_binary(f) -> bool:
+        try:
+            with open(f, "rb") as fh:
+                return b"\0" in fh.read(4096)
+        except OSError:
+            return False
+
     def _xfer(source, dest, what=""):
         from .core import xfer as _x
         from .winapp import desktop_win as _dw, uia as _u
@@ -500,6 +511,11 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             f = _fops.place(name)
             if not f.is_file():
                 raise _x.XferError(f"{f} isn't a file")
+            if f.suffix.lower() in _OFFICE_TEXT:                  # a Word/Excel/PowerPoint file: its text, not its zip bytes
+                from .computer import officeedit as _oe
+                return f, "\n".join(_oe.texts(str(f)))
+            if f.suffix.lower() not in _PLAIN_TEXT and _looks_binary(f):
+                raise _x.XferError(f"{f.name} isn't a text file I can read a value from")
             if f.stat().st_size > 2_000_000:
                 raise _x.XferError(f"{f.name} is too big to read for this")
             return f, f.read_text(encoding="utf-8", errors="replace")
@@ -523,8 +539,26 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 f = _fops.place(raw)
                 if f.is_dir():
                     raise _x.XferError(f"{f} is a folder - name a file")
+                ext = f.suffix.lower()
+                if ext in _OFFICE_TEXT:                           # never raw text into a zip: the document's own way, read back
+                    from .computer import officeedit as _oe
+                    if ext == ".docx":
+                        out = _oe.append_paragraph(str(f), value)
+                    elif ext in (".xlsx", ".xlsm"):
+                        out = _oe.append_row(str(f), ([what.strip().capitalize()] if str(what or "").strip() else []) + [value])
+                    else:
+                        raise _x.XferError(f"{f.name} is a slide deck - say 'add a slide to {f.name}' instead")
+                    if not any(value.strip() in t for t in _oe.texts(str(f))):
+                        raise _x.XferError(f"{f.name} doesn't show it after writing")
+                    return f"Checked: {f} now contains it ({out.split(' (')[0]})."
+                if ext not in _PLAIN_TEXT and _looks_binary(f):
+                    raise _x.XferError(f"{f.name} isn't a text file - I won't write into it")
                 out = fs.append(str(f), value, True)
             except FileNotFoundError:
+                ext = Path(raw).suffix.lower()
+                if ext and ext not in _PLAIN_TEXT:                # a new .docx/.xlsx/.pdf can't be started as plain text
+                    raise _x.XferError(f"{raw} doesn't exist yet - I only start new text files (make the document first, "
+                                       "or name a .txt file)") from None
                 f = Path(named(raw))
                 if not any(c in raw for c in "/\\") and not raw.startswith("~"):
                     from .paths import user_path
