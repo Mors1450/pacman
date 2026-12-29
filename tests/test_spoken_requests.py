@@ -29,6 +29,14 @@ class Spoken(unittest.TestCase):
             with self.subTest(q=q):
                 self.assertEqual(self.route(q), want)
 
+    def test_app_names_as_speech_writes_them(self):
+        self.assertEqual(self.route("open note pad"), ("app.open", {"name": "notepad"}))
+        self.assertEqual(self.route("type hello in note pad"), ("app.type", {"text": "hello", "app": "notepad"}))
+        self.assertEqual(self.route("close note pad"), ("app.close_all", {"app": "notepad"}))
+        self.assertEqual(self.route("open power point"), ("app.open", {"name": "powerpoint"}))
+        self.assertEqual(self.route("open spot if i")[1]["service"], "spotify")
+        self.assertEqual(self.route("open notepad++"), ("app.open", {"name": "notepad++"}))
+
     def test_what_you_say_about_yourself_stays_yours(self):
         for q in ("i want to sleep", "i need to rest", "can you sleep", "i want to shut down for the night"):
             with self.subTest(q=q):
