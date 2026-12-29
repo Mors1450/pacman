@@ -32,7 +32,7 @@ class Verifier:
             "fs.write": self._file_written, "fs.append": self._file_written, "fs.delete": self._file_gone,
             "app.open": self._app_running, "media.control": self._media, "fs.mkdir": self._dir_made,
             "system.volume": self._volume, "system.theme": self._theme, "app.close": self._app_closed,
-            "app.close_all": self._program_closed,
+            "app.close_all": self._program_closed, "xfer.copy": self._xfer_arrived,
             "project.open": self._project_window,
         }
         # Windows state readers for the read-back checks (injectable: unit tests pass labelled fakes; None = Windows default)
@@ -159,6 +159,10 @@ class Verifier:
                 return True, f"no {name} window is open"
             self.sleep(0.5)
         return False, f"a {name} window is still open"
+
+    def _xfer_arrived(self, a, out):
+        """The transfer reads the destination back itself; without that 'Checked:' line it is not counted as arrived."""
+        return ("Checked:" in (out or "")), ("the destination was read back" if "Checked:" in (out or "") else "no read-back at the destination")
 
     def _program_closed(self, a, out):
         """Closed means no window of that PROGRAM is left (looked up again, not taken from the tool's own report)."""

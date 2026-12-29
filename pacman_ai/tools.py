@@ -491,7 +491,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return _x.transfer(source, what, dest, windows=_dw._windows, elements=lambda h: _u.elements(h, 1500).get("elements", []),
                                read_file=read_file, clip_get=_clip_get, to_window=to_window, to_file=to_file)
         except (_x.XferError, LookupError, FileNotFoundError) as e:
-            return f"Nothing was copied: {e}."
+            raise RuntimeError(f"Nothing was copied: {e}.") from None      # a FAILED step, so a mission never counts it as done
 
     def _xfer_risk(a):
         d = str(a.get("dest", ""))
