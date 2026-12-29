@@ -393,13 +393,32 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (2, "close every " + short(str(a.get("app") or ""), 40) + " window"))
     def _into(window):
         """Keyboard input bound to a window: bring exactly that window to the front and check it, or refuse (nothing is typed)."""
-        if not str(window or "").strip():
-            return ""
         from .winapp import desktop_win
+        if not str(window or "").strip():
+            return _behind_pakman()
         h = _target_window(window)
         title = next((t for hh, t in desktop_win._windows() if hh == h), str(window))
         desktop_win.focus_hwnd(h, title, wait=5)
         return f" (into '{title}', checked in front)"
+
+    def _behind_pakman():
+        """No window named: keys go where you're working. If that's Pakman's own window (you TYPED the request there), they go
+        to the window behind it - 'press ctrl+z' must undo in your document, not in Pakman's chat box."""
+        from .core import observe as _obs
+        from .winapp import desktop_win
+        try:
+            front = _obs.foreground_hwnd()
+            ours = bool(front) and (desktop_win.window_pid(front) == os.getpid() or _obs.is_pakman_app_window(front))
+        except Exception:  # noqa: BLE001 - can't tell: as before (the window in front)
+            return ""
+        if not ours:
+            return ""
+        h = _obs.user_window()
+        if not h:
+            raise RuntimeError("Pakman's window is in front and there's no other window to send that to - name the app")
+        title = next((t for hh, t in desktop_win._windows() if hh == h), "the window behind Pakman")
+        desktop_win.focus_hwnd(h, title, wait=5)
+        return f" (into '{title}', the window behind Pakman, checked in front)"
 
     def _keyboard(do, window=""):
         """Keyboard input, then re-observe (blueprint 112): which window is in front afterwards, and its title now."""
