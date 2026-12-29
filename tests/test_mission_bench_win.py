@@ -10,6 +10,7 @@ Levels:
   4  cross-app          'copy the order number from the PM bench page into notepad'
   5  cross-app + tidy   'copy the total from the PM bench page into <file>, then close all notepad windows'
   6-7 injected failures  the destination window / the source page isn't open: the mission must not report success
+  10 type and save as   'open notepad, type <text> and save it as <file>': Save As filled with the full path, file read back
   9  cross-app, app closed 'copy the order number ... into notepad' with Notepad closed: opened, pasted, read back
   8  app not open yet    'type <text> in notepad' with no Notepad: opened first (by its program, not a title), then typed
 Each prints PASS/FAIL with evidence; the test fails if any level fails (the parser path is deterministic, so a failure is a
@@ -102,13 +103,16 @@ class MissionBench(PMCase):
         wait_for(lambda: any(ORDER in str(e.get("name") or "") for e in uia.elements(h, 800).get("elements", [])), 30, 1)
         f2 = self.docs / f"pm-bench-{TAG}.txt"
         f5 = paths.known_folder("desktop") / f"pm-bench-orders-{TAG}.txt"   # a new bare-named file goes on the Desktop
-        self.made += [f2, f5]
+        f10 = paths.known_folder("desktop") / f"pm-bench-ten-{TAG}.txt"
+        self.made += [f2, f5, f10]
         levels = [
             (1, "open notepad", lambda: bool(wait_for(self.notepads, 15))),
             (2, f"make a text file called pm-bench-{TAG}.txt in documents saying bench level two",
              lambda: f2.is_file() and f2.read_text(encoding="utf-8").strip() == "bench level two"),
             (3, f"open notepad and type bench level three {TAG}",
              lambda: bool(wait_for(lambda: f"bench level three {TAG}" in self.notepad_text(), 10))),
+            (10, f"open notepad, type bench level ten {TAG} and save it as pm-bench-ten-{TAG}.txt",   # Save As box filled, file checked
+             lambda: f10.is_file() and f"bench level ten {TAG}" in f10.read_text(encoding="utf-8", errors="replace")),
             (8, f"type bench level eight {TAG} in notepad",                     # Notepad isn't open: opened first, then typed
              lambda: bool(wait_for(lambda: f"bench level eight {TAG}" in self.notepad_text(), 10))),
             (4, "copy the order number from the PM bench page into notepad",
@@ -120,6 +124,8 @@ class MissionBench(PMCase):
         ]
         results = []
         for n, request, check in levels:
+            if n == 10:
+                self.close_notepads()
             if n in (4,):
                 self.close_notepads()
                 subprocess.Popen(["notepad.exe"])

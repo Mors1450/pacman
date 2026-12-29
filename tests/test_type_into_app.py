@@ -106,6 +106,23 @@ class Director(PMCase):
         self.assertEqual(steps[1]["args"].get("open"), "false")
         self.assertEqual(steps[1]["args"].get("window"), "notepad")
 
+    def test_save_it_as_a_name_fills_save_as_with_the_full_path(self):
+        from pacman_ai.core import director
+        app = self.make_app()
+        plan = lambda q: [(s["tool"], s["args"]) for s in director.parser_plan(q, offline.intent, app.registry)]   # noqa: E731
+        self.assertEqual(plan("open notepad, type hello and save it as hello.txt")[2:],
+                         [("app.key", {"combo": "ctrl+s", "window": "notepad"}),
+                          ("dialog.file", {"path": "~/Desktop/hello.txt", "mode": "save"})])
+        self.assertEqual(plan('type hi in notepad and save it as "my notes.txt" in documents'),
+                         [("app.type", {"text": "hi", "app": "notepad"}), ("app.key", {"combo": "ctrl+s", "window": "notepad"}),
+                          ("dialog.file", {"path": "~/Documents/my notes.txt", "mode": "save"})])
+        # was: ONE transfer into a window called 'notepad and then save it as total.txt'
+        self.assertEqual(plan("copy the total from invoice.txt into notepad and then save it as total.txt"),
+                         [("xfer.copy", {"source": "file:invoice.txt", "what": "total", "dest": "window:notepad"}),
+                          ("app.key", {"combo": "ctrl+s", "window": "notepad"}),
+                          ("dialog.file", {"path": "~/Desktop/total.txt", "mode": "save"})])
+        self.assertEqual(plan("type hello in notepad and save it")[1], ("app.key", {"combo": "ctrl+s", "window": "notepad"}))
+
 
 if __name__ == "__main__":
     unittest.main()
