@@ -521,15 +521,23 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return f, f.read_text(encoding="utf-8", errors="replace")
 
         def to_window(value, title):
-            h, t = _x.window_by_title(title, _dw._windows)
-            said = _keyboard(lambda: __import__("pacman_ai.winapp.paste", fromlist=["paste"]).paste(
-                value, keep_clipboard=not (app.cfg.get("privacy.mode", False) or _clip_policy() == "never")), t)
+            from .winapp.closeapp import ALIASES as _progs
+            opened = ""
+            if title.strip().lower() in _progs:                   # a PROGRAM ('notepad', 'word'): its own window, opened if
+                h, opened = _app_window(title.strip().lower())     # needed - never a page whose title merely contains the word
+                t = next((tt for hh, tt in _dw._windows() if hh == h), title)
+                target = str(h)
+            else:
+                h, t = _x.window_by_title(title, _dw._windows)
+                target = t
+            said = opened + _keyboard(lambda: __import__("pacman_ai.winapp.paste", fromlist=["paste"]).paste(
+                value, keep_clipboard=not (app.cfg.get("privacy.mode", False) or _clip_policy() == "never")), target)
             import time as _t
             for _ in range(10):                                   # independent check: the window's own text boxes
                 vals = [str(e.get("value") or "") for e in _u.elements(h, 1500).get("elements", [])
                         if e.get("type") in ("Edit", "Document") and not e.get("password")]
                 if any(value.strip() in v for v in vals):
-                    return f"Checked: '{t}' now shows it."
+                    return (f"({opened.rstrip(', ')}) " if opened else "") + f"Checked: '{t}' now shows it."
                 _t.sleep(0.3)
             raise _x.XferError(f"I pasted into '{t}' but can't see the text there ({said[:120]}) - check it yourself")
 
@@ -584,7 +592,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return 2, "copy " + (str(a.get("what") or "text")) + " into the window '" + short(d.split(":", 1)[-1], 40) + "'"
     T("xfer.copy", "Copy a piece of information from one app/file into another and CHECK it arrived: source 'window:<title words>' "
       "(page/app text), 'file:<name>' or 'clipboard'; what = the label next to the value ('order number'), blank = the whole text; "
-      "dest 'window:<title words>' (pasted into its text box, read back) or 'file:<name>' (added as a line, read back)",
+      "dest 'window:<title words or a program>' (pasted into its text box, read back; a program such as notepad is opened if it isn't "
+      "running) or 'file:<name>' (added as a line - or a paragraph/row in Word/Excel - and read back)",
       {"source": "window:<title>|file:<name>|clipboard", "what?": "label of the value, e.g. order number", "dest": "window:<title>|file:<name>"},
       _xfer, _xfer_risk, untrusted=True)
     T("app.paste", "Paste text into a window in one go (multi-line text, code, long passages): uses the clipboard, puts YOUR clipboard "

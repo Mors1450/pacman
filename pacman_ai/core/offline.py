@@ -471,7 +471,7 @@ def intent(text: str) -> dict | None:
     first = _intent(text)
     if first is not None and first.get("tool") not in _CATCH_ALL:
         return first                                         # a specific match is never second-guessed
-    plain = depolite(text)
+    plain = re.sub(r"\s+", " ", depolite(text)).strip()
     if plain and plain.lower() != re.sub(r"\s+", " ", (text or "").strip().lower()):
         it = intent(plain)                                   # the command inside 'um, could you ... please'
         if it is not None and (first is None or it.get("tool") not in _CATCH_ALL):
