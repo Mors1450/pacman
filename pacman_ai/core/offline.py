@@ -1851,6 +1851,9 @@ def _intent(text: str) -> dict | None:
         (r"^(?:remove|take|delete) (.{1,120}?) (?:from|off) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list$",
          lambda m: _tool("lists.remove", {"item": m.group(1), "list": m.group(2) or "to-do"})),
         (r"^(?:clear|empty|wipe) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list$", lambda m: _tool("lists.clear", {"list": m.group(1) or "to-do"})),
+        # 'undo that' with nothing more specific: the LAST change Pakman made, from the audit log (core/undolast.py)
+        (r"^(?:please )?(?:undo|reverse|revert|take back) (?:that|it|this|the last (?:thing|change|action)|what you (?:just )?did|your last (?:change|action))$|^take (?:that|it) back$",
+         lambda m: _tool("undo.last", {})),
     ]
     try:
         from .style import parse_request as _style_req

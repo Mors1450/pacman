@@ -629,6 +629,36 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             # the name and extension and make the approval ambiguous
             return max(2, r[0]), "copy " + (str(a.get("what") or "text")) + " into " + (target if len(target) <= 90 else "..." + target[-87:])
         return 2, "copy " + (str(a.get("what") or "text")) + " into the window '" + short(d.split(":", 1)[-1], 40) + "'"
+    def _undo_plan():
+        from .core import undolast
+        return undolast.plan(app.audit.tail(400))
+
+    def _undo_last():
+        last, rev = _undo_plan()
+        if not last:
+            return "There's nothing I changed in the last half hour that I could undo."
+        if not rev:
+            return (f"The last thing I changed was {last['tool']}, and I can't undo that automatically - nothing was changed now. "
+                    "Tell me what to put back and I'll do it.")
+        tool = app.registry.get(rev[0])
+        if tool is None:
+            return f"I can't undo {last['tool']} here ({rev[0]} isn't available) - nothing was changed now."
+        out = tool.fn(**rev[1])
+        app.audit.log("undone", tool=last["tool"], ts=last["ts"], by=rev[0])
+        return f"Undid the last change ({last['tool']}) with {rev[0]}: {out}"
+
+    def _undo_risk(a):
+        last, rev = _undo_plan()
+        if not rev:
+            return 0, "nothing to undo automatically"
+        tool = app.registry.get(rev[0])
+        lvl = tool.risk(rev[1]) if (tool is not None and callable(tool.risk)) else (tool.risk if tool is not None else 0)
+        lvl = lvl[0] if isinstance(lvl, tuple) else lvl
+        return max(1, int(lvl or 0)), f"undo the last change ({last['tool']}) with {rev[0]} {rev[1] or ''}".strip()
+
+    T("undo.last", "Undo the LAST thing Pakman changed ('undo that'), if it can really be reversed: a delete (restored), an organize, "
+      "a bulk rename, a code job, dark/light mode, mute, typing (Ctrl+Z in that window). Read from the audit log; anything else "
+      "is said plainly, never faked", {}, lambda: _undo_last(), _undo_risk)
     T("screen.selection", "The text you've SELECTED (highlighted) in the window you're working in - 'read this to me', 'what have I "
       "selected'. Read through UI Automation; the clipboard isn't touched and password boxes are never read", {},
       lambda: __import__("pacman_ai.winapp.selection", fromlist=["describe"]).describe(), 0, untrusted=True)
