@@ -105,6 +105,9 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch the released v4 source (test_upgrade_from_v4 reads data the real v4 wrote)
+        shell: pwsh
+        run: git fetch --no-tags --depth 1 origin efca1abb8a7b51dbebb9489778e7b28959de434b
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -180,7 +183,7 @@ jobs:
           path: browser-ui-windows.txt
   build:
     runs-on: windows-latest
-    timeout-minutes: 100
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -198,9 +201,21 @@ jobs:
         continue-on-error: true
         run: |
           ./windows/ci-ollama.ps1 -Model qwen2.5:0.5b
+      - name: Download the released v4 installer (to test upgrading from the version people have)
+        shell: pwsh
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force dist/v4 | Out-Null
+          gh release download v4-latest -R ${{ github.repository }} -p "Pakman-Setup.exe" -p "Pakman-Setup.exe.sha256" -D dist/v4 --clobber
+          $want = ((Get-Content dist/v4/Pakman-Setup.exe.sha256 -Raw).Trim() -split '\s+')[0].ToLower()
+          $got = (Get-FileHash dist/v4/Pakman-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          if ($want -ne $got) { Remove-Item dist/v4/Pakman-Setup.exe; throw "v4 installer checksum mismatch" }
+          "v4 installer downloaded and its SHA-256 matches"
       - name: Real Windows end-to-end test of the installer
         shell: pwsh
-        timeout-minutes: 35
+        timeout-minutes: 45
         run: ./windows/e2e.ps1
       - name: Update manifest
         shell: pwsh
@@ -213,7 +228,7 @@ jobs:
         run: |
           "## Windows test report" | Out-File $env:GITHUB_STEP_SUMMARY
           if (Test-Path dist/unittest-windows.txt) { "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append; (Get-Content dist/unittest-windows.txt | Select-Object -Last 6) | Out-File $env:GITHUB_STEP_SUMMARY -Append; "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append }
-          foreach ($f in "dist/e2e-results.json","dist/selftest-installed.json") { if (Test-Path $f) { "### $f" | Out-File $env:GITHUB_STEP_SUMMARY -Append; "``````json" | Out-File $env:GITHUB_STEP_SUMMARY -Append; Get-Content $f -Raw | Out-File $env:GITHUB_STEP_SUMMARY -Append; "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append } }
+          foreach ($f in "dist/e2e-results.json","dist/selftest-installed.json","dist/upgrade-from-v4.json") { if (Test-Path $f) { "### $f" | Out-File $env:GITHUB_STEP_SUMMARY -Append; "``````json" | Out-File $env:GITHUB_STEP_SUMMARY -Append; Get-Content $f -Raw | Out-File $env:GITHUB_STEP_SUMMARY -Append; "``````" | Out-File $env:GITHUB_STEP_SUMMARY -Append } }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -221,6 +236,7 @@ jobs:
           path: |
             dist/unittest-windows.txt
             dist/e2e-results.json
+            dist/upgrade-from-v4.json
             dist/selftest-installed.json
       - uses: actions/upload-artifact@v4
         with:
