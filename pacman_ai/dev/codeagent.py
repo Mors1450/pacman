@@ -108,6 +108,32 @@ class SecretLeak(Exception):
     """The round would add a secret (API key, token, private key, Vault value) to a project file: nothing is written."""
 
 
+class TestsProtected(RuntimeError):
+    """The model tried to rewrite the project's existing tests to make them pass. They define what must work, so the round is
+    refused (nothing written) unless you asked for the tests themselves to change."""
+
+
+_TEST_FILE = re.compile(r"(?:^|/)(?:test_[^/]*\.py|[^/]*_test\.py|[^/]*\.(?:test|spec)\.[jt]sx?)$", re.I)
+_TEST_EDIT_ASKED = re.compile(r"\b(?:change|edit|update|rewrite|modify|correct|fix up|replace|delete|remove)\s+(?:the\s+|my\s+|that\s+|this\s+)?"
+                              r"(?:\w+\s+)?tests?\b|\bthe tests? (?:is|are) wrong\b", re.I)
+
+
+def existing_tests(root: Path) -> set[str]:
+    """The project's test files right now (relative posix paths), skipping virtualenvs and dependency folders."""
+    out = set()
+    for f in root.rglob("*"):
+        rel = f.relative_to(root).as_posix()
+        if f.is_file() and _TEST_FILE.search(rel) and not re.search(r"(?:^|/)(?:\.?venv|node_modules|\.git|site-packages)/", rel):
+            out.add(rel)
+        if len(out) > 2000:
+            break
+    return out
+
+
+def tests_may_change(spec: str) -> bool:
+    return bool(_TEST_EDIT_ASKED.search(str(spec or "")))
+
+
 class EditConflict(RuntimeError):
     """A file the job is about to write changed on disk after the model read it (you, an editor, or another agent)."""
 
@@ -194,9 +220,10 @@ class CodeAgent:
             raise RuntimeError("the model didn't return files in the expected format")
         return data
 
-    def _apply(self, root: Path, files: dict, cs: int | None = None, seen: dict | None = None) -> list[str]:
+    def _apply(self, root: Path, files: dict, cs: int | None = None, seen: dict | None = None, protected: set | None = None) -> list[str]:
         """`seen`: signatures of the project when the model read it. A file that changed since (or appeared since) is somebody
-        else's edit: the whole round is refused before anything is written (blueprint 227: never overwrite overlapping edits)."""
+        else's edit: the whole round is refused before anything is written (blueprint 227: never overwrite overlapping edits).
+        `protected`: the existing tests, which this job may not rewrite (TestsProtected; nothing is written)."""
         if len(files) > MAX_FILES:
             raise ValueError(f"too many files ({len(files)})")
         checked = []
@@ -204,6 +231,19 @@ class CodeAgent:
             if not isinstance(content, str) or len(content.encode()) > MAX_BYTES:
                 raise ValueError(f"{rel}: content missing or too large")
             checked.append((rel, safe_target(root, rel), content))
+        if protected:
+            touched = []
+            for rel, t, content in checked:
+                key = t.relative_to(root.resolve()).as_posix()
+                if key in protected:
+                    try:
+                        same = t.read_text(encoding="utf-8") == content
+                    except (OSError, UnicodeDecodeError):
+                        same = False
+                    if not same:
+                        touched.append(key)
+            if touched:
+                raise TestsProtected(", ".join(sorted(touched)[:5]))
         from ..util import new_secrets
         leaks = []
         for rel, t, content in checked:                    # blueprint 224: never write a secret into project files
@@ -305,9 +345,12 @@ class CodeAgent:
         seen = signatures(root)                           # what the model is about to read
         data = self._ask(system, f"REQUEST: {spec}\n\nEXISTING PROJECT FILES (data):\n{snapshot(root)}{before}")
         plan_note = self._plan_note(data)
+        # Tests that already existed (and failed) are the definition of done: the model fixes the CODE, never the tests, unless
+        # you asked for the tests to change ("update the test for the new format").
+        protected = existing_tests(root) if base[0] is False and not tests_may_change(spec) else set()
         cs = self.changes.begin(root.resolve(), spec) if self.changes is not None else None
         try:
-            return self._rounds(root, spec, test_cmd, rounds, system, timeout, data, cs, base, seen, plan_note)
+            return self._rounds(root, spec, test_cmd, rounds, system, timeout, data, cs, base, seen, plan_note, protected)
         finally:
             if cs is not None:
                 self.changes.close(cs, "stopped")          # only if nothing closed it (an error or a cancel)
@@ -348,7 +391,8 @@ class CodeAgent:
             line += " Fixed: " + ", ".join(fixed[:6])
         return line
 
-    def _rounds(self, root, spec, test_cmd, rounds, system, timeout, data, cs, base=(None, ""), seen=None, plan_note="") -> str:
+    def _rounds(self, root, spec, test_cmd, rounds, system, timeout, data, cs, base=(None, ""), seen=None, plan_note="",
+                protected: set | None = None) -> str:
         log = []
         out = ""
         only: set[str] = set()
@@ -365,7 +409,18 @@ class CodeAgent:
                     self.changes.close(cs, "stopped: " + why)
                 return (f"Stopped before round {r}: {why}. Nothing more was written or run.\n" + "\n".join(log) + self._undo_note(cs))
             try:
-                written = self._apply(root, data["files"], cs, seen)
+                written = self._apply(root, data["files"], cs, seen, protected)
+            except TestsProtected as e:
+                if self.audit:
+                    self.audit.log("code_agent_tests_kept", path=str(root), round=r, files=str(e))
+                log.append(f"round {r}: the model tried to change the existing tests ({e}) - refused, nothing written")
+                if r == rounds:
+                    break
+                seen = signatures(root) if seen is not None else None
+                data = self._ask(system, f"REQUEST: {spec}\n\nYou may NOT change the existing tests ({e}): they define what must work. "
+                                         "Fix the CODE so they pass, and return the FULL content of every code file you change."
+                                         f"\n\nTEST OUTPUT:\n{(out or base[1])[-3500:]}\n\nCURRENT FILES:\n{snapshot(root)}")
+                continue
             except SecretLeak as e:
                 if self.audit:
                     self.audit.log("code_agent_secret_refused", path=str(root), files=str(e))
@@ -398,6 +453,7 @@ class CodeAgent:
                 if cs is not None:
                     self.changes.close(cs, "tests passed")
                 return (f"Built it in {r} round(s) at {root}." + plan_note + "\n" + "\n".join(log) + self._compare(base, out)
+                        + ("\nThe existing tests were kept exactly as they were." if protected else "")
                         + f"\n\nNotes: {data.get('notes', '')}\n\nTest output:\n{short(out, 600)}" + self._undo_note(cs))
             if passed is None and r == 1:
                 seen = signatures(root) if seen is not None else None
@@ -407,7 +463,9 @@ class CodeAgent:
             if r == rounds:
                 break
             seen = signatures(root) if seen is not None else None
-            data = self._ask(system, f"REQUEST: {spec}\n\nThe tests FAILED (or errored). Fix the code (or the tests if they are wrong). "
+            data = self._ask(system, f"REQUEST: {spec}\n\nThe tests FAILED (or errored). "
+                                     + ("Fix the code - the existing tests may not be changed. " if protected else
+                                        "Fix the code (or the tests if they are wrong). ") +
                                      f"Return the FULL content of every file you change.\n\nTEST OUTPUT:\n{out[-3500:]}\n\nCURRENT FILES:\n{snapshot(root)}")
         if self.audit:
             self.audit.log("code_agent_failed", path=str(root), rounds=rounds)
@@ -415,4 +473,4 @@ class CodeAgent:
             self.changes.close(cs, "tests failing")
         return (f"I couldn't get all tests passing in {len(log)} round(s). The code is at {root}." + plan_note + "\n"
                 + "\n".join(log) + self._compare(base, out) +
-                f"\n\nLast output:\n{short(out, 1200)}" + self._undo_note(cs))
+                f"\n\nLast output:\n{short(out or base[1], 1200)}" + self._undo_note(cs))
