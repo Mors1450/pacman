@@ -43,6 +43,16 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- 2026-12-29 Owner priorities 1-5:
+  - Mission benchmark on real Windows: 9/9 levels pass (CI-Windows run 52540924132), including transfers between apps and injected failures that must not report success.
+  - Upgrade from the released v4 installer keeps the user's data (CI-Windows run 52530209294).
+  - Typing is bound to the program (by process); a program that isn't running is opened first.
+  - 'This' means your selection, read through UI Automation.
+  - 'Save it as X' fills the Save As box with the full path.
+  - Model plans run desktop steps one after another.
+  - The coding agent keeps the existing tests and shows a diff.
+  - Spoken and polite phrasing is understood.
+  - Unproven on the user's PC: voice end to end.
 - 2026-12-24 Windows foreground-awareness hardening: declared explicit pointer-sized signatures for `SetWinEventHook` / `UnhookWinEvent`, the Win32 message loop, `GetCurrentThreadId`, and the `PostThreadMessageW` shutdown path. Added a regression test for the hook and shutdown declarations alongside the existing >32-bit HWND/HANDLE tests. This is unit coverage; the live desktop hook still needs real-PC confirmation.
 - 2026-12-23 More of the owner's vision list:
   - "Check my projects and tell me what needs attention" (project.review), "Learn how this project works" (project.explain), "Fix the errors in my code" (project.fix, asks first) and project.test.

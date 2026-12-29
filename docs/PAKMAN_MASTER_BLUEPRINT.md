@@ -1970,12 +1970,12 @@ advances.
    - Each request is planned by the Director (parser or a real model), run by the mission runtime with approvals, and checked independently of Pakman's own reports.
    - Pass rates are published per level and per model. No hand-scripted plans count.
    - Start: `test_multiapp_mission_win.py` (a typed plan) and `test_agent_exec_realmodel.py` (a model plan, two apps).
-   - Progress: `test_mission_bench_win.py` has 8 levels (one app; a file; open+type; type into an app that isn't open yet; page -> Notepad; page -> file + close all; two injected failures that must not report success). CI-Windows run 52530209294: 7/8, with level 5 failing on a mission-scope bug (a new bare-named file was judged by the current folder, not the Desktop it is written to). That bug is fixed in the next push, which has not been run on CI yet.
+   - Progress: `test_mission_bench_win.py` has 10 levels: one app; a file; open+type; type into an app that isn't open yet; page -> Notepad; page -> Notepad with Notepad closed; page -> file + close all; type and save as; and two injected failures that must not report success. CI-Windows run 52540924132: 9/9 of the levels it had then, each checked independently. Level 10 (save as) has not been run on CI yet.
 2. **Cross-app intelligence** (items 92-128, 347-365).
    - Pakman reads information in one app (a web page, a file, a dialog, a document) and puts it into another (Notepad, a file, an Office document, an email draft).
    - It then confirms that the right information arrived: the value is read back at the destination and compared with the source.
    - Start: `app.paste` reads the field back; `screen.find_text` reads page text.
-   - Progress: `xfer.copy` (core/xfer.py) copies a labelled value from a window, a file or the clipboard into a window or a file. It reads the value back at the destination; a transfer that can't be confirmed is a FAILED step. Word and Excel files are read as text and written as a paragraph or a row, then read back; nothing is ever written raw into a binary or a new Office file. Evidence: CI-Windows (real Edge -> Notepad and -> a file) and unit tests on real .docx/.xlsx files.
+   - Progress: `xfer.copy` (core/xfer.py) copies a labelled value from a window, a file, your selection or the clipboard into a window, a program (opened if needed), a file or the clipboard. It reads the value back at the destination; a transfer that can't be confirmed is a FAILED step. Word and Excel files are read as text and written as a paragraph or a row, then read back; nothing is written raw into a binary or a new Office file. 'This' means your selection, read through UI Automation (never via the clipboard). Evidence: CI-Windows run 52540924132 (Edge -> Notepad, Edge -> file, an Edge selection -> Notepad with the clipboard left unchanged), plus unit tests on real .docx/.xlsx files.
 3. **Mission reliability** (items 160-190).
    - Better planning (resolve ambiguity before acting).
    - Error recovery: a failed step is retried only when that's safe and idempotent; otherwise the mission asks or re-plans the rest.
@@ -1992,8 +1992,8 @@ advances.
    - Measured on real small repositories with failing tests.
    - Progress:
      - Every job report ends with a unified diff, and `code.diff` shows it again.
-     - The existing tests are protected. A round that rewrites them is refused and the model is told to fix the code, unless you asked for the tests to change.
-     - `test_code_agent_realmodel.py` runs a real local model on three small projects (a one-line bug, implementing a function from its tests, a bug across two files). It checks independently that the original tests are untouched and pass; any false 'done' fails the test. The first CI result is still to come.
+     - The existing tests are protected. The model is told up front; its edits to them are left out while its code changes apply; a round that only rewrites tests is refused.
+     - `test_code_agent_realmodel.py` runs a real local model on three small projects (a one-line bug, implementing a function from its tests, a bug across two files). It checks independently that the original tests are untouched and pass; any false 'done' fails the test. CI-Windows: qwen2.5:3b went from 0/3 (it rewrote the tests every round) to fixing the one-line bug with the tests kept. A harness print error stopped that run early; the fix is pushed.
 5. **Voice and vision** (items 31-90).
    - Talking to Pakman and having it operate the screen should feel natural: short spoken answers, barge-in, "this"/"that" resolved from what's on screen, and spoken confirmations before risky actions.
    - It should narrate what it's doing only when that's useful.

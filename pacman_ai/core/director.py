@@ -666,7 +666,35 @@ def _validate(comp, registry, request: str = "", drop_unrequested: bool = False)
             problems.append(f"{UNREQUESTED}, but the plan would use {', '.join(changing[:3])}")
     if problems:
         return None, "; ".join(problems[:5])
-    return steps, ""
+    return _bind_ui(steps), ""
+
+
+_UI_CHAIN = ("app.open", "app.type", "app.key", "app.paste", "xfer.copy", "window.arrange", "ui.click", "ui.act", "ui.invoke",
+             "mouse.click", "mouse.double_click", "mouse.drag", "mouse.scroll", "dialog.file", "dialog.answer", "app.close_all")
+
+
+def _bind_ui(steps: list[dict]) -> list[dict]:
+    """A model's desktop steps happen one after another on ONE screen: each waits for the desktop step before it (measured,
+    qwen2.5:3b CI run 52540924132: 'open Notepad, type X, open Explorer' ran Explorer beside the typing, so the text had nowhere
+    safe to go). Typing/keys with no window go to the app the plan opened just before - never to whatever is in front."""
+    from ..winapp.closeapp import ALIASES as progs
+    last_ui = 0
+    opened = ""
+    for k, st in enumerate(steps, 1):
+        tool = st.get("tool") or ""
+        if tool not in _UI_CHAIN:
+            continue
+        a = st.setdefault("args", {})
+        if tool in ("app.type", "app.key", "app.paste") and not a.get("window") and not a.get("app") and opened:
+            a["window"] = opened
+            if tool == "app.type" and opened.strip().lower() in progs:
+                a.update(app=opened.strip().lower(), open="false")
+        if last_ui and last_ui not in (st.get("depends_on") or []):
+            st["depends_on"] = sorted(set(st.get("depends_on") or []) | {last_ui})
+        if tool == "app.open":
+            opened = str(a.get("name") or "")
+        last_ui = k
+    return steps
 
 
 def plan(request: str, intent, registry, router=None, split=None) -> tuple[list[dict] | None, str, str]:
