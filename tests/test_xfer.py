@@ -53,7 +53,18 @@ class Files(PMCase):
         self.assertIn("read from: \"Total: $41.50\"", out)
         self.assertIn("Checked:", out)
         self.assertEqual((home / "Documents" / "notes.txt").read_text(encoding="utf-8"), "my notes\n$41.50\n")
-        self.assertIn("Nothing was copied", app.registry.get("xfer.copy").fn(source="file:invoice.txt", what="order number", dest="file:notes.txt"))
+        with self.assertRaises(RuntimeError) as e:                                  # a failed step, never a 'done' one
+            app.registry.get("xfer.copy").fn(source="file:invoice.txt", what="order number", dest="file:notes.txt")
+        self.assertIn("Nothing was copied", str(e.exception))
+        from pacman_ai.ext.registry import CallContext
+
+        class Yes:                                                                # you said yes; the step itself fails
+            def request(self, req):
+                return True
+        res = app.registry.call("xfer.copy", {"source": "file:invoice.txt", "what": "order number", "dest": "file:notes.txt"},
+                                CallContext(approver=Yes()))
+        self.assertFalse(res.ok)
+        self.assertIn("Nothing was copied", str(res.output))
         level, why = app.registry.get("xfer.copy").risk({"source": "file:invoice.txt", "what": "total", "dest": "file:notes.txt"})
         self.assertGreaterEqual(level, 2)
         self.assertIn("notes.txt", why)

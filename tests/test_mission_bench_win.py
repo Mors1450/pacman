@@ -9,6 +9,7 @@ Levels:
   3  two steps          'open notepad and type <text>'
   4  cross-app          'copy the order number from the PM bench page into notepad'
   5  cross-app + tidy   'copy the total from the PM bench page into <file>, then close all notepad windows'
+  6-7 injected failures  the destination / the source isn't open: the mission must not report success
 Each prints PASS/FAIL with evidence; the test fails if any level fails (the parser path is deterministic, so a failure is a
 real bug, not noise). CI-Windows evidence; skipped elsewhere."""
 import ctypes
@@ -127,6 +128,21 @@ class MissionBench(PMCase):
             print(f"[BENCH L{n} {'PASS' if ok else 'FAIL'}] {time.time() - t0:5.1f}s mission={state} plan({how}): {plan[:300]}")
             if n == 3:
                 self.close_notepads()
+        # injected failures: the mission must NOT report success, and nothing may be typed anywhere
+        self.close_notepads()
+        for n, request, why in ((6, "copy the order number from the PM bench page into notepad", "no Notepad is open"),
+                                (7, "copy the order number from the PM missing page into notepad", "the source page isn't open")):
+            if n == 7:
+                subprocess.Popen(["notepad.exe"])
+                wait_for(self.notepads, 15)
+            t0 = time.time()
+            try:
+                state, how, plan = self.run_request(request)
+                ok = state not in ("completed",) and ORDER not in self.notepad_text()
+            except ValueError as e:                                       # refused at planning time is also honest
+                state, how, plan, ok = f"not planned: {e}", "", "", True
+            results.append((n, ok))
+            print(f"[BENCH L{n} {'PASS' if ok else 'FAIL'}] {time.time() - t0:5.1f}s ({why}) mission={state} - must not claim success")
         passed = sum(ok for _n, ok in results)
         print(f"MISSION BENCH (parser plans, real Windows): {passed}/{len(results)} levels passed and verified independently")
         self.assertEqual([n for n, ok in results if not ok], [])
