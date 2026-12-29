@@ -166,7 +166,11 @@ def window(action: str, title: str = "") -> str:
     _need()
     u = ctypes.windll.user32
     a = action.strip().lower().replace("full screen", "fullscreen").replace("snap ", "").replace("maximise", "maximize")
-    hwnd = dw._find(title) if title.strip() else dw.foreground()
+    if title.strip():
+        hwnd = dw._find(title)
+    else:                                                # 'maximise this': the window you're working in, not Pakman's own
+        from ..core.observe import user_window
+        hwnd = user_window() or dw.foreground()
     if not hwnd:
         raise RuntimeError("no window to move")
     name = (title or _title_of(hwnd) or "that window").strip()

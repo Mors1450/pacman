@@ -16,9 +16,10 @@ def get(max_chars: int = 8000) -> str:
 
 
 def selection(max_chars: int = 4000) -> str:
-    """Return highlighted text when available; Windows has no shared primary-selection buffer."""
+    """The highlighted text in the window you're working in, read through UI Automation (never via the clipboard); '' if none."""
     _require_windows()
-    return ""
+    from ..winapp import selection as _sel
+    return _sel.selected_text(max_chars)
 
 
 def _win_idle() -> float:

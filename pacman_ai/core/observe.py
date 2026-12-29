@@ -435,7 +435,7 @@ def foreground_hwnd() -> int:
     return int(u.GetForegroundWindow() or 0)
 
 
-def user_window(own_pid: int | None = None, foreground=None, next_window=None, pid_of=None, usable=None) -> int:
+def user_window(own_pid: int | None = None, foreground=None, next_window=None, pid_of=None, usable=None, mine=None) -> int:
     """The window the user is working in: the one in front, or - when that is Pakman's own window (you typed the request
     there) - the next visible, titled, non-minimised window below it in the z-order. 0 when there is none."""
     import ctypes
@@ -457,15 +457,37 @@ def user_window(own_pid: int | None = None, foreground=None, next_window=None, p
             buf = ctypes.create_unicode_buffer(64)
             u.GetClassNameW(ctypes.c_void_p(h), buf, 64)
             return buf.value not in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")   # not the desktop/taskbar
+    if mine is None:
+        if u is not None:
+            def mine(h):                                     # Pakman's window is an Edge --app window: another process
+                return pid_of(h) == own or is_pakman_app_window(h)
+        else:
+            mine = lambda h: pid_of(h) == own                # noqa: E731 - injected test doubles
     h = int((foreground or foreground_hwnd)() or 0)
-    if h and pid_of(h) != own:
+    if h and not mine(h):
         return h
     seen = 0
     while h and seen < 500:
         h, seen = next_window(h), seen + 1
-        if h and usable(h) and pid_of(h) != own:
+        if h and usable(h) and not mine(h):
             return h
     return 0
+
+
+PAKMAN_TITLES = ("pakman", "pakman companion")
+
+
+def is_pakman_app_window(h: int, title_of=None, proc_of=None) -> bool:
+    """Pakman's own window: an Edge/WebView 'app' window showing Pakman's page (title exactly 'Pakman')."""
+    try:
+        if title_of is None or proc_of is None:
+            from ..winapp import desktop_win
+            title_of = title_of or (lambda hh: next((t for w, t in desktop_win._windows() if w == hh), ""))
+            proc_of = proc_of or desktop_win._proc_name
+        return str(title_of(h) or "").strip().lower() in PAKMAN_TITLES and str(proc_of(h) or "").lower() in (
+            "msedge.exe", "msedgewebview2.exe", "pakman.exe")
+    except Exception:  # noqa: BLE001 - unknown is 'not Pakman'
+        return False
 
 
 def observe(hwnd: int | None = None, *, uia: bool = True, ocr: bool = False, max_elements: int = 250,

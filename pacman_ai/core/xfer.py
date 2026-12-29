@@ -73,7 +73,7 @@ def window_by_title(words: str, windows) -> tuple[int, str]:
     return hits[0]
 
 
-def read_source(source: str, label: str, *, windows=None, elements=None, read_file=None, clip_get=None) -> Picked:
+def read_source(source: str, label: str, *, windows=None, elements=None, read_file=None, clip_get=None, selection_get=None) -> Picked:
     kind, _, target = str(source or "").partition(":")
     kind = kind.strip().lower()
     if kind == "window":
@@ -98,6 +98,13 @@ def read_source(source: str, label: str, *, windows=None, elements=None, read_fi
             p = Picked(text.rstrip("\r\n"), "", "the whole file")
         p.where = str(path)
         return p
+    if kind == "selection":                                  # what you've highlighted in the window you're working in
+        text = (selection_get or (lambda: ""))()
+        if not str(text or "").strip():
+            raise XferError("nothing is selected in the window you're working in - highlight the text first")
+        p = pick_from_texts(str(text).splitlines(), label) if label else Picked(str(text).strip("\r\n"), "", "your selection")
+        p.where = "your selection"
+        return p
     if kind == "clipboard":
         t = clip_get()
         if not str(t or "").strip():
@@ -108,22 +115,26 @@ def read_source(source: str, label: str, *, windows=None, elements=None, read_fi
     raise XferError("the source must be 'window:<title words>', 'file:<name>' or 'clipboard'")
 
 
-def deliver(dest: str, value: str, *, to_window=None, to_file=None) -> str:
+def deliver(dest: str, value: str, *, to_window=None, to_file=None, to_clip=None) -> str:
     kind, _, target = str(dest or "").partition(":")
     kind = kind.strip().lower()
     if kind == "window":
         return to_window(value, target.strip())
     if kind == "file":
         return to_file(target.strip(), value)
-    raise XferError("the destination must be 'window:<title words>' or 'file:<name>'")
+    if kind == "clipboard" and to_clip is not None:
+        return to_clip(value)
+    raise XferError("the destination must be 'window:<title words>', 'file:<name>' or 'clipboard'")
 
 
 def transfer(source: str, label: str, dest: str, **io) -> str:
     p = read_source(source, label, windows=io.get("windows"), elements=io.get("elements"), read_file=io.get("read_file"),
-                    clip_get=io.get("clip_get"))
+                    clip_get=io.get("clip_get"), selection_get=io.get("selection_get"))
     if len(p.value) > 20000:
         raise XferError("that's more than 20,000 characters - copy a smaller part")
-    got = deliver(dest, p.value, to_window=io.get("to_window"), to_file=io.get("to_file"))
+    if str(dest).strip().lower() == "clipboard" and str(source).strip().lower() == "clipboard":
+        raise XferError("that's already on the clipboard")
+    got = deliver(dest, p.value, to_window=io.get("to_window"), to_file=io.get("to_file"), to_clip=io.get("to_clip"))
     what = f"the {label}" if label else "the text"
     shown = p.value if len(p.value) <= 80 else p.value[:77] + "..."
     return f"Copied {what} '{shown}' from {p.where} (read from: \"{p.evidence}\") to {dest.partition(':')[2] or dest}. {got}"

@@ -27,7 +27,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("do not disturb", {"system.dnd"}), ("quiet mode", {"voice.quiet"}), ("improve yourself", {"evolve.run"}),
     ("run ipconfig in the terminal", {"terminal.run"}), ("make me a website for my bakery", {"site.build", "code.build"}),
     ("while i'm away check my email", {"autopilot.start"}), ("what's the news", {"news.headlines"}),
-    ("track package 1Z999AA10123456784", {"track.package"}), ("type hello world", {"app.type"}), ("type hello in notepad", {"app.type"}), ("show me the diff", {"code.diff"}),
+    ("track package 1Z999AA10123456784", {"track.package"}), ("type hello world", {"app.type"}), ("type hello in notepad", {"app.type"}), ("read this to me", {"screen.selection"}), ("copy this into notepad", {"xfer.copy"}), ("show me the diff", {"code.diff"}),
     ("copy your last answer", {"clipboard.copy_last"}), ("what's 15 percent of 240", {"math.calc"}),
     # the example commands from the master directive (section 21)
     ("open youtube", {"service.go", "browser.open", "app.open"}), ("find a video about ai agents and play it", {"service.go"}),

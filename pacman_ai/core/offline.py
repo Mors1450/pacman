@@ -363,6 +363,17 @@ def _xfer_end(words: str) -> str | None:
     return "window:" + w
 
 
+def _sel_dest(words: str) -> str | None:
+    """Where 'this' (your selection) can go: a program you type into, a named file, or the clipboard - 'put this in the
+    recycle bin' or '... on my other screen' are other jobs."""
+    d = _xfer_end(words)
+    if not d:
+        return None
+    if d == "clipboard" or d.startswith("file:"):
+        return d
+    return d if d.split(":", 1)[1].strip().lower() in _TYPE_APPS else None
+
+
 def _xfer_rule(what: str, src: str, dst: str):
     """Only when both ends are apps/windows, files or the clipboard - 'copy my photos from desktop to pictures' is a file copy."""
     s, d = _xfer_end(src), _xfer_end(dst)
@@ -528,6 +539,16 @@ def _intent(text: str) -> dict | None:
         # cross-app: 'copy the order number from the order page into notepad' (core/xfer.py) - first: it needs 'from ... into ...' and declines folders
         (r"^(?:copy|put|take|transfer|grab) (?:the |my )?(.{2,60}?) (?:from|off|out of|on|in) (?:the |my )?(.{2,80}?) (?:in ?to|onto|over to|and paste it (?:in ?to|in)|and put it (?:in ?to|in)) (?:the |my |a )?(.{2,80}?)$",
          lambda m: _xfer_rule(m.group(1), m.group(2), m.group(3))),
+        # 'this' = what you've SELECTED (read through UI Automation, never the clipboard): 'copy this into notepad'
+        (r"^(?:copy|put|paste|transfer) (?:this|that|it|the selection|the selected text|what i(?:'ve| have)? (?:selected|highlighted)|"
+         r"the highlighted text|what'?s (?:selected|highlighted)) (?:in ?to|into|in|onto|over to|to) (?:the |my |a )?(.{2,80}?)$",
+         lambda m: (lambda d: _tool("xfer.copy", {"source": "clipboard" if m.group(0).startswith("paste") else "selection", "what": "", "dest": d})
+                    if d else None)(_sel_dest(m.group(1)))),
+        # ('read THAT to me' stays "read your last answer" - voice.read_last)
+        (r"^(?:read|say|speak)(?: out)? (?:this|the selection|the selected text|what i(?:'ve| have)? (?:selected|highlighted)|the highlighted text)"
+         r"(?: (?:to me|out loud|aloud|for me))?$|^what (?:have i|did i) (?:selected|highlighted|select|highlight)$|^what'?s (?:selected|highlighted)$",
+         lambda m: _tool("screen.selection", {})),
+        (r"^close (?:this|that|it)(?: one| app| program| thing)?$", lambda m: _tool("window.arrange", {"action": "close"})),
         (r"^(?:show(?: me)?|open|read(?: me)?|what'?s on) (?:my |the )?(to ?do|to-do|todo|shopping|grocery|packing|reading|wish|gift|christmas) list\??$",
          lambda m: _tool("lists.show", {"list": m.group(1)})),
         # dates, stopwatch, spelling, units
@@ -1599,7 +1620,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:do you|does pacman)\s+(?:start|run|launch)\s+(?:automatically|at login|on startup|at boot)$|^autostart status$", lambda m: _tool("service.status", {})),
         (r"^(?:explain|what does|what(?:'s| is))\s+(?:this\s+|that\s+|the\s+)?error(?:\s+mean)?[:\s]+(.+)$", lambda m: _tool("error.explain", {"error": m.group(1)})),
         (r"^what(?:'s| is| are)(?: all)?(?: the)? (?:buttons|controls|clickable things|elements)(?: on| in) (?:the |my )?(?:screen|window|app)$|^(?:list|show) (?:the )?(?:buttons|clickable (?:things|elements))$", lambda m: _tool("ui.elements", {})),
-        (r"^click (?:on |the )?(?:button |link )?[\"']?([\w .&-]{2,40}?)[\"']?(?: button| link)?$", lambda m: _tool("ui.click", {"name": m.group(1)}) if not re.match(r"^\d+\s*,", m.group(1)) else None),
+        (r"^click (?:on |the )?(?:button |link )?[\"']?([\w .&-]{2,40}?)[\"']?(?: button| link)?$", lambda m: _tool("ui.click", {"name": m.group(1)}) if not re.match(r"^\d+\s*,", m.group(1)) and m.group(1).strip().lower() not in ("this", "that", "it", "there", "here", "this one", "that one") else None),
         (r"^(?:plan|make a plan)(?: to)?:?\s+(.+(?:\bthen\b|;|\band then\b).+)$", lambda m: _tool("plan.create", {"goal": m.group(1)}, "Making a plan")),
         (r"^plans?(?: status| progress)?(?:\s+#?(\d+))?$", lambda m: _tool("plan.status", {"id": m.group(1) or ""})),
         (r"^(pause|resume|cancel)\s+plan\s+#?(\d+)$", lambda m: _tool("plan." + m.group(1), {"id": m.group(2)})),
@@ -1768,7 +1789,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:cancel|delete)\s+reminder\s+#?(\d+)", lambda m: _tool("reminder.cancel", {"id": m.group(1)})),
         (r"^(?:mark\s+)?(?:complete|finish|done)\s+goal\s+#?(\d+)|^goal\s+#?(\d+)\s+(?:is\s+)?done", lambda m: _tool("goal.done", {"id": m.group(1) or m.group(2)})),
         (r"^(?:copy|put)\s+(.+?)\s+(?:to|on|onto)\s+(?:the\s+)?clipboard$",
-         lambda m: None if re.match(r"(?:the |my )?[\w-]+(?: [\w-]+)? from ", m.group(1)) else _tool("clipboard.set", {"text": m.group(1)})),   # 'the link from edge' is not literal text
+         lambda m: None if re.match(r"(?:the |my )?[\w-]+(?: [\w-]+)? from |(?:this|that|it|the selection|the selected text)$", m.group(1)) else _tool("clipboard.set", {"text": m.group(1)})),   # 'the link from edge' / 'that' is not literal text
         (r"^lock\s+(?:the\s+)?(?:screen|computer|pc|session)(?!.*\b(?:in|after|at)\s+\d)", lambda m: _tool("system.lock", {}, "Locking the screen")),   # 'in 5 minutes' is not now
         # "open the first result / the next link" is about the page, not an app called "first result"
         (rf"^(?:open|launch|start)\s+(?!(?:the\s+)?(?:first|second|third|next|last|top)\s+(?:result|link|one)s?$)(?!.*\b(?:and|then)\s+(?:then\s+)?{_ACTION}\b)(?:the\s+)?(?:app\s+|application\s+)?(.+)$",

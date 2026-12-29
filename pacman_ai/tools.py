@@ -492,6 +492,17 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         except Exception:  # noqa: BLE001 - several matches: judged as written (the transfer then asks which)
             return raw
 
+    _THIS_WORDS = ("this", "that", "it", "the selection", "the selected text", "what i selected", "what i've selected",
+                   "this text", "that text", "the highlighted text", "this word", "that word")
+
+    def _this_or(v, max_chars=2000):
+        """'search this', 'translate that': the text you've selected in the window you're working in (UI Automation, not the
+        clipboard). Anything else is used as given."""
+        if str(v or "").strip().lower() in _THIS_WORDS and os.name == "nt":
+            from .winapp import selection as _s
+            return " ".join(_s.describe(max_chars).split())[:max_chars] if max_chars <= 300 else _s.describe(max_chars)
+        return v
+
     _OFFICE_TEXT = (".docx", ".xlsx", ".xlsm", ".pptx")
     _PLAIN_TEXT = (".txt", ".md", ".csv", ".log", ".json", ".ini", ".cfg", ".yaml", ".yml", ".xml", ".html", ".htm", ".py", ".js",
                    ".ts", ".css", ".tsv", ".rtf")
@@ -577,9 +588,16 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             if value.strip() not in text:
                 raise _x.XferError(f"{f} doesn't contain it after writing")
             return f"Checked: {f} now contains it ({out.split(' (')[0]})."
+        def to_clip(value):
+            _dw.clipboard_set(value)
+            if (_clip_get() or "").strip() != value.strip():
+                raise _x.XferError("the clipboard doesn't show it after copying")
+            return "Checked: the clipboard now has it."
+
         try:
             return _x.transfer(source, what, dest, windows=_dw._windows, elements=lambda h: _u.elements(h, 1500).get("elements", []),
-                               read_file=read_file, clip_get=_clip_get, to_window=to_window, to_file=to_file)
+                               read_file=read_file, clip_get=_clip_get, to_window=to_window, to_file=to_file, to_clip=to_clip,
+                               selection_get=lambda: __import__("pacman_ai.winapp.selection", fromlist=["selected_text"]).selected_text(20000))
         except (_x.XferError, LookupError, FileNotFoundError) as e:
             raise RuntimeError(f"Nothing was copied: {e}.") from None      # a FAILED step, so a mission never counts it as done
 
@@ -590,11 +608,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             r = write_risk("path")({"path": target})
             return max(2, r[0]), "copy " + (str(a.get("what") or "text")) + " into " + short(target, 70)
         return 2, "copy " + (str(a.get("what") or "text")) + " into the window '" + short(d.split(":", 1)[-1], 40) + "'"
+    T("screen.selection", "The text you've SELECTED (highlighted) in the window you're working in - 'read this to me', 'what have I "
+      "selected'. Read through UI Automation; the clipboard isn't touched and password boxes are never read", {},
+      lambda: __import__("pacman_ai.winapp.selection", fromlist=["describe"]).describe(), 0, untrusted=True)
     T("xfer.copy", "Copy a piece of information from one app/file into another and CHECK it arrived: source 'window:<title words>' "
-      "(page/app text), 'file:<name>' or 'clipboard'; what = the label next to the value ('order number'), blank = the whole text; "
+      "(page/app text), 'file:<name>', 'selection' (what you highlighted) or 'clipboard'; what = the label next to the value ('order number'), blank = the whole text; "
       "dest 'window:<title words or a program>' (pasted into its text box, read back; a program such as notepad is opened if it isn't "
       "running) or 'file:<name>' (added as a line - or a paragraph/row in Word/Excel - and read back)",
-      {"source": "window:<title>|file:<name>|clipboard", "what?": "label of the value, e.g. order number", "dest": "window:<title>|file:<name>"},
+      {"source": "window:<title>|file:<name>|selection|clipboard", "what?": "label of the value, e.g. order number", "dest": "window:<title>|file:<name>"},
       _xfer, _xfer_risk, untrusted=True)
     T("app.paste", "Paste text into a window in one go (multi-line text, code, long passages): uses the clipboard, puts YOUR clipboard "
       "back afterwards, and checks the text arrived in the focused field", {"text": "what to paste", "window?": "window title"},
@@ -1235,8 +1256,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
                 raise RuntimeError(str(e))
         return run
 
-    T("translate", "Translate text into another language (single common words work offline)", {"text": "what to translate", "to": "target language", "from?": "source language"},
-      _lang_wrap(lambda text, to, **k: app.translator.translate(text, to, k.get("from", ""))), 1)
+    T("translate", "Translate text into another language (single common words work offline); text 'this' = what you've selected",
+      {"text": "what to translate", "to": "target language", "from?": "source language"},
+      _lang_wrap(lambda text, to, **k: app.translator.translate(_this_or(text), to, k.get("from", ""))), 1)
     T("lang.correct", "Correct a sentence you wrote in a language you are learning and explain the mistakes", {"text": "your sentence", "language": "e.g. spanish", "level?": "beginner|intermediate|advanced"},
       _lang_wrap(lambda text, language, level="beginner": app.translator.correct(text, language, level)), 1)
     T("lang.chat", "Practise conversation in a language: I reply simply in it and add the English meaning plus a tip", {"text": "your message", "language": "e.g. french", "level?": "beginner|intermediate|advanced"},
@@ -2553,7 +2575,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         return f"{body[:1500]}\n\n{r}{opened}"
 
     T("browser.google", "Open a Google search for a query in your real browser for the USER to look at (returns no text - to read or "
-      "summarise results use research.run or browser.search)", {"query": "what to search"}, lambda query: _google(query), 1)
+      "summarise results use research.run or browser.search)", {"query": "what to search"}, lambda query: _google(_this_or(query, 300)), 1)
     T("browser.pullup", "Pull up the best web page for something in your browser ('pull up e-bikes under 2000'); count opens more tabs (max 5)", {"query": "what to pull up", "count?": "default 1"},
       lambda query, count=1: _pullup(query, count), 1, untrusted=True)
     T("research.notes", "Research a topic on the web and save cited notes you can reopen later (optionally open the sources)",
@@ -2768,7 +2790,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("browser.fetch", "Read a web page as text", {"url": "http(s) URL", "max_chars?": "limit"},
       lambda url, max_chars=8000: browser.read_page(url, _num(max_chars, 8000, int)), 1, untrusted=True)
     T("browser.search", "Search the web", {"query": "search terms", "n?": "number of results"},
-      lambda query, n=8: browser.web_search(query, cfg, app.vault, _num(n, 8, int)), 1, untrusted=True)
+      lambda query, n=8: browser.web_search(_this_or(query, 300), cfg, app.vault, _num(n, 8, int)), 1, untrusted=True)
     def _shot(save_to=""):
         p = screenshot.capture()
         where = str(save_to or "").strip().lower()
@@ -3210,7 +3232,8 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     # ============================================================ AUTOMATION
     T("service.go", "Do something on ANY app or site: play/watch/search/open <thing> on <service> (Spotify, YouTube, Netflix, Amazon, Maps, Discord, WhatsApp... or any installed app). Plays directly where possible",
       {"action": "play|watch|search|open|next", "query?": "song, show, product, place...", "service?": "e.g. spotify, youtube, netflix, amazon, discord", "creator?": "channel/creator name, or 'this' for the last video's channel", "newest?": "true for the latest upload"},
-      lambda action, query="", service="", creator="", newest=False: app.services.go(action, query, service, creator, newest), 1)
+      lambda action, query="", service="", creator="", newest=False: app.services.go(action, _this_or(query, 300) if action == "search" else query,
+                                                                                   service, creator, newest), 1)
     T("service.list", "List the apps and sites Pakman knows by name", {}, lambda: ", ".join(sorted({s.name for s in __import__("pacman_ai.computer.services", fromlist=["CATALOG"]).CATALOG})), 0)
     T("contacts.add", "Save or update a contact (name plus phone/email/handle/tags)", {"name": "name", "phone?": "number with area code", "email?": "address", "handle?": "telegram/discord handle", "tags?": "e.g. customer, family", "prefer?": "sms|email|whatsapp|telegram|signal"},
       lambda name, phone="", email="", handle="", tags="", prefer="": app.contacts.add(name, phone, email, handle, tags, "", prefer), 1)
