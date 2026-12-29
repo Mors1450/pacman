@@ -77,7 +77,7 @@ class RealModelFixesCode(PMCase):
             claimed = "Built it in" in out
             print(f"[CODE {'PASS' if ok else 'FAIL'}] {name}: {time.time() - t0:5.1f}s tests_kept={kept} "
                   f"tests_pass={res.returncode == 0} agent_claimed_success={claimed}")
-            print("    " + "\n    ".join(out.splitlines()[:14]))
+            print(("    " + "\n    ".join(out.splitlines()[:14])).encode("ascii", "replace").decode())   # a cp1252 console
             if claimed and not ok:
                 self.fail(f"{name}: the agent said it was done but the independent check disagrees")   # never a false 'done'
             if ok:

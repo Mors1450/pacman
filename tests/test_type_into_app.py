@@ -156,3 +156,19 @@ class TransferIntoAProgram(Window):
         self.assertEqual(pasted, {3: "ORD-1"})
         self.assertIn("opened notepad first", out)
         self.assertIn("Checked: 'Untitled - Notepad' now shows it.", out)
+
+
+class ModelPlansOnOneScreen(unittest.TestCase):
+    """A model's desktop steps run one after another and its typing goes to the app it opened (CI-measured: a 3B model's
+    'open Notepad, type X, open Explorer' ran Explorer beside the typing). The model's steps are a literal (labelled fake)."""
+    def test_bind_ui(self):
+        from pacman_ai.core import director
+        steps = [{"tool": "app.open", "args": {"name": "Notepad"}, "depends_on": []},
+                 {"tool": "app.type", "args": {"text": "hi"}, "depends_on": []},
+                 {"tool": "app.open", "args": {"name": "explorer"}, "depends_on": []},
+                 {"tool": "weather.get", "args": {}, "depends_on": []}]
+        out = director._bind_ui(steps)
+        self.assertEqual(out[1]["args"], {"text": "hi", "window": "Notepad", "app": "notepad", "open": "false"})
+        self.assertEqual(out[1]["depends_on"], [1])
+        self.assertEqual(out[2]["depends_on"], [2])                    # Explorer waits for the typing
+        self.assertEqual(out[3]["depends_on"], [])                     # a lookup still runs alongside
