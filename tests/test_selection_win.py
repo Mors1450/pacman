@@ -68,3 +68,47 @@ class RealSelection(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.name == "nt" and _edge(), "real Windows with Edge")
+class RealBehindPakman(PMCase):
+    """Typed into Pakman's window, 'type X' / 'press ctrl+...' go to YOUR window behind it, never into Pakman's own Edge app
+    window (a window titled 'Pakman' in another process). Real Notepad, real Edge --app window (CI-Windows)."""
+    def test_keys_go_to_the_window_behind_pakman(self):
+        from pacman_ai.core import observe
+        from pacman_ai.winapp import desktop_win as d, uia
+        before = {h for h, _t in d._windows()}
+        prof = tempfile.mkdtemp(prefix="pm-behind-")
+        page = Path(prof) / "p.html"
+        page.write_text("<!doctype html><title>Pakman</title><textarea autofocus id='chat'></textarea>", encoding="utf-8")
+        np = subprocess.Popen(["notepad.exe"])
+        edge = None
+        try:
+            self.assertTrue(wait_for(lambda: [h for h, _t in d._windows() if h not in before and "notepad" in d._proc_name(h)], 20))
+            note = next(h for h, _t in d._windows() if h not in before and "notepad" in d._proc_name(h))
+            d.focus_hwnd(note, "Notepad", wait=5)
+            edge = subprocess.Popen([_edge(), f"--user-data-dir={prof}", "--no-first-run", "--no-default-browser-check",
+                                     f"--app={page.as_uri()}"])
+            pak = wait_for(lambda: next((h for h, t in d._windows() if t.strip() == "Pakman" and h not in before), 0), 60)
+            self.assertTrue(pak, "the stand-in Pakman window never appeared")
+            d.focus_hwnd(pak, "Pakman", wait=5)
+            self.assertTrue(observe.is_pakman_app_window(observe.foreground_hwnd()))
+            self.assertEqual(observe.user_window(), note)                                # the window behind Pakman
+            app = self.make_app()
+            word = f"behind pakman {os.getpid()}"
+            out = app.registry.get("app.type").fn(text=word)
+            print("REAL BEHIND PAKMAN: " + out.encode("ascii", "replace").decode())
+            vals = lambda: [str(e.get("value") or "") for e in uia.elements(note, 400)["elements"]   # noqa: E731
+                            if e.get("type") in ("Edit", "Document")]
+            self.assertTrue(wait_for(lambda: any(word in v for v in vals()), 10), vals()[:3])   # in Notepad, read from Notepad
+        finally:
+            for p in (edge, np):
+                if p:
+                    subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+            for h, _t in d._windows():
+                if h not in before and "notepad" in d._proc_name(h):
+                    pid = ctypes.c_ulong()
+                    ctypes.windll.user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+                    subprocess.run(["taskkill", "/PID", str(pid.value), "/F"], capture_output=True)
+            time.sleep(1)
+            shutil.rmtree(prof, True)

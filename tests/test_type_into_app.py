@@ -172,3 +172,30 @@ class ModelPlansOnOneScreen(unittest.TestCase):
         self.assertEqual(out[1]["depends_on"], [1])
         self.assertEqual(out[2]["depends_on"], [2])                    # Explorer waits for the typing
         self.assertEqual(out[3]["depends_on"], [])                     # a lookup still runs alongside
+
+
+class BehindPakman(Window):
+    """'press ctrl+z' typed into Pakman's chat box goes to the window behind Pakman, not into Pakman (fakes, labelled)."""
+    test_types_into_the_program_by_process_not_a_title = None
+    test_word_never_means_a_page_titled_password = None
+    test_not_running_is_opened_first_then_typed = None
+    test_two_windows_the_front_one_else_ask = None
+
+    def test_keys_with_no_window_skip_pakmans_own(self):
+        from pacman_ai.core import observe
+        self.wins.append((9, "Pakman"))
+        self.procs[9] = "msedge.exe"
+        self.front = 9
+        with mock.patch.object(observe, "user_window", lambda *a, **k: 2):
+            out = self.type(text="hello")
+        self.assertEqual(self.focused, [2])
+        self.assertIn("the window behind Pakman", out)
+        self.front = 2                                                             # your own app in front: as before
+        self.focused.clear()
+        self.type(text="x")
+        self.assertEqual(self.focused, [])
+        self.front = 9
+        with mock.patch.object(observe, "user_window", lambda *a, **k: 0):
+            with self.assertRaises(RuntimeError):
+                self.type(text="y")
+        self.assertEqual(self.typed, ["hello", "x"])
