@@ -200,6 +200,12 @@ def _search_q(q: str) -> str:
 def _tidy(t: str) -> str:
     """Spoken-English clean-up before matching: 'you tube' -> youtube, 'open up X' -> 'open X', drop 'you have my permission' / 'for me' padding."""
     t = re.sub(r"\byou ?tube\b", "youtube", t, flags=re.I)
+    # app names as speech recognition writes them ("open note pad", "close spot if i")
+    # (only the split-up forms: a name already written as one word keeps its own capitals - 'About Notepad')
+    for a, b in ((r"note pad", "notepad"), (r"word pad", "wordpad"), (r"power point", "powerpoint"), (r"one note", "onenote"),
+                 (r"spot (?:if|a) ?(?:i|y|eye|fy|fi)", "spotify"), (r"spot ify", "spotify"), (r"net flix", "netflix"),
+                 (r"dis cord", "discord")):
+        t = re.sub(rf"\b{a}\b", b, t, flags=re.I)
     # people type fast: "whats", "hows", "im", "dont" - every rule is written with the apostrophe
     t = re.sub(r"\b(what|how|where|who|that|there|when)s\b", r"\1's", t, flags=re.I)
     t = re.sub(r"\b(don|can|won|didn|isn|aren|doesn|wasn|shouldn|couldn|wouldn)t\b", r"\1't", t, flags=re.I)
