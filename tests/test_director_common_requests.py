@@ -97,7 +97,7 @@ class OpenThenWrite(PMCase):
         app = self.make_app()
         plan = lambda q: director.parser_plan(q, offline.intent, app.registry)   # noqa: E731
         self.assertEqual([(s["tool"], s["args"]) for s in plan("open notepad and write hello")],
-                         [("app.open", {"name": "notepad"}), ("app.type", {"text": "hello", "window": "notepad"})])
+                         [("app.open", {"name": "notepad"}), ("app.type", {"text": "hello", "window": "notepad", "app": "notepad", "open": "false"})])
         self.assertEqual(plan("open notepad and write 'Dear Sam, see you at 5'")[1]["args"]["text"], "Dear Sam, see you at 5")
         self.assertIsNone(plan("open word and write an essay about dogs"))           # composing is the model's job
         self.assertIsNone(offline.intent("open notepad and write hello"))            # never two "apps"
@@ -133,7 +133,7 @@ class OpenWriteSave(PMCase):
         app = self.make_app()
         steps = director.parser_plan("open notepad, write hi, and save it", offline.intent, app.registry)
         self.assertEqual([(s["tool"], s["args"]) for s in steps],
-                         [("app.open", {"name": "notepad"}), ("app.type", {"text": "hi", "window": "notepad"}),
+                         [("app.open", {"name": "notepad"}), ("app.type", {"text": "hi", "window": "notepad", "app": "notepad", "open": "false"}),
                           ("app.key", {"combo": "ctrl+s", "window": "notepad"})])   # a new file: Windows then shows Save As
         self.assertIsNone(offline.intent("open notepad, write hi, and save it"))        # never three "apps"
         self.assertEqual(offline.intent("copy that")["tool"], "clipboard.copy_last")

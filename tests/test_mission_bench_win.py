@@ -10,6 +10,7 @@ Levels:
   4  cross-app          'copy the order number from the PM bench page into notepad'
   5  cross-app + tidy   'copy the total from the PM bench page into <file>, then close all notepad windows'
   6-7 injected failures  the destination / the source isn't open: the mission must not report success
+  8  app not open yet    'type <text> in notepad' with no Notepad: opened first (by its program, not a title), then typed
 Each prints PASS/FAIL with evidence; the test fails if any level fails (the parser path is deterministic, so a failure is a
 real bug, not noise). CI-Windows evidence; skipped elsewhere."""
 import ctypes
@@ -107,6 +108,8 @@ class MissionBench(PMCase):
              lambda: f2.is_file() and f2.read_text(encoding="utf-8").strip() == "bench level two"),
             (3, f"open notepad and type bench level three {TAG}",
              lambda: bool(wait_for(lambda: f"bench level three {TAG}" in self.notepad_text(), 10))),
+            (8, f"type bench level eight {TAG} in notepad",                     # Notepad isn't open: opened first, then typed
+             lambda: bool(wait_for(lambda: f"bench level eight {TAG}" in self.notepad_text(), 10))),
             (4, "copy the order number from the PM bench page into notepad",
              lambda: bool(wait_for(lambda: ORDER in self.notepad_text(), 10))),
             (5, f"copy the total from the PM bench page into pm-bench-orders-{TAG}.txt, then close all notepad windows",

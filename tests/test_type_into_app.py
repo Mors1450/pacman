@@ -1,0 +1,111 @@
+"""'type hello in notepad' types into NOTEPAD - opened first when it isn't running - never 'hello in notepad' into whatever is
+in front. The window is found by its program (process), so 'word' can't mean a browser tab titled 'Password'.
+Unit tests with fake windows (labelled mocks); the real Notepad run is level 8 of tests/test_mission_bench_win.py (CI-Windows)."""
+import unittest
+from unittest import mock
+
+from base import PMCase
+from pacman_ai.core import offline
+
+
+class Phrases(unittest.TestCase):
+    def test_typing_into_a_named_program(self):
+        i = offline.intent
+        self.assertEqual(i("type hello in notepad")["args"], {"text": "hello", "app": "notepad"})
+        self.assertEqual(i("type hello world into word")["args"], {"text": "hello world", "app": "word"})
+        self.assertEqual(i("write 'buy milk' in sticky notes")["args"], {"text": "buy milk", "app": "sticky notes"})
+        self.assertEqual(i("type print(1) in vs code")["args"], {"text": "print(1)", "app": "code"})
+        self.assertEqual(i("enter 42 into excel")["args"], {"text": "42", "app": "excel"})
+        self.assertEqual(i("type hello in the box in notepad")["args"], {"text": "hello in the box", "app": "notepad"})
+        self.assertEqual(i("type my name")["args"], {"text": "my name"})                    # no program named: as before
+        self.assertIsNone(i("write a poem in notepad"))                                     # composing, not typing: the model
+
+    def test_open_then_an_action_is_not_two_apps(self):
+        self.assertIsNone(offline.intent("open calculator and work out 5 times 7"))         # was: open an app 'work out 5 time 7'
+        self.assertEqual(offline.intent("open notepad and chrome")["args"], {"names": "notepad, chrome"})
+
+
+class Window(PMCase):
+    """Fake windows (mock): (hwnd, title) with their program names."""
+    def setUp(self):
+        super().setUp()
+        self.app = self.make_app()
+        self.wins = [(1, "Password manager - Microsoft Edge"), (2, "Notes - Notepad")]
+        self.procs = {1: "msedge.exe", 2: "notepad.exe"}
+        from pacman_ai.winapp import closeapp, desktop_win
+        from pacman_ai.core import observe
+        self.typed, self.focused, self.front = [], [], 2
+        for p in (mock.patch.object(desktop_win, "_windows", lambda: list(self.wins)),
+                  mock.patch.object(desktop_win, "_proc_name", lambda h: self.procs.get(h, "")),
+                  mock.patch.object(desktop_win, "window_pid", lambda h: 1000 + h),
+                  mock.patch.object(desktop_win, "window_exists", lambda h: any(h == w for w, _t in self.wins)),
+                  mock.patch.object(desktop_win, "focus_hwnd", lambda h, t, wait=5: self.focused.append(h)),
+                  mock.patch.object(closeapp, "_class", lambda h: "Notepad"),
+                  mock.patch.object(observe, "foreground_hwnd", lambda: self.front),
+                  mock.patch.object(observe, "observe", lambda *a, **k: None)):
+            p.start()
+            self.addCleanup(p.stop)
+        from pacman_ai.computer import apps
+        p = mock.patch.object(apps, "type_text", lambda t: self.typed.append(t) or f"typed {len(t)} characters")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def type(self, **a):
+        return self.app.registry.get("app.type").fn(**a)
+
+    def test_types_into_the_program_by_process_not_a_title(self):
+        out = self.type(text="hi", app="notepad")
+        self.assertEqual(self.typed, ["hi"])
+        self.assertEqual(self.focused, [2])
+        self.assertIn("into 'Notes - Notepad'", out)
+        self.assertNotIn("opened", out)
+
+    def test_word_never_means_a_page_titled_password(self):
+        with self.assertRaises(RuntimeError) as e:
+            self.type(text="hi", app="word", open="false")
+        self.assertIn("no window open", str(e.exception))
+        self.assertEqual(self.typed, [])                                          # nothing typed anywhere
+
+    def test_not_running_is_opened_first_then_typed(self):
+        opened = []
+
+        def fake_open(name, args=""):
+            opened.append(name)
+            self.wins.append((3, "Document1 - Word"))
+            self.procs[3] = "winword.exe"
+            return "opened word"
+        self.app.registry.get("app.open").fn  # exists
+        with mock.patch.object(self.app.aliases, "resolve", lambda n: n), \
+                mock.patch("pacman_ai.computer.apps.open_app", lambda n, a="": fake_open(n, a)):
+            out = self.type(text="dear sir", app="word")
+        self.assertEqual(opened, ["word"])
+        self.assertTrue(out.startswith("opened word first, "))
+        self.assertEqual(self.focused, [3])
+        self.assertEqual(self.typed, ["dear sir"])
+
+    def test_two_windows_the_front_one_else_ask(self):
+        self.wins.append((4, "Other - Notepad"))
+        self.procs[4] = "notepad.exe"
+        self.front = 4
+        self.type(text="a", app="notepad")
+        self.assertEqual(self.focused, [4])
+        self.front = 1                                                             # neither Notepad is in front: say which
+        with self.assertRaises(RuntimeError) as e:
+            self.type(text="b", app="notepad")
+        self.assertIn("say which one", str(e.exception))
+        self.assertEqual(self.typed, ["a"])
+
+
+class Director(PMCase):
+    def test_open_and_type_is_bound_to_the_program(self):
+        from pacman_ai.core import director
+        app = self.make_app()
+        steps = director.parser_plan("open notepad and type hello there", offline.intent, app.registry)
+        self.assertEqual([s["tool"] for s in steps], ["app.open", "app.type"])
+        self.assertEqual(steps[1]["args"].get("app"), "notepad")
+        self.assertEqual(steps[1]["args"].get("open"), "false")
+        self.assertEqual(steps[1]["args"].get("window"), "notepad")
+
+
+if __name__ == "__main__":
+    unittest.main()
