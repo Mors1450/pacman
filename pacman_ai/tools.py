@@ -2874,6 +2874,9 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("clipboard.set", "Put text on the clipboard", {"text": "text"}, lambda text: clipboard.set(text), 2)
 
     T("system.info", "CPU, memory, disk, temperature, battery, uptime", {}, lambda: sysinfo.info_text(app.security.last_sample or None), 0)
+    T("pc.slow", "Is my computer slow / why is my PC slow: measures CPU per app, memory, free disk, time since restart, battery "
+      "and startup apps right now, and says what is slowing it with what to do. Changes nothing", {},
+      lambda: __import__("pacman_ai.computer.slowcheck", fromlist=["measure"]).measure(), 0)
     T("system.processes", "Top processes", {"sort?": "cpu|mem", "n?": "how many"}, lambda sort="cpu", n=10: _processes(app, sort, _num(n, 10, int)), 0)
     T("system.time", "Current date and time here, or in another city/country (world clock, no internet needed)", {"place?": "e.g. Tokyo"},
       lambda place="": (__import__("pacman_ai.intel.worldclock", fromlist=["time_in"]).time_in(place) if str(place or "").strip()

@@ -987,7 +987,7 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("project.test", {"name": (m.group(1) or "").strip()})),
         (r"^(?:learn|explain|show me|tell me) how (?:this|my|the) (?:([\w .'-]+?) )?(?:project|repo|codebase|code) works(?:,? and help me improve it)?$",
          lambda m: _tool("project.explain", {"name": (m.group(1) or "").strip()})),
-        (r"^(?:check|test|how(?:'s| is)) (?:my |the )?(?:computer|pc|laptop)(?:'s)? performance\??$|^why is my (?:computer|pc|laptop) (?:so )?slow\??$",
+        (r"^(?:check|test|how(?:'s| is)) (?:my |the )?(?:computer|pc|laptop)(?:'s)? performance\??$",   # 'why is my pc slow' -> pc.slow (measures NOW)
          lambda m: _tool("health.report", {})),
         (r"^clean (?:up|out) (?:all )?(?:the )?(?:unnecessary|junk|temporary|temp|useless) files$", lambda m: _tool("cleanup.run", {})),
         (r"^research (.+?),? and (?:then )?(?:prepare|write|make|give me|create) (?:me )?(?:a |an )?(?:report|summary|write-?up)(?: on it| about it)?$",
@@ -1460,7 +1460,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:turn |make )?(?:the )?(?:screen |display )?(?:brightness|screen|display)(?: down| dimmer| lower)$|^(?:turn|make) (?:the )?(?:brightness|screen|display) down$|^(?:dimmer|dim (?:the )?screen|decrease (?:the )?brightness|brightness down)$", lambda m: _tool("system.brightness", {"action": "down"})),
         (r"^(?:compare|check|find|look up|what(?:'s| is)) (?:the )?(?:prices?|cost|deals?)(?: of| for| on)\s+(?:an? |the )?(.+)$|^(?:how much (?:is|are|does|do) )(?:an? |the )?(.+?)(?: cost)?\??$", lambda m: _tool("shop.compare", {"query": (m.group(1) or m.group(2)).strip()})),
         (r"^how much (?:disk |storage |drive )?(?:space|storage|room)(?: do i have| is (?:left|free)| have i got)?(?: left| free)?\??$|^(?:how full|what(?:'s| is) (?:the )?(?:free|left)) (?:is )?(?:my )?(?:disk|drive|storage|space)\??$|^(?:disk|storage|drive) (?:space|usage)\??$", lambda m: _tool("disk.usage", {})),
-        (r"^what(?:'s| is) (?:using|eating|hogging|taking) (?:up )?(?:all )?(?:my )?(?:cpu|processor|ram|memory|resources)\??$|^what(?:'s| is) (?:slowing|lagging) (?:down )?my (?:pc|computer)\??$|^(?:top|running) processes$|^why is my (?:pc|computer) (?:so )?(?:slow|laggy|lagging)\??$", lambda m: _tool("system.processes", {"sort": "cpu"})),
+        (r"^what(?:'s| is) (?:using|eating|hogging|taking) (?:up )?(?:all )?(?:my )?(?:cpu|processor|ram|memory|resources)\??$|^(?:top|running) processes$", lambda m: _tool("system.processes", {"sort": "cpu"})),
         (r"^(?:add|make|save|write)(?: me)? a note(?: that| to self| saying|:)?\s+(.+)$", lambda m: _tool("note.add", {"text": m.group(1).strip()})),
         (r"^(?:check|scan|review|how(?:'s| is)|is) (?:my )?(?:pc|computer|system)?\s*(?:security|safe|secure|ok|ok\?|infected)\??$|^check my security$|^(?:any|are there any) (?:threats?|viruses|malware|alerts?|problems?)(?: on (?:my )?(?:pc|computer))?\??$|^(?:am i|is my pc) (?:safe|secure|hacked|infected)\??$", lambda m: _tool("security.status", {})),
         (r"^(?:find|look for|check for|scan for) (?:any )?(?:viruses|malware|threats?)(?: or (?:viruses|malware|threats?))?(?: on (?:my )?(?:device|computer|pc|machine|system))?\??$|^(?:scan|check) (?:my )?(?:device|computer|pc|machine|system) for (?:any )?(?:viruses|malware|threats?)(?: or (?:viruses|malware|threats?))?\??$",
@@ -1854,6 +1854,10 @@ def _intent(text: str) -> dict | None:
         # 'undo that' with nothing more specific: the LAST change Pakman made, from the audit log (core/undolast.py)
         (r"^(?:please )?(?:undo|reverse|revert|take back) (?:that|it|this|the last (?:thing|change|action)|what you (?:just )?did|your last (?:change|action))$|^take (?:that|it) back$",
          lambda m: _tool("undo.last", {})),
+        (r"^(?:is|why is) (?:my |the |this )?(?:pc|computer|laptop|system|machine)(?: running| being| so| really)* (?:slow|sluggish|laggy|lagging)(?: today| right now| lately)?\??$|"
+         r"^why (?:is|does) (?:my |the |this )?(?:pc|computer|laptop) (?:so |running )?(?:slow|lag(?:gy)?|freezing)\??$|^(?:my |the )?(?:pc|computer|laptop) (?:is|feels) (?:so |really )?(?:slow|sluggish|laggy)$|"
+         r"^what(?:'s| is) slowing (?:down )?(?:my |the )?(?:pc|computer|laptop)(?: down)?\??$|^speed up my (?:pc|computer|laptop)$",
+         lambda m: _tool("pc.slow", {}, "Measuring what's slowing your PC")),
     ]
     try:
         from .style import parse_request as _style_req
