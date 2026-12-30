@@ -1850,6 +1850,10 @@ def _intent(text: str) -> dict | None:
         (r"(?:system|pc|computer|machine)\s+(?:status|info|stats|health)|how(?:'s| is) my (?:pc|computer|system|machine)", lambda m: _tool("system.info", {})),
         (r"^(?:run\s+(?:a\s+)?|do\s+(?:a\s+)?|start\s+(?:a\s+)?)?(?:quick\s+)?(?:security\s+)?(?:scan|audit)$|^security\s+(?:scan|audit|check)", lambda m: _tool("security.scan", {}, "Running a security audit")),
         (r"^security\s+status|^guardian\s+status", lambda m: _tool("security.status", {})),
+        # 'remind me what I asked you' is a question about the conversation, not a reminder to set
+        (r"^remind me (?:what|who|which|where|how|why|of what) (?:i|we|you) (?:asked|said|told|talked about|were talking about|discussed|did)(?: (?:you|me))?(?: (?:earlier|before|yesterday|today|last time))?\??$",
+         lambda m: _tool("chat.recall", {"when": "yesterday" if "yesterday" in m.group(0) else "today",
+                                         **({"who": "you"} if re.search(r"\bi (?:asked|said|told)\b", m.group(0)) else {})})),
         (r"^remind me\s+(.+)$", lambda m: _tool("reminder.add", {"when": m.group(1)})),
         (r"^(?:add|new|create)\s+(?:a\s+)?goal[:\s]+(.+)$", lambda m: _tool("goal.add", {"title": m.group(1)})),
         (r"^(?:list|show|what are)\s+(?:my\s+)?goals", lambda m: _tool("goal.list", {})),
@@ -1896,7 +1900,7 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("lists.add", {"list": m.group(2) or "to-do", "items": m.group(1), **({"due": m.group(3)} if m.group(3) else {})})),
         (r"^what'?s due on my (?:to ?do |to-do )?lists?(?: (today|tomorrow|this week|in the next (\d{1,2}) days))?\??$|^what do i (?:have|need) to do (today|this week)\??$",
          lambda m: _tool("lists.due", {"days": 7 if "week" in (m.group(1) or m.group(3) or "") else 1 if (m.group(1) == "tomorrow") else int(m.group(2)) if m.group(2) else 0})),
-        (r"^(?:what'?s|what is|show(?: me)?|read(?: me)?|open) (?:on )?(?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list\??$|^what'?s on (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list\??$",
+        (r"^(?:what'?s|what is|show(?: me)?|read(?: me)?|open) (?:(?:left|still|remaining) )?(?:on )?(?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list\??$|^what'?s (?:left |still |remaining )?on (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list\??$",
          lambda m: _list_show(m.group(1) or m.group(2) or "")),
         (r"^(?:what|which) lists? (?:do i have|have i got)\??$|^show (?:me )?(?:all )?my lists$", lambda m: _tool("lists.all", {})),
         (r"^(?:cross off|tick off|check off|mark off|mark) (.{1,120}?)(?: as done| done)?(?: (?:on|from) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list)?$",
@@ -1919,6 +1923,11 @@ def _intent(text: str) -> dict | None:
         (r"^(?:where(?:'s| is| are)|find where) (?:my |the )?(.{2,50}?)(?: file| document)?\??$",
          lambda m: None if re.search(r"\b(?:i|you|we|it|nearest|closest|near|weather|phone|car|keys|mouse|cursor|pakman|downloads?|documents|desktop|pictures|music|videos)\b|folder$|\\b(?:button|setting|settings|icon|menu|link|option|tab|project)\\b", m.group(1)) or len(m.group(1).split()) > 4
          else _tool("files.where", {"name": m.group(1)})),
+        (r"^(?:set|make|add|create) (?:a |an )?reminder (?:for|at) (.{1,30}?) (?:called|named|saying|that says|to) (.{2,120})$",
+         lambda m: _tool("reminder.add", {"when": ("at " if not re.match(r"(?:in|at|on|tomorrow|today|next)\b", m.group(1)) else "") + m.group(1).strip(),
+                                          "text": m.group(2).strip()})),
+        (r"^when(?:'s| is) (?:my |our )?([a-z][\w' -]{1,40}?)(?:'s|s') birthday\??$", lambda m: _tool("person.birthdays", {"days": 366})),
+        (r"^forget (?:everything|all) (?:about|you know about) (.{2,60})$", lambda m: _tool("memory.forget_about", {"text": m.group(1).strip()})),
     ]
     try:
         from .style import parse_request as _style_req
