@@ -154,6 +154,8 @@ def normalize_reply(data) -> dict | None:
         data = {}
     if not isinstance(files, dict) or not files or not all(isinstance(v, str) for v in files.values()):
         return None
+    # a lone surrogate (half of a broken emoji/escape, measured from qwen2.5:3b on CI) can't be saved as UTF-8: it becomes U+FFFD
+    files = {k: re.sub(r"[\ud800-\udfff]", "\ufffd", v) for k, v in files.items()}
     return {**data, "files": files}
 
 
