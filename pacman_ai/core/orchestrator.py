@@ -570,8 +570,12 @@ class Orchestrator:
             from . import abilities
             if steps and steps[-1]["ok"]:
                 answer, ok = "Done: " + steps[-1]["summary"], True
+            elif steps:
+                # a step failed and the model said nothing: the failure itself is the useful answer - a list of loosely related
+                # tool names is not (CI run 52706462327: 'closest things I can do are: artifact.publish, capture.start')
+                answer, ok = "That didn't work: " + steps[-1]["summary"] + ". Tell me what to change, or try it another way.", False
             else:
-                answer, ok = abilities.fallback(self.registry, prompt, "My AI brain didn't answer that." if not steps else "That didn't work: " + steps[-1]["summary"]), False
+                answer, ok = abilities.fallback(self.registry, prompt, "My AI brain didn't answer that."), False
         if steps and not self.guardian.estopped:
             from .worklog import ledger
             line = ledger(steps, self.registry)
