@@ -331,3 +331,37 @@ class SmallModelReplies(Discipline):
             app.code_agent.run("fix it", str(root), fix_only=True)
         self.assertIn("asked twice", str(e.exception))
         self.assertEqual((root / "calc.py").read_text(encoding="utf-8"), BAD_SUB)
+
+
+class ModelPaths(Discipline):
+    """Measured on CI (qwen2.5:3b): a pytest id 'tests/test_calc.py::T::test_add' as a file name crashed the job on Windows;
+    and ':' in a Windows name would have written a hidden NTFS stream. Pytest ids are read as their file; anything else invalid
+    refuses that round (nothing written) and the model is asked again (scripted replies)."""
+    test_notes_come_first_even_when_the_folder_is_big = None
+    test_a_green_project_is_left_alone_without_asking_the_model = None
+    test_the_model_sees_the_real_failure_first_and_the_end_compares = None
+    test_no_change_means_no_rerun_and_an_honest_stop = None
+    test_failed_tests_rerun_first_then_the_whole_suite = None
+    test_failing_ids_are_read_from_pytest_summary = None
+
+    def test_names(self):
+        root = Path(self.home)
+        self.assertEqual(codeagent.clean_rel("tests/test_calc.py::T::test_add"), "tests/test_calc.py")
+        self.assertEqual(codeagent.clean_rel("./src/a.py"), "src/a.py")
+        for bad in ("calc.py:hidden", "a<b>.py", "CON", "nul.txt", "dir./a.py", "a.py ", "what?.py"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    codeagent.safe_target(root, bad)
+        self.assertEqual(codeagent.safe_target(root, "src/app.py"), (root / "src" / "app.py").resolve())
+
+    def test_a_pytest_id_and_a_bad_name_never_crash_the_job(self):
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        b = self.script(app, [{"files": {"calc.py:stream": GOOD}},
+                              {"files": {"tests/test_calc.py::T::test_sub": self.CHEAT if hasattr(self, "CHEAT") else TEST, "calc.py": GOOD}}])
+        out = app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertIn("round 1: refused the model's files (not a valid Windows file name", out)
+        self.assertIn("no '::'", b.seen[1])
+        self.assertIn("Built it in 2 round(s)", out)
+        self.assertEqual((root / "tests" / "test_calc.py").read_text(encoding="utf-8"), TEST)
+        self.assertEqual(sorted(p.name for p in root.iterdir() if p.is_file()), ["calc.py"])
