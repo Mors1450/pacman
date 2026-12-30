@@ -313,6 +313,7 @@ class SmallModelReplies(Discipline):
         self.assertEqual(n([{"name": "a.py", "code": "x"}]), {"files": {"a.py": "x"}})
         self.assertEqual(n({"calc.py": "def add(a, b):\n    return a + b\n"})["files"], {"calc.py": "def add(a, b):\n    return a + b\n"})
         self.assertIsNone(n({"notes": "I fixed it"}))
+        self.assertEqual(n({"files": {"a.py": "x = '\ud800'"}})["files"]["a.py"], "x = '\ufffd'")   # savable as UTF-8
         self.assertIsNone(n(None))
 
     def test_a_bad_reply_is_asked_for_again_once(self):
