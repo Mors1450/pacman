@@ -20,6 +20,10 @@ def _free_name(p: Path) -> Path:
 
 
 def zip_path(path: str) -> str:
+    return make_zip(path)[1]
+
+
+def make_zip(path: str):
     p = Path(path).expanduser().resolve()
     if not p.exists():
         raise FileNotFoundError(f"There's nothing at {p}.")
@@ -50,7 +54,7 @@ def zip_path(path: str) -> str:
         n = len(z.namelist())
     if n != len(files):
         raise OSError(f"The zip has {n} files but {len(files)} were expected.")
-    return f"Zipped {len(files)} file(s) ({total / 1024 ** 2:.1f} MB) into {out} - checked: it opens and lists all {n}."
+    return Path(out), f"Zipped {len(files)} file(s) ({total / 1024 ** 2:.1f} MB) into {out} - checked: it opens and lists all {n}."
 
 
 MAX_UNZIP_BYTES = 4 * 1024 ** 3

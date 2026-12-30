@@ -724,6 +724,21 @@ def _intent(text: str) -> dict | None:
         (r"^(?:run|do|start)(?: a)? (?:virus|malware) scan$|^scan (?:my |the )?(?:pc|computer|laptop|files)(?: for (?:viruses|malware))?$|^(?:virus|malware) scan$",
          lambda m: _tool("security.scan_files", {}, "Scanning your folders for suspicious files (Pakman's own check - Windows Defender runs separately)")),
         (r"^(?:turn|put|change) (?:the )?volume (?:to|at) (\d{1,3})(?:%| percent)?$", lambda m: _tool("system.volume", {"action": "set", "level": m.group(1)})),
+        # 'turn the volume down to 20' names the level: set it (was: just 'down')
+        (r"^(?:turn|put|bring|set) (?:the )?(?:volume|sound) (?:down|up) to (\d{1,3})(?:%| percent)?$|^(?:turn|bring) (?:it|the volume) (?:down|up) to (\d{1,3})(?:%| percent)?$",
+         lambda m: _tool("system.volume", {"action": "set", "level": m.group(1) or m.group(2)})),
+        # 'write a note saying buy milk and save it to my desktop' is a FILE on the Desktop, not a note with that whole sentence
+        (r"^(?:write|make|create) (?:a |me a )?(?:note|text file|file) (?:saying|that says|with) (.+?),? (?:and|then) (?:save|put) it (?:on|to|in) (?:my |the )?(desktop|documents|downloads)(?: as ([\w .-]{1,60}?\.(?:txt|md)))?$",
+         lambda m: _tool("fs.write", {"path": f"~/{m.group(2).capitalize()}/{(m.group(3) or 'note.txt').strip()}", "content": m.group(1).strip()})),
+        (r"^(?:create|make|start) (?:a |an )?(?:new )?(?:blank )?(?:excel )?(?:spreadsheet|sheet|workbook)(?: called| named) ([\w .,'-]{1,60}?)"
+         r"(?: (?:on|in) (?:my |the )?(desktop|documents|downloads))?(?: with (?:the )?(?:columns? )?(.{2,200}))?$",
+         lambda m: _tool("sheet.create", {"path": f"~/{(m.group(2) or 'documents').capitalize()}/{m.group(1).strip()}.xlsx",
+                                          **({"columns": m.group(3).strip()} if m.group(3) else {})})),
+        # 'create a new word document called meeting notes': a real .docx in Documents (then you can open it)
+        (r"^(?:create|make|start) (?:a )?(?:new )?(?:blank )?(word|excel)? ?(?:doc|document|file|spreadsheet|sheet)(?: called| named) ([\w .,'-]{1,60}?)(?: (?:on|in) (?:my |the )?(desktop|documents|downloads))?$",
+         lambda m: (_tool("doc.create", {"path": f"~/{(m.group(3) or 'documents').capitalize()}/{m.group(2).strip()}.docx", "content": "",
+                                         "title": m.group(2).strip()}) if (m.group(1) or "word") == "word" and "spreadsheet" not in m.group(0)
+                    and "sheet" not in m.group(0) else None)),
         (r"^what (?:programs|apps|applications) (?:start|run|open|launch) (?:with windows|at (?:start ?up|login|boot))\??$|^(?:show|list)(?: me)? (?:my )?start ?up (?:apps|programs)$",
          lambda m: _tool("startup.list", {})),
         (r"^what(?:'s| is) my (?:graphics card|gpu|video card)\??$|^what (?:graphics card|gpu) do i have\??$", lambda m: _tool("hardware.check", {})),
@@ -1106,7 +1121,9 @@ def _intent(text: str) -> dict | None:
         (r"^(?:show|find|list|what are)(?: me)? (?:my |the )?(?:largest|biggest|huge|big) files(?: (?:in|on) (?!(?:my |the )?(?:computer|pc|laptop|disk|drive)\??$)(?:my |the )?(.+))?$",
          lambda m: _tool("storage.largest", {"path": _folder_arg(m.group(1)) if m.group(1) else "~"})),
         (r"^(?:empty|clear) (?:out )?(?:the |my )?(?:recycle bin|trash|bin)$", lambda m: _tool("cleanup.run", {"categories": "trash", "apply": "true"})),
-        (r"^(?:zip|compress)(?: up)? (?:my |the )?(.+?)(?: folder)?$", lambda m: _tool("files.zip", {"path": m.group(1).strip()})),
+        (r"^(?:zip|compress)(?: up)? (?:my |the )?(.+?)(?: folder)?,? (?:and|then) (?:put|save|move) (?:it|the zip) (?:on|to|in|into) (?:my |the )?(desktop|documents|downloads)$",
+         lambda m: _tool("files.zip", {"path": m.group(1).strip(), "to": m.group(2)})),
+        (r"^(?:zip|compress)(?: up)? (?:my |the )?(.+?)(?: folder)?$", lambda m: None if re.search(r"\b(?:and|then)\b", m.group(1)) else _tool("files.zip", {"path": m.group(1).strip()})),
         # Our earlier conversations (core/convorecall.py) - before "what did ... yesterday" can reach lecture/activity rules
         (r"^what (?:did|have) (?:we|you and i|i and you) (?:talk(?:ed)? about|discuss(?:ed)?|chat(?:ted)? about)(?: (today|yesterday|this week|last week|earlier(?: today)?))?$",
          lambda m: _tool("chat.recall", {"when": m.group(1) or ""})),

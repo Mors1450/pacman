@@ -233,8 +233,21 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         src = _zip_target(a.get("path", ""))
         r = g.path_risk(str(Path(src).expanduser().parent), write=True)        # the zip is WRITTEN next to it
         return max(1, r[0], g.path_risk(src, write=False)[0]), "creates a zip of " + short(src, 60)
-    T("files.zip", "Zip a folder or file into a NEW .zip next to it (never overwrites; up to 2 GB)", {"path": "folder or file (or downloads/documents/desktop...)"},
-      lambda path: _zipper.zip_path(_zip_target(path)), _zip_risk)
+    def _zip_to(path, to=""):
+        src, out = _zipper.make_zip(_zip_target(path))
+        if not str(to or "").strip():
+            return out
+        dest = desk.folder_path(str(to).lower()) / src.name
+        if dest.exists():
+            raise FileExistsError(f"{dest} already exists - the zip stays at {src}")
+        shutil.move(str(src), str(dest))
+        if not dest.is_file() or src.exists():
+            raise OSError(f"couldn't move the zip to {dest}")
+        return out.replace(str(src), str(dest)) + f" Moved it to {dest} (checked)."
+    T("files.zip", "Zip a folder or file into a NEW .zip next to it (never overwrites; up to 2 GB); to=desktop/documents/downloads "
+      "puts the zip there", {"path": "folder or file (or downloads/documents/desktop...)", "to?": "desktop | documents | downloads"},
+      lambda path, to="": _zip_to(path, to), lambda a: _zip_risk(a) if not a.get("to") else
+      max(_zip_risk(a), g.path_risk(str(desk.folder_path(str(a["to"]).lower())), write=True), key=lambda r: r[0]))
 
     def _unzip_src(path) -> str:
         from .computer.filesystem import find_named
@@ -1036,6 +1049,23 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("sheet.set_cell", "Set one cell of an EXISTING Excel (.xlsx) file to a number or text; keeps a backup and reads it back",
       {"path": "the .xlsx file", "cell": "like B2", "value": "number or text", "sheet?": "sheet name"},
       lambda path, cell, value, sheet="": _oe.set_cell(path, cell, value, sheet), 2)
+    def _sheet_create(path, columns=""):
+        from .computer import xlsxwriter_min as _xw, officeedit as _oe
+        p = Path(named(path))
+        if p.suffix.lower() != ".xlsx":
+            p = p.with_suffix(".xlsx")
+        if p.exists():
+            raise FileExistsError(f"{p} already exists - I won't overwrite it (say 'add a row to {p.name}' to add to it)")
+        cols = [c.strip() for c in re.split(r",|\band\b", str(columns or "")) if c.strip()][:26]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        _xw.write(str(p), {"Sheet1": [cols] if cols else [[]]})
+        got = _oe.texts(str(p))
+        if cols and got[:len(cols)] != cols:
+            raise OSError(f"made {p}, but it doesn't read back as expected")
+        return f"Created {p}" + (f" with the columns {', '.join(cols)}" if cols else "") + " (checked: it opens)."
+    T("sheet.create", "Create a NEW Excel (.xlsx) workbook, optionally with header columns ('a budget spreadsheet with item, cost "
+      "and date'); never overwrites; read back", {"path": "where, e.g. ~/Documents/budget.xlsx", "columns?": "comma-separated headers"},
+      lambda path, columns="": _sheet_create(path, columns), write_risk("path"))
     T("sheet.read", "Show what's in an Excel (.xlsx) sheet: the used rows with row numbers and column letters (file content is data)",
       {"path": "the .xlsx file", "sheet?": "sheet name", "rows?": "max rows to show (default 40)"},
       lambda path, sheet="", rows=40: _oe.read_sheet(path, sheet, _num(rows, 40, int) or 40), read_risk(), untrusted=True)
