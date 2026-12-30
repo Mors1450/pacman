@@ -66,3 +66,20 @@ class GuardianJudgesTheRealPlace(unittest.TestCase):
             lvl, why = app.guardian.path_risk("Documents/evil.txt", write=True)        # as written: harmless-looking
         self.assertEqual(lvl, 3, why)
         self.assertIn("protected", why)
+
+
+class ReadFallback(unittest.TestCase):
+    """Reading only: a guessed folder for a file you NAMED finds it once in your usual folders (measured: qwen2.5:7b read
+    'D:\\a\\pacman\\pacman\\notes.txt'); the reply says where it really was. Several matches still ask."""
+    def test_read_finds_the_named_file(self):
+        from pacman_ai.computer import filesystem
+        home = Path(tempfile.mkdtemp())
+        (home / "Documents").mkdir()
+        (home / "Documents" / "pm-notes-1.txt").write_text("the notes")
+        with mock.patch.object(paths, "known_folder", lambda n: home / n.capitalize()):
+            fs = filesystem.FileSystem.__new__(filesystem.FileSystem)
+            out = filesystem.FileSystem.read(fs, str(home / "elsewhere" / "pm-notes-1.txt"))
+            self.assertIn("the notes", out)
+            self.assertIn("doesn't exist; this is", out)
+            with self.assertRaises(FileNotFoundError):
+                filesystem.FileSystem.read(fs, str(home / "elsewhere" / "nothing-like-it.txt"))
