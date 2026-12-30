@@ -47,6 +47,33 @@ def find(text: str, hwnd: int | None = None, elements=None, window=None, title_o
             "scanned": len(els.get("elements", []))}
 
 
+def page_text(max_chars: int = 8000, hwnd: int | None = None, elements=None, window=None) -> dict:
+    """The readable text of the page/document in the window you're using (UI Automation names and values in order; password
+    boxes skipped, repeats dropped). {'window', 'text', 'pieces'}; text-only-as-pixels pages come back short or empty."""
+    if hwnd is None:
+        from ..core.observe import user_window
+        hwnd = (window or user_window)()
+    if not hwnd:
+        raise RuntimeError("there's no window to read")
+    from . import uia
+    els = (elements or uia.elements)(int(hwnd), 3000)
+    out, seen, total = [], set(), 0
+    for e in els.get("elements", []):
+        if e.get("password") or e.get("type") in ("Button", "MenuItem", "TabItem", "ScrollBar", "Thumb", "TitleBar", "ToolBar", "MenuBar"):
+            continue
+        for key in ("name", "value"):
+            v = _INVISIBLE.sub("", str(e.get(key) or "")).strip()
+            if len(v) < 2 or v in seen:
+                continue
+            seen.add(v)
+            out.append(v)
+            total += len(v) + 1
+            break
+        if total >= max_chars:
+            break
+    return {"window": str((els.get("window") or {}).get("title") or ""), "text": "\n".join(out)[:max_chars], "pieces": len(out)}
+
+
 _INVISIBLE = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")   # Edge puts a zero-width space in its own title
 
 

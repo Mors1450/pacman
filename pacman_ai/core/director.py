@@ -180,6 +180,10 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
         if not it or not it.get("tool") or registry.get(it["tool"]) is None:
             return None
         it = dict(it, args=dict(it.get("args") or {}))
+        if it["tool"] == "service.go" and steps and steps[-1]["tool"] == "service.go" and steps[-1]["args"].get("service") \
+                and not it["args"].get("service"):
+            # 'open spotify and play my liked songs': the second step happens in the service the first one opened
+            it["args"]["service"] = steps[-1]["args"]["service"]
         if it["tool"] in ("app.key", "app.type", "app.paste") and not it["args"].get("window") and steps:
             # "open notepad and type X", "..., select all, copy this / save it": keys and typing go to the window the previous
             # step worked in - never to whatever happens to be in front

@@ -536,7 +536,8 @@ def _intent(text: str) -> dict | None:
         return _tool("browser.open", {"url": url if url.startswith("http") else "https://" + url}, f"Opening {url}")
     from ..computer.services import ALIAS_PATTERN
     from ..interface.understand import media_intent
-    if re.match(r"^(?:pause|stop|resume|unpause) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$", low):
+    if re.match(r"^(?:pause|stop|resume|unpause) (?:the |my )?(?:youtube|video|music|song|netflix|movie|show|podcast|spotify|playback)$|"
+                r"^(?:play|go to|skip to|put on) (?:the )?(?:next|previous|last) (?:episode|video|track|song)$", low):
         mi = None                                            # a playback control, not "search YouTube for 'pause'" - the media-key rule below
     else:
         mi = None if re.match(r"^(?:un)?block\s|^(?:close|switch to|go to|change to|jump to|go back to|switch back to) (?:the |my )?(?:tab |.{1,40} tab$)", low) else media_intent(t)   # "block youtube.com" / "close tab youtube" are not YouTube requests
@@ -568,6 +569,9 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("battery.check", {})),
         (r"^(?:is|am i) (?:my |the )?(?:wifi|wi-fi|internet) (?:connected|on|working|online)\??$|^am i (?:connected|online)\??$|^how fast is (?:my |the )?(?:internet|wifi|connection)\??$",
          lambda m: _tool("net.diagnose", {})),
+        # ('read this page' stays Pakman's own browser page - browser.page)
+        (r"^read (?:me )?(?:this|the) (?:article|story|post|document)(?: (?:to me|out loud|aloud|for me))?$|^read (?:out )?(?:this|the) article$",
+         lambda m: _tool("screen.page_text", {})),
         # 'this' = what you've SELECTED (read through UI Automation, never the clipboard): 'copy this into notepad'
         (r"^(?:copy|put|paste|transfer) (?:this|that|(?<=paste )it|the selection|the selected text|what i(?:'ve| have)? (?:selected|highlighted)|"
          r"the highlighted text|what'?s (?:selected|highlighted)) (?:in ?to|into|in|onto|over to|to) (?:the |my |a )?(.{2,80}?)$",
@@ -667,7 +671,7 @@ def _intent(text: str) -> dict | None:
         (r"^(?:delete|remove|trash|bin|get rid of) (?:the (?:file|folder) |my )?['\"]?([^'\"/\\]{1,200}?\.[a-z0-9]{1,6})['\"]?(?: (?:for me|please))?$",
          lambda m: _tool("fs.delete", {"path": m.group(1)})),
         (r"^(?:what(?:'s| is) the (?:time|local time)|what time is it|what'?s the time|current time|time)(?: right now| now)? in ([a-z][\w .'/-]{1,40}?)(?: right now| now)?\??$",
-         lambda m: _tool("system.time", {"place": m.group(1)})),
+         lambda m: None if re.search(r"\b(?:and|then|plus)\b", m.group(1)) else _tool("system.time", {"place": m.group(1)})),
         (r"^how much (?:ram|memory)(?: do i have| is| have i got)?(?: free| left| available| used| in use)?(?: on (?:my |this )?(?:pc|computer))?\??$",
          lambda m: _tool("system.info", {})),
         (r"^(?:which|what) (?:apps|programs|things) (?:start|run|open|launch) (?:with windows|when (?:i|my pc|windows) (?:log in|sign in|start|starts|boot|boots)|at (?:startup|boot|login))\??$",
@@ -1532,7 +1536,8 @@ def _intent(text: str) -> dict | None:
         (r"^(?:(?:please|can you|could you|try to|please try to)\s+)*(?:play|put on)\s+(.+?)\s+(?:on|in) spotify\s+(?:and|but)\s+(?:also\s+)?(?:click(?:ing)?|press(?:ing)?|hit(?:ting)?)\s+(?:the\s+)?play(?:\s+button)?(?:\s+for me)?$",
          lambda m: _tool("service.go", {"action": "play", "query": m.group(1).strip(), "service": "spotify"}, f"Playing {m.group(1).strip()} on Spotify")),
         (r"^(?:please\s+|can you\s+|could you\s+|hey\s+)?(play|put on|listen to|stream|shuffle|queue|watch|search for|search|find|look up|look for|shop for|buy|open|launch|go to|pull up|show me)\s+(.+?)\s+(?:on|in|with|using|via|from|at)\s+(?:my\s+|the\s+)?(" + ALIAS_PATTERN + r")(?:\s+app)?$",
-         lambda m: _tool("service.go", {"action": _svc_action(m.group(1)), "query": m.group(2).strip(), "service": m.group(3).strip().lower()}, f"On it - {m.group(1)} {m.group(2).strip()} on {m.group(3).strip()}")),
+         lambda m: None if re.search(r"\b(?:and|then)\s+(?:check|look|see|read|find|search|tell|reply|send|open|close)\b", m.group(2)) else
+         _tool("service.go", {"action": _svc_action(m.group(1)), "query": m.group(2).strip(), "service": m.group(3).strip().lower()}, f"On it - {m.group(1)} {m.group(2).strip()} on {m.group(3).strip()}")),
         (r"^(?:please\s+|can you\s+|could you\s+)?(?:open|launch|go to|start|pull up)\s+(?:my\s+|the\s+)?(" + ALIAS_PATTERN + r")(?:\s+app)?$",
          lambda m: _tool("service.go", {"action": "open", "query": "", "service": m.group(1).strip().lower()})),
         (r"^(?:show me|look at|check|see|scan)\s+(?:what(?:'s| is) on\s+)?(?:my|the)\s+(?:screen|display|monitor)$", lambda m: _tool("screen.read", {}, "Reading the screen")),
@@ -1820,7 +1825,7 @@ def _intent(text: str) -> dict | None:
          lambda m: _tool("browser.save_pdf", {})),
         (r"^(?:find|look for|search for|is there(?: an?| the)?|do you see(?: an?| the)?|where(?:'s| is)(?: the)?) ['\"]?(.{1,80}?)['\"]? (?:on|in) (?:this|the|my) (?:page|screen|window|document)\??$|"
          r"^(?:find|search) (?:on|in) (?:this|the) (?:page|window|document) for ['\"]?(.{1,80}?)['\"]?$",
-         lambda m: _tool("screen.find_text", {"text": (m.group(1) or m.group(2)).strip()})),
+         lambda m: _tool("screen.find_text", {"text": re.sub(r"^(?:the )?(?:words?|phrase|text) ", "", (m.group(1) or m.group(2)).strip())})),
         (r"^(?:find|search) (?:on|in) (?:this |the )?page$|^find in page$|^open (?:the )?find (?:bar|box)$",
          lambda m: _tool("app.key", {"combo": "ctrl+f"})),
         (r"^(?:type|write out|enter)\s+(.+)\s+(?:in|into|in to)\s+(.+?)$", _type_in_app),
