@@ -146,6 +146,26 @@ class ImportExport(PMCase):
         self.assertNotIn("Rd!pass-12345", repr(r))
 
 
+class BigImport(PMCase):
+    """A 400-row export is ONE encrypted write (was 400 - too slow on CI-Windows), one audit entry with names only."""
+    def test_one_write_for_many(self):
+        from unittest import mock
+        app = self.make_app()
+        app.vault.init("correct horse battery")
+        self.addCleanup(app.vault.lock)
+        rows = "name,url,username,password\n" + "".join(f"s{i},https://s{i}.example.com,u{i},Pw-{i:04d}-long!\n" for i in range(400))
+        writes = []
+        real = app.vault._write
+        with mock.patch.object(app.vault, "_write", lambda *a, **k: (writes.append(1), real(*a, **k))):
+            n = logins.import_csv(app.vault, rows)
+        self.assertEqual(n["added"], 400)
+        self.assertEqual(len(writes), 1)
+        self.assertEqual(logins.password_for(app.vault, "s399.example.com", "u399"), "Pw-0399-long!")
+        entry = [e for e in app.audit.tail(20) if e["kind"] == "vault_set_many"][-1]
+        self.assertEqual(entry["data"]["count"], 400)
+        self.assertNotIn("Pw-0007-long!", str(entry))
+
+
 class WebLogin(PMCase):
     """web.login with a fake browser/keyboard (labelled mocks): what gets typed, and when it refuses."""
 
