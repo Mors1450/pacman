@@ -61,6 +61,10 @@ def clean_rel(rel: str) -> str:
 def safe_target(root: Path, rel: str) -> Path:
     if not rel or rel.startswith(("/", "~")) or "\\" in rel or "\x00" in rel:
         raise ValueError(f"bad path: {rel!r}")
+    # Lone UTF-16 surrogates are not valid Windows filename characters. Reject them before
+    # Path/Win32 conversion so a malformed model path becomes a recoverable bad-name round.
+    if any(0xD800 <= ord(ch) <= 0xDFFF for ch in rel):
+        raise BadFileName(f"not a valid Windows file name: {rel!r}")
     # Windows: ':' would write an NTFS alternate data stream (hidden content beside the file); <>"|?* and names like CON or
     # a trailing dot/space aren't real file names
     for part in rel.split("/"):
