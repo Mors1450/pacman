@@ -39,9 +39,33 @@ def failing_tests(out: str) -> set[str]:
     return set(_FAILED_ID.findall(out or ""))
 
 
+class BadFileName(ValueError):
+    """A model's file name that isn't a real Windows name (':', '?', CON...): that round is refused and the model asked again.
+    A path that tries to LEAVE the project ('..', absolute, .git) is not this - it still stops the job."""
+
+
+_WIN_BAD = re.compile(r'[<>:"|?*\x00-\x1f]')
+_WIN_RESERVED = re.compile(r"^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$", re.I)
+
+
+def clean_rel(rel: str) -> str:
+    """What a model MEANT by a path: 'tests/test_calc.py::T::test_add' (a pytest id, measured on CI with qwen2.5:3b) is
+    'tests/test_calc.py'; './a.py' is 'a.py'."""
+    rel = str(rel or "").strip().strip("`'\"")
+    rel = re.sub(r"::.*$", "", rel)
+    while rel.startswith("./"):
+        rel = rel[2:]
+    return rel
+
+
 def safe_target(root: Path, rel: str) -> Path:
     if not rel or rel.startswith(("/", "~")) or "\\" in rel or "\x00" in rel:
         raise ValueError(f"bad path: {rel!r}")
+    # Windows: ':' would write an NTFS alternate data stream (hidden content beside the file); <>"|?* and names like CON or
+    # a trailing dot/space aren't real file names
+    for part in rel.split("/"):
+        if _WIN_BAD.search(part) or _WIN_RESERVED.match(part) or (part and part[-1] in ". " and part not in (".", "..")):
+            raise BadFileName(f"not a valid Windows file name: {rel!r}")
     parts = Path(rel).parts
     if ".." in parts or any(p in (".git", ".ssh", ".gnupg") for p in parts):
         raise ValueError(f"path not allowed: {rel}")
@@ -268,6 +292,7 @@ class CodeAgent:
         for rel, content in files.items():                 # validate EVERY file before writing any (no half-applied round)
             if not isinstance(content, str) or len(content.encode()) > MAX_BYTES:
                 raise ValueError(f"{rel}: content missing or too large")
+            rel = clean_rel(rel)
             checked.append((rel, safe_target(root, rel), content))
         if protected:
             touched = []
@@ -474,6 +499,15 @@ class CodeAgent:
                 return (f"I stopped before round {r}: the change would have put a secret into {e}. I wrote nothing in that "
                         "round. Keep keys in Pakman's Vault or an environment variable, and have the code read them from there.\n"
                         + "\n".join(log) + self._undo_note(cs))
+            except BadFileName as e:                       # a name Windows can't have: this round is refused, nothing written
+                log.append(f"round {r}: refused the model's files ({e}) - nothing written")
+                if r == rounds:
+                    break
+                seen = signatures(root) if seen is not None else None
+                data = self._ask(system, f"REQUEST: {spec}\n\nYour last reply was refused: {e}. Use plain relative file paths "
+                                         "like 'calc.py' or 'src/app.py' (no '::', no drive letters) and return the FULL content of "
+                                         f"every file you change.\n\nTEST OUTPUT:\n{(out or base[1])[-3500:]}\n\nCURRENT FILES:\n{snapshot(root)}")
+                continue
             except EditConflict as e:
                 if self.audit:
                     self.audit.log("code_agent_conflict", path=str(root), files=str(e))
