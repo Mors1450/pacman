@@ -260,7 +260,12 @@ class CodeAgent:
             return f"rejected ({e})"
 
     def _ask(self, system: str, msg: str) -> dict:
-        comp = self.router.complete([{"role": "user", "content": msg}], system, hint="hard", max_tokens=6000, temperature=0.2, json_mode=True)
+        # The reply is (at most) the project's files again: size the budget to what was sent, so a small model that starts
+        # repeating itself stops early instead of running past the time limit (measured: qwen2.5:3b on CPU, CI run 52663349539)
+        # (a NEW project gets the full budget: its reply is everything it builds)
+        fixing = "TEST RESULT BEFORE ANY CHANGE" in msg or "TEST OUTPUT:" in msg
+        budget = max(1500, min(6000, len(msg) // 3 + 900)) if fixing else 6000
+        comp = self.router.complete([{"role": "user", "content": msg}], system, hint="hard", max_tokens=budget, temperature=0.2, json_mode=True)
         if comp.backend == "offline":
             from ..core.router import why_no_model
             raise RuntimeError("I couldn't write that code: " + why_no_model(self.router))
@@ -274,7 +279,7 @@ class CodeAgent:
                  {"role": "user", "content": 'That reply could not be used. Reply with ONLY one JSON object, exactly like '
                                              '{"files": {"path/name.py": "the FULL new content of the file"}, "notes": "what you changed"} '
                                              "- no markdown, no other text."}],
-                system, hint="hard", max_tokens=6000, temperature=0.1, json_mode=True)
+                system, hint="hard", max_tokens=budget, temperature=0.1, json_mode=True)
             data = normalize_reply(extract_json(again.text))
         if data is None:
             raise RuntimeError("the model didn't return files in the expected format (asked twice)")
