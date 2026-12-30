@@ -25,9 +25,11 @@ def diagnose(procs: list[dict], mem_total: int, mem_avail: int, disk_total: int,
     if mem_total:
         used = 1 - mem_avail / mem_total
         if used >= 0.85:
-            hogs = ", ".join(f"{p['name']} ({p['rss'] / GB:.1f} GB)" for p in sorted(procs, key=lambda p: -p.get("rss", 0))[:3])
+            hogs = ", ".join(f"{p['name']} ({p['rss'] / GB:.1f} GB)" for p in sorted(procs, key=lambda p: -p.get("rss", 0))[:3]
+                              if p.get("rss", 0) > 0)
+            detail = f" Biggest users: {hogs}." if hogs else ""
             out.append((3 if used >= 0.93 else 2, f"Memory is {used:.0%} full ({mem_avail / GB:.1f} GB of {mem_total / GB:.0f} GB free), "
-                                                  f"so Windows is swapping to disk. Biggest users: {hogs}."))
+                                                  f"so there is little headroom; Windows may need to page memory to disk under load.{detail}"))
     if disk_total:
         free = disk_free / disk_total
         if free < 0.10 or disk_free < 10 * GB:
