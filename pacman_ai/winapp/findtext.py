@@ -57,8 +57,12 @@ def page_text(max_chars: int = 8000, hwnd: int | None = None, elements=None, win
         raise RuntimeError("there's no window to read")
     from . import uia
     els = (elements or uia.elements)(int(hwnd), 3000)
+    items = els.get("elements", [])
+    first_doc = next((i for i, e in enumerate(items) if e.get("type") == "Document"), None)
+    if first_doc is not None:                               # a browser/editor: the page, not its address bar and toolbars
+        items = items[first_doc:]
     out, seen, total = [], set(), 0
-    for e in els.get("elements", []):
+    for e in items:
         if e.get("password") or e.get("type") in ("Button", "MenuItem", "TabItem", "ScrollBar", "Thumb", "TitleBar", "ToolBar", "MenuBar"):
             continue
         for key in ("name", "value"):
