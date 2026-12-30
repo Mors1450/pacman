@@ -60,3 +60,28 @@ class RealRecycleBin(RealOpenAndReveal):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.name == "nt", "real Windows desktop")
+class RealFindAndOpen(RealOpenAndReveal):
+    """'find my <words> and open it': a real file in the real Documents folder found by words in its name and opened."""
+    test_open_shows_a_window_and_reveal_opens_its_folder = None
+
+    def test_find_by_words_and_open(self):
+        from pacman_ai import paths
+        from pacman_ai.computer import fileops
+        tag = f"pmfind{os.getpid()}"
+        f = paths.known_folder("documents") / f"Quarterly {tag} Report.txt"
+        f.write_text("found and opened by Pakman", encoding="utf-8")
+        try:
+            out = fileops.find_and_open(f"{tag} report")
+            print("\nREAL FIND+OPEN: " + out.encode("ascii", "replace").decode())
+            self.assertIn("it's on screen", out)
+        finally:
+            for h, _t in self.d._windows():                       # the Notepad showing it, before the file goes
+                if h not in self.before and "notepad" in self.d._proc_name(h):
+                    pid = ctypes.c_ulong()
+                    ctypes.windll.user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+                    subprocess.run(["taskkill", "/PID", str(pid.value), "/F"], capture_output=True)
+            time.sleep(1)
+            f.unlink(missing_ok=True)

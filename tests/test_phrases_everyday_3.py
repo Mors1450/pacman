@@ -19,3 +19,56 @@ class Everyday3(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FindAndOpen(unittest.TestCase):
+    """Real files in a temporary home; the opener is a fake (labelled) so no app starts here. Windows proof: CI-Windows runs
+    the same through files.open's real start + window check (tests/test_fileops_win.py)."""
+    def setUp(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from pacman_ai import paths
+        self.home = Path(tempfile.mkdtemp())
+        for d in ("Documents", "Desktop", "Downloads"):
+            (self.home / d).mkdir()
+        for p in (mock.patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)}),
+                  mock.patch.object(paths, "known_folder", lambda n: self.home / n.capitalize())):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_one_match_opens_several_ask_none_says_so(self):
+        from pacman_ai.computer import fileops
+        (self.home / "Documents" / "Resume 2026.docx").write_text("x")
+        (self.home / "Documents" / "notes.txt").write_text("x")
+        started = []
+        out = fileops.find_and_open("my resume", start=started.append, windows=lambda: [(1, "Resume 2026.docx - Word")])
+        self.assertEqual([p.endswith("Resume 2026.docx") for p in started], [True])
+        self.assertIn("Resume 2026", out)
+        (self.home / "Desktop" / "resume old.pdf").write_text("x")
+        with self.assertRaises(RuntimeError) as e:
+            fileops.find_and_open("resume", start=started.append)
+        self.assertIn("2 files are named like 'resume'", str(e.exception))
+        self.assertEqual(len(started), 1)                                   # nothing opened on a guess
+        with self.assertRaises(FileNotFoundError):
+            fileops.find_and_open("tax return", start=started.append)
+
+    def test_phrases_and_plans(self):
+        self.assertEqual(offline.intent("find my resume and open it")["args"], {"name": "resume"})
+        self.assertNotEqual(offline.intent("find a restaurant near me and open it")["tool"], "files.find_open")
+        from base import PMCase
+        from pacman_ai.core import director
+
+        class C(PMCase):
+            def runTest(self):
+                pass
+        c = C()
+        c.setUp()
+        try:
+            steps = director.parser_plan("open calculator and notepad side by side", offline.intent, c.make_app().registry)
+        finally:
+            c.tearDown()
+        self.assertEqual([(s["tool"], s["args"]) for s in steps],
+                         [("app.open_many", {"names": "calculator, notepad"}), ("window.side_by_side", {"left": "calculator", "right": "notepad"})])
+        self.assertEqual(steps[1]["depends_on"], [1])
