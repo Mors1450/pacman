@@ -91,3 +91,17 @@ class ThisInTools(PMCase):
             with mock.patch("pacman_ai.computer.browser.web_search", lambda q, *a, **k: seen.__setitem__("q", q) or "r"):
                 app.registry.get("browser.search").fn(query="this weekend's weather")
             self.assertEqual(seen["q"], "this weekend's weather")                       # only the bare word means 'the selection'
+
+
+class PageText(unittest.TestCase):
+    """'read this article to me' / 'translate this page': the page's own text from UI Automation (fake elements, labelled)."""
+    def test_page_text(self):
+        from pacman_ai.winapp import findtext
+        els = {"window": {"title": "News - Edge"}, "elements": [
+            {"type": "Button", "name": "Back"}, {"type": "Text", "name": "Big headline"}, {"type": "Text", "name": "Big headline"},
+            {"type": "Edit", "value": "hunter2", "password": True}, {"type": "Text", "name": "First paragraph\u200b."}]}
+        got = findtext.page_text(hwnd=5, elements=lambda h, n=0: els)
+        self.assertEqual(got["text"], "Big headline\nFirst paragraph.")       # no buttons, no repeats, never the password
+        self.assertEqual(got["window"], "News - Edge")
+        self.assertEqual(offline.intent("read this article to me")["tool"], "screen.page_text")
+        self.assertEqual(offline.intent("read that to me")["tool"], "voice.read_last")      # 'that' = your last answer

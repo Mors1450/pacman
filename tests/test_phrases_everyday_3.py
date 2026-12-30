@@ -178,3 +178,25 @@ class Assistant(unittest.TestCase):
         self.assertEqual(i("set a reminder for tomorrow at 9 to pay rent")["args"], {"when": "tomorrow at 9", "text": "pay rent"})
         self.assertEqual(i("when is my sister's birthday")["tool"], "person.birthdays")
         self.assertEqual(i("forget everything about my sister")["args"], {"text": "my sister"})
+
+
+class Web(unittest.TestCase):
+    def test_phrases(self):
+        i = offline.intent
+        self.assertEqual(i("find the word privacy on this page")["args"], {"text": "privacy"})        # was: 'the word privacy'
+        self.assertEqual(i("play the next video"), {"tool": "media.control", "args": {"action": "next"}})   # was: YouTube search 'next'
+        self.assertNotEqual((i("open my email and check for anything from amazon") or {}).get("tool"), "service.go")
+        self.assertNotEqual((i("what's the time in tokyo and the weather there") or {}).get("args"), {"place": "tokyo and the weather there"})
+
+    def test_a_service_step_stays_in_that_service(self):
+        from base import PMCase
+        from pacman_ai.core import director
+
+        class C(PMCase):
+            def runTest(self):
+                pass
+        c = C()
+        c.setUp()
+        self.addCleanup(c.tearDown)
+        steps = director.parser_plan("open spotify and play my liked songs", offline.intent, c.make_app().registry)
+        self.assertEqual(steps[1]["args"]["service"], "spotify")

@@ -64,6 +64,11 @@ class RealSelection(PMCase):
         vals = [str(e.get("value") or "") for e in uia.elements(np, 400)["elements"] if e.get("type") in ("Edit", "Document")]
         self.assertTrue(any(PHRASE in v for v in vals), vals[:3])                       # independently, from Notepad itself
         self.assertEqual(self.d.clipboard_get(), "clipboard before the test")            # the clipboard is left as it was
+        from pacman_ai.winapp import findtext
+        page = findtext.page_text(hwnd=h)
+        print("REAL PAGE TEXT: " + page["text"][:200].encode("ascii", "replace").decode())
+        self.assertIn(PHRASE, page["text"])                                              # 'read this page': its own text
+        self.assertIn("Not this line.", page["text"])
 
 
 if __name__ == "__main__":
