@@ -677,6 +677,22 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         lvl = lvl[0] if isinstance(lvl, tuple) else lvl
         return max(1, int(lvl or 0)), f"undo the last change ({last['tool']}) with {rev[0]} {rev[1] or ''}".strip()
 
+    def _random_pick(what, count="1", low="1", high="10"):
+        import secrets as _s
+        w = str(what or "").lower()
+        if w == "coin":
+            return "Heads." if _s.randbelow(2) == 0 else "Tails."
+        if w in ("dice", "die"):
+            n = max(1, min(_num(count, 1, int), 10))
+            rolls = [_s.randbelow(6) + 1 for _ in range(n)]
+            return f"You rolled {rolls[0]}." if n == 1 else f"You rolled {', '.join(map(str, rolls))} (total {sum(rolls)})."
+        if w == "number":
+            lo, hi = sorted((_num(low, 1, int), _num(high, 10, int)))
+            return f"{lo + _s.randbelow(hi - lo + 1)}."
+        raise ValueError("I can flip a coin, roll dice, or pick a number between two numbers")
+    T("random.pick", "Flip a coin, roll dice, or pick a random number between two numbers (truly random)",
+      {"what": "coin | dice | number", "count?": "how many dice", "low?": "lowest number", "high?": "highest number"},
+      lambda what, **k: _random_pick(what, **k), 0)
     T("undo.last", "Undo the LAST thing Pakman changed ('undo that'), if it can really be reversed: a delete (restored), an organize, "
       "a bulk rename, a code job, dark/light mode, mute, typing (Ctrl+Z in that window). Read from the audit log; anything else "
       "is said plainly, never faked", {}, lambda: _undo_last(), _undo_risk)

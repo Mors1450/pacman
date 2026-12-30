@@ -70,7 +70,8 @@ _EDITOR = r"(vs ?code|visual studio code|visual studio|pycharm|intellij|sublime(
 # Words that start an action, not an app name: "open notepad AND WRITE hello" is two steps, never an app called "write hello"
 _ACTION = (r"(?:write|type|search|play|go|find|tell|check|make|create|send|close|show|put|move|snap|maximi[sz]e|minimi[sz]e|read|"
            r"save|copy|paste|press|click|look|turn|set|switch|take|start|run|do|work|calculate|compute|add|ask|draw|edit|load|watch|"
-           r"listen|navigate|visit|enter|fill|sign|log|print|email|text|message|call|scroll|zoom|record|upload|download|translate)")
+           r"listen|navigate|visit|enter|fill|sign|log|print|email|text|message|call|scroll|zoom|record|upload|download|translate|sort|"
+           r"arrange|group|filter|select|pick|change|rename|delete|remove|empty|clear|resize|show|tell|count|list|sum|total)")
 # Programs you type into: "type hello in notepad" types into Notepad (opened first if needed), never 'hello in notepad' into
 # whatever happens to be in front. Matched by process, so 'word' can't hit a browser tab titled 'Password'.
 _TYPE_APPS = {"notepad": "notepad", "notepad++": "notepad++", "wordpad": "wordpad", "word": "word", "microsoft word": "word",
@@ -1110,7 +1111,7 @@ def _intent(text: str) -> dict | None:
         # your own to-dos are your goals (the Tasks page is Pakman's running jobs)
         (r"^(?:what are|show|list)(?: me)? my (?:tasks|to-?dos?)(?: list)?\??$|^what(?:'s| is) (?:on )?my to-?do(?: list)?\??$",
          lambda m: _tool("goal.list", {"status": "active"})),
-        (r"^what(?:'s| is) on my (?:calendar|schedule|agenda) tomorrow\??$|^what (?:do i have|have i got)(?: on)? tomorrow\??$",
+        (r"^what(?:'s| is) (?:on )?my (?:calendar|schedule|agenda) (?:for )?tomorrow\??$|^what (?:do i have|have i got)(?: on)? tomorrow\??$",
          lambda m: _tool("calendar.upcoming", {"days": 2})),
         (r"^(?:make|create)(?: me)? (?:a )?new folder(?: (?:on|in) (?:my |the )?(desktop|documents|downloads|pictures|music|videos))?$",
          lambda m: _tool("fs.mkdir", {"path": "~/" + (m.group(1) or "desktop").capitalize() + "/New folder", "unique": True})),
@@ -1891,6 +1892,11 @@ def _intent(text: str) -> dict | None:
          r"^why (?:is|does) (?:my |the |this )?(?:pc|computer|laptop) (?:so |running )?(?:slow|lag(?:gy)?|freezing)\??$|^(?:my |the )?(?:pc|computer|laptop) (?:is|feels) (?:so |really )?(?:slow|sluggish|laggy)$|"
          r"^what(?:'s| is) slowing (?:down )?(?:my |the )?(?:pc|computer|laptop)(?: down)?\??$|^speed up my (?:pc|computer|laptop)$",
          lambda m: _tool("pc.slow", {}, "Measuring what's slowing your PC")),
+        # chance: a real random pick (the secrets module), never a model's 'random'
+        (r"^(?:flip|toss) (?:a |the )?coin$|^heads or tails\??$", lambda m: _tool("random.pick", {"what": "coin"})),
+        (r"^roll (?:a |the |(\d{1,2}) )?(?:dice|die)$", lambda m: _tool("random.pick", {"what": "dice", "count": m.group(1) or "1"})),
+        (r"^(?:pick|choose|give me) a (?:random )?number (?:between|from) (-?\d{1,9}) (?:and|to) (-?\d{1,9})$",
+         lambda m: _tool("random.pick", {"what": "number", "low": m.group(1), "high": m.group(2)})),
     ]
     try:
         from .style import parse_request as _style_req
