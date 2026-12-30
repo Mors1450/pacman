@@ -572,6 +572,28 @@ def _intent(text: str) -> dict | None:
         # ('read this page' stays Pakman's own browser page - browser.page)
         (r"^read (?:me )?(?:this|the) (?:article|story|post|document)(?: (?:to me|out loud|aloud|for me))?$|^read (?:out )?(?:this|the) article$",
          lambda m: _tool("screen.page_text", {})),
+        # Windows has no safe public switch for these: the exact Settings page opens, honestly, instead of a pretend toggle
+        (r"^(?:turn|switch) (?:on|off) (?:the )?night ?light$|^(?:turn|switch) (?:the )?night ?light (?:on|off)$|^night ?light (?:on|off)$",
+         lambda m: _tool("system.settings", {"page": "night light"}, "Opening the Night light setting - flip it there")),
+        (r"^(?:turn|switch) (?:on|off) (?:the )?(?:airplane|aeroplane|flight) mode$|^(?:airplane|aeroplane|flight) mode (?:on|off)$",
+         lambda m: _tool("system.settings", {"page": "airplane mode"}, "Opening Airplane mode in Settings")),
+        (r"^(?:change|set|update) (?:my |the )?(?:wallpaper|desktop background|background picture)$",
+         lambda m: _tool("system.settings", {"page": "wallpaper"})),
+        (r"^make (?:the |my )?(?:cursor|mouse pointer|pointer|mouse) (?:bigger|larger|smaller|easier to see)$|^change (?:my |the )?(?:cursor|pointer) size$",
+         lambda m: _tool("system.settings", {"page": "cursor"})),
+        (r"^change (?:my |the )?mouse (?:speed|sensitivity)$|^make (?:my |the )?mouse (?:faster|slower)$", lambda m: _tool("system.settings", {"page": "mouse"})),
+        (r"^make (?:my |the )?screen (?:brighter|lighter)$|^brighten (?:my |the )?screen$", lambda m: _tool("system.brightness", {"action": "up"})),
+        (r"^make (?:my |the )?screen (?:darker|dimmer)$|^dim (?:my |the )?screen$", lambda m: _tool("system.brightness", {"action": "down"})),
+        (r"^set (?:my |the )?default (?:speakers?|output|audio(?: device)?) to (.{2,40})$", lambda m: _tool("audio.set_default", {"kind": "output", "name": m.group(1).strip()})),
+        (r"^set (?:my |the )?default (?:mic|microphone|input) to (.{2,40})$", lambda m: _tool("audio.set_default", {"kind": "input", "name": m.group(1).strip()})),
+        (r"^what (?:version of )?windows (?:version )?(?:do i have|am i (?:on|running)|is this)\??$|^when did (?:i|my pc|my computer) last (?:restart|reboot)\??$",
+         lambda m: _tool("system.info", {})),
+        (r"^open (?:my |the )?(?:([\w .-]{1,40}?) )?project in (vs ?code|visual studio code|code|explorer|file explorer|cursor)$",
+         lambda m: _tool("project.open", {"name": (m.group(1) or "").strip(), "app": m.group(2)})),
+        (r"^(?:show me |what'?s )?(?:the )?git status(?: of| for| in)? (?:my |the )?(?:([\w .-]{1,40}?) )?project$|^what (?:changed|have i changed) in (?:my |the )?(?:([\w .-]{1,40}?) )?project(?: today)?\??$",
+         lambda m: _tool("project.changes", {"name": (m.group(1) or m.group(2) or "").strip()})),
+        (r"^(?:review|check) my (?:([\w .-]{1,40}?) )?(?:code|project)$|^what'?s wrong with my (?:([\w .-]{1,40}?) )?(?:code|project)\??$",
+         lambda m: _tool("project.review", {"name": (m.group(1) or m.group(2) or "").strip()})),
         # 'this' = what you've SELECTED (read through UI Automation, never the clipboard): 'copy this into notepad'
         (r"^(?:copy|put|paste|transfer) (?:this|that|(?<=paste )it|the selection|the selected text|what i(?:'ve| have)? (?:selected|highlighted)|"
          r"the highlighted text|what'?s (?:selected|highlighted)) (?:in ?to|into|in|onto|over to|to) (?:the |my |a )?(.{2,80}?)$",
@@ -1211,7 +1233,8 @@ def _intent(text: str) -> dict | None:
          r"(?!(?:it|this|that|them|one|these|those)$)(?!(?:a|an|some|something|anything|any)\b)"
          r"(?!.*\b(?:and|then) (?:open|close|play|check|tell|show|find|start|sort|look|launch|run|uninstall|delete|install|download)\b)([a-z0-9][\w .+:'\-]{0,40}?)(?: (?:on|from|through|via) (?:steam|winget))?"
          r"(?: (?:for me|on my (?:pc|computer|laptop)|please))?$",
-         lambda m: _tool("apps.install", {"name": m.group(1).strip()})),
+         lambda m: None if re.search(r"\b(?:package|library|module|pip|npm|gem|crate|dependency|dependencies)\b", m.group(1))
+         else _tool("apps.install", {"name": m.group(1).strip()})),     # 'install the requests package' is a code library, not a Windows app
         (r"^(?:please )?uninstall (?!(?:the )?skills?\b)(?:the )?(?:game |app |program )?(.+?)(?: (?:from|off) my (?:pc|computer|laptop))?$",
          lambda m: _tool("apps.uninstall", {"name": m.group(1).strip()})),
         (r"^(?:delete|remove|get rid of|uninstall) (?:the )?(?:game |app |program )?([a-z0-9][\w .+:'\-]{1,40}?)(?: (?:from|off) my (?:pc|computer|laptop))?$",

@@ -233,6 +233,10 @@ _SETTINGS_PAGES = {
     "notifications": "notifications", "keyboard": "keyboard", "mouse": "mousetouchpad",
     "multitasking": "multitasking", "date and time": "dateandtime",
     "accessibility": "easeofaccess-display", "text size": "easeofaccess-display", "power": "powersleep", "battery": "batterysaver",
+    "night light": "nightlight", "airplane mode": "network-airplanemode", "wallpaper": "personalization-background",
+    "background": "personalization-background", "mouse pointer": "easeofaccess-mousepointer", "cursor": "easeofaccess-mousepointer",
+    "microphone": "sound", "camera": "privacy-webcam", "default apps": "defaultapps", "lock screen": "lockscreen",
+    "themes": "themes", "colors": "colors", "vpn": "network-vpn", "printers": "printers", "focus": "quiethours",
 }
 
 
