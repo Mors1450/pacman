@@ -103,5 +103,8 @@ class PageText(unittest.TestCase):
         got = findtext.page_text(hwnd=5, elements=lambda h, n=0: els)
         self.assertEqual(got["text"], "Big headline\nFirst paragraph.")       # no buttons, no repeats, never the password
         self.assertEqual(got["window"], "News - Edge")
+        els["elements"].insert(0, {"type": "Edit", "name": "Address and search bar"})
+        els["elements"].insert(1, {"type": "Document", "name": "News"})
+        self.assertEqual(findtext.page_text(hwnd=5, elements=lambda h, n=0: els)["text"].splitlines()[0], "News")   # the page, not the chrome
         self.assertEqual(offline.intent("read this article to me")["tool"], "screen.page_text")
         self.assertEqual(offline.intent("read that to me")["tool"], "voice.read_last")      # 'that' = your last answer

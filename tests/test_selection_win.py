@@ -69,6 +69,7 @@ class RealSelection(PMCase):
         print("REAL PAGE TEXT: " + page["text"][:200].encode("ascii", "replace").decode())
         self.assertIn(PHRASE, page["text"])                                              # 'read this page': its own text
         self.assertIn("Not this line.", page["text"])
+        self.assertNotIn("Address and search bar", page["text"])                      # the page, not Edge's own toolbar
 
 
 if __name__ == "__main__":
