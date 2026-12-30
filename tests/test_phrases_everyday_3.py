@@ -235,3 +235,23 @@ class Coding(unittest.TestCase):
         self.assertEqual(i("what's wrong with my code")["tool"], "project.review")      # read-only: never 'fix' on a question
         self.assertIsNone(i("install the requests package"))
         self.assertEqual(i("install spotify")["tool"], "apps.install")
+
+
+class FailedStepAnswer(unittest.TestCase):
+    """A failed step with no model answer says what failed - not a list of unrelated tool names (scripted model, labelled)."""
+    def test_failed_step_is_the_answer(self):
+        from base import PMCase, Scripted
+
+        class C(PMCase):
+            def runTest(self):
+                pass
+        c = C()
+        c.setUp()
+        self.addCleanup(c.tearDown)
+        app = c.make_app()
+        app.router.backends = {"ollama": Scripted([{"tool": "fs.read", "args": {"path": "~/nope-xyz.txt"}}, {"final": ""}, {"final": ""}, {"final": ""}]),
+                               "offline": app.router.backends["offline"]}
+        r = app.orchestrator.run("read nope-xyz.txt and summarise it", source="user", use_history=False)
+        self.assertIn("That didn't work", r.answer)
+        self.assertIn("doesn't exist", r.answer)
+        self.assertNotIn("closest things I can do", r.answer)
