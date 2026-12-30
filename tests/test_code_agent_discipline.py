@@ -349,7 +349,7 @@ class ModelPaths(Discipline):
         root = Path(self.home)
         self.assertEqual(codeagent.clean_rel("tests/test_calc.py::T::test_add"), "tests/test_calc.py")
         self.assertEqual(codeagent.clean_rel("./src/a.py"), "src/a.py")
-        for bad in ("calc.py:hidden", "a<b>.py", "CON", "nul.txt", "dir./a.py", "a.py ", "what?.py"):
+        for bad in ("calc.py:hidden", "a<b>.py", "CON", "nul.txt", "dir./a.py", "a.py ", "what?.py", "bad\ud800.py"):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     codeagent.safe_target(root, bad)
