@@ -72,3 +72,74 @@ class FindAndOpen(unittest.TestCase):
         self.assertEqual([(s["tool"], s["args"]) for s in steps],
                          [("app.open_many", {"names": "calculator, notepad"}), ("window.side_by_side", {"left": "calculator", "right": "notepad"})])
         self.assertEqual(steps[1]["depends_on"], [1])
+
+
+class MoreEveryday(unittest.TestCase):
+    """Requests that went wrong: the zip landed beside the folder with 'and put it on my desktop' as its path, 'volume down
+    to 20' only stepped down, a note swallowed 'and save it to my desktop', 'a new word document' went nowhere."""
+    def setUp(self):
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from pacman_ai import paths
+        from pacman_ai.computer import desk
+        self.home = Path(tempfile.mkdtemp())
+        for d in ("Documents", "Desktop", "Downloads"):
+            (self.home / d).mkdir()
+        for p in (mock.patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)}),
+                  mock.patch.object(paths, "known_folder", lambda n: self.home / n.capitalize()),
+                  mock.patch.object(desk, "folder_path", lambda n: self.home / n.capitalize())):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_phrases(self):
+        i = offline.intent
+        self.assertEqual(i("zip my documents folder and put it on my desktop")["args"], {"path": "documents", "to": "desktop"})
+        self.assertEqual(i("turn the volume down to 20")["args"], {"action": "set", "level": "20"})
+        self.assertEqual(i("write a note saying buy milk and save it to my desktop")["args"],
+                         {"path": "~/Desktop/note.txt", "content": "buy milk"})
+        self.assertEqual(i("create a new word document called meeting notes")["args"]["path"], "~/Documents/meeting notes.docx")
+        self.assertEqual(i("make a note saying call bob")["tool"], "note.add")
+
+    def test_zip_to_the_desktop_and_a_new_word_document_for_real(self):
+        from base import PMCase
+
+        class C(PMCase):
+            def runTest(self):
+                pass
+        c = C()
+        c.setUp()
+        self.addCleanup(c.tearDown)
+        app = c.make_app()
+        (self.home / "Documents" / "a.txt").write_text("hello")
+        out = app.registry.get("files.zip").fn(path=str(self.home / "Documents"), to="desktop")
+        self.assertIn("(checked)", out)
+        self.assertTrue((self.home / "Desktop" / "Documents.zip").is_file())
+        self.assertFalse((self.home / "Documents.zip").exists())
+        app.registry.get("doc.create").fn(path=str(self.home / "Documents" / "meeting notes.docx"), content="", title="meeting notes")
+        import zipfile
+        self.assertIn("word/document.xml", zipfile.ZipFile(self.home / "Documents" / "meeting notes.docx").namelist())
+
+    def test_a_new_spreadsheet_for_real(self):
+        from base import PMCase
+        from pacman_ai.computer import officeedit
+
+        class C(PMCase):
+            def runTest(self):
+                pass
+        c = C()
+        c.setUp()
+        self.addCleanup(c.tearDown)
+        app = c.make_app()
+        it = offline.intent("make a spreadsheet called expenses with date, item and cost")
+        f = self.home / "Documents" / "expenses.xlsx"
+        out = app.registry.get("sheet.create").fn(path=str(f), columns=it["args"]["columns"])
+        self.assertIn("with the columns date, item, cost", out)
+        self.assertEqual(officeedit.texts(str(f)), ["date", "item", "cost"])
+        officeedit.append_row(str(f), ["2026-12-30", "tea", "4"])               # it is a working sheet: rows go under the headers
+        self.assertIn("tea", officeedit.texts(str(f)))
+        with self.assertRaises(FileExistsError):
+            app.registry.get("sheet.create").fn(path=str(f))                     # never overwrites
+        app.registry.get("sheet.create").fn(path=str(self.home / "Documents" / "blank"))
+        self.assertTrue((self.home / "Documents" / "blank.xlsx").is_file())
