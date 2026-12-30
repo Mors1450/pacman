@@ -165,3 +165,16 @@ class Chance(unittest.TestCase):
         self.assertEqual(offline.intent("flip a coin")["tool"], "random.pick")
         self.assertEqual(offline.intent("whats my schedule tomorrow")["args"], {"days": 2})
         self.assertIsNone(offline.intent("open the downloads folder and sort by date"))     # was: two 'apps'
+
+
+class Assistant(unittest.TestCase):
+    """Everyday assistant phrasing that went to the wrong place (parser only)."""
+    def test_phrases(self):
+        i = offline.intent
+        self.assertEqual(i("whats left on my to do list")["args"], {"list": "to do"})          # was: a list called 'left on my to do'
+        self.assertEqual(i("remind me what i asked you earlier"), {"tool": "chat.recall", "args": {"when": "today", "who": "you"}})
+        self.assertEqual(i("remind me to call mom")["tool"], "reminder.add")
+        self.assertEqual(i("set a reminder for 3pm called call dentist")["args"], {"when": "at 3pm", "text": "call dentist"})
+        self.assertEqual(i("set a reminder for tomorrow at 9 to pay rent")["args"], {"when": "tomorrow at 9", "text": "pay rent"})
+        self.assertEqual(i("when is my sister's birthday")["tool"], "person.birthdays")
+        self.assertEqual(i("forget everything about my sister")["args"], {"text": "my sister"})
