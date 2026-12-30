@@ -365,3 +365,24 @@ class ModelPaths(Discipline):
         self.assertIn("Built it in 2 round(s)", out)
         self.assertEqual((root / "tests" / "test_calc.py").read_text(encoding="utf-8"), TEST)
         self.assertEqual(sorted(p.name for p in root.iterdir() if p.is_file()), ["calc.py"])
+
+
+class ReplyBudget(Discipline):
+    """Fixing a small project asks for a reply sized to it (a looping small model stops early); a new build keeps the full budget."""
+    test_notes_come_first_even_when_the_folder_is_big = None
+    test_a_green_project_is_left_alone_without_asking_the_model = None
+    test_the_model_sees_the_real_failure_first_and_the_end_compares = None
+    test_no_change_means_no_rerun_and_an_honest_stop = None
+    test_failed_tests_rerun_first_then_the_whole_suite = None
+    test_failing_ids_are_read_from_pytest_summary = None
+
+    def test_budget(self):
+        from unittest import mock
+        app = self.make_app()
+        root = self.project(BAD_SUB)
+        self.script(app, [{"files": {"calc.py": GOOD}}])
+        seen = []
+        real = app.router.complete
+        with mock.patch.object(app.router, "complete", lambda *a, **k: (seen.append(k.get("max_tokens")), real(*a, **k))[1]):
+            app.code_agent.run("fix it", str(root), fix_only=True)
+        self.assertTrue(seen and all(1500 <= n < 6000 for n in seen), seen)
