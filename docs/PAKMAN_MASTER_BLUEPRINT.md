@@ -185,8 +185,8 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 
 | Status | Features |
 |---|---|
-| [EXISTS] | 80 |
-| [PARTIAL] | 510 |
+| [EXISTS] | 81 |
+| [PARTIAL] | 509 |
 | [PLANNED] | 2 |
 | [EXPERIMENTAL] | 11 |
 | [SAFETY GATE] | 27 |
@@ -205,7 +205,7 @@ The audit is deliberately conservative. Where evidence is mixed, the lower statu
 | 1 | [Core assistant, conversation and personality](#1-core-assistant-conversation-and-personality) | 1-30 | 3 | 27 | 0 | 0 | 0 |
 | 2 | [Voice, hearing, speaking and audio](#2-voice-hearing-speaking-and-audio) | 31-68 | 2 | 34 | 1 | 0 | 1 |
 | 3 | [Vision, screen awareness and multimodal input](#3-vision-screen-awareness-and-multimodal-input) | 69-90 | 6 | 15 | 0 | 0 | 1 |
-| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 12 | 24 | 0 | 0 | 2 |
+| 4 | [Full Windows desktop control](#4-full-windows-desktop-control) | 91-128 | 13 | 23 | 0 | 0 | 2 |
 | 5 | [Web browser and internet operator](#5-web-browser-and-internet-operator) | 129-159 | 0 | 29 | 0 | 0 | 2 |
 | 6 | [Autonomous missions and task execution](#6-autonomous-missions-and-task-execution) | 160-190 | 9 | 22 | 0 | 0 | 0 |
 | 7 | [Autonomous software development / PakMan coding agent](#7-autonomous-software-development--pakman-coding-agent) | 191-235 | 0 | 43 | 0 | 0 | 2 |
@@ -563,7 +563,7 @@ Features 69-90 (22). Status: EXISTS 6, PARTIAL 15, PLANNED 0, SAFETY GATE 1.
 
 ### 4. Full Windows desktop control
 
-Features 91-128 (38). Status: EXISTS 12, PARTIAL 24, PLANNED 0, SAFETY GATE 2.
+Features 91-128 (38). Status: EXISTS 13, PARTIAL 23, PLANNED 0, SAFETY GATE 2.
 
 #### 4.1 Verified app launch, focus, typing, shortcuts, window state and native menus
 
@@ -628,7 +628,7 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 24, PLANNED 0, SAFETY GATE 2.
 
 #### 4.5 Focus safety, re-observation, retries and multi-app workflows
 
-- **111.** [PARTIAL] P0 — Detect when focus unexpectedly changes and stop typing.
+- **111.** [EXISTS] P0 — Detect when focus unexpectedly changes and stop typing.
 - **112.** [EXISTS] P1 — Re-observe after every important desktop action.
 - **113.** [EXISTS] P1 — Retry UI actions only when they are safe and idempotent.
 - **114.** [EXISTS] P1 — Recover from a failed click using fresh UI state rather than stale coordinates.
@@ -637,7 +637,7 @@ Features 91-128 (38). Status: EXISTS 12, PARTIAL 24, PLANNED 0, SAFETY GATE 2.
 
 > **Sources:** `pacman_ai/winapp/desktop_win.py` (type_text focus check, focus_hwnd, menu-loop exit), `pacman_ai/winapp/uia.py` (act: fresh resolution, stale/moved detection, postcondition), `pacman_ai/core/missionrt.py` (settling verification), `pacman_ai/tools.py` (window-bound app.type/app.key), `pacman_ai/intel/screen_agent.py`, `pacman_ai/core/verifyact.py`, `pacman_ai/core/actions.py` (RetryPolicy), `pacman_ai/computer/desk.py` (app.open_many)  
 > **Tests:** `test_multiapp_mission_win.py` (NotepadSaveAsExplorer), `test_uia_act_win.py` (test_stale_element_is_detected_and_the_fresh_control_is_used, test_a_mission_click_waits_for_a_late_window_and_presses_once), `test_ui_retry_safety.py` (Classification, InAMission, GrantRefund), `test_observe.py` (VerificationSettles, window-bound typing), `test_takeover.py` (TypingStops), `test_win_acceptance.py`, `test_computer_agent.py` (ScreenAgentLoop, AdvancedScreenAgent), `test_v75_anything.py` (VerifyAct)  
-> **Evidence:** Unit; CI-Windows (two-app mission and stale-element recovery - `desktop-acceptance` job, 3b49164, run 50258545092; typing stops on Emergency Stop).  
+> **Evidence:** Unit; CI-Windows (two-app mission and stale-element recovery - `desktop-acceptance` job, 3b49164, run 50258545092; typing stops on Emergency Stop). 111: `test_focus_steal_win.py`, CI-Windows run 52706462327: a real window in another process was brought forward while Pakman typed into a real Notepad, and typing stopped after 96 of 400 characters. The window that came forward got 0 characters, and the step failed with 'a different window came to the front'.  
 > **Limitations:** 113 (since 2026-12-18, `core/actions.py` ui_idempotent/not_started, `core/missionrt.py`, `security/grants.py` refund): clicks, keys, drags and UIA invoke/toggle are never repeated, even when a plan marks them idempotent. Reads, focus, select and set_value get one retry. A desktop step whose window or control was not there yet (nothing reached Windows; read only from the start of the error) is looked for again up to 3 times, and the approval it used is refunded, so one OK covers one press. A real mission clicked in a window that was still opening and pressed exactly once (CI-Windows 2bfa2bb, run 50429196176). 114: a UIA action re-resolves its target fresh and reports a re-created or moved control instead of using stale coordinates (CI-Windows); coordinate tools (`mouse.click`, `ui.click`) do not recover. 119: a mission opened Notepad, typed (bound to that window), saved through the real Save As dialog and opened File Explorer, whose own UIA list showed the file (CI-Windows), with exact-argument approvals. 120: since 2026-12-27 a REAL model plans a written two-app request ('Open Notepad and type ... in it, then open File Explorer') with `director.model_plan` (never the parser), the mission runtime runs it with approvals, and the result is checked independently (Notepad's own text box via UIA, a new Explorer window): 2/2 runs with qwen2.5:3b and 2/2 with qwen2.5:7b on CI-Windows run 52208863932 (`test_agent_exec_realmodel.py`). It stays PARTIAL: one simple request, two runs per model, and spoken requests are not covered. 112: every desktop input re-observes: `ui.act` (control re-read + postcondition), typing and keys (window in front), clicks/drags/scrolls (window controls before/after; a click by name is refused when another control is at that spot now), and the screen agent loop. Model-planned re-observation decisions are not benchmarked. Found and fixed by that mission: typing went to whichever window was in front after an approval pause; an Alt tap on an already-active window swallowed Ctrl+S; window checks ran before the window existed.
 
 #### 4.6 Settings, volume/media/brightness/radios, lock and power

@@ -43,6 +43,11 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- 2026-12-30 Blueprint P0 work:
+  - 111 (stop typing on unexpected focus change) is now EXISTS. CI-Windows run 52706462327: a real window was brought forward mid-typing; typing stopped at 96 of 400 characters and 0 characters leaked.
+  - 188: independent read-backs for move, rename, new Office files and zips.
+  - 89/144/145: a real-model injection benchmark (a file with hidden instructions; canary kept). The first CI run exposed harness problems (a patched home folder, the 7B model timing out), which are now fixed.
+  - Many everyday phrasing fixes: settings pages, developer requests, files, reminders.
 - 2026-12-30 Everyday requests:
   - 'Undo that' reverses the last change, from the audit log, and says plainly when something can't be undone.
   - 'Is my computer running slow?' measures the PC now (CI-Windows: a busy process was named).
