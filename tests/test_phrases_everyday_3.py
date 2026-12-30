@@ -143,3 +143,25 @@ class MoreEveryday(unittest.TestCase):
             app.registry.get("sheet.create").fn(path=str(f))                     # never overwrites
         app.registry.get("sheet.create").fn(path=str(self.home / "Documents" / "blank"))
         self.assertTrue((self.home / "Documents" / "blank.xlsx").is_file())
+
+
+class Chance(unittest.TestCase):
+    def test_real_random_picks(self):
+        from base import PMCase
+
+        class C(PMCase):
+            def runTest(self):
+                pass
+        c = C()
+        c.setUp()
+        self.addCleanup(c.tearDown)
+        pick = c.make_app().registry.get("random.pick").fn
+        self.assertEqual({pick(what="coin") for _ in range(200)}, {"Heads.", "Tails."})          # both come up
+        rolls = {pick(what="dice") for _ in range(300)}
+        self.assertEqual(rolls, {f"You rolled {n}." for n in range(1, 7)})
+        self.assertIn("total", pick(what="dice", count="2"))
+        nums = {int(pick(what="number", low="5", high="7").rstrip(".")) for _ in range(200)}
+        self.assertEqual(nums, {5, 6, 7})
+        self.assertEqual(offline.intent("flip a coin")["tool"], "random.pick")
+        self.assertEqual(offline.intent("whats my schedule tomorrow")["args"], {"days": 2})
+        self.assertIsNone(offline.intent("open the downloads folder and sort by date"))     # was: two 'apps'
