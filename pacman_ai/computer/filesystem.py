@@ -83,7 +83,20 @@ class FileSystem:
         self.trash = paths.sub("trash")
 
     def read(self, path: str, start: int = 0, max_chars: int = 12000) -> str:
-        p = find_named(path)
+        note = ""
+        try:
+            p = find_named(path)
+        except FileNotFoundError:
+            # READING only: a model often guesses the folder ('D:\\a\\project\\notes.txt' for the file you named - measured with
+            # qwen2.5:7b on CI). The exact file NAME found once in your usual folders is read, and the reply says where it was.
+            name = re.split(r"[\\/]", str(path).strip().strip('"'))[-1]
+            if not name or name == str(path).strip().strip('"'):
+                raise
+            try:
+                p = find_named(name)
+            except FileNotFoundError:
+                raise FileNotFoundError(f"{path} doesn't exist") from None
+            note = f"[{path} doesn't exist; this is {p}]\n"
         if p.is_dir():
             raise IsADirectoryError(f"{p} is a directory (use fs.list)")
         raw = p.read_bytes()[: 4 * 1024 * 1024]
@@ -93,7 +106,7 @@ class FileSystem:
         start = max(0, int(start))
         chunk = text[start:start + int(max_chars)]
         more = len(text) - (start + len(chunk))
-        return chunk + (f"\n...[{more} more chars; call again with start={start + len(chunk)}]" if more > 0 else "")
+        return note + chunk + (f"\n...[{more} more chars; call again with start={start + len(chunk)}]" if more > 0 else "")
 
     def list(self, path: str = ".", depth: int = 1, max_entries: int = 200) -> str:
         root = resolve(path)
