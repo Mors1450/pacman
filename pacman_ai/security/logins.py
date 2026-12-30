@@ -96,6 +96,7 @@ def import_csv(vault, text: str) -> dict:
     if not rows or not {"url", "username", "password"} <= {str(k).strip().lower() for k in rows[0].keys() if k}:
         raise ValueError("that isn't a browser password export (it needs url, username and password columns)")
     added = updated = same = skipped = 0
+    batch: dict[str, str] = {}
     for r in rows:
         r = {str(k).strip().lower(): (v or "") for k, v in r.items() if k}
         try:
@@ -107,12 +108,15 @@ def import_csv(vault, text: str) -> dict:
         if not pw:
             skipped += 1
             continue
-        old = vault.get(name)
+        old = batch.get(name, vault.get(name))
         if old == pw:
             same += 1
             continue
-        vault.set(name, pw)
-        added, updated = (added + 1, updated) if old is None else (added, updated + 1)
+        if name not in batch:
+            added, updated = (added + 1, updated) if old is None else (added, updated + 1)
+        batch[name] = pw
+    if batch:
+        (vault.set_many(batch) if hasattr(vault, "set_many") else [vault.set(k, v) for k, v in batch.items()])
     return {"added": added, "updated": updated, "unchanged": same, "skipped": skipped}
 
 
