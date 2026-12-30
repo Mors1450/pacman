@@ -2850,11 +2850,17 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda url, max_chars=8000: browser.read_page(url, _num(max_chars, 8000, int)), 1, untrusted=True)
     T("browser.search", "Search the web", {"query": "search terms", "n?": "number of results"},
       lambda query, n=8: browser.web_search(_this_or(query, 300), cfg, app.vault, _num(n, 8, int)), 1, untrusted=True)
-    def _shot(save_to=""):
+    def _shot(save_to="", copy=False):
         p = screenshot.capture()
+        clip = ""
+        if _truthy(copy):
+            if app.cfg.get("privacy.mode", False):
+                raise PermissionError("privacy mode is on, so I won't put a screenshot on the clipboard")
+            from .winapp import clipimage
+            clip = "; " + clipimage.copy_image(p)
         where = str(save_to or "").strip().lower()
         if not where:
-            return "saved " + p
+            return "saved " + p + clip
         if where not in ("desktop", "documents", "pictures", "downloads"):
             raise ValueError("I can save a screenshot to your Desktop, Documents, Pictures or Downloads.")
         import shutil
@@ -2862,9 +2868,10 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         shutil.copy2(p, dest)
         if not dest.is_file():                                     # verified: the copy is really there
             raise OSError(f"couldn't save the screenshot to {dest}")
-        return f"saved {dest}"
-    T("screen.capture", "Take a screenshot (returns the file path); save_to puts it on your Desktop/Documents/Pictures/Downloads",
-      {"save_to?": "desktop | documents | pictures | downloads"}, _shot,
+        return f"saved {dest}" + clip
+    T("screen.capture", "Take a screenshot (returns the file path); save_to puts it on your Desktop/Documents/Pictures/Downloads; "
+      "copy=true also puts the picture on the clipboard (checked)",
+      {"save_to?": "desktop | documents | pictures | downloads", "copy?": "true to put it on the clipboard"}, _shot,
       lambda a: (max(1, g.path_risk(str(desk.folder_path(str(a.get("save_to")).lower())), write=True)[0]), "saves a screenshot")
       if str(a.get("save_to") or "").lower() in ("desktop", "documents", "pictures", "downloads") else (1, "takes a screenshot"))
     def _clip_policy():

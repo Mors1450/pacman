@@ -116,6 +116,10 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
     rest = NOT_CLAUSE.sub("", str(request or "")).strip()
     if rest and rest != str(request).strip():
         request = rest
+    if re.fullmatch(r"(?:take|grab|capture) (?:a )?screenshot(?: of (?:my |the )?screen)?,? (?:and|then|and then) (?:copy|put) (?:it|that) "
+                    r"(?:to|on|onto|in|into) (?:my |the )?clipboard\.?", str(request).strip(), re.I) and registry.get("screen.capture") is not None:
+        return [{"tool": "screen.capture", "args": {"copy": "true"}, "specialist": role_for_tool("screen.capture"), "depends_on": [],
+                 "expect": "a screenshot on the clipboard"}]
     both = _compound(request, registry)
     if both:
         return both

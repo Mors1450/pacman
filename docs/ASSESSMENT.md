@@ -43,6 +43,15 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- 2026-12-30 Everyday requests:
+  - 'Undo that' reverses the last change, from the audit log, and says plainly when something can't be undone.
+  - 'Is my computer running slow?' measures the PC now (CI-Windows: a busy process was named).
+  - 'Find my resume and open it' opens exactly one match and lists several.
+  - 'Open A and B side by side'.
+  - 'Take a screenshot and copy it' is checked on the clipboard.
+  - A 400-row password import is one encrypted Vault write.
+  - Coding-agent robustness fixes from real-model CI runs.
+  - CI-Windows run 52626550747: all jobs green.
 - 2026-12-29 Owner priorities 1-5:
   - Mission benchmark on real Windows: 9/9 levels pass (CI-Windows run 52540924132), including transfers between apps and injected failures that must not report success.
   - Upgrade from the released v4 installer keeps the user's data (CI-Windows run 52530209294).

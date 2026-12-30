@@ -1809,6 +1809,9 @@ def _intent(text: str) -> dict | None:
         # "open the first result / the next link" is about the page, not an app called "first result"
         (rf"^(?:open|launch|start)\s+(?!(?:the\s+)?(?:first|second|third|next|last|top)\s+(?:result|link|one)s?$)(?!.*\b(?:and|then)\s+(?:then\s+)?{_ACTION}\b)(?:the\s+)?(?:app\s+|application\s+)?(.+)$",
          lambda m: _tool("app.open", {"name": m.group(1)}, f"Opening {m.group(1)}")),
+        (r"^(?:take|grab|capture) (?:a )?screenshot(?: of (?:my |the )?screen)?,? (?:and|then|and then) (?:copy|put) (?:it|that) (?:to|on|onto|in|into) (?:my |the )?clipboard$|"
+         r"^(?:copy|put) (?:a )?screenshot (?:to|on|onto|in) (?:my |the )?clipboard$",
+         lambda m: _tool("screen.capture", {"copy": "true"}, "Screenshot to the clipboard")),
         (r"^(?:take\s+a\s+|capture\s+(?:a\s+|the\s+)?)?screenshot", lambda m: _tool("screen.capture", {}, "Capturing the screen")),
         (r"(?:system|pc|computer|machine)\s+(?:status|info|stats|health)|how(?:'s| is) my (?:pc|computer|system|machine)", lambda m: _tool("system.info", {})),
         (r"^(?:run\s+(?:a\s+)?|do\s+(?:a\s+)?|start\s+(?:a\s+)?)?(?:quick\s+)?(?:security\s+)?(?:scan|audit)$|^security\s+(?:scan|audit|check)", lambda m: _tool("security.scan", {}, "Running a security audit")),

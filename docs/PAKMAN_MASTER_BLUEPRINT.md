@@ -1970,7 +1970,7 @@ advances.
    - Each request is planned by the Director (parser or a real model), run by the mission runtime with approvals, and checked independently of Pakman's own reports.
    - Pass rates are published per level and per model. No hand-scripted plans count.
    - Start: `test_multiapp_mission_win.py` (a typed plan) and `test_agent_exec_realmodel.py` (a model plan, two apps).
-   - Progress: `test_mission_bench_win.py` has 10 levels: one app; a file; open+type; type into an app that isn't open yet; page -> Notepad; page -> Notepad with Notepad closed; page -> file + close all; type and save as; and two injected failures that must not report success. CI-Windows run 52540924132: 9/9 of the levels it had then, each checked independently. Level 10 (save as) has not been run on CI yet.
+   - Progress: `test_mission_bench_win.py` has 10 levels: one app; a file; open+type; type into an app that isn't open yet; page -> Notepad; page -> Notepad with Notepad closed; page -> file + close all; type and save as; and two injected failures that must not report success. CI-Windows runs 52626550747 and 52634481914: 10/10, each checked independently. Real-model executed two-app missions: 2/2 for both 3B and 7B.
 2. **Cross-app intelligence** (items 92-128, 347-365).
    - Pakman reads information in one app (a web page, a file, a dialog, a document) and puts it into another (Notepad, a file, an Office document, an email draft).
    - It then confirms that the right information arrived: the value is read back at the destination and compared with the source.
@@ -1993,12 +1993,20 @@ advances.
    - Progress:
      - Every job report ends with a unified diff, and `code.diff` shows it again.
      - The existing tests are protected. The model is told up front; its edits to them are left out while its code changes apply; a round that only rewrites tests is refused.
-     - `test_code_agent_realmodel.py` runs a real local model on three small projects (a one-line bug, implementing a function from its tests, a bug across two files). It checks independently that the original tests are untouched and pass; any false 'done' fails the test. CI-Windows: qwen2.5:3b went from 0/3 (it rewrote the tests every round) to fixing the one-line bug with the tests kept. A harness print error stopped that run early; the fix is pushed.
+     - `test_code_agent_realmodel.py` runs a real local model on three small projects (a one-line bug, implementing a function from its tests, a bug across two files). It checks independently that the original tests are untouched and pass; any false 'done' fails the test. CI-Windows: qwen2.5:7b 2/3 on three runs; qwen2.5:3b 1-2/3. Failures the runs exposed, each fixed at the cause:
+       - tests rewritten (the model's test edits are now left out);
+       - a malformed reply ended the job (it is now asked for once more);
+       - a pytest id used as a file name crashed the job on Windows (it is now read as its file, and names Windows can't have are refused).
 5. **Voice and vision** (items 31-90).
    - Talking to Pakman and having it operate the screen should feel natural: short spoken answers, barge-in, "this"/"that" resolved from what's on screen, and spoken confirmations before risky actions.
    - It should narrate what it's doing only when that's useful.
    - Measured on the owner's PC (microphone, speakers) with Voice Doctor, plus CI for the screen half.
-   - Progress: spoken and polite phrasing reaches the same instant actions ('um, could you open notepad please', 'would you mind opening calculator'). Statements about yourself ('I want to sleep') are never turned into commands. Unit-tested; unproven by voice on the owner's PC.
+   - Progress:
+     - Spoken and polite phrasing reaches the same instant actions, including split-up app names ('note pad'). Statements about yourself ('I want to sleep') are never turned into commands.
+     - Spoken results say that the check passed, not every title and path.
+     - 'This' means your selection.
+     - With no window named, typing and keys go to the window behind Pakman (CI-Windows: real Notepad behind a real Edge app window).
+     - Voice is unproven by speech on the owner's PC.
 
 ### 10.1 Current state (at d7cba36)
 
