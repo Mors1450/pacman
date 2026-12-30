@@ -75,6 +75,17 @@ _LITERAL_TOOLS = {"app.type", "app.paste", "clipboard.set", "xfer.copy"}   # the
                                                                             # match can hide a second job
 
 
+_PRONOUN = re.compile(r"^(?:it|that|this|them|those|these|that one|this one)$", re.I)
+
+
+def _names_something(it: dict | None) -> bool:
+    """A part that is a job of its own: 'open it' (an app called 'it') is not - it leans on the part before it."""
+    if not it or not it.get("tool"):
+        return False
+    vals = [v for v in (it.get("args") or {}).values() if isinstance(v, str) and v.strip()]
+    return not (vals and all(_PRONOUN.match(v.strip()) for v in vals))
+
+
 def _typed_window(step: dict) -> str:
     """The window a step typed or pasted into ('' if it didn't): its bound window title or program."""
     a = step.get("args") or {}
@@ -85,6 +96,19 @@ def _typed_window(step: dict) -> str:
     return ""
 
 
+def _compound(request: str, registry) -> list[dict] | None:
+    """Whole-sentence requests that are two jobs no single part names: 'open calculator and notepad side by side'."""
+    m = re.fullmatch(r"(?:open|launch|start) (?:up )?([\w.+ -]{2,30}?) and ([\w.+ -]{2,30}?) (?:side by side|next to each other|"
+                     r"split screen|on (?:each|either) side)\.?", request.strip(), re.I)
+    if m and registry.get("app.open_many") is not None and registry.get("window.side_by_side") is not None:
+        a, b = m.group(1).strip(), m.group(2).strip()
+        return [{"tool": "app.open_many", "args": {"names": f"{a}, {b}"}, "specialist": role_for_tool("app.open_many"),
+                 "depends_on": [], "expect": f"{a} and {b} open"},
+                {"tool": "window.side_by_side", "args": {"left": a, "right": b}, "specialist": role_for_tool("window.side_by_side"),
+                 "depends_on": [1], "expect": f"{a} on the left, {b} on the right"}]
+    return None
+
+
 def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None:
     """Steps from the offline parser, or None when any part needs judgment (then a model plans it, or the chat path does)."""
     # a closing "..., but don't reply to anyone" / "- don't change anything" is a CONSTRAINT, not a step: the parser plans the
@@ -92,6 +116,9 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
     rest = NOT_CLAUSE.sub("", str(request or "")).strip()
     if rest and rest != str(request).strip():
         request = rest
+    both = _compound(request, registry)
+    if both:
+        return both
     if split is None:
         from .fastpath import split as _split
         split = _split
@@ -105,7 +132,7 @@ def parser_plan(request: str, intent, registry, split=None) -> list[dict] | None
                 isinstance(v, str) and _SECOND_JOB.search(v) for v in (whole.get("args") or {}).values())):   # swallowed the
             whole = None                                     # second job - plan the parts instead
         if whole and whole.get("tool") and registry.get(whole["tool"]) is not None and not any(   # otherwise it would DROP a part
-                (intent(p) or {}).get("tool") for p in parts[1:]) and role_for_tool(whole["tool"]):
+                _names_something(intent(p)) for p in parts[1:]) and role_for_tool(whole["tool"]):
             return [{"tool": whole["tool"], "args": dict(whole.get("args") or {}), "specialist": role_for_tool(whole["tool"]),
                      "depends_on": [], "expect": request.strip()[:200]}]
     steps = []

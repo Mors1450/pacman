@@ -547,8 +547,12 @@ def _intent(text: str) -> dict | None:
         # cross-app: 'copy the order number from the order page into notepad' (core/xfer.py) - first: it needs 'from ... into ...' and declines folders
         (r"^(?:copy|put|take|transfer|grab) (?:the |my )?(.{2,60}?) (?:from|off|out of|on|in) (?:the |my )?(.{2,80}?) (?:in ?to|onto|over to|and paste it (?:in ?to|in)|and put it (?:in ?to|in)) (?:the |my |a )?(.{2,80}?)$",
          lambda m: _xfer_rule(m.group(1), m.group(2), m.group(3))),
+        (r"^(?:find|look for|locate|get|pull up|dig up) (?:my |the |that )?(.{2,60}?)(?: file| document| doc)? (?:and|then|and then) open (?:it|that|them)$",
+         lambda m: None if re.search(r"\b(?:and|then|from|on|in|at|near|online|web|internet|website|site|page|link|video|song|app|"
+                                     r"i|you|we|yesterday|today|week|month|last|latest|newest|recent|downloaded|saved|made|wrote|sent)\b", m.group(1))
+         else _tool("files.find_open", {"name": m.group(1)})),
         # 'this' = what you've SELECTED (read through UI Automation, never the clipboard): 'copy this into notepad'
-        (r"^(?:copy|put|paste|transfer) (?:this|that|it|the selection|the selected text|what i(?:'ve| have)? (?:selected|highlighted)|"
+        (r"^(?:copy|put|paste|transfer) (?:this|that|(?<=paste )it|the selection|the selected text|what i(?:'ve| have)? (?:selected|highlighted)|"
          r"the highlighted text|what'?s (?:selected|highlighted)) (?:in ?to|into|in|onto|over to|to) (?:the |my |a )?(.{2,80}?)$",
          lambda m: (lambda d: _tool("xfer.copy", {"source": "clipboard" if m.group(0).startswith("paste") else "selection", "what": "", "dest": d})
                     if d else None)(_sel_dest(m.group(1)))),

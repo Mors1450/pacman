@@ -331,6 +331,14 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("files.open", "Open a file or folder by name with its usual app ('open report.pdf'); a bare name is found in your folders; "
       "checks a window for it appeared. Programs/scripts always ask first", {"path": "file name or path"},
       lambda path: _fops.open_file(path), _open_risk)
+    def _find_open_risk(a):
+        hits = _fops.find_by_words(str(a.get("name", "")))
+        if len(hits) == 1:
+            return _open_risk({"path": str(hits[0])})
+        return 1, f"find a file named like '{short(str(a.get('name', '')), 40)}' and open it if there's exactly one"
+    T("files.find_open", "Find a file by words in its name ('find my resume and open it') in your usual folders and open it if "
+      "exactly ONE matches (checked); several are listed for you to pick", {"name": "words from the file's name"},
+      lambda name: _fops.find_and_open(name), _find_open_risk)
     T("files.reveal", "Show where a file is: opens its folder in File Explorer with it highlighted (not opened)", {"path": "file name or path"},
       lambda path: _fops.reveal(path), 0)
     T("files.size", "How big a folder is (files, subfolders, the biggest files); read-only", {"folder": "downloads/documents/... or a path"},

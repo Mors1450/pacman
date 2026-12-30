@@ -8,6 +8,7 @@ without asking."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import time
 import zipfile
@@ -54,6 +55,53 @@ def _wait_window(words: list[str], seconds: float, windows=None) -> str:
         if hit or time.time() >= end:
             return hit
         time.sleep(0.25)
+
+
+def find_by_words(words: str, depth: int = 3, limit: int = 30000) -> list[Path]:
+    """Files in your usual folders whose NAME contains every word you said ('my resume' -> 'Resume 2026.docx'), newest first.
+    Shortcuts, temp and hidden files are left out."""
+    from ..paths import known_folder
+    from .filesystem import SEARCH_FOLDERS
+    want = [w for w in re.findall(r"[a-z0-9]+", str(words or "").lower()) if w not in ("my", "the", "a", "file", "document", "doc")]
+    if not want:
+        return []
+    hits, seen = [], 0
+    for f in SEARCH_FOLDERS:
+        try:
+            base = known_folder(f)
+        except Exception:  # noqa: BLE001
+            continue
+        stack = [(base, 0)] if base.is_dir() else []
+        while stack and seen < limit:
+            d, lvl = stack.pop()
+            try:
+                entries = list(os.scandir(d))
+            except OSError:
+                continue
+            for e in entries:
+                seen += 1
+                n = e.name.lower()
+                if n.startswith((".", "~$")) or n.endswith((".lnk", ".tmp", ".ini")) or n in ("node_modules", "$recycle.bin"):
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    if lvl < depth:
+                        stack.append((Path(e.path), lvl + 1))
+                elif all(w in n for w in want):
+                    hits.append(Path(e.path))
+    return sorted(set(hits), key=lambda q: -q.stat().st_mtime)
+
+
+def find_and_open(words: str, start=None, windows=None, finder=None) -> str:
+    """'find my resume and open it': exactly one file named like that is opened (and checked); several are listed for you
+    to choose - Pakman never guesses between two files."""
+    hits = (finder or find_by_words)(words)
+    if not hits:
+        raise FileNotFoundError(f"I couldn't find a file named like '{words}' in your Desktop, Documents, Downloads, Pictures, "
+                                "Music or Videos")
+    if len(hits) > 1:
+        raise RuntimeError(f"{len(hits)} files are named like '{words}': " + "; ".join(str(h) for h in hits[:6])
+                           + " - say which one (e.g. 'open " + hits[0].name + "')")
+    return open_file(str(hits[0]), start, windows)
 
 
 def open_file(name: str, start=None, windows=None, wait: float = 8.0) -> str:
