@@ -33,7 +33,8 @@ class Verifier:
             "app.open": self._app_running, "media.control": self._media, "fs.mkdir": self._dir_made,
             "system.volume": self._volume, "system.theme": self._theme, "app.close": self._app_closed,
             "app.close_all": self._program_closed, "xfer.copy": self._xfer_arrived,
-            "project.open": self._project_window,
+            "project.open": self._project_window, "fs.move": self._moved, "fs.rename": self._renamed,
+            "doc.create": self._doc_made, "sheet.create": self._doc_made, "files.zip": self._zip_made,
         }
         # Windows state readers for the read-back checks (injectable: unit tests pass labelled fakes; None = Windows default)
         self.volume_state = None         # callable() -> (level 0-100, muted bool)
@@ -83,6 +84,53 @@ class Verifier:
         if not p or (not m and not os.path.isabs(p)):
             return None                                            # a bare name we can't place: no claim either way
         return (not os.path.exists(p)), (f"{p} is gone" if not os.path.exists(p) else f"{p} is still there")
+
+    def _moved(self, a, out):
+        m = re.search(r"^moved (.+?) -> (.+?) \(checked", out or "")
+        if not m:
+            return None
+        src, dst = m.group(1), m.group(2)
+        ok = os.path.exists(dst) and not os.path.exists(src)
+        return ok, (f"{dst} is there and {src} is gone" if ok else f"after the move: {dst} exists={os.path.exists(dst)}, {src} still there={os.path.exists(src)}")
+
+    def _renamed(self, a, out):
+        m = re.search(r"^renamed (.+?) -> (.+?) in (.+?) \(checked\)", out or "")
+        if not m:
+            return None
+        old, new = os.path.join(m.group(3), m.group(1)), os.path.join(m.group(3), m.group(2))
+        ok = os.path.exists(new) and not os.path.exists(old)
+        return ok, (f"{new} is there" if ok else f"after the rename: {new} exists={os.path.exists(new)}, {old} still there={os.path.exists(old)}")
+
+    def _doc_made(self, a, out):
+        """A new Word/Excel file really is one: on disk and it opens as an Office document."""
+        m = re.search(r"([A-Za-z]:\\[^\n]*?\.(?:docx|xlsx|html|md|txt|csv)|/[^\n]*?\.(?:docx|xlsx|html|md|txt|csv))", out or "")
+        p = m.group(1) if m else os.path.expanduser(str(a.get("path") or ""))
+        if not p:
+            return None
+        if not os.path.isfile(p):
+            return False, f"{p} isn't on disk"
+        if p.lower().endswith((".docx", ".xlsx")):
+            import zipfile
+            try:
+                names = zipfile.ZipFile(p).namelist()
+            except (OSError, zipfile.BadZipFile) as e:
+                return False, f"{p} doesn't open as an Office file ({e})"
+            part = "word/document.xml" if p.lower().endswith(".docx") else "xl/workbook.xml"
+            if part not in names:
+                return False, f"{p} is missing {part}"
+        return True, f"{p} is on disk and opens"
+
+    def _zip_made(self, a, out):
+        m = re.search(r"into (.+?\.zip) - checked", out or "") or re.search(r"Moved it to (.+?\.zip) \(checked\)", out or "")
+        if not m:
+            return None
+        import zipfile
+        p = m.group(1)
+        try:
+            n = len(zipfile.ZipFile(p).namelist())
+        except (OSError, zipfile.BadZipFile) as e:
+            return False, f"{p} doesn't open ({e})"
+        return True, f"{p} opens and lists {n} file(s)"
 
     def _dir_made(self, a, out):
         m = re.search(r"^created (.+?) \(checked\)", out or "")           # the folder really made ('New folder (2)')
