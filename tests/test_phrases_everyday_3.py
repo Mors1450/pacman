@@ -200,3 +200,38 @@ class Web(unittest.TestCase):
         self.addCleanup(c.tearDown)
         steps = director.parser_plan("open spotify and play my liked songs", offline.intent, c.make_app().registry)
         self.assertEqual(steps[1]["args"]["service"], "spotify")
+
+
+class Settings(unittest.TestCase):
+    """Windows settings phrasing. Where Windows has no safe public switch (night light, airplane mode, wallpaper, cursor size)
+    the exact Settings page opens - never a pretend toggle. Was: 'make the cursor bigger' MAXIMISED a window titled 'the cursor'."""
+    def test_phrases(self):
+        i = offline.intent
+        self.assertEqual(i("make the cursor bigger")["args"], {"page": "cursor"})
+        self.assertEqual(i("turn on night light")["args"], {"page": "night light"})
+        self.assertEqual(i("turn on airplane mode")["args"], {"page": "airplane mode"})
+        self.assertEqual(i("change my wallpaper")["args"], {"page": "wallpaper"})
+        self.assertEqual(i("make my screen brighter")["args"], {"action": "up"})
+        self.assertEqual(i("set my default speakers to headphones")["args"], {"kind": "output", "name": "headphones"})
+        self.assertEqual(i("what version of windows do i have")["tool"], "system.info")
+        self.assertEqual(i("make chrome bigger")["tool"], "window.arrange")               # a real window still is one
+
+    def test_every_page_is_on_the_allow_list(self):
+        from pacman_ai.computer import desk
+        for page in ("night light", "airplane mode", "wallpaper", "cursor", "camera", "default apps", "vpn", "printers"):
+            self.assertIn(page, desk._SETTINGS_PAGES)
+            self.assertRegex(desk._SETTINGS_PAGES[page], r"^[a-z-]+$")              # plain ms-settings: names only
+
+
+class Coding(unittest.TestCase):
+    """Developer phrasing that went to the wrong place: 'open my project in vs code' opened an APP called that, 'git status of my
+    project' searched the web, 'install the requests package' would have asked winget for a Windows app."""
+    def test_phrases(self):
+        i = offline.intent
+        self.assertEqual(i("open my budget project in vs code"), {"tool": "project.open", "args": {"name": "budget", "app": "vs code"}})
+        self.assertEqual(i("show me the git status of my project")["tool"], "project.changes")
+        self.assertEqual(i("what changed in my website project today")["args"], {"name": "website"})
+        self.assertEqual(i("review my code")["tool"], "project.review")
+        self.assertEqual(i("what's wrong with my code")["tool"], "project.review")      # read-only: never 'fix' on a question
+        self.assertIsNone(i("install the requests package"))
+        self.assertEqual(i("install spotify")["tool"], "apps.install")
