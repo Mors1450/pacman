@@ -375,10 +375,66 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         if _truthy(open):
             return f"Your newest {kind or 'file'} is {f.name} (changed {when}). " + _fops.open_file(str(f))
         return f"Your newest {kind or 'file'} is {f} (changed {when})."
+    def _newest_risk(a):
+        if not _truthy(a.get("open")):
+            return 0, "find your newest " + str(a.get("kind") or "file")
+        try:
+            f = _fops.newest(a.get("kind") or "file", a.get("folder") or "")
+        except Exception:  # noqa: BLE001 - nothing found: nothing will be opened
+            return 1, "open your newest " + str(a.get("kind") or "file")
+        if _fops.runs_code(str(f)):                               # 'open my newest download' must not RUN an installer unasked
+            return 3, f"open {f.name} - this RUNS a program or script"
+        return 1, f"open {f.name}"
     T("files.newest", "The newest file of a kind (word document, pdf, photo, spreadsheet...) in a folder or in Documents/Desktop/"
       "Downloads; open=true opens it", {"kind?": "word document|pdf|photo|excel|powerpoint|video|song|zip|file", "folder?": "folder",
-                                        "open?": "true to open it"}, _newest,
-      lambda a: (1 if _truthy(a.get("open")) else 0, "find your newest " + str(a.get("kind") or "file")))
+                                        "open?": "true to open it"}, _newest, _newest_risk)
+
+    def _latest_target(a):
+        return _fops.newest(a.get("kind") or "file", a.get("folder") or "downloads")
+
+    def _latest_act(action, to="", kind="file", folder="downloads"):
+        f = _latest_target({"kind": kind, "folder": folder})
+        act = str(action or "").lower()
+        if act == "delete":
+            return fs.delete(str(f))
+        if act == "move":
+            if not str(to or "").strip():
+                raise ValueError("say where to move it")
+            return fs.move(str(f), to)
+        if act == "rename":
+            if not str(to or "").strip():
+                raise ValueError("say the new name")
+            new = str(to).strip()
+            if not Path(new).suffix and f.suffix:
+                new += f.suffix                                    # 'rename it to invoice' keeps .pdf
+            return fs.rename(str(f), new)
+        raise ValueError("I can delete, move or rename your newest download")
+
+    def _latest_risk(a):
+        try:
+            f = _latest_target(a)
+        except Exception:  # noqa: BLE001
+            return 2, f"{a.get('action', 'change')} your newest download (none found yet)"
+        act = str(a.get("action") or "").lower()
+        if act == "delete":
+            return max(2, named_write_risk("path")({"path": str(f)})[0]), f"delete {f} (to Pakman's trash)"
+        if act == "move":
+            return max(2, named_write_risk("src", "dst")({"src": str(f), "dst": str(a.get("to") or "")})[0]), f"move {f} to {a.get('to')}"
+        return max(2, named_write_risk("path")({"path": str(f)})[0]), f"rename {f} to {a.get('to')}"
+    T("files.latest_act", "Delete (to Pakman's trash), move or rename your NEWEST download ('delete my latest download', 'move my last "
+      "download to documents', 'rename my latest download to invoice.pdf'); the approval names the exact file",
+      {"action": "delete | move | rename", "to?": "folder (move) or new name (rename)", "kind?": "file kind", "folder?": "default downloads"},
+      _latest_act, _latest_risk)
+
+    def _where(name):
+        hits = _fops.find_by_words(name)
+        if not hits:
+            raise FileNotFoundError(f"I couldn't find a file named like '{name}' in your Desktop, Documents, Downloads, Pictures, Music or Videos")
+        if len(hits) == 1:
+            return f"It's at {hits[0]}. " + _fops.reveal(str(hits[0]))
+        return f"{len(hits)} files are named like '{name}':\n" + "\n".join(f"- {h}" for h in hits[:10])
+    T("files.where", "Where is a file ('where is my resume'): finds it by words in its name and shows it in Explorer (one match) or "
+      "lists the matches; opens nothing", {"name": "words from the file's name"}, _where, 0)
     T("fs.mkdir", "Create a folder (checked; says so if it already exists)", {"path": "folder path", "unique?": "true = pick a free name like 'New folder (2)'"},
       lambda path, unique=False: fs.mkdir(path, _truthy(unique)), write_risk("path"))
     T("fs.move", "Move/rename a file or folder (a bare name like 'notes.txt' is found in your usual folders; 'documents' etc. mean "

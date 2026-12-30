@@ -552,6 +552,22 @@ def _intent(text: str) -> dict | None:
          lambda m: None if re.search(r"\b(?:and|then|from|on|in|at|near|online|web|internet|website|site|page|link|video|song|app|"
                                      r"i|you|we|yesterday|today|week|month|last|latest|newest|recent|downloaded|saved|made|wrote|sent)\b", m.group(1))
          else _tool("files.find_open", {"name": m.group(1)})),
+        (r"^(?:delete|remove|trash|bin|get rid of) (?:my |the )?(?:latest|last|newest|most recent) download(?:ed file)?$",
+         lambda m: _tool("files.latest_act", {"action": "delete"})),
+        (r"^(?:move|put) (?:my |the )?(?:latest|last|newest|most recent) download(?:ed file)? (?:to|into|in) (?:my |the )?(.{2,60})$",
+         lambda m: _tool("files.latest_act", {"action": "move", "to": m.group(1).strip()})),
+        (r"^rename (?:my |the )?(?:latest|last|newest|most recent) download(?:ed file)? (?:to|as) ([\w .()-]{1,80})$",
+         lambda m: _tool("files.latest_act", {"action": "rename", "to": m.group(1).strip()})),
+        (r"^(?:open|show(?: me)?) (?:the |my )?(?:last|latest|newest|most recent) screenshot(?: i took)?$",
+         lambda m: _tool("files.newest", {"kind": "screenshot", "folder": "pictures", "open": True})),
+        (r"^read (?:out |me )?(?:the |all the )?(?:text|words) on (?:my |the )?screen$|^what does (?:my |the )?screen say\??$",
+         lambda m: _tool("screen.read", {})),
+        (r"^what (?:processor|cpu|chip) (?:do i have|is (?:in )?(?:this|my) (?:pc|computer|laptop))\??$|^how much (?:ram|memory) (?:does|is in) (?:this|my) (?:pc|computer|laptop)(?: have)?\??$",
+         lambda m: _tool("hardware.check", {})),
+        (r"^how (?:much|long) (?:battery|battery time|battery life) (?:is |do i have )?(?:left|remaining)\??$|^how long will (?:my |the )?battery last\??$",
+         lambda m: _tool("battery.check", {})),
+        (r"^(?:is|am i) (?:my |the )?(?:wifi|wi-fi|internet) (?:connected|on|working|online)\??$|^am i (?:connected|online)\??$|^how fast is (?:my |the )?(?:internet|wifi|connection)\??$",
+         lambda m: _tool("net.diagnose", {})),
         # 'this' = what you've SELECTED (read through UI Automation, never the clipboard): 'copy this into notepad'
         (r"^(?:copy|put|paste|transfer) (?:this|that|(?<=paste )it|the selection|the selected text|what i(?:'ve| have)? (?:selected|highlighted)|"
          r"the highlighted text|what'?s (?:selected|highlighted)) (?:in ?to|into|in|onto|over to|to) (?:the |my |a )?(.{2,80}?)$",
@@ -1871,7 +1887,10 @@ def _intent(text: str) -> dict | None:
          r"son|daughter|dog|cat|pet|teacher|boss|best friend)(?:'s (?:name|birthday|number))?)\??$",
          lambda m: _tool("memory.search", {"query": "my " + m.group(1)})),
         # 'forget my locker code' - after every specific 'forget my mood data' style rule
-        (r"^(?:forget|delete|remove) (?:what i told you about |the memory about |that )?(my .{2,80}?)$", lambda m: _tool("memory.forget_about", {"text": m.group(1)})),
+        # 'forget my X' is memory; 'delete my latest download' is a FILE (files.latest_act) - only 'forget' (or an explicit
+        # 'the memory about') reaches memory
+        (r"^forget (?:what i told you about |the memory about |that )?(my .{2,80}?)$|^(?:delete|remove) (?:what i told you about |the memory about )(my .{2,80}?)$",
+         lambda m: _tool("memory.forget_about", {"text": m.group(1) or m.group(2)})),
         # your lists (intel/lists.py) - LAST, so specific lists (scan list, reading list of a project...) keep their own rules
         (r"^(?:add|put) (.{1,300}?) (?:to|on|onto) (?:my |the )?(?:([a-z][\w' -]{0,30}?) )?list(?: (?:for|by|due|due on|before|on) ([a-z0-9][\w /-]{1,20}))?$",
          lambda m: _tool("lists.add", {"list": m.group(2) or "to-do", "items": m.group(1), **({"due": m.group(3)} if m.group(3) else {})})),
@@ -1897,6 +1916,9 @@ def _intent(text: str) -> dict | None:
         (r"^roll (?:a |the |(\d{1,2}) )?(?:dice|die)$", lambda m: _tool("random.pick", {"what": "dice", "count": m.group(1) or "1"})),
         (r"^(?:pick|choose|give me) a (?:random )?number (?:between|from) (-?\d{1,9}) (?:and|to) (-?\d{1,9})$",
          lambda m: _tool("random.pick", {"what": "number", "low": m.group(1), "high": m.group(2)})),
+        (r"^(?:where(?:'s| is| are)|find where) (?:my |the )?(.{2,50}?)(?: file| document)?\??$",
+         lambda m: None if re.search(r"\b(?:i|you|we|it|nearest|closest|near|weather|phone|car|keys|mouse|cursor|pakman|downloads?|documents|desktop|pictures|music|videos)\b|folder$|\\b(?:button|setting|settings|icon|menu|link|option|tab|project)\\b", m.group(1)) or len(m.group(1).split()) > 4
+         else _tool("files.where", {"name": m.group(1)})),
     ]
     try:
         from .style import parse_request as _style_req
