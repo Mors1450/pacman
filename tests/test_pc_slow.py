@@ -17,12 +17,19 @@ class Diagnose(unittest.TestCase):
         self.assertTrue(text.startswith("Yes - here's what's slowing it down:"))
         self.assertIn("processor is 88% busy - mostly chrome.exe (61%), MsMpEng.exe (27%)", text)
         self.assertIn("say 'close chrome'", text)
-        self.assertIn("Memory is 96% full", text)
+        self.assertIn("Memory is 96% full", text)\n        self.assertIn("may need to page memory to disk under load", text)
         self.assertIn("nearly full (8.0 GB free", text)
         self.assertIn("hasn't restarted in 12 days", text)
         self.assertIn("running on battery", text)
         self.assertIn("15 apps start with Windows", text)
         self.assertEqual([s for s, _t in f], sorted((s for s, _t in f), reverse=True))      # worst first
+
+    def test_high_memory_without_process_details_does_not_claim_a_swap_is_happening(self):
+        findings = S.diagnose([], 16 * GB, GB, 500 * GB, 200 * GB, 3600)
+        message = S.report(findings, "measured now: ...")
+        self.assertIn("may need to page memory to disk under load", message)
+        self.assertNotIn("Biggest users:", message)
+        self.assertNotIn("is swapping to disk", message)
 
     def test_a_healthy_machine_says_so(self):
         f = S.diagnose([{"name": "a.exe", "cpu": 3, "rss": GB}], 16 * GB, 10 * GB, 500 * GB, 300 * GB, 3600, None, 4)
