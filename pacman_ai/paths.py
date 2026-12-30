@@ -99,4 +99,32 @@ def user_path(path: str) -> Path:
     if m and m.group(1).lower() in KNOWN_FOLDERS:
         base = known_folder(m.group(1))
         return base / m.group(2) if m.group(2) else base
-    return Path(os.path.expanduser(s))
+    plain = Path(os.path.expanduser(s))
+    mapped = _known_folder_guess(s)
+    if mapped is not None and not plain.exists():
+        return mapped
+    return plain
+
+
+def _known_folder_guess(s: str) -> Path | None:
+    """How AI models (and people) write 'my Documents' when they don't know the real path - measured with qwen2.5 on CI:
+    'Documents/notes.txt', 'D:\\Documents\\notes.txt', 'C:\\Users\\User\\Documents\\notes.txt'. Each means YOUR Documents folder.
+    Used only when the path as written doesn't exist; a real folder of that name always wins. None when it isn't one of these."""
+    import re as _re
+    parts = [p for p in _re.split(r"[\\/]+", s.strip()) if p]
+    if not parts:
+        return None
+    if _re.fullmatch(r"[A-Za-z]:", parts[0]):                      # X:\Documents\... or X:\Users\<someone>\Documents\...
+        rest = parts[1:]
+        if len(rest) >= 2 and rest[0].lower() == "users" and rest[2:3] and rest[2].lower() in KNOWN_FOLDERS:
+            if Path(parts[0] + "\\", "Users", rest[1]).exists():
+                return None                                      # a real other profile: never redirected
+            rest = rest[2:]
+        if not rest or rest[0].lower() not in KNOWN_FOLDERS:
+            return None
+        return known_folder(rest[0]).joinpath(*rest[1:])
+    if s.strip().startswith(("/", "\\", "~", ".")):
+        return None
+    if parts[0].lower() in KNOWN_FOLDERS:                          # relative 'Documents/notes.txt'
+        return known_folder(parts[0]).joinpath(*parts[1:])
+    return None
