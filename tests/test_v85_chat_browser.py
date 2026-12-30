@@ -318,6 +318,9 @@ class FilesPageInRealBrowser(ChatInRealBrowser):
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
                 p.click("#jv-menu")
                 p.click("[data-tab=files]")
+                # the page loads your home folder when the tab opens; let that finish first, or its answer can land in the
+                # box between Playwright clearing it and typing (CI run 52693136999: 'C:\\Users\\runneradminC:\\...\\work')
+                p.wait_for_function("() => document.querySelector('#fb-path').textContent.trim().length > 0", timeout=15000)
                 p.fill("#f-path", work)
                 p.press("#f-path", "Enter")
                 try:
