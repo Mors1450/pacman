@@ -19,6 +19,7 @@ The Guardian, approvals bound to exact arguments, the audit log and Emergency St
 from __future__ import annotations
 
 import json
+import os
 import re
 
 from . import specialists as SP
@@ -701,7 +702,39 @@ def _validate(comp, registry, request: str = "", drop_unrequested: bool = False)
             problems.append(f"{UNREQUESTED}, but the plan would use {', '.join(changing[:3])}")
     if problems:
         return None, "; ".join(problems[:5])
-    return _bind_ui(steps), ""
+    return _bind_ui(_bind_folder(steps, request)), ""
+
+
+_WIN_FOLDER = re.compile(r"(?<![\w])[A-Za-z]:\\[^\s\"'<>|?*]*")
+_WRITES_FILE = ("fs.write", "fs.append", "doc.create", "sheet.create")
+
+
+def _is_dir(p: str) -> bool:
+    try:
+        return os.path.isdir(p)
+    except (OSError, ValueError):
+        return False
+
+
+def _bind_folder(steps: list[dict], request: str) -> list[dict]:
+    """"Create notes.txt inside D:\\Work": a model often writes the path as the bare name, which would land in the default
+    folder instead (measured, qwen2.5:7b CI run 52945030892: fs.write path='pakman-note-9680.txt'). When YOUR words name
+    exactly one existing folder and the file's bare name, the step is pointed at that folder. Only from the request; a path
+    the model wrote with a folder is never changed."""
+    folders = {f.rstrip(".,;:)!") for f in _WIN_FOLDER.findall(request or "")}
+    folders = {f for f in folders if f and _is_dir(f)}
+    if len(folders) != 1:
+        return steps
+    folder = folders.pop()
+    low = (request or "").lower()
+    for st in steps:
+        a = st.get("args") or {}
+        name = str(a.get("path") or "").strip().strip('"')
+        if st.get("tool") not in _WRITES_FILE or not name or "/" in name or "\\" in name or ":" in name or name.startswith("~"):
+            continue
+        if name.lower() in low:
+            a["path"] = folder.rstrip("\\") + "\\" + name
+    return steps
 
 
 _UI_CHAIN = ("app.open", "app.type", "app.key", "app.paste", "xfer.copy", "window.arrange", "ui.click", "ui.act", "ui.invoke",
