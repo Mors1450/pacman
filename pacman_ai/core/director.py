@@ -607,7 +607,11 @@ def _validate(comp, registry, request: str = "", drop_unrequested: bool = False)
         if tool is None:
             near = _near(tool_name, registry.names()) if re.fullmatch(r"[a-z_]+\.[a-z_]+", tool_name) else None
             if near is None:
-                problems.append(f"step {i}: there is no tool '{tool_name}'")
+                # the repair round is told which REAL tools share the prefix (measured, qwen2.5:3b CI run 53029948358: invented
+                # 'fs.new' twice when only told it didn't exist). Informing, not guessing: the model still has to choose.
+                fam = sorted(n for n in registry.names() if n.split(".", 1)[0] == tool_name.split(".", 1)[0])[:24]
+                problems.append(f"step {i}: there is no tool '{tool_name}'"
+                                + (f" (the real {tool_name.split('.', 1)[0]}.* tools: {', '.join(fam)})" if fam and "." in tool_name else ""))
                 continue
             tool_name, tool = near, registry.get(near)          # measured: apps.running -> app.running (one real tool that close)
         sig = args.pop("__signature__", None) if isinstance(args, dict) else None

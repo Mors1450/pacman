@@ -43,6 +43,12 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- 2026-12-31 Reliability review (no new features):
+  - File verification: Vita's exact-content check (3e650e8) would have failed every append to a non-empty file. An append is now checked as the file ENDING with the added text; writes are still exact, with Windows line endings compared as lines.
+  - Missions: a model plan's "idempotent: true" no longer lets a click, a send or a delete repeat by itself. Only low-risk steps keep the claim, and risk is judged on the exact arguments.
+  - A start-up crash is added to crash.log and redacted. Before, it overwrote the history with an unredacted traceback. The log is capped at 1 MB.
+  - Director: a model step that writes a bare file name goes into the one existing folder the request named (7B real-model file mission). An invented tool name is refused, and the correction lists that family's real tools.
+  - CI-Windows run 53029948358 (668eb9e): all jobs green. 7B: CODE 3/3, DIRECTOR 24/24, INJECTION 2/2; the v4 upgrade kept its data; Pakman-Setup artifact 18357474904.
 - 2026-12-30 Blueprint P0 work:
   - 111 (stop typing on unexpected focus change) is now EXISTS. CI-Windows run 52706462327: a real window was brought forward mid-typing; typing stopped at 96 of 400 characters and 0 characters leaked.
   - 188: independent read-backs for move, rename, new Office files and zips.
