@@ -99,6 +99,28 @@ PROMISE = re.compile(r"\b(let me (?:try|correct|fix|redo|retry|attempt|check|do|
                      r"(?:try|attempt|trying) (?:that )?again|one moment|give me a (?:moment|second)|(?:correct|fix) (?:that|this|it) and)\b", re.I)
 
 
+PHANTOM = re.compile(
+    # 'I've / I have / I just <did>' for any action; a bare 'I <did>' only for unmistakable PC actions ('I read that book' is chat)
+    r"\b(?:i(?:'ve| have)|i just)\s+(?:just\s+|now\s+|already\s+|successfully\s+)?(read|opened|deleted|created|saved|moved|renamed|"
+    r"copied|sent|emailed|installed|downloaded|uninstalled|closed|launched|wrote|written|typed|searched|checked|scanned|"
+    r"looked (?:at|through|in)|gone through|changed|set|turned (?:on|off))\b|"
+    r"\bi\s+(?:successfully\s+)?(opened|deleted|created|saved|moved|renamed|copied|emailed|installed|downloaded|uninstalled|"
+    r"launched|typed)\s+(?:the|your|it|a|that|notepad|chrome|edge|word|excel|spotify|\w+\.\w{2,4})\b", re.I)
+
+
+def phantom_action(answer: str, steps: list[dict]) -> str | None:
+    """The model says it DID something ('I've read the file...') but no tool ran this turn (measured: qwen2.5:7b on CI said it
+    had read a file it never opened). Nothing on screen or disk changed, so make it actually do it - or answer without the claim."""
+    if steps:
+        return None
+    m = PHANTOM.search(answer or "")
+    if not m:
+        return None
+    verb = m.group(1) or m.group(2)
+    return (f"You wrote that you {verb} something, but NO tool ran in this turn, so nothing was {verb}. If the request "
+            "needs it, reply with the tool call (valid JSON) that does it. Otherwise answer without claiming you did it.")
+
+
 def unkept_promise(answer: str, steps: list[dict]) -> str | None:
     """The model said it WILL do something ('let me correct that and try again') instead of doing it. Make it act now."""
     a = (answer or "").strip()
@@ -469,6 +491,12 @@ class Orchestrator:
                     stream.discard()
                 if not steps and strip_think(comp.text) and bad_format == 0:
                     answer = strip_think(comp.text)            # plain chat reply from a model that ignored the protocol
+                    warn = None if nudged else phantom_action(answer, steps)
+                    if warn:                               # 'I've read the file' with no tool run: once, make it really do it
+                        nudged = True
+                        messages += [{"role": "assistant", "content": answer[:800]}, {"role": "user", "content": warn}]
+                        answer = ""
+                        continue
                     break
                 bad_format += 1
                 if bad_format > 2:
@@ -479,7 +507,7 @@ class Orchestrator:
                 continue
             if "final" in action:
                 answer = str(action["final"])
-                warn = None if nudged else unverified_claim(answer, steps)
+                warn = None if nudged else (unverified_claim(answer, steps) or phantom_action(answer, steps))
                 kept = False
                 if warn is None and promised < 2:
                     warn = unkept_promise(answer, steps)
