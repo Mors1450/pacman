@@ -190,6 +190,8 @@ class ModelRouter:
                                    getattr(b, "last_model", ""), bool(getattr(b, "last_native", False)),
                                    self._reason(arm, b, complexity, domain, route_arm, errors), getattr(b, "last_usage", None))
             self.last_errors = errors
+            if errors and self.audit:                       # a switch mid-task is on record (blueprint 315): which AI failed, which took over
+                self.audit.log("brain_switched", to=arm, failed=[e.split(":", 1)[0] for e in errors][:5], errors=errors[-3:])
             return self.last
         self.last_errors = errors
         if errors and self.audit:

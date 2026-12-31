@@ -1177,6 +1177,7 @@ Features 303-324 (22). Status: EXISTS 2, PARTIAL 20.
 - **310.** [PARTIAL] P1 — Route simple requests to fast/cheap models and complex tasks to stronger models.
 - **312.** [PARTIAL] P2 — Hardware-aware model recommendations based on RAM, VRAM, and GPU.
 - **315.** [PARTIAL] P0 — Automatic safe fallback without losing task context.
+  > 2026-12-31: `test_fallback_midtask.py` (scripted providers; the tool and file are real). When the first AI dies after its first reply, the next one continues with the same conversation: it sees the file content already read, the read is not repeated, and one answer comes back. The switch is audited (`brain_switched`: which AI failed, which took over). Not yet tried with two real providers.
 - **316.** [PARTIAL] P2 — User-selectable model per task or agent.
 - **317.** [PARTIAL] P2 — Provider/model benchmark comparisons using consistent tasks.
 
