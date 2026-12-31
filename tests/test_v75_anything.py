@@ -219,6 +219,8 @@ class VerifyAct(PMCase):
         p = os.path.join(d, "a.txt")
         self.assertFalse(v.check("fs.write", {"path": p, "content": "hello"}, "ok")[0])          # not on disk
         open(p, "w", encoding="utf-8").write("hello world")
+        self.assertFalse(v.check("fs.write", {"path": p, "content": "hello"}, "ok")[0])          # stricter since 3e650e8: a write
+        open(p, "w", encoding="utf-8").write("hello")                                             # is the WHOLE file, exactly
         self.assertTrue(v.check("fs.write", {"path": p, "content": "hello"}, "ok")[0])
         self.assertFalse(v.check("fs.write", {"path": p, "content": "totally different text"}, "ok")[0])
         self.assertFalse(v.check("fs.delete", {"path": p}, "ok")[0])

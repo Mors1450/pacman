@@ -54,3 +54,26 @@ class MoreChecks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AppendAndLineEndings(unittest.TestCase):
+    """The exact-content write check (3e650e8) must not fail an APPEND (the file holds more than what was added) or a write
+    whose line endings Windows text mode changed."""
+    def setUp(self):
+        self.v = Verifier()
+        self.d = Path(tempfile.mkdtemp())
+
+    def test_append_to_a_file_that_already_had_text(self):
+        p = self.d / "log.txt"
+        p.write_text("first line\nsecond line\n", encoding="utf-8")
+        ok, why = self.v.check("fs.append", {"path": str(p), "content": "second line", "line": True}, f"appended to {p}")
+        self.assertTrue(ok, why)
+        ok, why = self.v.check("fs.append", {"path": str(p), "content": "never added"}, f"appended to {p}")
+        self.assertFalse(ok)
+        self.assertIn("doesn't end with", why)
+
+    def test_line_endings_are_lines_but_text_must_match(self):
+        p = self.d / "w.txt"
+        p.write_bytes(b"a\r\r\nb")                                 # what text mode makes of 'a\r\nb' on Windows
+        self.assertTrue(self.v.check("fs.write", {"path": str(p), "content": "a\r\nb"}, f"wrote 4 chars to {p}")[0])
+        self.assertFalse(self.v.check("fs.write", {"path": str(p), "content": "a\r\nc"}, f"wrote 4 chars to {p}")[0])
