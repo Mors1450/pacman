@@ -252,10 +252,19 @@ def crash_log() -> Path:
     return paths.file("crash.log")
 
 
+CRASH_LOG_MAX = 1_000_000                                   # bytes; the older half is kept as crash.log.1
+
+
 def log_crash(exc_type, exc, tb, where: str = "main") -> None:
     try:
         text = "".join(traceback.format_exception(exc_type, exc, tb))
-        with open(crash_log(), "a", encoding="utf-8") as f:
+        p = crash_log()
+        try:
+            if p.stat().st_size > CRASH_LOG_MAX:                # a crash loop can't fill the disk
+                os.replace(p, p.with_name(p.name + ".1"))
+        except OSError:
+            pass
+        with open(p, "a", encoding="utf-8") as f:
             f.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} ({where}) v{__version__} ===\n{redact(text)}")
     except Exception:
         pass

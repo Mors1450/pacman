@@ -394,11 +394,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except Exception:  # noqa: BLE001
         text = traceback.format_exc()
-        try:
-            from .. import paths
-            (paths.home() / "crash.log").write_text(text, encoding="utf-8")
+        try:                                             # the same crash log as every other crash: ADDED to (an earlier crash
+            from ..selftest import log_crash             # stays), and REDACTED (a key in an error message never lands on disk)
+            log_crash(*sys.exc_info(), "start-up")
         except Exception:  # noqa: BLE001
             pass
+        from ..util import redact as _redact
+        text = _redact(text)
         _message_box("Pakman couldn't start", "Pakman hit a problem while starting:\n\n" + text.splitlines()[-1] + "\n\nDetails were saved to crash.log in your Pakman data folder.")
         return 1
 
