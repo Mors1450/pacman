@@ -140,3 +140,42 @@ class Offline(unittest.TestCase):
         for phrase, tool in (("clean my pc", "cleanup.run"), ("run a self-test", "selftest.run"), ("test everything", "selftest.run")):
             self.assertEqual(offline.intent(phrase)["tool"], tool, phrase)
         self.assertEqual(offline.intent("run the cleanup")["args"], {"apply": "true"})
+
+
+class CrashLogKeepsHistory(PMCase):
+    """A start-up crash used to OVERWRITE crash.log with an unredacted traceback; now every crash is added, redacted, and capped."""
+
+    def test_startup_crash_is_added_and_redacted(self):
+        from unittest import mock
+        from pacman_ai.winapp import launcher
+        self.make_app()
+        p = selftest.crash_log()
+        p.write_text("=== earlier crash ===\nolder details\n", encoding="utf-8")
+
+        class Boom:
+            def __init__(self, *a, **k):
+                raise RuntimeError("start failed sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV")
+        shown = []
+        with mock.patch.object(launcher, "Runtime", Boom), \
+                mock.patch.object(launcher, "_message_box", lambda t, x: shown.append(x)), \
+                mock.patch.object(selftest, "install_crash_handlers", lambda: None):
+            launcher.main([])
+        t = p.read_text(encoding="utf-8")
+        self.assertIn("older details", t)                      # the earlier crash is still there
+        self.assertIn("start failed", t)
+        self.assertIn("(start-up)", t)
+        self.assertNotIn("ABCDEFGH", t)                         # the key never lands on disk
+        self.assertTrue(shown and "ABCDEFGH" not in shown[0])
+
+    def test_crash_log_is_capped(self):
+        import sys
+        self.make_app()
+        p = selftest.crash_log()
+        p.write_text("x" * (selftest.CRASH_LOG_MAX + 10), encoding="utf-8")
+        try:
+            raise ValueError("after the cap")
+        except ValueError:
+            selftest.log_crash(*sys.exc_info())
+        self.assertIn("after the cap", p.read_text(encoding="utf-8"))
+        self.assertLess(p.stat().st_size, 10_000)
+        self.assertTrue(p.with_name("crash.log.1").exists())  # the old log is kept once, not deleted
