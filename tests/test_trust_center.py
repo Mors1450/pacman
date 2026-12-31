@@ -38,6 +38,37 @@ class TrustCenter(PMCase):
         self.assertEqual(after["total"], 0)
         self.assertEqual(app.permissions.policy("fs.delete"), "deny")              # restrictions are kept
         self.assertFalse(app.permissions.has_grant("fs.write"))
+        self.assertNotIn("missions", done)                                          # without stop_work nothing else stops
+
+    def test_one_click_also_stops_all_agent_work(self):
+        """Blueprint 455: the same click stops running/queued missions and agent jobs - without the Emergency Stop lock."""
+        import threading
+        from pacman_ai.ext.registry import Tool
+        from pacman_ai.core import specialists as SP
+        from pacman_ai.security import trustview
+        app = self.make_app()
+        seed(app)
+        gate, ran = threading.Event(), []
+        SP.SPECIALISTS["trusttest"] = SP.Specialist("trusttest", "Trust test", "tests only", "TEST.", ("trusttest.*",), SP.Budget(6, 20, 120),
+                                                    role="windows_operator")
+        self.addCleanup(SP.SPECIALISTS.pop, "trusttest", None)
+        app.registry.register(Tool("trusttest.slow", "test: blocks until released", {}, lambda: (ran.append(1), gate.wait(20), "ok")[2], 1, "test"))
+        app.registry.register(Tool("trusttest.after", "test: must never run", {}, lambda: ran.append("after") or "ran", 1, "test"))
+        mid = app.opmissions.create("long job", [{"tool": "trusttest.slow"}, {"tool": "trusttest.after", "depends_on": [1]}],
+                                    specialist="trusttest", interactive=False, start=True)
+        end = time.time() + 10
+        while not ran and time.time() < end:
+            time.sleep(0.05)
+        done = trustview.revoke_all(app, "test", stop_work=True)
+        gate.set()
+        self.assertEqual(done["missions"], 1)
+        self.assertEqual(app.opmissions.wait(mid, 10), "cancelled")
+        time.sleep(0.5)
+        self.assertNotIn("after", ran)                                              # the next step never ran
+        self.assertFalse(app.guardian.estopped)                                     # Pakman stays usable
+        self.assertEqual(trustview.overview(app)["total"], 0)
+        entry = [e for e in app.audit.tail(50) if e["kind"] == "trust_revoked_all"][-1]
+        self.assertEqual(entry["data"]["missions"], 1)
         self.assertFalse(app.broker.task_trusted("Open Chrome and search for cats"))
         self.assertIsNone(app.grants.consume("fs.move", {"src": "a", "dst": "b"}, "mission:1:step:2"))
         self.assertTrue(any(e.get("kind") == "trust_revoked_all" for e in app.audit.tail(10)))
@@ -79,6 +110,7 @@ class TrustCenter(PMCase):
             while "Revoked" not in p.inner_text("#trust-msg") and time.time() < end:
                 time.sleep(0.1)
             self.assertIn("Revoked", p.inner_text("#trust-msg"))
+            self.assertIn("of agent work", p.inner_text("#trust-msg"))
             self.assertFalse(app.broker.task_trusted("Open Chrome and search for cats"))
             end = time.time() + 10
             while "Nothing: every risky" not in p.inner_text("#trust-list") and time.time() < end:
