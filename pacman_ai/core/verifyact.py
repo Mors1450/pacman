@@ -73,9 +73,10 @@ class Verifier:
                 have = open(p, encoding="utf-8", errors="replace").read()
             except OSError as e:
                 return False, f"can't read {p} back: {e}"
-            probe = want.strip()[:60]
-            if probe and probe not in have:
-                return False, f"{p} exists but doesn't contain what was written"
+            # A short prefix is not proof that the complete write landed: truncated or stale files
+            # used to pass as long as their first 60 characters matched.
+            if have != want:
+                return False, f"{p} exists but its contents don't match what was written"
         return True, f"{p} is on disk"
 
     def _file_gone(self, a, out):
