@@ -1168,7 +1168,7 @@ class GuiApi:
         from ..security import trustview
         if b.get("action") != "revoke_all":
             raise ValueError("unknown trust action")
-        done = trustview.revoke_all(self.app, "security page")
+        done = trustview.revoke_all(self.app, "security page", stop_work=bool(b.get("stop_work", True)))
         return {"ok": True, "revoked": done, "view": trustview.overview(self.app)}
 
     def taskbench_targets(self) -> dict:

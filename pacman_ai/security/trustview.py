@@ -41,8 +41,39 @@ def overview(app) -> dict:
     return out
 
 
-def revoke_all(app, reason: str = "user") -> dict:
-    """Take back every grant at once. Returns what was revoked, per kind, and audits it."""
+def stop_all_work(app, reason: str) -> dict:
+    """Stop every piece of agent work WITHOUT the Emergency Stop lock: operator missions (queued, running, waiting), background
+    agent jobs (queued ones cancelled, running ones told to stop) and team missions. Pakman stays usable; nothing resumes
+    by itself. Returns counts."""
+    out = {"missions": 0, "agent_jobs": 0, "team_missions": 0}
+    try:
+        out["missions"] = app.opmissions.cancel_all(reason)
+    except Exception:  # noqa: BLE001 - one part failing never keeps the rest running
+        pass
+    try:
+        bg = app.background
+        out["agent_jobs"] = bg.cancel_queued(reason)
+        with bg._lock:
+            running = [b for b, j in bg.jobs.items() if j.get("status") == "running"]
+        for b in running:
+            bg.cancel(b)
+        out["agent_jobs"] += len(running)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        out["team_missions"] = app.missions.cancel_all()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        app.orchestrator.cancel_all()                        # whatever a model loop is doing right now stops at its next step
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def revoke_all(app, reason: str = "user", stop_work: bool = False) -> dict:
+    """Take back every grant at once - and with stop_work, stop all agent work too (blueprint 455: one click). Returns what was
+    revoked/stopped, per kind, and audits it."""
     perms = app.permissions
     session = perms.granted()
     perms.clear_grants()
@@ -52,5 +83,7 @@ def revoke_all(app, reason: str = "user") -> dict:
     steps = app.grants.revoke_all(reason) if getattr(app, "grants", None) is not None else 0
     tasks = app.broker.revoke_task_trust()
     done = {"session_tools": len(session), "always_allow": len(allow), "step_grants": steps, "task_trust": tasks}
+    if stop_work:
+        done.update(stop_all_work(app, f"trust revoked ({reason})"))
     app.audit.log("trust_revoked_all", reason=reason, **done, allow_rules=allow)
     return done

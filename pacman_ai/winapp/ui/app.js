@@ -1127,11 +1127,12 @@ async function loadTrust(){ let d; try{ d=await api('/api/app/trust') }catch(e){
   for(const s of d.task_trust) line('Trusted desktop task, '+Math.ceil(s/60)+' min left');
   for(const r of d.restrictions) box.append(el('div','dim small','Your rule (kept): '+r));
   for(const e of d.elsewhere) box.append(el('div','dim small','Also: '+e));
-  $('trust-revoke').disabled=!d.total; $('trust-revoke').textContent='Revoke all trust' }
+  $('trust-revoke').disabled=false; $('trust-revoke').textContent='Revoke all trust and stop all work' }
 $('trust-revoke').onclick=async()=>{ const b=$('trust-revoke');
-  if(b.dataset.armed!=='1'){ b.dataset.armed='1'; b.textContent='Click again to revoke everything'; setTimeout(()=>{ b.dataset.armed=''; b.textContent='Revoke all trust' },4000); return }
-  b.dataset.armed=''; try{ const r=await post('/api/app/trust',{action:'revoke_all'}); const n=Object.values(r.revoked).reduce((x,y)=>x+y,0);
-    $('trust-msg').textContent='Revoked '+n+'. Pakman will ask again before risky actions.' }catch(e){ toast(e.message) } loadTrust() };
+  if(b.dataset.armed!=='1'){ b.dataset.armed='1'; b.textContent='Click again to revoke everything and stop all work'; setTimeout(()=>{ b.dataset.armed=''; b.textContent='Revoke all trust and stop all work' },4000); return }
+  b.dataset.armed=''; try{ const r=await post('/api/app/trust',{action:'revoke_all',stop_work:true}); const v=r.revoked||{};
+    const grants=(v.session_tools||0)+(v.always_allow||0)+(v.step_grants||0)+(v.task_trust||0), work=(v.missions||0)+(v.agent_jobs||0)+(v.team_missions||0);
+    $('trust-msg').textContent='Revoked '+grants+' permission'+(grants===1?'':'s')+' and stopped '+work+' piece'+(work===1?'':'s')+' of agent work. Pakman will ask again before risky actions.' }catch(e){ toast(e.message) } loadTrust() };
 async function loadSecurity(){ loadTrust();
   let d; try{ d=await api('/api/app/security') }catch(e){ return }
   const lv=$('sec-level'); lv.className='seclevel '+String(d.level||'').toLowerCase(); lv.textContent=({GREEN:'All clear',YELLOW:'Something to look at',RED:'Needs attention',ESTOP:'Emergency stop is on'})[d.level]||d.level;
