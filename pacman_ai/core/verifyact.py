@@ -12,6 +12,19 @@ import subprocess
 import time
 
 
+def _read_raw(p: str) -> str:
+    with open(p, encoding="utf-8", errors="replace", newline="") as f:
+        return f.read()
+
+
+def _lines(t: str) -> str:
+    """Text with every line ending as '\n' (repeat: text mode on Windows can turn a written '\r\n' into '\r\r\n')."""
+    prev = None
+    while prev != t:
+        prev, t = t, t.replace("\r\n", "\n")
+    return t.replace("\r", "\n")
+
+
 class Verifier:
     def __init__(self, sleep=time.sleep, run=subprocess.run, which=shutil.which, sessions=None):
         self.sleep, self.run, self.which = sleep, run, which
@@ -29,7 +42,7 @@ class Verifier:
                 return []
         self.titles = titles
         self.checks = {
-            "fs.write": self._file_written, "fs.append": self._file_written, "fs.delete": self._file_gone,
+            "fs.write": self._file_written, "fs.append": self._file_appended, "fs.delete": self._file_gone,
             "app.open": self._app_running, "media.control": self._media, "fs.mkdir": self._dir_made,
             "system.volume": self._volume, "system.theme": self._theme, "app.close": self._app_closed,
             "app.close_all": self._program_closed, "xfer.copy": self._xfer_arrived,
@@ -70,14 +83,37 @@ class Verifier:
         want = str(a.get("content", ""))
         if want and len(want) < 2_000_000:
             try:
-                have = open(p, encoding="utf-8", errors="replace").read()
+                have = _read_raw(p)
             except OSError as e:
                 return False, f"can't read {p} back: {e}"
             # A short prefix is not proof that the complete write landed: truncated or stale files
-            # used to pass as long as their first 60 characters matched.
-            if have != want:
+            # used to pass as long as their first 60 characters matched. Line endings are compared as lines (Windows text
+            # mode writes '\n' as '\r\n'), everything else exactly.
+            if _lines(have) != _lines(want):
                 return False, f"{p} exists but its contents don't match what was written"
         return True, f"{p} is on disk"
+
+    def _file_appended(self, a, out):
+        """An append is checked as the file now ENDING with what was added - not as the whole file being only that (an append
+        to a file that already had text is the normal case)."""
+        p = self._path(a)
+        if not p:
+            m = re.search(r"(?:to|into) ([A-Za-z]:\\[^\n]+?|/[^\n]+?)(?: \(| - |$)", out or "")
+            p = m.group(1) if m else ""
+        if not p or not os.path.isabs(p):
+            return None                                            # a bare name the tool looked up: its own read-back stands
+        if not os.path.isfile(p):
+            return False, f"{p} isn't on disk"
+        want = _lines(str(a.get("content", ""))).rstrip("\n")
+        if not want or len(want) >= 2_000_000:
+            return True, f"{p} is on disk"
+        try:
+            have = _lines(_read_raw(p)).rstrip("\n")
+        except OSError as e:
+            return False, f"can't read {p} back: {e}"
+        if not have.endswith(want):
+            return False, f"{p} doesn't end with what was added"
+        return True, f"{p} ends with what was added"
 
     def _file_gone(self, a, out):
         m = re.search(r"^moved (.+?) to trash \(", out or "")        # the path it really meant (a bare name was looked up)
