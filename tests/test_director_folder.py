@@ -45,3 +45,29 @@ class BindFolder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from base import PMCase  # noqa: E402
+import json  # noqa: E402
+
+
+class InventedToolRepair(PMCase):
+    """MOCK scripted model replies: the repair round is TOLD the real tools of that family, and nothing is auto-substituted."""
+
+    def test_repair_round_lists_the_real_tools(self):
+        app = self.make_app()
+        seen = []
+        bad = json.dumps({"steps": [{"role": "windows_operator", "tool": "fs.new", "args": {"path": "a.txt"}}]})
+        real = app.router.complete
+
+        def fake(messages, system="", **k):
+            seen.append(messages[-1]["content"] if messages else "")
+            return type("C", (), {"text": bad, "backend": "scripted"})()
+        app.router.complete = fake
+        try:
+            steps, problem = director.model_plan("make a file a.txt", app.router, app.registry)
+        finally:
+            app.router.complete = real
+        self.assertIsNone(steps)                                  # still refused: an invented tool is never swapped for a real one
+        self.assertIn("fs.write", problem)
+        self.assertTrue(len(seen) == 2 and "fs.write" in seen[1])  # the correction the model got named the real tool
