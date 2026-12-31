@@ -161,6 +161,8 @@ class MissionRuntime:
             spec = ActionSpec.from_dict(raw)
             if spec.kind == "tool" and not (isinstance(raw, dict) and "idempotent" in raw) and ui_idempotent(spec.tool, spec.args):
                 spec.idempotent, spec.max_retries = True, 1                # reading the screen / setting a field: one safe retry
+            if spec.kind == "tool" and spec.idempotent and not self._may_repeat(spec):
+                spec.idempotent, spec.max_retries = False, 0               # a plan can't make a click, send or delete repeatable
             if spec.kind == "tool" and spec.specialist:
                 spec.specialist = SP.get(spec.specialist).id                     # a step owned by another role (Mission Director plans)
             if spec.kind == "delegate":
@@ -169,6 +171,23 @@ class MissionRuntime:
                     spec.idempotent, spec.max_retries = True, int(raw.get("max_retries", 1)) if isinstance(raw, dict) else 1
             out.append(spec)
         return out
+
+    def _may_repeat(self, spec: ActionSpec) -> bool:
+        """May this tool step run again by itself (after a transient error or a restart mid-step)? A plan's own
+        'idempotent: true' is a CLAIM: it stands only when Pakman doesn't know better. Desktop input (clicks, keys, typing) is
+        never repeatable, and nothing that asks for approval or has a real side effect (risk 2+, judged on these exact
+        args) is either - a message or delete that maybe happened must never happen twice."""
+        known = ui_idempotent(spec.tool, spec.args)
+        if known is not None:
+            return known
+        tool = self.registry.get(spec.tool) if self.registry is not None else None
+        if tool is None:
+            return False
+        try:
+            level = tool.risk(dict(spec.args))[0] if callable(tool.risk) else int(tool.risk)
+        except Exception:  # noqa: BLE001 - a risk function that can't judge these args: not repeatable
+            return False
+        return int(level) <= 1
 
     def create(self, objective: str, steps: list, specialist: str = "operator", constraints: dict | None = None,
                budget: dict | None = None, tools: list | None = None, paths: list | None = None, domains: list | None = None,
