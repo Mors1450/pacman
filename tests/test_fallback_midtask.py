@@ -65,3 +65,27 @@ class MidTaskFallback(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PhantomActions(PMCase):
+    """'I've read the file' with no tool run (measured: qwen2.5:7b on CI) is sent back once: the model then really reads it.
+    Scripted model (labelled); the file and tool are real."""
+    def test_claimed_read_without_a_tool_is_made_real(self):
+        from base import Scripted
+        app = self.make_app()
+        f = Path(tempfile.mkdtemp()) / "note.txt"
+        f.write_text("buy milk", encoding="utf-8")
+        b = self.script(app, [{"final": "I've read the file. It's about groceries."},
+                              {"tool": "fs.read", "args": {"path": str(f)}}, {"final": "It says: buy milk."}])
+        r = app.orchestrator.run(f"read {f} and tell me what it says", source="user", use_history=False)
+        self.assertEqual(r.answer.strip().splitlines()[0], "It says: buy milk.")
+        self.assertIn("NO tool ran", b.seen[1])
+        self.assertEqual([s["tool"] for s in r.steps], ["fs.read"])
+
+    def test_ordinary_chat_is_left_alone(self):
+        from pacman_ai.core.orchestrator import phantom_action
+        self.assertIsNone(phantom_action("Paris is the capital of France.", []))
+        self.assertIsNone(phantom_action("I've read the file.", [{"tool": "fs.read", "ok": True}]))   # it really did
+        self.assertIsNotNone(phantom_action("I just deleted it for you.", []))
+        self.assertIsNone(phantom_action("I read that book last year and loved it.", []))        # chat about yourself
+        self.assertIsNotNone(phantom_action("I opened Notepad for you.", []))
