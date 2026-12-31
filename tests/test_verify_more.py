@@ -24,6 +24,16 @@ class MoreChecks(unittest.TestCase):
         self.assertTrue(self.v.check("fs.rename", {}, f"renamed old.txt -> new.txt in {self.d} (checked)")[0])
         self.assertFalse(self.v.check("fs.rename", {}, f"renamed old.txt -> gone.txt in {self.d} (checked)")[0])
 
+    def test_write_verification_rejects_truncated_prefix(self):
+        p = self.d / "partial.txt"
+        expected = "A" * 80 + "complete payload"
+        p.write_text(expected[:60], encoding="utf-8")
+        ok, why = self.v.check("fs.write", {"path": str(p), "content": expected}, f"wrote {len(expected)} chars to {p}")
+        self.assertFalse(ok)
+        self.assertIn("contents don't match", why)
+        p.write_text(expected, encoding="utf-8")
+        self.assertTrue(self.v.check("fs.write", {"path": str(p), "content": expected}, f"wrote {len(expected)} chars to {p}")[0])
+
     def test_new_office_files_and_zips(self):
         from pacman_ai.computer import docwriter, xlsxwriter_min
         doc, sheet = self.d / "n.docx", self.d / "s.xlsx"
