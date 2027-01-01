@@ -15,7 +15,6 @@ from pathlib import Path
 from ..core.orchestrator import extract_json
 from ..util import short
 from . import testrunner
-from ..paths import expand as _expand
 
 SYSTEM = """You are an expert software engineer. Write complete, working code for the user's request.
 Reply with ONE JSON object only:
@@ -211,7 +210,7 @@ def busy_projects() -> dict[str, str]:
 def request_stop(path: str = "") -> str:
     """Ask the running code job on `path` (or every running job, with no path) to stop before its next round."""
     with _BUSY_LOCK:
-        targets = [k for k in _BUSY if not path or os.path.normcase(str(Path(_expand(path)).resolve())) == k]
+        targets = [k for k in _BUSY if not path or os.path.normcase(str(Path(path).expanduser().resolve())) == k]
         _STOPS.update(targets)
     if not targets:
         return "No code job is running" + (f" on {path}" if path else "") + "."
@@ -228,7 +227,9 @@ class CodeAgent:
     def project_path(path: str | None = "") -> Path:
         """Resolve relative builds under Documents\\PakmanProjects and reject another Windows profile."""
         home = Path.home().resolve()
-        raw = os.path.expandvars(_expand(str(path or "").strip()))
+        # plain expanduser on purpose, NOT paths.expand: an explicit path into another Windows profile must be refused below,
+        # never quietly redirected into yours (CI-Windows run 53069194607 caught that regression)
+        raw = os.path.expandvars(os.path.expanduser(str(path or "").strip()))
         if not raw:
             parent = home / "Documents" / "PakmanProjects"
             root = parent / "new_project"
