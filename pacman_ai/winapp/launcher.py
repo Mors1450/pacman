@@ -336,6 +336,18 @@ def _ensure_std() -> None:
             pass
 
 
+def dpi_aware() -> bool:
+    """Make Pakman per-monitor DPI-aware before anything reads a window or UI rectangle. It used to happen on the first mouse
+    call - and the old mini-bar start-up happened to make that call - so rectangles read earlier were in scaled pixels while
+    clicks were in real ones. One call, at start: every coordinate in the process is a real pixel."""
+    try:
+        from ..computer import mouse
+        mouse._u32()
+        return True
+    except Exception:  # noqa: BLE001 - not Windows
+        return False
+
+
 def primary_work_area() -> tuple[tuple[int, int, int, int], int]:
     """(left, top, right, bottom) of the MAIN monitor without the taskbar, and the DPI those numbers are in.
     It used to centre the mini-bar on the whole virtual desktop: with two monitors it sat across the seam between them."""
@@ -400,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:  # noqa: BLE001
                 pass
         start_in_documents()
+        dpi_aware()
         from . import worker
         return worker.main()
     if getattr(sys, "frozen", False):                      # use any improved modules Pakman wrote for itself
@@ -431,6 +444,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:  # noqa: BLE001
         pass
     start_in_documents()
+    dpi_aware()
     try:
         rt = Runtime(background="--background" in argv)
         if rt.start():

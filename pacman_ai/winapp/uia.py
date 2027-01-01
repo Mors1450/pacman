@@ -15,9 +15,13 @@ ROLES = {"button": "push button", "hyperlink": "link", "edit": "entry", "checkbo
          "treeitem": "tree item", "slider": "slider", "spinner": "spin button", "dataitem": "list item", "window": "dialog",
          "document": "text", "text": "text", "toolbar": "tool bar button"}
 
+# DPI_NOTE: at 125-150% display scaling a DPI-unaware PowerShell gets UI Automation rectangles in scaled ("logical") pixels,
+# while Pakman's mouse clicks in real pixels - a click on a found button landed beside it. Each UIA script makes its own
+# PowerShell DPI-aware first (same compiled type, no extra start-up cost). Unproven on a scaled display: CI runs at 100%.
 SCRIPT = r"""
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PM
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' -Name W -Namespace PM
+[void][PM.W]::SetProcessDPIAware()   # real pixels, the same as Pakman's clicks (DPI_NOTE)
 $A = [System.Windows.Automation.AutomationElement]
 $h = if (%HWND% -gt 0) { [IntPtr]%HWND% } else { [PM.W]::GetForegroundWindow() }
 if ($h -eq [IntPtr]::Zero) { '[]'; exit }
@@ -178,7 +182,8 @@ last_error = ""                     # why the last nodes() call returned nothing
 DUMP = r"""
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PMD
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' -Name W -Namespace PMD
+[void][PMD.W]::SetProcessDPIAware()
 $A = [System.Windows.Automation.AutomationElement]
 $h = if (%HWND% -gt 0) { [IntPtr]%HWND% } else { [PMD.W]::GetForegroundWindow() }
 "foreground=" + $h
@@ -228,7 +233,8 @@ def invoke(name: str, role: str = "") -> str:
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $name = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%NAME%'))
 $role = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%ROLE%'))
-Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();' -Name W -Namespace PM
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' -Name W -Namespace PM
+[void][PM.W]::SetProcessDPIAware()   # real pixels, the same as Pakman's clicks (DPI_NOTE)
 $A = [System.Windows.Automation.AutomationElement]
 $root = $A::FromHandle([PM.W]::GetForegroundWindow())
 if (-not $root) { throw 'No active window.' }
