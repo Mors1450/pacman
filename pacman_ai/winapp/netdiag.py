@@ -7,6 +7,7 @@ and what to do - pure, so every case is tested. Nothing is changed; the only tra
 1.1.1.1 and Microsoft's connectivity test page (the same one Windows itself uses)."""
 from __future__ import annotations
 
+import os
 import re
 import socket
 import subprocess
@@ -41,12 +42,20 @@ $r | ConvertTo-Json -Compress
 
 
 def parse_wlan(text: str) -> dict | None:
-    """`netsh wlan show interfaces` -> {ssid, signal}; None when there's no connected Wi-Fi."""
-    if not text or not re.search(r"^\s*State\s*:\s*connected", text, re.I | re.M):
+    """`netsh wlan show interfaces` -> {ssid, signal}; None when there's no connected Wi-Fi.
+
+    netsh's labels are translated ("Status : Verbunden", "Signal : 80 %"), so this doesn't read them: the SSID line is
+    called SSID in every language and only appears while connected, and the signal is the one value that is a percentage."""
+    if not text:
         return None
-    ssid = re.search(r"^\s*SSID\s*:\s*(.+)$", text, re.M)
-    sig = re.search(r"^\s*Signal\s*:\s*(\d+)\s*%", text, re.M)
-    return {"ssid": ssid.group(1).strip() if ssid else "", "signal": int(sig.group(1)) if sig else None}
+    english = re.search(r"^\s*State\s*:\s*(\S+)", text, re.I | re.M)
+    if english and english.group(1).lower() != "connected":
+        return None
+    ssid = re.search(r"^\s*SSID\s*:\s*(.+?)\s*$", text, re.M)
+    if not ssid or not ssid.group(1):
+        return None
+    sig = re.search(r"^[^:\n]+:\s*(\d{1,3})\s*%\s*$", text, re.M)
+    return {"ssid": ssid.group(1), "signal": int(sig.group(1)) if sig else None}
 
 
 def _ms(fn) -> tuple[bool, float | None, str]:
@@ -69,7 +78,9 @@ def gather(runner=None) -> dict:
         facts["errors"].append(f"adapters: {e}")
     try:
         out = (runner or subprocess.run)(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=10,
-                                         errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+                                         encoding="oem" if os.name == "nt" else None,   # console tools write the OEM code page:
+                                         errors="replace",                              # an SSID like "Café" came out garbled
+                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
         facts["wifi"] = parse_wlan(out)
     except (OSError, subprocess.SubprocessError):
         pass

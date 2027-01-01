@@ -6,6 +6,7 @@ Nothing here changes the system. Starting/stopping a service goes through the ex
 Each check has a pure explain_*() so the wording is tested everywhere, and a gather that runs on Windows."""
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 
@@ -40,6 +41,7 @@ def battery_report(run=None, runner=None) -> str:
     plan = ""
     try:
         r = run(["powercfg", "/getactivescheme"], capture_output=True, text=True, timeout=20,
+                encoding="oem" if os.name == "nt" else None, errors="replace",   # "Höchstleistung", not "H÷chstleistung"
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         plan = parse_scheme(r.stdout or "")
     except (OSError, subprocess.SubprocessError):
