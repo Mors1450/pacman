@@ -81,6 +81,9 @@ Check "REAL self-test of the installed program" {
         $bad = ($j.results | Where-Object { $_.status -eq "fail" } | ForEach-Object { "$($_.name): $($_.detail)" }) -join " | "
         throw "$($j.failed) self-test check(s) failed: $bad"
     }
+    if (-not ($j.results | Where-Object { $_.name -eq "works in your Documents folder" -and $_.status -eq "pass" })) {
+        throw "the installed app doesn't work in your Documents folder (a file named without a folder would land elsewhere)"
+    }
     "$($j.passed) passed, $($j.skipped) skipped (no such hardware here)"
 }
 Check "first launch: app starts, stays running, serves its window" {

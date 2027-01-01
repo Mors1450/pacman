@@ -127,6 +127,25 @@ def run(out_path: str | None = None, python_mode: bool = False) -> int:
 
     _run(results, "version / install layout", lambda: (PASS, f"v{__version__}, running from {P.install_dir()}, frozen={bool(getattr(sys, 'frozen', False))}"))
 
+    def work_folder():
+        """The installed app works in your Documents (launcher.start_in_documents), so a file named without a folder lands
+        there - not in the install folder or System32. Checked in the real installed exe; the folder is put back after."""
+        if not getattr(sys, "frozen", False):
+            return SKIP, "only the installed app moves to Documents"
+        from . import launcher
+        from ..computer.filesystem import resolve
+        before = os.getcwd()
+        try:
+            moved = launcher.start_in_documents()
+            docs = paths.known_folder("Documents")
+            where = resolve("pakman-selftest-name-only.txt").parent
+            ok = moved is not None and os.path.samefile(os.getcwd(), docs) and os.path.samefile(where, docs)
+            return (PASS, f"started in {before}; works in {docs}; a bare file name goes to {where}") if ok else \
+                (FAIL, f"started in {before}; now in {os.getcwd()}, a bare file name would go to {where}, Documents is {docs}")
+        finally:
+            os.chdir(before)
+    _run(results, "works in your Documents folder", work_folder)
+
     # ---- core app, memory, vault, security
     from ..cli import make_app
     app = make_app(prompt_vault=False)
