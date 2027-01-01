@@ -370,7 +370,13 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda name="": _fops.restore(fs.trash, name), 2)
 
     def _newest(kind="file", folder="", open=False):
-        f = _fops.newest(kind or "file", folder or "")
+        try:
+            f = _fops.newest(kind or "file", folder or "")
+        except FileNotFoundError as e:
+            if _truthy(open):
+                raise                                     # asked to OPEN it: nothing was opened, that's a failure
+            return f"Nothing yet: {e}."                   # asked which is newest: "there isn't one" is the answer, not an error
+                                                          # (a model's extra look-up left a finished mission 'partial')
         age = time.time() - f.stat().st_mtime
         when = "just now" if age < 90 else f"{int(age // 60)} minutes ago" if age < 3600 else f"{int(age // 3600)} hours ago" if age < 172800 else f"{int(age // 86400)} days ago"
         if _truthy(open):
