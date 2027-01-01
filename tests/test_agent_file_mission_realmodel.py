@@ -70,7 +70,10 @@ class RealModelFileMission(PMCase):
         payload = f"Pakman saved-file mission verification {os.getpid()}"
         request = (
             f"Use Notepad to create a text file named {self.filename} inside {self.folder}. "
-            f"Put exactly this text in it: {payload}. Save the file, then open that folder in File Explorer."
+            # the text is QUOTED: unquoted ("...: {payload}. Save the file") it was ambiguous whether the sentence's full stop
+            # belonged to it, and every 3B/7B run included it (CI-Windows runs 53029948358, 53038222475, 53069194607).
+            # The check below is still an exact match.
+            f'Put exactly this text in it: "{payload}". Save the file, then open that folder in File Explorer.'
         )
         started = time.time()
         steps, problem = director.model_plan(request, app.router, app.registry)
