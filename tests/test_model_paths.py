@@ -83,3 +83,39 @@ class ReadFallback(unittest.TestCase):
             self.assertIn("doesn't exist; this is", out)
             with self.assertRaises(FileNotFoundError):
                 filesystem.FileSystem.read(fs, str(home / "elsewhere" / "nothing-like-it.txt"))
+
+
+class VerifierSeesTheSamePath(unittest.TestCase):
+    """The read-back used plain expanduser, so a correct write to 'Documents/x.txt' or '~/Desktop/x.txt' (Desktop in OneDrive)
+    was reported as 'isn't on disk'. It now checks the place the file tools really wrote to. Real files in a temp folder."""
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        for n in ("Documents", "OneDrive-Desktop"):
+            (self.home / n).mkdir()
+        where = {"documents": self.home / "Documents", "desktop": self.home / "OneDrive-Desktop"}
+        p = mock.patch.object(paths, "known_folder", lambda n: where.get(n.lower(), self.home / n))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def _write_and_check(self, written, real):
+        from pacman_ai.computer.filesystem import FileSystem
+        from pacman_ai.core.verifyact import Verifier
+        fs = FileSystem.__new__(FileSystem)                      # the real write, without the backup store
+        fs.backups = mock.Mock(backup_file=lambda p: None)
+        msg = fs.write(written, "exact text\nline two")
+        self.assertTrue(real.is_file())
+        self.assertEqual(Verifier().check("fs.write", {"path": written, "content": "exact text\nline two"}, msg)[0], True)
+        self.assertEqual(Verifier().check("fs.write", {"path": written, "content": "exact text\nline two"}, "")[0], True)
+
+    def test_model_documents_path(self):
+        self._write_and_check("Documents/report-x.txt", self.home / "Documents" / "report-x.txt")
+
+    def test_desktop_in_onedrive(self):
+        self._write_and_check("~/Desktop/note-x.txt", self.home / "OneDrive-Desktop" / "note-x.txt")
+
+    def test_wrong_content_still_fails(self):
+        from pacman_ai.core.verifyact import Verifier
+        f = self.home / "Documents" / "w.txt"
+        f.write_text("other", encoding="utf-8")
+        self.assertEqual(Verifier().check("fs.write", {"path": "Documents/w.txt", "content": "exact"}, "")[0], False)
