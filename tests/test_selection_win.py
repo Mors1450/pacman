@@ -13,7 +13,7 @@ from pathlib import Path
 from base import PMCase
 from test_mouse_drag_scroll_win import _edge, wait_for
 
-PHRASE = f"Selected sentence {os.getpid()} for Pakman"
+PHRASE = f"Selected sentence {os.getpid()} for Pakman \u2013 caf\u00e9 na\u00efve \u6771\u4eac"   # non-ASCII: it came back garbled
 
 
 @unittest.skipUnless(os.name == "nt" and _edge(), "real Windows with Edge")
@@ -25,7 +25,7 @@ class RealSelection(PMCase):
         self.before = {h for h, _t in d._windows()}
         self.prof = tempfile.mkdtemp(prefix="pm-sel-")
         page = Path(self.prof) / "sel.html"
-        page.write_text("<!doctype html><title>PM selection page</title><p>Not this line.</p>"
+        page.write_text("<!doctype html><meta charset=\"utf-8\"><title>PM selection page</title><p>Not this line.</p>"
                         f"<p id='s'>{PHRASE}</p><p>Nor this one.</p>"
                         "<script>window.onload=function(){var r=document.createRange();r.selectNodeContents(document.getElementById('s'));"
                         "var s=window.getSelection();s.removeAllRanges();s.addRange(r);}</script>", encoding="utf-8")

@@ -108,3 +108,23 @@ class PageText(unittest.TestCase):
         self.assertEqual(findtext.page_text(hwnd=5, elements=lambda h, n=0: els)["text"].splitlines()[0], "News")   # the page, not the chrome
         self.assertEqual(offline.intent("read this article to me")["tool"], "screen.page_text")
         self.assertEqual(offline.intent("read that to me")["tool"], "voice.read_last")      # 'that' = your last answer
+
+
+class SelectionIsReadAsUtf8(unittest.TestCase):
+    """MOCK subprocess (unit): the script asks PowerShell for UTF-8 and the answer is decoded as UTF-8. The real round trip
+    with non-ASCII text is tests/test_selection_win.py (CI-Windows desktop acceptance)."""
+
+    def test_both_ends_utf8(self):
+        import base64
+        from unittest import mock
+        from pacman_ai.winapp import selection
+        seen = {}
+
+        def fake_run(argv, **kw):
+            seen.update(kw)
+            seen["script"] = base64.b64decode(argv[-1]).decode("utf-16-le")
+            return mock.Mock(stdout='{"text":"caf\u00e9 \u2013 \u6771\u4eac","source":"Document","checked":1}')
+        with mock.patch.object(selection.subprocess, "run", fake_run):
+            self.assertEqual(selection.read(123)["text"], "caf\u00e9 \u2013 \u6771\u4eac")
+        self.assertEqual(seen["encoding"], "utf-8")
+        self.assertTrue(seen["script"].startswith("[Console]::OutputEncoding = [Text.Encoding]::UTF8"))
