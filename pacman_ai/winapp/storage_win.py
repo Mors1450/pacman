@@ -9,7 +9,9 @@ Bin, SHFileOperationW(FO_DELETE, FOF_ALLOWUNDO | FOF_WANTNUKEWARNING) to recycle
 local fixed drive whose Recycle Bin answers; with FOF_WANTNUKEWARNING Windows itself warns before anything would be deleted
 permanently (for example a file bigger than the Recycle Bin allows), so "recycle" never silently becomes "delete".
 
-Folder scans skip reparse points (symlinks, junctions) so they can't loop or wander into other drives, and stop at a deadline."""
+Folder scans skip links (symlinks, junctions) so they can't loop or wander into other drives, and stop at a deadline. OneDrive
+placeholders are NOT links (winapp/cloudfiles): they are scanned, and "online-only" files - which use no space here and would be
+downloaded by reading them - are counted separately and never read."""
 from __future__ import annotations
 
 import ctypes
@@ -17,12 +19,12 @@ import hashlib
 import heapq
 import os
 import shutil
-import stat
 import time
 from pathlib import Path
 
 from ..util import human_bytes
 from ..paths import expand as _expand
+from . import cloudfiles
 
 DRIVE_TYPES = {2: "removable", 3: "fixed", 4: "network", 5: "CD/DVD", 6: "RAM disk"}
 FILE_ATTRIBUTE_REPARSE_POINT = 0x400
@@ -96,16 +98,13 @@ class Win:
 
 # ================================================================================================ portable logic
 def is_reparse(entry_or_path) -> bool:
-    try:
-        st = entry_or_path.stat(follow_symlinks=False) if hasattr(entry_or_path, "stat") and not isinstance(entry_or_path, Path) \
-            else os.lstat(entry_or_path)
-    except OSError:
-        return True
-    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
+    """A link that could lead elsewhere (symlink, junction, mount point). OneDrive placeholders are not (cloudfiles)."""
+    return cloudfiles.is_link(entry_or_path)
 
 
-def walk_files(root: Path, deadline: float):
-    """Yield (path, size, mtime) for every regular file under root, skipping reparse points, until the deadline."""
+def walk_files(root: Path, deadline: float, online: dict | None = None):
+    """Yield (path, size, mtime) for every regular file under root, skipping links, until the deadline. Online-only
+    OneDrive files are not yielded (no space used here; reading them downloads them); pass `online` to count them."""
     stack = [str(root)]
     while stack:
         if time.time() > deadline:
@@ -121,6 +120,11 @@ def walk_files(root: Path, deadline: float):
                             stack.append(e.path)
                         elif e.is_file(follow_symlinks=False):
                             st = e.stat(follow_symlinks=False)
+                            if cloudfiles.online_only(st):
+                                if online is not None:
+                                    online["files"] = online.get("files", 0) + 1
+                                    online["bytes"] = online.get("bytes", 0) + st.st_size
+                                continue
                             yield e.path, st.st_size, st.st_mtime
                     except OSError:
                         continue
@@ -135,11 +139,11 @@ def folder(path: str) -> Path:
     return p
 
 
-def largest_files(path: str = "~", n: int = 15, seconds: float = 25.0) -> tuple[list[tuple[int, str]], bool]:
+def largest_files(path: str = "~", n: int = 15, seconds: float = 25.0, online: dict | None = None) -> tuple[list[tuple[int, str]], bool]:
     root = folder(path)
     deadline = time.time() + seconds
     heap: list[tuple[int, str]] = []
-    for p, size, _m in walk_files(root, deadline):
+    for p, size, _m in walk_files(root, deadline, online):
         if len(heap) < n:
             heapq.heappush(heap, (size, p))
         elif size > heap[0][0]:
@@ -166,12 +170,14 @@ def _hash(path: str, limit: int | None = None) -> str | None:
     return h.hexdigest()
 
 
-def duplicates(path: str = "~", min_bytes: int = 1 << 20, seconds: float = 40.0, max_groups: int = 20) -> tuple[list[dict], bool]:
-    """Groups of files with identical content (same size, then same first 64 KB, then same full SHA-256). Read-only."""
+def duplicates(path: str = "~", min_bytes: int = 1 << 20, seconds: float = 40.0, max_groups: int = 20,
+               online: dict | None = None) -> tuple[list[dict], bool]:
+    """Groups of files with identical content (same size, then same first 64 KB, then same full SHA-256). Read-only.
+    Online-only OneDrive files are never hashed: that would download them."""
     root = folder(path)
     deadline = time.time() + seconds
     by_size: dict[int, list[str]] = {}
-    for p, size, _m in walk_files(root, deadline):
+    for p, size, _m in walk_files(root, deadline, online):
         if size >= min_bytes:
             by_size.setdefault(size, []).append(p)
     groups = []
@@ -211,6 +217,13 @@ def check_recyclable(path: str, home: Path | None = None, protected: list[str] |
         raise ValueError(f"'{path}' isn't a full path; give the exact location (e.g. C:\\Users\\you\\Downloads\\old.zip)")
     if not os.path.lexists(raw):
         raise ValueError(f"'{raw}' doesn't exist")
+    try:
+        synced = cloudfiles.is_cloud_placeholder(os.lstat(raw))
+    except OSError:
+        synced = False
+    if synced:
+        raise ValueError(f"'{raw}' is synced by OneDrive: removing it here also removes it from OneDrive on all your devices. "
+                         "If you're sure, delete it yourself in File Explorer (OneDrive keeps it in its own recycle bin)")
     if is_reparse(raw):
         raise ValueError(f"'{raw}' is a link/junction; I won't recycle links (the target could be somewhere else)")
     real = raw.resolve()
@@ -232,6 +245,24 @@ def check_recyclable(path: str, home: Path | None = None, protected: list[str] |
     else:
         size = real.stat().st_size
     return real, size
+
+
+def _known(name: str, home: Path) -> Path:
+    """Desktop/Documents/Downloads/Videos as Windows has them (OneDrive included); a test's home is used as given."""
+    if home.resolve() != Path.home().resolve():
+        return home / name
+    try:
+        from ..paths import known_folder
+        return known_folder(name)
+    except Exception:  # noqa: BLE001
+        return home / name
+
+
+def _online_note(online: dict, verb: str = "counted") -> str:
+    if not online.get("files"):
+        return ""
+    return (f"\n({online['files']} online-only OneDrive file(s), {human_bytes(online.get('bytes', 0))} in the cloud, weren't {verb}: "
+            "they use no space on this PC, and opening them would download them.)")
 
 
 def split_paths(paths) -> list[str]:
@@ -305,7 +336,7 @@ class Storage:
             old = [(s, p) for p, s, m in walk_files(tmp, deadline) if m < cutoff]
             if old:
                 cands.append((sum(s for s, _p in old), f"{len(old)} temporary file(s) older than 7 days in {tmp} (apps recreate what they need)"))
-        dl = home / "Downloads"
+        dl = _known("Downloads", home)
         if dl.is_dir():
             cutoff = time.time() - 90 * 86400
             old = sorted(((s, p) for p, s, m in walk_files(dl, deadline) if m < cutoff), reverse=True)
@@ -331,7 +362,7 @@ class Storage:
             except OSError:
                 continue
         for sub in ("Videos", "Downloads", "Desktop", "Documents"):
-            d = home / sub
+            d = _known(sub, home)                           # the folder Windows shows (it may be in OneDrive)
             if d.is_dir() and time.time() < deadline:
                 big = [(s, p) for p, s, _m in walk_files(d, deadline) if s >= 1 << 30]
                 for s, p in sorted(big, reverse=True)[:3]:
@@ -388,20 +419,23 @@ class Storage:
         return "\n".join(out)
 
     def largest_report(self, path: str = "~", n: int = 15) -> str:
-        rows, early = largest_files(path, n)
+        online: dict = {}
+        rows, early = largest_files(path, n, online=online)
         if not rows:
-            return f"No files found in {folder(path)}."
+            return f"No files found in {folder(path)}." + _online_note(online)
         return f"Largest files in {folder(path)}:\n" + "\n".join(f"{human_bytes(s):>9}  {p}" for s, p in rows) + \
-            ("\n(stopped early - folder is huge)" if early else "")
+            ("\n(stopped early - folder is huge)" if early else "") + _online_note(online)
 
     def duplicates_report(self, path: str = "~", min_mb: float = 1.0) -> str:
-        groups, early = duplicates(path, int(float(min_mb) * (1 << 20)))
+        online: dict = {}
+        groups, early = duplicates(path, int(float(min_mb) * (1 << 20)), online=online)
         if not groups:
-            return f"No duplicate files of {min_mb:g} MB or more found in {folder(path)}." + (" (scan stopped early)" if early else "")
+            return f"No duplicate files of {min_mb:g} MB or more found in {folder(path)}." + (" (scan stopped early)" if early else "") \
+                + _online_note(online, "checked")
         lines = [f"Duplicate candidates in {folder(path)} (identical content by SHA-256; nothing was deleted):"]
         for g in groups:
             lines.append(f"  {len(g['paths'])} copies of {human_bytes(g['size'])} (could free {human_bytes(g['wasted'])}):")
             lines += [f"      {p}" for p in g["paths"]]
         if early:
             lines.append("(scan stopped early; there may be more)")
-        return "\n".join(lines)
+        return "\n".join(lines) + _online_note(online, "checked")

@@ -22,6 +22,7 @@ from ..core.knowledge import chunk_text
 from ..core.memory import fts_query
 from ..util import redact
 from ..paths import expand as _expand
+from ..winapp import cloudfiles
 
 TEXT_EXT = {".txt", ".md", ".rst", ".py", ".js", ".ts", ".c", ".h", ".cpp", ".java", ".go", ".rs", ".sh", ".json", ".yaml", ".yml",
             ".toml", ".ini", ".cfg", ".csv", ".tex", ".sql", ".org", ".html", ".htm", ".xml"}
@@ -102,7 +103,7 @@ class FileIndex:
             raise IndexError_("that folder holds private keys or secrets, so I won't index it")
         cap = int(max_files or self.cfg.get("index.max_files", 20000))
         root = root.resolve()
-        seen, stats = set(), {"added": 0, "updated": 0, "unchanged": 0, "removed": 0, "skipped": 0}
+        seen, stats = set(), {"added": 0, "updated": 0, "unchanged": 0, "removed": 0, "skipped": 0, "online_only": 0}
         for p in self._files(root):
             if len(seen) >= cap:
                 stats["skipped"] += 1
@@ -112,6 +113,9 @@ class FileIndex:
             try:
                 st = p.stat()
             except OSError:
+                continue
+            if cloudfiles.online_only(st):                   # not on this PC: reading it would download it. An earlier index of
+                stats["online_only"] += 1                     # it stays (it is in `seen`), so nothing already found is lost
                 continue
             limit = MAX_DOC if p.suffix.lower() in DOC_EXT else MAX_TEXT
             if st.st_size > limit:
@@ -139,7 +143,7 @@ class FileIndex:
         return stats
 
     def index_all(self) -> dict:
-        total = {"added": 0, "updated": 0, "unchanged": 0, "removed": 0, "skipped": 0}
+        total = {"added": 0, "updated": 0, "unchanged": 0, "removed": 0, "skipped": 0, "online_only": 0}
         for f in self.cfg.get("index.folders", []) or []:
             try:
                 for k, v in self.index_folder(f).items():
@@ -166,7 +170,9 @@ class FileIndex:
             folders.append(str(root.resolve()))
             self.cfg.set("index.folders", folders)
         s = self.index_folder(root)
-        return f"Indexed {root}: {s['added']} files added, {s['skipped']} skipped. I'll keep it up to date."
+        online = (f" {s['online_only']} online-only OneDrive file(s) left out: reading them would download them."
+                  if s.get("online_only") else "")
+        return f"Indexed {root}: {s['added']} files added, {s['skipped']} skipped.{online} I'll keep it up to date."
 
     def add_pack(self, name: str, folder: str) -> str:
         name = re.sub(r"[^\w .-]", "", name).strip()[:40]

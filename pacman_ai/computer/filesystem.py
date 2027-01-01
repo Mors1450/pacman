@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .. import paths
 from ..util import human_bytes
+from ..winapp import cloudfiles
 
 
 def resolve(path: str) -> Path:
@@ -271,7 +272,7 @@ class FileSystem:
                 f" mode: {stat.filemode(st.st_mode)}\n modified: {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(st.st_mtime))}")
 
     def search(self, root: str = ".", name: str = "", text: str = "", limit: int = 40) -> str:
-        base, hits = resolve(root), []
+        base, hits, online = resolve(root), [], 0
         skip = {".git", "node_modules", "__pycache__", ".cache", ".venv"}
         for dirpath, dirs, files in os.walk(base):
             dirs[:] = [d for d in dirs if d not in skip]
@@ -281,7 +282,11 @@ class FileSystem:
                 fp = Path(dirpath) / f
                 if text:
                     try:
-                        if fp.stat().st_size > 2_000_000:
+                        st = fp.stat()
+                        if st.st_size > 2_000_000:
+                            continue
+                        if cloudfiles.online_only(st):            # searching inside it would download it from OneDrive
+                            online += 1
                             continue
                         for i, line in enumerate(fp.read_text(errors="ignore", encoding="utf-8").splitlines(), 1):
                             if text.lower() in line.lower():
@@ -293,4 +298,5 @@ class FileSystem:
                     hits.append(str(fp))
                 if len(hits) >= limit:
                     return "\n".join(hits) + f"\n...[stopped at {limit} results]"
-        return "\n".join(hits) or "no matches"
+        note = (f"\n({online} online-only OneDrive file(s) not searched inside: that would download them)" if online else "")
+        return ("\n".join(hits) or "no matches") + note
