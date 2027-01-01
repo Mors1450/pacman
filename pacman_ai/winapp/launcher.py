@@ -341,6 +341,24 @@ def _ensure_std() -> None:
             pass
 
 
+def start_in_documents(frozen: bool | None = None) -> str | None:
+    """The installed app starts in whatever folder Windows picked: the install folder from the Start menu, System32 from
+    'start with Windows'. A file you named without a folder ('save this as shopping.txt') then landed there - or was refused
+    as a system path - and commands ran there. Like Notepad's default save place, the packaged app works in YOUR Documents
+    (where Pakman also looks for your files). Dev runs keep their folder. Returns the folder it moved to, or None."""
+    if not (getattr(sys, "frozen", False) if frozen is None else frozen):
+        return None
+    try:
+        from ..paths import known_folder
+        folder = known_folder("Documents")
+        if not folder.is_dir():
+            folder = Path.home()
+        os.chdir(folder)
+        return str(folder)
+    except Exception:  # noqa: BLE001 - never stop Pakman starting over this
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     _ensure_std()
@@ -357,6 +375,7 @@ def main(argv: list[str] | None = None) -> int:
                 overlay.install(paths.overlay_root())
             except Exception:  # noqa: BLE001
                 pass
+        start_in_documents()
         from . import worker
         return worker.main()
     if getattr(sys, "frozen", False):                      # use any improved modules Pakman wrote for itself
@@ -387,6 +406,7 @@ def main(argv: list[str] | None = None) -> int:
         _st.install_crash_handlers()
     except Exception:  # noqa: BLE001
         pass
+    start_in_documents()
     try:
         rt = Runtime(background="--background" in argv)
         if rt.start():
