@@ -120,6 +120,15 @@ def reveal(name: str, run=None, windows=None, wait: float = 10.0) -> str:
     """Open the file's folder in File Explorer with the file selected (it is not opened)."""
     import subprocess
     p = place(name)
+    if p.is_dir():
+        # "show me that folder" / "open that folder in Explorer": a model picks reveal for both (measured, qwen2.5:7b, CI run
+        # 53148897136). Highlighting it in its parent left the folder's files out of sight, so a folder is OPENED; its
+        # location is in the address bar and in this reply.
+        (run or subprocess.Popen)(["explorer", str(p)])
+        shown = _wait_window([p.name or str(p)], wait, windows)
+        if shown:
+            return f"Opened the folder {p.name or p} in File Explorer ('{shown}'). It's in {p.parent}."
+        return f"{p.name or p} is in {p.parent}. I asked Explorer to open it but didn't see the window yet."
     (run or subprocess.Popen)(["explorer", "/select,", str(p)])
     shown = _wait_window([p.parent.name or str(p.parent)], wait, windows)
     if shown:
@@ -132,19 +141,23 @@ def folder_size(name: str, limit: int = 200_000) -> str:
     p = place(name)
     if not p.is_dir():
         return f"{p.name} is a file of {human_bytes(p.stat().st_size)}."
-    total = files = folders = 0
+    from ..winapp import cloudfiles
+    total = files = folders = cloud = 0
     biggest: list[tuple[int, str]] = []
     for root, dirs, names in os.walk(p, followlinks=False):
-        dirs[:] = [d for d in dirs if not Path(root, d).is_symlink()]
+        dirs[:] = [d for d in dirs if not cloudfiles.is_link(os.path.join(root, d))]   # junctions too, not just symlinks
         folders += len(dirs)
         for n in names:
             f = Path(root, n)
             try:
-                if f.is_symlink():
+                if cloudfiles.is_link(f):
                     continue
-                size = f.stat().st_size
+                st = f.stat()
+                size = st.st_size
             except OSError:
                 continue
+            if cloudfiles.online_only(st):
+                cloud += size                            # in OneDrive, not on this PC
             total += size
             files += 1
             biggest.append((size, str(f.relative_to(p))))
@@ -155,7 +168,8 @@ def folder_size(name: str, limit: int = 200_000) -> str:
     biggest = sorted(biggest, reverse=True)[:3]
     more = f" (stopped counting at {limit:,} files)" if files >= limit else ""
     top = ("; biggest: " + ", ".join(f"{n} ({human_bytes(s)})" for s, n in biggest)) if biggest else ""
-    return f"{p} holds {human_bytes(total)} in {files:,} file(s) and {folders:,} folder(s){more}{top}."
+    online = (f" {human_bytes(cloud)} of that is online-only in OneDrive and uses no space on this PC." if cloud else "")
+    return f"{p} holds {human_bytes(total)} in {files:,} file(s) and {folders:,} folder(s){more}{top}.{online}"
 
 
 def zip_list(name: str, n: int = 30) -> str:
