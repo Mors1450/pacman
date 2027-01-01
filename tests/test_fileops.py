@@ -57,7 +57,7 @@ class Files(_Home):
         self.assertIn("highlighted", out)
         ran.clear()                                                      # a FOLDER is opened, not highlighted in its parent
         out = F.reveal(str(self.u / "Documents"), run=ran.append, windows=lambda: [(1, "Documents")], wait=0.3)
-        self.assertEqual(ran, [["explorer", str(self.u / "Documents")]])
+        self.assertEqual(ran, [["explorer", str((self.u / "Documents").resolve())]])   # resolved: Windows short names (RUNNER~1) expand
         self.assertIn("Opened the folder Documents", out)
         (self.u / "Documents" / "big.bin").write_bytes(b"0" * 5000)
         out = F.folder_size("documents")
