@@ -58,3 +58,28 @@ class InstalledSelfTestChecksIt(unittest.TestCase):
         self.assertIn(f'_run(results, "{name}"', (root / "pacman_ai/winapp/selftest.py").read_text(encoding="utf-8"))
         e2e = (root / "windows/e2e.ps1").read_text(encoding="utf-8")
         self.assertIn(f'$_.name -eq "{name}" -and $_.status -eq "pass"', e2e)    # a skip in the installed exe fails CI
+
+
+class MiniBarPlacement(unittest.TestCase):
+    """Pure placement maths (unit). The real Edge window position on a scaled / multi-monitor PC is Unproven on the user's PC."""
+
+    def test_100_percent_single_monitor(self):
+        self.assertEqual(launcher.mini_position((0, 0, 1920, 1040), 96, 680, 150), "620,874")
+
+    def test_150_percent_scaling_stays_on_screen(self):
+        # a 2880x1800 laptop panel at 150% is 1920x1200 in Edge's units; the raw numbers would have put it at x=1100, y=1634
+        pos = launcher.mini_position((0, 0, 2880, 1728), 144, 680, 150)
+        x, y = map(int, pos.split(","))
+        self.assertEqual((x, y), (620, 986))
+        self.assertLessEqual(x + 680, 1920)
+        self.assertLessEqual(y + 150, 1152)
+
+    def test_tiny_screen_clamps(self):
+        self.assertEqual(launcher.mini_position((0, 0, 600, 300), 96, 680, 150), "0,134")
+
+    @unittest.skipUnless(os.name == "nt", "real Windows work area")
+    def test_real_work_area(self):
+        (l, t, r, b), dpi = launcher.primary_work_area()
+        self.assertGreater(r - l, 200)
+        self.assertGreater(b - t, 200)
+        self.assertGreaterEqual(dpi, 96)
