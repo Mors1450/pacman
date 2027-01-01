@@ -70,12 +70,26 @@ class Verifier:
             return None
 
     @staticmethod
+    def _bare(args) -> bool:
+        raw = str(args.get("path") or "").strip().strip('"')
+        return bool(raw) and not any(c in raw for c in "/\\") and not raw.startswith("~") and not re.match(r"^[A-Za-z]:", raw)
+
+    @staticmethod
     def _path(args):
-        p = args.get("path")
-        return os.path.expanduser(str(p)) if p else None
+        """The path the file tools really used: the same mapping as computer/filesystem.resolve ('~/Desktop' to the Desktop
+        Windows shows, 'Documents/x' to your Documents). Plain expanduser here made correct writes look missing."""
+        p = str(args.get("path") or "").strip().strip('"')
+        if not p:
+            return None
+        try:
+            from ..paths import user_path
+            return str(user_path(p).resolve())
+        except Exception:  # noqa: BLE001 - a path Windows can't form: fall back to the plain reading
+            return os.path.expanduser(p)
 
     def _file_written(self, a, out):
-        p = self._path(a)
+        m = re.search(r"^wrote \d+ chars to (.+?)(?: \(previous version backed up\))?$", (out or "").splitlines()[0] if out else "")
+        p = m.group(1) if m else self._path(a)                 # the path the write reported wins
         if not p:
             return None
         if not os.path.isfile(p):
@@ -96,7 +110,7 @@ class Verifier:
     def _file_appended(self, a, out):
         """An append is checked as the file now ENDING with what was added - not as the whole file being only that (an append
         to a file that already had text is the normal case)."""
-        p = self._path(a)
+        p = None if self._bare(a) else self._path(a)
         if not p:
             m = re.search(r"(?:to|into) ([A-Za-z]:\\[^\n]+?|/[^\n]+?)(?: \(| - |$)", out or "")
             p = m.group(1) if m else ""
@@ -117,7 +131,7 @@ class Verifier:
 
     def _file_gone(self, a, out):
         m = re.search(r"^moved (.+?) to trash \(", out or "")        # the path it really meant (a bare name was looked up)
-        p = m.group(1) if m else self._path(a)
+        p = m.group(1) if m else (None if self._bare(a) else self._path(a))
         if not p or (not m and not os.path.isabs(p)):
             return None                                            # a bare name we can't place: no claim either way
         return (not os.path.exists(p)), (f"{p} is gone" if not os.path.exists(p) else f"{p} is still there")
