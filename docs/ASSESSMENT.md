@@ -43,6 +43,15 @@ Evidence levels used below (nothing is called "working" without one):
 6. **Plugins, multimodal, monitoring**: extend only after 1 to 3 pass.
 
 ## Changelog (this development stretch)
+- 2027-01-01 Real-PC differences CI didn't see (no new features):
+  - Paths: every file tool uses one mapping (`paths.expand`). With Documents/Desktop in OneDrive, documents, zips, pictures, disk usage, projects and the terminal used a folder you don't see. The code agent keeps plain expanduser, so an explicit path into another profile is still refused (a CI-Windows boundary test caught that).
+  - Read-backs check where the file tools really wrote. Before, correct writes to `Documents/x` and to a OneDrive Desktop were reported as missing.
+  - Working folder: the installed app works in Documents, so a file named without a folder lands there and not in the install folder or System32. The installed self-test checks this and the e2e requires it to pass.
+  - OneDrive Files On-Demand: storage scans no longer skip OneDrive folders as "reparse points". Duplicates, content search, the file index and knowledge folders never read online-only files (reading them downloads them). Recycling a synced file is refused with the real reason.
+  - Non-English Windows: the Wi-Fi check reads netsh output in any language and decodes the OEM code page.
+  - Mini-bar: placed bottom-centre of the main monitor, in Edge's units, instead of across two monitors or off-screen at 150% scaling. Unproven on the user's PC.
+  - `files.newest` with nothing found is an answer, not a failure, unless it was asked to open the file.
+  - Selected text and device names are read from PowerShell as UTF-8. "café – 東京" used to come back garbled; the CI-Windows selection test now uses non-ASCII text.
 - 2026-12-31 Reliability review (no new features):
   - File verification: Vita's exact-content check (3e650e8) would have failed every append to a non-empty file. An append is now checked as the file ENDING with the added text; writes are still exact, with Windows line endings compared as lines.
   - Missions: a model plan's "idempotent: true" no longer lets a click, a send or a delete repeat by itself. Only low-risk steps keep the claim, and risk is judged on the exact arguments.

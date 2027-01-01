@@ -387,6 +387,7 @@ class ProcessSource(Source):
 # ====================================================================== devices (PowerShell CIM indication helper)
 
 DEVICE_SCRIPT = r"""
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
 $add = "SELECT * FROM __InstanceCreationEvent WITHIN 2 WHERE TargetInstance ISA 'Win32_PnPEntity'"
 $del = "SELECT * FROM __InstanceDeletionEvent WITHIN 2 WHERE TargetInstance ISA 'Win32_PnPEntity'"

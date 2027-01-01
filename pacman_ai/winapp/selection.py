@@ -48,10 +48,14 @@ def parse(out: str, max_chars: int = 4000) -> dict:
 
 
 def read(hwnd: int, max_chars: int = 4000, seconds: float = 12.0) -> dict:
-    script = SCRIPT.replace("%HWND%", str(int(hwnd or 0))).replace("%MAX%", str(int(max_chars)))
+    # UTF-8 both ways: PowerShell otherwise writes the OEM code page and Python read it as ANSI, so selected text like
+    # "café – naïve" or any non-Latin script came back garbled or as '?' (uia.py and findtext already did this)
+    script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n" + \
+        SCRIPT.replace("%HWND%", str(int(hwnd or 0))).replace("%MAX%", str(int(max_chars)))
     encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
     r = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-                       capture_output=True, text=True, timeout=seconds, creationflags=CREATE_NO_WINDOW)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=seconds,
+                       creationflags=CREATE_NO_WINDOW)
     return parse(r.stdout, max_chars)
 
 
