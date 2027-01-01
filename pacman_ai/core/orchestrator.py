@@ -221,6 +221,7 @@ class Orchestrator:
         self.styler = None                         # set by the app: () -> core.style.Style (personality + time of day + mood)
         self.diag = None                           # set by the app: core.diagnose.Diagnostics
         self._cancel_gen = 0                       # bumped by cancel_all(): every request that started before it stops at its next step
+        self._voice_gen = 0                        # bumped by cancel_voice(): only SPOKEN requests started before it stop
 
     def reset(self) -> None:
         with self._hlock:
@@ -262,6 +263,11 @@ class Orchestrator:
         """"Stop" / "wait" / "never mind": abandon every request in flight (the model call is cut off; a tool already running finishes)."""
         self._cancel_gen += 1
 
+    def cancel_voice(self) -> None:
+        """A new spoken request while an older spoken one is still going: abandon the older SPOKEN requests only. A typed request
+        keeps running - room noise heard as 'the' used to cancel typed work with 'Okay, stopped.' (owner's log, 2027-01-01)."""
+        self._voice_gen += 1
+
     def busy(self) -> bool:
         return self._active > 0
 
@@ -279,8 +285,12 @@ class Orchestrator:
              max_steps: int | None = None, use_history: bool = True, task=None, stream=None, scope=None) -> RunResult:
         t0 = time.time()
         gen0 = self._cancel_gen
+        vgen0 = self._voice_gen if source == "voice" else None
+
+        def _stopped() -> bool:
+            return self._cancel_gen != gen0 or (vgen0 is not None and self._voice_gen != vgen0)
         if stream is not None:
-            stream.cancelled = lambda: self._cancel_gen != gen0
+            stream.cancelled = _stopped
         task = task or self.board.create(prompt, source)
         ctx = CallContext(approver=approver or DenyApprover(), source=source, task_id=task.id, scope=scope)
         with self._hlock:
@@ -462,8 +472,8 @@ class Orchestrator:
             if self.guardian.estopped:
                 answer, ok = "Emergency stop is active - I've halted everything. Say 'resume' when you want me back.", False
                 break
-            if self.board.cancelled(task.id) or self._cancel_gen != gen0:
-                answer, ok = ("Okay, stopped." if self._cancel_gen != gen0 else "Task cancelled."), False
+            if self.board.cancelled(task.id) or _stopped():
+                answer, ok = ("Okay, stopped." if _stopped() else "Task cancelled."), False
                 break
             if stream is not None:
                 stream.enabled = all(st["ok"] for st in steps)       # once anything has failed the answer may be corrected: don't speak early

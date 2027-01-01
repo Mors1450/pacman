@@ -72,6 +72,48 @@ def _shot_capture() -> str:
     return screenshot.capture()
 
 
+def _eyes_capture(shoot=None, front=None, is_mine=None, hide=None, show=None, pause=0.45) -> str:
+    """'What am I looking at?' typed into Pakman: the screenshot used to show Pakman's own window, so the answer was about
+    Pakman ('a game called Pakman', owner's log 2027-01-01). When Pakman is in front, its window is minimised for a moment,
+    the screen is captured, and the window comes straight back - the picture is what YOU were looking at."""
+    shoot = shoot or _shot_capture
+    try:
+        if front is None or is_mine is None:
+            from .core import observe
+            front = front or observe.foreground_hwnd
+            is_mine = is_mine or observe.is_pakman_app_window
+        h = int(front() or 0)
+        mine = bool(h) and bool(is_mine(h))
+    except Exception:  # noqa: BLE001 - can't tell: capture as before
+        h, mine = 0, False
+    if not mine:
+        return shoot()
+    import ctypes
+    u = None
+    if hide is None or show is None:
+        u = ctypes.windll.user32
+    (hide or (lambda hh: u.ShowWindow(ctypes.c_void_p(hh), 6)))(h)          # SW_MINIMIZE
+    try:
+        time.sleep(pause)                                                    # the minimise animation
+        return shoot()
+    finally:
+        (show or (lambda hh: (u.ShowWindow(ctypes.c_void_p(hh), 9), u.SetForegroundWindow(ctypes.c_void_p(hh)))))(h)   # SW_RESTORE
+
+
+def _eyes_window_title() -> str:
+    """The title of the window you were working in - the one behind Pakman when you typed the question into Pakman."""
+    try:
+        from .core import observe
+        from .winapp import desktop_win
+        h = observe.user_window()
+        if h:
+            return next((t for w, t in desktop_win._windows() if w == h), "")
+    except Exception:  # noqa: BLE001
+        pass
+    from .computer import mouse as _m
+    return _m.active_window_title()
+
+
 
 # Task trust ("trust this exact desktop task for 30 minutes") never covers these: money, deletion, credentials, accounts.
 TRUST_NEVER = re.compile(r"\b(delete|erase|permanent|format|purchase|buy|pay|checkout|transfer|donate|book|reserve|subscribe|renew|membership|"
@@ -290,8 +332,8 @@ class PacMan:
         self.activity = Activity(self.db, self.cfg, window=_mouse.active_window_title, app_name=_mouse.active_window_class, idle=_clip.idle_seconds,
                                  notify=lambda t, m: self.notifier.send(t, m, "normal"), estopped=lambda: self.guardian.estopped,
                                  on_change=self._on_desktop_context_change)
-        self.eyes = Eyes(self.cfg, self.router, self.vault, shoot=_shot_capture, ocr=_ocr, selection=_clip.selection, clip_get=_clip.get,
-                         window=_mouse.active_window_title,
+        self.eyes = Eyes(self.cfg, self.router, self.vault, shoot=_eyes_capture, ocr=_ocr, selection=_clip.selection, clip_get=_clip.get,
+                         window=_eyes_window_title,
                          search=lambda q, n=5: _web.search(q, self.cfg, self.vault, n=n),
                          fetch=lambda url: _web.fetch(url, 12)[3])
         from .intel.objects import Objects
@@ -862,9 +904,11 @@ class PacMan:
             ok, why = _accept(text, _off.intent, set(self.registry.names()))
             if not ok:
                 self.audit.log("wake_free_ignored", text=text[:80], why=why)
+                self._voice_ignored(raw, why)
                 return
         if getattr(self.voice, "_followup_from_window", False) and self._voice_scrap(text):
             self.audit.log("voice_scrap_ignored", text=text[:60])   # "Geez." / "An air drops" heard with no wake word: room noise, not a request
+            self._voice_ignored(raw, "room noise")
             return
         if self.STOP_PHRASE.match(text.strip().rstrip(".!?")) and self.voice and (self.voice.is_busy() or self.orchestrator.busy()):
             self.stop_talking()                             # "stop" while it is talking/thinking means be quiet - not "stop the music"
@@ -879,7 +923,8 @@ class PacMan:
             kw = {} if _turn is None else {"turn": _turn}
             self.voice.speak(t, follow=follow, **kw)
         if self.voice and self.voice.is_busy():
-            self.orchestrator.cancel_all()               # you moved on while it was still talking: the old answer is abandoned, not finished
+            self.orchestrator.cancel_voice()             # you moved on while it was still talking: the old SPOKEN answer is abandoned
+                                                         # (a typed request keeps going; only "stop" stops everything)
         stream = None
         if self.voice and self.cfg.get("voice.stream", True) and self.cfg.get("voice.speak_replies", True):
             from .core.streaming import Stream
@@ -897,6 +942,15 @@ class PacMan:
             elif stream is None:
                 say(res.answer, True)
         threading.Thread(target=work, daemon=True).start()
+
+    def _voice_ignored(self, text: str, why: str) -> None:
+        """Dropped after it was heard: no 'one moment' is spoken for it and its caption is taken back off the screen."""
+        ign = getattr(self.voice, "ignore", None)
+        if ign is not None:
+            try:
+                ign(text, why)
+            except Exception:  # noqa: BLE001
+                pass
 
     def interrupted_voice(self, res) -> bool:
         """True when you said stop: nothing more should be spoken for this request."""
