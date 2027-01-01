@@ -402,3 +402,4 @@ input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);box-shad
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#14212c;border-radius:6px}::-webkit-scrollbar-thumb:hover{background:#1e3342}
 .small-logo{max-width:140px;filter:drop-shadow(0 0 8px rgba(34,230,255,.35))}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+.jvform textarea,#askform textarea,#askform #ask{border:0;background:transparent;box-shadow:none;outline:0;border-radius:0}
