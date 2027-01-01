@@ -173,3 +173,18 @@ class CaptionTakenBack(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrainSilenceSaysWhy(unittest.TestCase):
+    def test_reasons(self):
+        from pacman_ai.core.orchestrator import brain_silence
+        self.assertIn("too big for this PC", brain_silence(["ollama: BackendError: connection failed: timed out"]))
+        self.assertIn("isn't running", brain_silence(["ollama: BackendError: connection failed: [WinError 10061] refused"]))
+        self.assertIn("usage limit", brain_silence(["openai: BackendError: HTTP 429: rate limit"]))
+        self.assertIn("empty answer", brain_silence([]))
+
+
+class WhatElseCanYouDo(unittest.TestCase):
+    def test_routes_to_the_list(self):
+        for q in ("what else can you do", "what else can you do?", "what more can you do"):
+            self.assertEqual(offline.intent(q)["tool"], "abilities.list", q)
