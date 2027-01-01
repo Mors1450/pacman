@@ -52,7 +52,7 @@ class RealSelection(PMCase):
         self.d.focus_hwnd(h, "PM selection page", wait=5)
         self.d.clipboard_set("clipboard before the test")
         got = wait_for(lambda: selection.read(h)["text"].strip(), 30, 1)
-        print(f"\nREAL SELECTION from Edge: {got!r}")
+        print(f"\nREAL SELECTION from Edge: {ascii(got)}")   # the CI console is cp1252: repr() of Japanese crashed print
         self.assertEqual(got, PHRASE)                                                   # just the selected line
         self.assertEqual(self.app.registry.get("screen.selection").fn(), PHRASE)         # the window in front: this page
         it = offline.intent("copy this into notepad")
