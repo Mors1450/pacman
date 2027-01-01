@@ -103,8 +103,10 @@ class Hooks:
             return eng, len(r.stdout), (r.stderr.decode("utf-8", "replace").strip().splitlines() or [""])[-1][:160] if not r.stdout else ""
         if eng == "sapi":
             wav = os.path.join(tempfile.gettempdir(), f"pm-sapi-{os.getpid()}.wav")
-            ps = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                  f"$s.SetOutputToWaveFile('{wav}'); $s.Speak([Console]::In.ReadToEnd()); $s.Dispose()")
+            quoted = wav.replace("'", "''")             # a user folder like C:\Users\O'Brien broke the quoted path
+            ps = ("[Console]::InputEncoding=[Text.Encoding]::UTF8; "   # the text arrives as UTF-8, like the real voice path
+                  "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                  f"$s.SetOutputToWaveFile('{quoted}'); $s.Speak([Console]::In.ReadToEnd()); $s.Dispose()")
             try:
                 subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], input=text.encode(), capture_output=True,
                                timeout=60, creationflags=NO_WINDOW)
