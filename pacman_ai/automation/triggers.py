@@ -12,6 +12,7 @@ import fnmatch
 import json
 import os
 import time
+from ..paths import expand as _expand
 
 KINDS = {"cpu_above", "cpu_below", "mem_above", "disk_above", "battery_below", "battery_above", "file_changed", "file_exists",
          "process_started", "process_stopped", "alert", "user_returns"}
@@ -115,7 +116,7 @@ class TriggerEngine:
                         st["away"] = False
                         self._fire(t, "you're back at your PC")
             elif k == "file_exists":
-                path = os.path.expanduser(p.get("path", ""))
+                path = _expand(p.get("path", ""))
                 if path and os.path.exists(path):
                     self._fire(t, f"{path} is there")
             elif k == "process_stopped":
@@ -141,7 +142,7 @@ class TriggerEngine:
                 if b["percent"] < float(p.get("pct", 20)) and __import__("pacman_ai.computer.sysinfo", fromlist=["on_battery"]).on_battery(b):
                     self._fire(t, f"battery at {b['percent']}%")
             elif k == "file_changed":
-                path = os.path.expanduser(p.get("path", ""))
+                path = _expand(p.get("path", ""))
                 try:
                     mt = max([os.stat(path).st_mtime] + ([os.stat(os.path.join(path, e)).st_mtime for e in os.listdir(path)] if os.path.isdir(path) else []))
                 except OSError:

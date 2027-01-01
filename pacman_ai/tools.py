@@ -23,6 +23,7 @@ from .security import scans
 from .security.filescan import format_findings
 from .security.monitor import ProcessMonitor
 from .util import human_bytes, iso, short
+from .paths import expand as _expand
 
 NETWORKY = re.compile(r"\b(curl|wget|ssh|scp|rsync|git\s+(clone|pull|fetch)|ftp|nc|ncat|pip\s+download|apt\s+(show|search)|dig|nslookup)\b|Downloads|/tmp/")
 
@@ -231,7 +232,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _zip_risk(a):
         src = _zip_target(a.get("path", ""))
-        r = g.path_risk(str(Path(src).expanduser().parent), write=True)        # the zip is WRITTEN next to it
+        r = g.path_risk(str(_upath(src).parent), write=True)                    # the zip is WRITTEN next to it
         return max(1, r[0], g.path_risk(src, write=False)[0]), "creates a zip of " + short(src, 60)
     def _zip_to(path, to=""):
         src, out = _zipper.make_zip(_zip_target(path))
@@ -258,7 +259,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _unzip_risk(a):
         src = _unzip_src(a.get("path", ""))
-        r = g.path_risk(str(Path(src).expanduser().parent), write=True)        # a NEW folder is written next to it
+        r = g.path_risk(str(_upath(src).parent), write=True)                    # a NEW folder is written next to it
         return max(1, r[0], g.path_risk(src, write=False)[0]), "unzips " + short(src, 60) + " into a new folder"
     T("files.unzip", "Extract a .zip into a NEW folder next to it (never overwrites; refuses zip-slip paths, links, password zips "
       "and zip bombs; checks every file came out)", {"path": "the .zip (a bare name is found in your usual folders)"},
@@ -1186,7 +1187,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
         hits = app.fileindex.search(query, 6, pack)
         if hits or pack:
             return _FI.render(hits)
-        home = os.path.expanduser("~")
+        home = _expand("~")
         roots = [os.path.join(home, d) for d in ("Desktop", "Documents", "Downloads", "Pictures", "OneDrive", "Videos", "Music")]
         words = [w for w in re.findall(r"[\w-]{3,}", str(query)) if w.lower() not in ("file", "files", "the", "my", "document", "doc")]
         found = []
@@ -1619,7 +1620,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _codes(source="screen", path=""):
         if path:
-            return app.eyes.scan_codes(os.path.expanduser(path))
+            return app.eyes.scan_codes(str(_upath(path)))
         if source == "camera":
             p = camera.snap()
             try:
@@ -1686,17 +1687,17 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _obj_risk(a):
         if a.get("path"):
-            return (max(1, g.path_risk(os.path.expanduser(a["path"]), write=False)[0]), "read an image file")
+            return (max(1, g.path_risk(_expand(a["path"]), write=False)[0]), "read an image file")
         if a.get("source", "camera") == "camera":
             return (3, "takes a photo with your webcam")
         return (1, "look at the screen")
 
     T("objects.teach", "Teach Pakman an object from a webcam photo, the screen or an image file so it recognises it later",
       {"label": "what it is called", "source?": "camera | screen", "path?": "image file", "region?": "x,y,w,h crop"},
-      _obj(lambda label, source="camera", path="", region="": app.objects.teach(label, source, os.path.expanduser(path) if path else "", region)), _obj_risk)
+      _obj(lambda label, source="camera", path="", region="": app.objects.teach(label, source, str(_upath(path)) if path else "", region)), _obj_risk)
     T("objects.identify", "Say which taught object is in front of the camera / on screen (or a vision model's guess)",
       {"source?": "camera | screen", "path?": "image file", "region?": "x,y,w,h crop"},
-      _obj(lambda source="camera", path="", region="": app.objects.identify(source, os.path.expanduser(path) if path else "", region).text()), _obj_risk, untrusted=True)
+      _obj(lambda source="camera", path="", region="": app.objects.identify(source, str(_upath(path)) if path else "", region).text()), _obj_risk, untrusted=True)
     T("objects.correct", "Correct the last identification: tell Pakman what the object really was so it learns", {"label": "the right name"},
       _obj(lambda label: app.objects.correct(label)), 1)
     T("objects.list", "List the objects Pakman has been taught", {}, lambda: app.objects.list(), 0)
@@ -2159,7 +2160,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
       lambda a: (3, f"runs the build of {short(str(a.get('name', '') or 'your project'), 40)}" + (" and its installer" if _truthy(a.get("installer", False)) else "")))
     T("project.needs_build", "Does one of YOUR projects need rebuilding? Compares git changes with the last verified build. Read-only",
       {"name?": "project name"}, lambda name="": (lambda p: (lambda r: ("Yes: " if r[0] else "No: ") + r[1])(
-          _buildrun.needs_build(Path(os.path.expanduser(p["path"])).resolve(), _buildrun.BuildLog(app.db))))(_one_project(name)), 0)
+          _buildrun.needs_build(Path(_expand(p["path"])).resolve(), _buildrun.BuildLog(app.db))))(_one_project(name)), 0)
     from .dev import ci as _ci
     T("ci.status", "GitHub Actions for one of YOUR projects: did the latest run pass, which job and step failed, did the Windows "
       "jobs pass, and is the run for your latest commit. Read-only", {"name?": "project name"},
@@ -3141,7 +3142,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     def _site_build(spec, name="my-site"):
         import re as _re
         slug = _re.sub(r"[^a-z0-9-]+", "-", str(name).lower()).strip("-") or "my-site"
-        folder = os.path.join(os.path.expanduser("~"), "PakmanSites", slug)
+        folder = os.path.join(_expand("~"), "PakmanSites", slug)
         os.makedirs(folder, exist_ok=True)
         out = app.code_agent.run("Build a complete, good-looking, mobile-friendly static website (index.html, style.css, optional script.js; no build step, no external dependencies). " + str(spec), folder, None, 3, "html")
         idx = os.path.join(folder, "index.html")
@@ -3169,7 +3170,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("clipboard.copy_last", "Copy Pakman's last answer to the clipboard", {}, _copy_last, 1)
     def _image_text(path, copy=True):
         from .intel import vision
-        text = vision.ocr(os.path.expanduser(str(path)))
+        text = vision.ocr(_expand(str(path)))
         if not text.strip():
             return "I couldn't find any text in that image."
         if str(copy).lower() not in ("false", "0", "no"):
@@ -3254,7 +3255,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             return "To set this project up I would run:\n" + "\n".join(cmds)
         out = []
         for c in cmds:
-            r = subprocess.run(c, shell=True, cwd=os.path.expanduser(path), capture_output=True, text=True, timeout=900)
+            r = subprocess.run(c, shell=True, cwd=str(_upath(path)), capture_output=True, text=True, timeout=900)
             out.append(f"$ {c}\n" + ((r.stdout + r.stderr).strip()[-400:] or "(done)") + ("" if r.returncode == 0 else f"\n(failed, code {r.returncode})"))
         return "\n".join(out)
     T("dev.setup_project", "Install what a project needs (pip/npm/cargo/go). Shows the commands unless run=true, which asks first.",
@@ -3892,8 +3893,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
 # ====================================================================== helpers
 
+def _upath(path):
+    """A path as the file tools read it: '~/Desktop' / '~/Documents' where Windows really keeps them (OneDrive), else expanduser."""
+    from .paths import user_path
+    return user_path(str(path))
+
+
 def _doc_create(app, path, content, title):
-    p = Path(os.path.expanduser(path))
+    from .paths import user_path                 # "~/Documents" = the Documents Windows really shows (it may be in OneDrive)
+    p = user_path(path)
     if p.exists():
         app.backups.backup_file(p)
     return docwriter.create(str(p), content, title)
@@ -3901,7 +3909,7 @@ def _doc_create(app, path, content, title):
 
 def _chart(path, kind, x, y, title, open_):
     try:
-        out = datalab.chart(os.path.expanduser(path), kind, x, y, "", title)
+        out = datalab.chart(str(__import__("pacman_ai.paths", fromlist=["user_path"]).user_path(path)), kind, x, y, "", title)
     except datalab.DataError as e:
         raise RuntimeError(str(e))
     return f"Chart saved: {out}" + ("\n" + desk.open_path(out) if _truthy(open_) else "")
@@ -3921,7 +3929,8 @@ def _cad_design(kind, name, settings):
 
 
 def _kb_watch(app, path):
-    p = os.path.expanduser(path)
+    from .paths import user_path
+    p = str(user_path(path))
     if not os.path.exists(p):
         raise FileNotFoundError(p)
     watched = list(app.cfg.get("knowledge.watch_paths", []) or [])

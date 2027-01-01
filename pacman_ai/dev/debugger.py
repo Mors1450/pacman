@@ -7,6 +7,7 @@ from ..compat import python_cmd
 import os
 import re
 from pathlib import Path
+from ..paths import expand as _expand
 
 FRAME = re.compile(r'File "(.+?)", line (\d+), in (.+)')
 EXC = re.compile(r"^([A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt|Warning)): ?(.*)$", re.M)
@@ -76,7 +77,7 @@ def explain(text: str, project_root: str | None = None) -> str:
 
 def run_and_debug(sandbox, path: str, args: str = "", timeout: float = 30, network: bool = False) -> str:
     import shlex
-    p = Path(os.path.expanduser(path)).resolve()
+    p = Path(_expand(path)).resolve()
     if not p.is_file():
         raise FileNotFoundError(str(p))
     runner = {".py": [python_cmd()], ".sh": ["bash"], ".js": ["node"]}.get(p.suffix)

@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from ..util import human_bytes
+from ..paths import expand as _expand
 
 
 def dir_size(path: Path, deadline: float) -> int:
@@ -32,7 +33,7 @@ def dir_size(path: Path, deadline: float) -> int:
 
 
 def top(path: str = "~", n: int = 12, seconds: float = 20.0) -> str:
-    root = Path(os.path.expanduser(path))
+    root = Path(_expand(path))
     if not root.is_dir():
         raise NotADirectoryError(str(root))
     deadline = time.time() + seconds

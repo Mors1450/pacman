@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import time
+from ..paths import expand as _expand
 
 PS = r"""
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
@@ -71,7 +72,7 @@ $o | ConvertTo-Json -Compress
 
 
 def check_path(path: str, mode: str) -> str:
-    p = os.path.abspath(os.path.expandvars(os.path.expanduser(str(path or "").strip().strip('"'))))
+    p = os.path.abspath(os.path.expandvars(_expand(str(path or "").strip().strip('"'))))
     if not os.path.basename(p):
         raise ValueError("give a full file path, e.g. C:\\Users\\me\\Documents\\notes.txt")
     if mode == "open" and not os.path.isfile(p):

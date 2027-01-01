@@ -155,7 +155,8 @@ class Objects:
     def _source(self, source: str, path: str) -> tuple[str, bool]:
         """(image path, delete_after)"""
         if path:
-            p = os.path.expanduser(path)
+            from ..paths import user_path
+            p = str(user_path(path))
             if not os.path.isfile(p):
                 raise ObjectError(f"I can't find {path}")
             return p, False

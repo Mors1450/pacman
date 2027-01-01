@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from .apps import _gui_env, open_app
+from ..paths import expand as _expand
 
 FOLDERS = {"downloads": "Downloads", "documents": "Documents", "desktop": "Desktop", "pictures": "Pictures", "music": "Music", "videos": "Videos", "home": ""}
 
@@ -83,7 +84,7 @@ def open_path(path: str) -> str:
 
 
 def open_with(path: str, app: str) -> str:
-    p = Path(os.path.expanduser(path))
+    p = Path(_expand(path))
     if not p.exists():
         raise FileNotFoundError(f"{p} doesn't exist")
     # An existing path is passed as ONE argument even with spaces (desktop_win.split_args keeps it whole). It used to be wrapped

@@ -10,13 +10,14 @@
 from __future__ import annotations
 
 from pathlib import Path
+from ..paths import expand as _expand
 
 PICTURES = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic"}
 FORMATS = {"jpg": ("JPEG", ".jpg"), "jpeg": ("JPEG", ".jpg"), "png": ("PNG", ".png"), "webp": ("WEBP", ".webp"), "bmp": ("BMP", ".bmp")}
 
 
 def plan(folder) -> list[Path]:
-    root = Path(folder).expanduser()
+    root = Path(_expand(folder))
     if not root.is_dir():
         raise NotADirectoryError(str(root))
     return sorted(p for p in root.iterdir() if p.is_file() and p.suffix.lower() in PICTURES)
@@ -31,7 +32,7 @@ def convert(folder, to: str = "jpg", max_side: int = 0, quality: int = 85, keep_
     files = plan(folder)
     if not files:
         return f"No pictures in {folder}."
-    out_dir = Path(folder).expanduser() / f"converted-{fmt[1][1:]}"
+    out_dir = Path(_expand(folder)) / f"converted-{fmt[1][1:]}"
     out_dir.mkdir(exist_ok=True)
     done, failed = 0, []
     for i, src in enumerate(files, 1):

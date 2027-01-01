@@ -106,6 +106,18 @@ def user_path(path: str) -> Path:
     return plain
 
 
+def expand(path) -> str:
+    """expanduser for everything that reads or writes YOUR files: the same mapping as the file tools (user_path), so
+    '~/Documents/x' means the Documents Windows shows (OneDrive included) everywhere, not just in fs.*. Empty stays empty."""
+    s = "" if path is None else str(path)
+    if not s.strip():
+        return s
+    try:
+        return str(user_path(s))
+    except Exception:  # noqa: BLE001 - a path Windows can't form: the plain reading
+        return os.path.expanduser(s)
+
+
 def _known_folder_guess(s: str) -> Path | None:
     """How AI models (and people) write 'my Documents' when they don't know the real path - measured with qwen2.5 on CI:
     'Documents/notes.txt', 'D:\\Documents\\notes.txt', 'C:\\Users\\User\\Documents\\notes.txt'. Each means YOUR Documents folder.

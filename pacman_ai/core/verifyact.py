@@ -155,7 +155,7 @@ class Verifier:
     def _doc_made(self, a, out):
         """A new Word/Excel file really is one: on disk and it opens as an Office document."""
         m = re.search(r"([A-Za-z]:\\[^\n]*?\.(?:docx|xlsx|html|md|txt|csv)|/[^\n]*?\.(?:docx|xlsx|html|md|txt|csv))", out or "")
-        p = m.group(1) if m else os.path.expanduser(str(a.get("path") or ""))
+        p = m.group(1) if m else (self._path(a) or "")
         if not p:
             return None
         if not os.path.isfile(p):

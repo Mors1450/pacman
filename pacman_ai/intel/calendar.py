@@ -16,6 +16,7 @@ from pathlib import Path
 
 from ..computer import web
 from ..util import short
+from ..paths import expand as _expand
 
 try:
     from zoneinfo import ZoneInfo
@@ -220,7 +221,7 @@ class Calendar:
     def add_source(self, name: str, url_or_path: str) -> str:
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,30}", name):
             raise ValueError("name must be letters, digits, - or _")
-        p = os.path.expanduser(url_or_path)
+        p = _expand(url_or_path)
         srcs = [s for s in self.sources() if s["name"] != name]
         if os.path.isfile(p):
             srcs.append({"name": name, "path": p})

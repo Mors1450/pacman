@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 from ..util import ZIP_MEMBER_LIMIT, zip_read
+from ..paths import expand as _expand
 
 MAX_BYTES = 40 * 1024 * 1024
 
@@ -21,7 +22,7 @@ def _xml_text(xml: str) -> str:
 
 
 def read(path: str, max_chars: int = 12000) -> str:
-    p = Path(os.path.expanduser(path))
+    p = Path(_expand(path))
     if not p.is_file():
         raise FileNotFoundError(str(p))
     if p.stat().st_size > MAX_BYTES:
@@ -182,7 +183,7 @@ def tables_from_html(text: str) -> list[list[list[str]]]:
 def extract_tables(path: str, folder: str | None = None) -> str:
     """Tables in a Word or web page document -> one CSV per table (opens in Excel), next to the file unless a folder is given."""
     import csv
-    p = Path(os.path.expanduser(path))
+    p = Path(_expand(path))
     if not p.is_file():
         raise FileNotFoundError(str(p))
     ext = p.suffix.lower()
@@ -194,7 +195,7 @@ def extract_tables(path: str, folder: str | None = None) -> str:
         raise ValueError("I can pull tables out of Word (.docx) and web pages (.html) files")
     if not tables:
         return f"No tables found in {p.name}."
-    dest = Path(os.path.expanduser(folder)) if folder else p.parent
+    dest = Path(_expand(folder)) if folder else p.parent
     dest.mkdir(parents=True, exist_ok=True)
     made = []
     for i, t in enumerate(tables, 1):

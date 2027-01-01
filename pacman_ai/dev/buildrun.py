@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from ..paths import expand as _expand
 
 ART_DIRS = ("dist", "build", "out", "Output", "bin/Release", "target/release", "release", "installer/Output", "windows/Output")
 ART_EXT = {".exe", ".msi", ".msix", ".whl", ".gz", ".zip", ".dll", ".js", ".html", ".nupkg", ".appx", ".7z"}
@@ -134,7 +135,7 @@ def needs_build(root: Path, log: BuildLog, git=_git) -> tuple[bool, str]:
 
 def run(sandbox, path: str, log: BuildLog | None = None, installer: bool = False, timeout: float = 300,
         which=shutil.which, git=_git) -> str:
-    root = Path(os.path.expanduser(path)).resolve()
+    root = Path(_expand(path)).resolve()
     if not root.is_dir():
         raise NotADirectoryError(str(root))
     builds = detect(root, which)

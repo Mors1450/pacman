@@ -29,7 +29,8 @@ class Vision:
         self.router = router
 
     def describe(self, path: str, question: str = "Describe what is in this image.") -> str:
-        path = os.path.expanduser(path)
+        from ..paths import user_path
+        path = str(user_path(path))
         if not os.path.isfile(path):
             raise FileNotFoundError(path)
         comp = self.router.complete([{"role": "user", "content": question}], SYSTEM, hint="normal", images=[path], max_tokens=900)

@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+from ..paths import expand as _expand
 
 ROOTS = ("Documents/PakmanProjects", "source/repos", "Documents/GitHub", "Projects", "Documents/Projects", "code", "dev")
 FILLER = {"my", "the", "a", "project", "projects", "repo", "repository", "folder", "workspace", "code", "app", "site"}
@@ -36,7 +37,7 @@ def candidates(db=None, home: Path | None = None) -> list[dict]:
 
     def add(name: str, path: str, source: str):
         try:
-            p = Path(path).expanduser().resolve()
+            p = Path(_expand(path)).resolve()
         except OSError:
             return
         k = os.path.normcase(str(p))
@@ -95,7 +96,7 @@ def locate(name: str, db=None, home: Path | None = None) -> dict:
     (that is what the user's answer to 'which one?' carries, so two folders with the same name stay distinguishable)."""
     if re.match(r"^[A-Za-z]:[\\/]|^[\\/]", str(name or "")):
         try:
-            key = os.path.normcase(str(Path(name).expanduser().resolve()))
+            key = os.path.normcase(str(Path(_expand(name)).resolve()))
         except OSError:
             key = ""
         same = [c for c in candidates(db, home) if os.path.normcase(c["path"]) == key]

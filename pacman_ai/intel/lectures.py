@@ -29,6 +29,7 @@ from .. import paths
 from ..computer.transcribe import Segment, TranscribeError, Transcriber, clock, duration_of, timestamped, to_text
 from ..core.memory import STOP
 from ..util import short
+from ..paths import expand as _expand
 
 MIN_SECONDS = 15
 CHUNK_CHARS = 3200
@@ -443,7 +444,7 @@ class Lectures:
 
     # ---- processing
     def import_file(self, path: str, title: str = "", process: bool = True) -> str:
-        p = Path(os.path.expanduser(path))
+        p = Path(_expand(path))
         if not p.is_file():
             raise ValueError(f"I can't find {path}")
         title = title.strip()[:80] or p.stem[:80]

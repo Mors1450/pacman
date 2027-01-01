@@ -21,6 +21,7 @@ from pathlib import Path
 from ..core.knowledge import chunk_text
 from ..core.memory import fts_query
 from ..util import redact
+from ..paths import expand as _expand
 
 TEXT_EXT = {".txt", ".md", ".rst", ".py", ".js", ".ts", ".c", ".h", ".cpp", ".java", ".go", ".rs", ".sh", ".json", ".yaml", ".yml",
             ".toml", ".ini", ".cfg", ".csv", ".tex", ".sql", ".org", ".html", ".htm", ".xml"}
@@ -94,7 +95,7 @@ class FileIndex:
                     yield p
 
     def index_folder(self, folder: str | Path, pack: str = "", max_files: int | None = None) -> dict:
-        root = Path(folder).expanduser()
+        root = Path(_expand(folder))
         if not root.is_dir():
             raise IndexError_(f"{folder} isn't a folder")
         if blocked(root):
@@ -155,7 +156,7 @@ class FileIndex:
 
     # ---- folders and packs (settings)
     def add_folder(self, folder: str) -> str:
-        root = Path(folder).expanduser()
+        root = Path(_expand(folder))
         if not root.is_dir():
             raise IndexError_(f"{folder} isn't a folder")
         if blocked(root):
@@ -173,7 +174,7 @@ class FileIndex:
             raise IndexError_("give the pack a name")
         s = self.index_folder(folder, pack=name)
         packs = dict(self.cfg.get("index.packs", {}) or {})
-        packs[name] = str(Path(folder).expanduser().resolve())
+        packs[name] = str(Path(_expand(folder)).resolve())
         self.cfg.set("index.packs", packs)
         return f"Knowledge pack '{name}': {s['added']} documents ready for offline search."
 
@@ -188,7 +189,7 @@ class FileIndex:
             packs.pop(what)
             self.cfg.set("index.packs", packs)
             return f"Removed pack '{what}' ({len(paths_)} documents)."
-        root = str(Path(what).expanduser().resolve())
+        root = str(Path(_expand(what)).resolve())
         rows = self.db.query("SELECT path FROM idx_files WHERE path LIKE ? AND pack=''", (root + os.sep + "%",))
         for r in rows:
             self.db.run("DELETE FROM idx_chunks WHERE path=?", (r["path"],))

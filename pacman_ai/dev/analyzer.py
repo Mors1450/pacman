@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from ..paths import expand as _expand
 
 SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", "env", "build", "dist", ".tox", ".mypy_cache"}
 SECRET_NAME = re.compile(r"(password|passwd|secret|token|api_?key|private_?key)", re.I)
@@ -148,7 +149,7 @@ def _syntax_check(path: Path) -> list[dict]:
 
 
 def analyze_path(path: str, max_files: int = 400) -> str:
-    root = Path(os.path.expanduser(path)).resolve()
+    root = Path(_expand(path)).resolve()
     if not root.exists():
         raise FileNotFoundError(str(root))
     files = [root] if root.is_file() else []

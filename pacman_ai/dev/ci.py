@@ -17,6 +17,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+from ..paths import expand as _expand
 
 API = "https://api.github.com"
 _REMOTE = re.compile(r"github\.com[:/]+([A-Za-z0-9_.\-]+)/([A-Za-z0-9_.\-]+?)(?:\.git)?/?$")
@@ -29,7 +30,7 @@ class CIError(Exception):
 def _git(folder: str, *args: str) -> str:
     from pacman_ai.computer.terminal import clean_env
     try:
-        r = subprocess.run(["git", *args], cwd=os.path.expanduser(folder or "."), capture_output=True, text=True, timeout=10,
+        r = subprocess.run(["git", *args], cwd=_expand(folder or "."), capture_output=True, text=True, timeout=10,
                            stdin=subprocess.DEVNULL, env=clean_env({"GIT_TERMINAL_PROMPT": "0"}),
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, ValueError, subprocess.SubprocessError):

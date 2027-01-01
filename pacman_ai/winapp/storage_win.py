@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 from ..util import human_bytes
+from ..paths import expand as _expand
 
 DRIVE_TYPES = {2: "removable", 3: "fixed", 4: "network", 5: "CD/DVD", 6: "RAM disk"}
 FILE_ATTRIBUTE_REPARSE_POINT = 0x400
@@ -128,7 +129,7 @@ def walk_files(root: Path, deadline: float):
 
 
 def folder(path: str) -> Path:
-    p = Path(os.path.expanduser(str(path or "~"))).resolve()
+    p = Path(_expand(str(path or "~"))).resolve()
     if not p.is_dir():
         raise NotADirectoryError(f"{p} isn't a folder")
     return p
@@ -203,7 +204,7 @@ def check_recyclable(path: str, home: Path | None = None, protected: list[str] |
     """Canonical path + size if Pakman may offer to recycle it; ValueError with the reason otherwise."""
     from .platform import windows_protected
     home = (home or Path.home()).resolve()
-    raw = Path(os.path.expanduser(str(path or "").strip().strip('"')))
+    raw = Path(_expand(str(path or "").strip().strip('"')))
     if not str(raw).strip() or str(raw) == ".":
         raise ValueError("give the exact path of the file or folder")
     if not raw.is_absolute():

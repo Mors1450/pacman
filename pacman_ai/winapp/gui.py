@@ -18,6 +18,7 @@ from ..compat import CREATE_NO_WINDOW
 from ..interface.desktop import DesktopController
 from ..util import redact
 from . import migrate, platform as P, selfcheck, updater
+from ..paths import expand as _expand
 
 UI = Path(__file__).resolve().parent / "ui"
 PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "application/javascript"),
@@ -1346,7 +1347,7 @@ class GuiApi:
             title = str(b.get("title") or "").strip()
             if not title:
                 raise ValueError("give the project a name")
-            fold = os.path.expanduser(str(b.get("folder") or "").strip().strip('"'))
+            fold = _expand(str(b.get("folder") or "").strip().strip('"'))
             if fold and not os.path.isdir(fold):
                 raise ValueError("that folder doesn't exist on this PC")              # checked BEFORE creating anything
             gid = a.goals.add(title[:200], notes=str(b.get("description") or "").strip()[:2000])
@@ -1378,7 +1379,7 @@ class GuiApi:
             a.goals.note(gid, ("BLOCKED: " if b.get("blocker") else "") + t[:500])
             return {"ok": True}
         if act == "folder":
-            path = os.path.expanduser(str(b.get("folder") or "").strip().strip('"'))
+            path = _expand(str(b.get("folder") or "").strip().strip('"'))
             if path and not os.path.isdir(path):
                 raise ValueError("that folder doesn't exist on this PC")
             a.db.run("INSERT OR REPLACE INTO project_folders(goal_id, path) VALUES (?,?)", (gid, path))
@@ -1393,7 +1394,7 @@ class GuiApi:
         q = q or {}
         raw = q.get("path")
         raw = raw[0] if isinstance(raw, list) else raw
-        path = os.path.realpath(os.path.expanduser(str(raw or "~")))
+        path = os.path.realpath(_expand(str(raw or "~")))
         lvl, why = self.app.guardian.path_risk(path, write=False)
         if lvl >= 3:
             raise ValueError(f"Pakman won't browse that folder: {why}")
@@ -1415,8 +1416,8 @@ class GuiApi:
         items.sort(key=lambda r: (not r["dir"], r["name"].lower()))
         parent = os.path.dirname(path)
         return {"path": path, "parent": parent if parent != path else "", "items": items, "sep": os.sep,
-                "places": [p_ for p_ in (os.path.expanduser("~"), os.path.join(os.path.expanduser("~"), "Desktop"), os.path.join(os.path.expanduser("~"), "Documents"),
-                                         os.path.join(os.path.expanduser("~"), "Downloads"), os.path.join(os.path.expanduser("~"), "Pictures")) if os.path.isdir(p_)]}
+                "places": [p_ for p_ in (_expand("~"), os.path.join(_expand("~"), "Desktop"), os.path.join(_expand("~"), "Documents"),
+                                         os.path.join(_expand("~"), "Downloads"), os.path.join(_expand("~"), "Pictures")) if os.path.isdir(p_)]}
 
     def _system_line(self, given: str) -> str:
         """Home's 'This PC' card: the security monitor's numbers, or a quick reading of our own before its first sample."""

@@ -13,6 +13,7 @@ import shutil
 import sqlite3
 import tempfile
 from pathlib import Path
+from ..paths import expand as _expand
 
 
 def _connect_ro(path: Path) -> sqlite3.Connection:
@@ -33,7 +34,7 @@ def schema(con: sqlite3.Connection) -> dict[str, dict]:
 
 
 def _check(path) -> Path:
-    p = Path(path).expanduser()
+    p = Path(_expand(path))
     if not p.is_file():
         raise FileNotFoundError(f"{p} doesn't exist")
     with open(p, "rb") as f:
@@ -84,7 +85,7 @@ def diff(before: dict, after: dict) -> list[str]:
 
 def preview(path, sql_file) -> str:
     p = _check(path)
-    script = Path(sql_file).expanduser()
+    script = Path(_expand(sql_file))
     if not script.is_file():
         raise FileNotFoundError(f"{script} doesn't exist")
     sql = script.read_text(encoding="utf-8", errors="replace")

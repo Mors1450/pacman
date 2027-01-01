@@ -7,6 +7,7 @@ import re
 import subprocess
 from collections import Counter
 from pathlib import Path
+from ..paths import expand as _expand
 
 LANGS = {".py": "Python", ".js": "JavaScript", ".ts": "TypeScript", ".tsx": "TypeScript", ".jsx": "JavaScript",
          ".go": "Go", ".rs": "Rust", ".c": "C", ".h": "C/C++", ".cpp": "C++", ".java": "Java", ".rb": "Ruby",
@@ -20,7 +21,7 @@ SECRET_RX = re.compile(r"(AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9_\-]{16,}|-----BEGIN
 
 def facts(path: str, max_files: int = 50_000) -> dict:
     """What scan() reports, as data (used by project.review). Reads only."""
-    root = Path(os.path.expanduser(path)).resolve()
+    root = Path(_expand(path)).resolve()
     if not root.is_dir():
         raise NotADirectoryError(str(root))
     langs: Counter = Counter()

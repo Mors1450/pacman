@@ -19,6 +19,7 @@ from pathlib import Path
 from .. import paths
 from ..core.friendly import BINARIES, explain as friendly_explain
 from ..util import redact, short
+from ..paths import expand as _expand
 
 MAX_LINES = 2000
 MAX_CMD = 300
@@ -534,7 +535,7 @@ class RepoWatch:
         return r.stdout
 
     def status(self, path: str) -> RepoStatus:
-        p = os.path.realpath(os.path.expanduser(path or "."))
+        p = os.path.realpath(_expand(path or "."))
         if not os.path.isdir(p):
             raise RepoError(f"'{path}' isn't a folder")
         st = RepoStatus(path=p)
@@ -568,7 +569,7 @@ class RepoWatch:
         return [p for p in (self.cfg.get("repos.watch", []) or []) if isinstance(p, str)]
 
     def watch(self, path: str, remove: bool = False) -> str:
-        p = os.path.realpath(os.path.expanduser(path))
+        p = os.path.realpath(_expand(path))
         cur = self.watched()
         if remove:
             if p not in cur:

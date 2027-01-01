@@ -9,6 +9,7 @@ import subprocess
 
 from ..compat import child_flags, kill_tree
 from ..util import truncate
+from ..paths import expand as _expand
 
 _SECRET_ENV = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|PRIVATE)", re.I)
 
@@ -38,7 +39,7 @@ class Terminal:
 
     def run(self, command: str, cwd: str | None = None, timeout: float = 30, max_chars: int = 6000) -> tuple[bool, str]:
         timeout = max(1.0, min(float(timeout or 30), 600.0))
-        cwd = os.path.expanduser(cwd) if cwd else os.getcwd()
+        cwd = _expand(cwd) if cwd else os.getcwd()
         if not os.path.isdir(cwd):
             return False, f"working directory does not exist: {cwd}"
         proc = subprocess.Popen(shell_argv(command), cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

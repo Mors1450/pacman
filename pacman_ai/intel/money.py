@@ -11,6 +11,7 @@ import time
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from ..paths import expand as _expand
 
 RULES = [  # (category, keywords) - first match wins; edit with money.rule in a future release or just set category yourself
     ("groceries", ("grocery", "supermarket", "kroger", "walmart", "aldi", "safeway", "trader joe", "whole foods", "publix", "costco")),
@@ -117,7 +118,7 @@ CREATE INDEX IF NOT EXISTS ledger_day ON ledger(day);""")
         return f"{'income' if c > 0 else 'expense'} {money(abs(c))} on {d} ({cat}): {desc}"
 
     def import_csv(self, path: str) -> str:
-        p = Path(path).expanduser()
+        p = Path(_expand(path))
         text = p.read_text(encoding="utf-8-sig", errors="replace")
         try:
             dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t|")

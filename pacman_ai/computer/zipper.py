@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import zipfile
 from pathlib import Path
+from ..paths import expand as _expand
 
 MAX_BYTES = 2 * 1024 ** 3
 MAX_FILES = 20_000
@@ -24,7 +25,8 @@ def zip_path(path: str) -> str:
 
 
 def make_zip(path: str):
-    p = Path(path).expanduser().resolve()
+    from ..paths import user_path                 # "~/Desktop/x" = the Desktop Windows really shows (it may be in OneDrive)
+    p = user_path(str(path)).resolve()
     if not p.exists():
         raise FileNotFoundError(f"There's nothing at {p}.")
     files = []
@@ -74,7 +76,7 @@ def unzip_path(path: str) -> str:
     """Extract a .zip into a NEW folder next to it (never over anything). Refuses entries that would land outside that
     folder (zip-slip: '..', absolute paths, drive letters), links, encrypted entries, and zip bombs (over 4 GB in total,
     over 20,000 files, or a member that inflates more than 200x). Verified: every file is there with its size."""
-    p = Path(path).expanduser().resolve()
+    p = Path(_expand(path)).resolve()
     if not p.is_file():
         raise FileNotFoundError(f"There's no file at {p}.")
     if p.suffix.lower() != ".zip":

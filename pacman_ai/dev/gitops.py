@@ -9,6 +9,7 @@ import subprocess
 from ..compat import child_flags
 from ..computer.terminal import clean_env
 from ..util import truncate
+from ..paths import expand as _expand
 
 READ = {"status", "diff", "log", "show", "branch", "rev-parse", "blame", "ls-files", "describe", "remote", "tag",
         "shortlog", "reflog", "grep", "ls-tree", "cat-file", "diff-tree", "stash"}
@@ -52,7 +53,7 @@ WRITES_BRANCH = {"commit", "merge", "cherry-pick", "rebase", "reset", "push", "r
 def current_branch(path: str = ".") -> str:
     """The checked-out branch ('' when unknown / not a repo). Read-only and quick."""
     try:
-        r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=os.path.expanduser(path or "."), capture_output=True,
+        r = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=_expand(path or "."), capture_output=True,
                            text=True, timeout=5, stdin=subprocess.DEVNULL, env=clean_env({"GIT_TERMINAL_PROMPT": "0"}),
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -81,7 +82,7 @@ def branch_risk(args: str, path: str = ".", protected=PROTECTED, branch: str | N
 
 
 def run(tracker, args: str, path: str = ".", timeout: float = 60) -> tuple[bool, str]:
-    cwd = os.path.expanduser(path)
+    cwd = _expand(path)
     env = clean_env({"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "true", "GIT_PAGER": "cat", "PAGER": "cat"})
     proc = subprocess.Popen(["git"] + shlex.split(args), cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, errors="replace", env=env, **child_flags())
