@@ -236,7 +236,7 @@ class Printers:
         if len(hits) > 1:
             from ..core.actions import needs_choice
             raise needs_choice(RuntimeError, "Which scanner?", "scanner", [s["name"] for s in hits])
-        out_dir = Path(_expand(folder)) if folder else Path.home() / "Pictures" / "Scans"
+        out_dir = Path(_expand(folder or "~/Pictures/Scans"))   # Pictures as Windows has it (it may be in OneDrive)
         out_dir.mkdir(parents=True, exist_ok=True)
         base = str(out_dir / time.strftime("Scan %Y-%m-%d %H%M%S"))
         res = self.run(SCAN, {"id": hits[0]["id"], "base": base}, timeout=180) or {}

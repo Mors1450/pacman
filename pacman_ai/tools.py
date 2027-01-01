@@ -1996,7 +1996,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     EXEC_EXT = {".sh", ".run", ".bin", ".exe", ".msi", ".deb", ".rpm", ".appimage", ".py", ".pl", ".jar", ".bat", ".cmd", ".ps1", ".scr", ".apk", ".so", ".desktop"}
 
     def _dl_dir(a):
-        return a.get("folder") or str(Path.home() / "Downloads" / "Pakman")
+        return a.get("folder") or str(_upath("~/Downloads/Pakman"))
 
     def _dl_risk(a):
         from urllib.parse import urlparse
@@ -2008,7 +2008,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
 
     def _download(url, folder="", filename=""):
         from .computer import web as _w
-        info = _w.download(url, folder or str(Path.home() / "Downloads" / "Pakman"), filename, int(float(app.cfg.get("downloads.max_mb", 200)) * 1e6))
+        info = _w.download(url, folder or str(_upath("~/Downloads/Pakman")), filename, int(float(app.cfg.get("downloads.max_mb", 200)) * 1e6))
         warn = ""
         if os.path.splitext(info["path"].lower())[1] in EXEC_EXT:                      # the server chose a risky name we didn't predict
             os.replace(info["path"], info["path"] + ".download")
@@ -2029,7 +2029,7 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
             lines.append(f"{i}. {h['title']}  [{h['license']}]  by {h['author'] or 'unknown'}\n   {h['url']}\n   page: {h['page']}")
             if _truthy(save):
                 try:
-                    p = _w.download(h["url"], str(Path.home() / "Pictures" / "Pakman"), max_bytes=25_000_000)["path"]
+                    p = _w.download(h["url"], str(_upath("~/Pictures/Pakman")), max_bytes=25_000_000)["path"]
                     lines.append(f"   saved: {p}")
                     saved += 1
                 except Exception as e:  # noqa: BLE001
@@ -3915,7 +3915,7 @@ def _doc_create(app, path, content, title):
 
 def _chart(path, kind, x, y, title, open_):
     try:
-        out = datalab.chart(str(__import__("pacman_ai.paths", fromlist=["user_path"]).user_path(path)), kind, x, y, "", title)
+        out = datalab.chart(str(_upath(path)), kind, x, y, "", title)
     except datalab.DataError as e:
         raise RuntimeError(str(e))
     return f"Chart saved: {out}" + ("\n" + desk.open_path(out) if _truthy(open_) else "")
