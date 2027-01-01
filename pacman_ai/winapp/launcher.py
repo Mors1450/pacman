@@ -214,14 +214,9 @@ class Runtime:
         from .. import paths
         if getattr(self, "mini", None) is not None and getattr(self.mini, "poll", lambda: 1)() is None:
             return
-        w, h = 1920, 1080
-        try:
-            from ..computer import mouse
-            w, h = mouse.screen_size()
-        except Exception:  # noqa: BLE001
-            pass
         bw, bh = 680, 150
-        self.mini = open_gui(self.url().replace("/app?", "/mini?"), str(paths.sub("webview-profile")), size=f"{bw},{bh}", pos=f"{max(0, (w - bw) // 2)},{max(0, h - bh - 90)}")
+        self.mini = open_gui(self.url().replace("/app?", "/mini?"), str(paths.sub("webview-profile")), size=f"{bw},{bh}",
+                             pos=mini_position(*primary_work_area(), bw, bh))
 
     def _summon(self) -> None:
         """The hotkey: bring up the mini-bar (or the full window, if app.hotkey_opens is "main") and take the next thing you say without the wake word."""
@@ -339,6 +334,35 @@ def _ensure_std() -> None:
             sys.stdin = open(0, "r", encoding="utf-8", closefd=False)
         except OSError:
             pass
+
+
+def primary_work_area() -> tuple[tuple[int, int, int, int], int]:
+    """(left, top, right, bottom) of the MAIN monitor without the taskbar, and the DPI those numbers are in.
+    It used to centre the mini-bar on the whole virtual desktop: with two monitors it sat across the seam between them."""
+    import ctypes
+    from ctypes import wintypes
+    try:
+        u = ctypes.windll.user32
+        r = wintypes.RECT()
+        if not u.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):       # SPI_GETWORKAREA: the primary monitor
+            raise OSError("no work area")
+        try:
+            dpi = int(u.GetDpiForSystem())                                   # 96 for a DPI-unaware caller, real DPI otherwise
+        except Exception:  # noqa: BLE001 - Windows before 10 1607
+            dpi = 96
+        return (r.left, r.top, r.right, r.bottom), dpi or 96
+    except Exception:  # noqa: BLE001 - not on Windows / no desktop
+        return (0, 0, 1920, 1040), 96
+
+
+def mini_position(work: tuple[int, int, int, int], dpi: int, bw: int, bh: int, margin: int = 16) -> str:
+    """Edge's --window-position is in device-independent pixels, the work area is in the caller's pixels: at 150% scaling
+    the raw numbers put the bar off the bottom-right of the screen. Bottom-centre of the main monitor, above the taskbar."""
+    scale = max(1.0, float(dpi or 96) / 96.0)
+    left, top, right, bottom = (int(v / scale) for v in work)
+    x = left + max(0, (right - left - bw) // 2)
+    y = max(top, bottom - bh - margin)
+    return f"{x},{y}"
 
 
 def start_in_documents(frozen: bool | None = None) -> str | None:
