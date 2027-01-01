@@ -1150,10 +1150,29 @@ class Voice:
         from ..security.voiceprint import classify
         return classify(self.voiceprint(), self.speaker_mode(), float(self.cfg.get("voice.speaker_strictness", 1.0)), pcm, text, self.guest_mode_on())
 
-    def _dispatch(self, text: str, who: str = "owner", audio: bytes = b"", wake_free: bool = False, words=None) -> None:
+    def ignore(self, text: str, why: str) -> None:
+        """An utterance that isn't a request (room noise, a lone 'the'): nothing is shown, nothing is said, nothing is cancelled."""
+        self._cancel_ack()
+        self.stats["noise_ignored"] = self.stats.get("noise_ignored", 0) + 1
         if self.bus:
-            self.bus.publish("voice_heard", text=text, speaker=who)
-        self._arm_ack(text)
+            self.bus.publish("voice_ignored", text=str(text)[:80], why=why)
+
+    @staticmethod
+    def _intent(text: str):
+        try:
+            from ..core import offline
+            return offline.intent(text)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _dispatch(self, text: str, who: str = "owner", audio: bytes = b"", wake_free: bool = False, words=None) -> None:
+        from .noisegate import collapse_repeats, verdict
+        text = collapse_repeats(text)
+        if not (audio and self.ears() is not None):         # no better ears coming: judge Vosk's words now. With Whisper, wait for
+            keep, why = verdict(text, self._intent)         # it - Vosk's "an air drops" may really be "open spotify"
+            if not keep and not self.fixer_waiting():
+                self.ignore(text, why)
+                return
         self._turn += 1
         self._turn_spoken, self._turn_full = [], []
 
@@ -1161,19 +1180,26 @@ class Voice:
             nonlocal text, words
             self._tls.who = who
             ears = self.ears() if audio else None
+            heard = ""
             if ears is not None:
                 try:                                    # Whisper re-hears the finished request (here, so the mic loop never waits): far fewer "An air drops."
                     better = ears.hear(audio, self.whisper_hint())
+                    heard = getattr(ears, "last_verdict", "") or ""
                     if better:
                         from .stt import pick
-                        picked = self.strip_wake(pick(text, better)).strip()
+                        picked = collapse_repeats(self.strip_wake(pick(text, better)).strip())
                         if picked and picked != text:
                             self.stats["whisper_fixed"] = self.stats.get("whisper_fixed", 0) + 1
                             text, words = picked, None   # Vosk's per-word confidences no longer apply
-                            if self.bus:                 # the caption on screen shows what was REALLY said
-                                self.bus.publish("voice_heard", text=text, speaker=who, fixed=True)
                 except Exception as e:  # noqa: BLE001 - better ears are a bonus; Vosk's text still works
                     self.last_error = f"Whisper: {e}"[:200]
+            keep, why = verdict(text, self._intent, heard)   # Whisper was sure nobody spoke: Vosk's guess is dropped too
+            if not keep and not self.fixer_waiting():
+                self.ignore(text, why)
+                return
+            if self.bus:                                  # shown ONCE, after the better ears: what was really said
+                self.bus.publish("voice_heard", text=text, speaker=who)
+            self._arm_ack(text)
             if who == "owner" and self.cfg.get("voice.disfluency", True):
                 try:                                              # "um, open open chrome, no wait, firefox" -> "open firefox"
                     from .disfluency import clean
@@ -1215,6 +1241,15 @@ class Voice:
             self.last_heard = (text, time.time())
             self.on_text(text)
         threading.Thread(target=run, daemon=True).start()
+
+    def fixer_waiting(self) -> bool:
+        """Pakman just asked 'did you say ...?': a short 'yes'/'no' is the answer, so the noise gate lets it through."""
+        fx = self.fixer
+        try:
+            pending = getattr(fx, "pending", None) if fx is not None else None
+            return bool(pending) and getattr(fx, "now", time.time)() - float(pending[1]) <= 30
+        except Exception:  # noqa: BLE001
+            return False
 
     def _features_safely(self, text: str, audio: bytes) -> None:
         try:

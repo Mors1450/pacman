@@ -55,6 +55,7 @@ class WhisperEars:
         self._model = None
         self._lock = threading.Lock()
         self.error = ""
+        self.last_verdict = ""
         self.last_secs = 0.0
         self.device = ""
 
@@ -114,10 +115,14 @@ class WhisperEars:
             return False
 
     def hear(self, pcm: bytes, hint: str = "", force: bool = False) -> str:
-        """Text for 16 kHz mono s16 audio, or "" (silence, noise, or Whisper unavailable)."""
+        """Text for 16 kHz mono s16 audio, or "" (silence, noise, or Whisper unavailable). `last_verdict` says which '' it was:
+        'no_speech' / 'hallucination' (Whisper is sure nobody spoke - the noise gate then drops Vosk's guess too), 'unsure'
+        (low confidence: Vosk's words may stand), 'speech', or '' (Whisper didn't run)."""
+        self.last_verdict = ""
         if not force and (not self.wanted() or not self.available()):
             return ""
         if not force and (len(pcm) < 16000 or peak(pcm) < 400):          # under half a second, or nothing loud enough to be speech
+            self.last_verdict = "no_speech"
             return ""
         import numpy as np
         audio = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0
@@ -131,6 +136,7 @@ class WhisperEars:
         text = " ".join((s.text or "").strip() for s in segments).strip()
         self.last_secs = time.time() - t0
         if not text or HALLUCINATIONS.match(text.strip()):
+            self.last_verdict = "hallucination" if text else "no_speech"
             return ""
         # Older/fake backends may not expose these fields. In that case preserve the
         # existing behaviour; when they do, reject low-confidence/no-speech output so
@@ -138,9 +144,12 @@ class WhisperEars:
         no_speech = [float(s.no_speech_prob) for s in segments if getattr(s, "no_speech_prob", None) is not None]
         logprobs = [float(s.avg_logprob) for s in segments if getattr(s, "avg_logprob", None) is not None]
         if no_speech and sum(no_speech) / len(no_speech) >= 0.60:
+            self.last_verdict = "no_speech"
             return ""
         if logprobs and sum(logprobs) / len(logprobs) <= -1.0:
+            self.last_verdict = "unsure"
             return ""
+        self.last_verdict = "speech"
         return text
 
 

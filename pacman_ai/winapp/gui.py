@@ -326,10 +326,23 @@ class GuiApi:
             del self.transcript[:-200]
             self._save_chat()
 
+    def _take_back_caption(self, text: str) -> None:
+        """Room noise heard AFTER its caption was shown: the newest matching '🎤 ...' line goes, so the chat isn't full of 'the'."""
+        want = redact(self.VOICE_MARK + text)[:4000]
+        with self.lock:
+            for i in range(len(self.transcript) - 1, max(-1, len(self.transcript) - 6), -1):
+                m = self.transcript[i]
+                if m.get("who") == "you" and m.get("text") == want:
+                    del self.transcript[i]
+                    self._save_chat()
+                    return
+
     def _on_event(self, ev: dict) -> None:
         k = ev.get("kind")
         if k == "voice_heard":
             self.add("you", self.VOICE_MARK + str(ev.get("text", "")))
+        elif k == "voice_ignored":
+            self._take_back_caption(str(ev.get("text", "")))
         elif k == "answer":
             self.add("pacman", ev.get("text", ""))
         elif k == "alert":
