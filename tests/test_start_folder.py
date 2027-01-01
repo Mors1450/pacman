@@ -49,3 +49,12 @@ class StartInDocuments(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InstalledSelfTestChecksIt(unittest.TestCase):
+    def test_e2e_requires_the_installed_check_to_pass(self):
+        root = Path(__file__).resolve().parents[1]
+        name = "works in your Documents folder"
+        self.assertIn(f'_run(results, "{name}"', (root / "pacman_ai/winapp/selftest.py").read_text(encoding="utf-8"))
+        e2e = (root / "windows/e2e.ps1").read_text(encoding="utf-8")
+        self.assertIn(f'$_.name -eq "{name}" -and $_.status -eq "pass"', e2e)    # a skip in the installed exe fails CI
