@@ -197,6 +197,28 @@ def _step_summary(output: str, limit: int = 120) -> str:
     return short(text, limit)
 
 
+def brain_silence(errors) -> str:
+    """Why the AI model gave no answer, in words you can act on (owner's log 2027-01-01: just "My AI brain didn't answer that")."""
+    errs = [str(e) for e in (errors or []) if str(e).strip()]
+    if not errs:
+        return "My AI model gave an empty answer to that."
+    last = errs[-1]
+    low = last.lower()
+    who = last.split(":", 1)[0].strip() or "the AI model"
+    if "timed out" in low or "timeout" in low:
+        why = (f"{who} took too long to answer - the model may be too big for this PC (no graphics card means it runs on the "
+               "processor). A smaller model on the AI model page will be much faster")
+    elif "refused" in low or "connection failed" in low or "10061" in low or "actively refused" in low:
+        why = f"{who} isn't running or can't be reached - start Ollama (or check the AI model page)"
+    elif "401" in low or "403" in low or "api key" in low or "unauthorized" in low:
+        why = f"{who} turned down the key it was given - check it on the AI model page"
+    elif "429" in low or "rate" in low or "quota" in low:
+        why = f"{who} says you've hit its usage limit for now"
+    else:
+        why = f"{who} failed ({last.split(':', 1)[-1].strip()[:120]})"
+    return f"My AI model didn't answer: {why}."
+
+
 class Orchestrator:
     def __init__(self, cfg, router, context, registry, guardian, board, memory, learning, bus, audit):
         self.cfg, self.router, self.context, self.registry = cfg, router, context, registry
@@ -613,7 +635,7 @@ class Orchestrator:
                 # tool names is not (CI run 52706462327: 'closest things I can do are: artifact.publish, capture.start')
                 answer, ok = "That didn't work: " + steps[-1]["summary"] + ". Tell me what to change, or try it another way.", False
             else:
-                answer, ok = abilities.fallback(self.registry, prompt, "My AI brain didn't answer that."), False
+                answer, ok = abilities.fallback(self.registry, prompt, brain_silence(getattr(self.router, "last_errors", None))), False
         if steps and not self.guardian.estopped:
             from .worklog import ledger
             line = ledger(steps, self.registry)
