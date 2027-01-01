@@ -5,29 +5,34 @@
 <canvas id="bg"></canvas><div class="vignette"></div>
 <div id="app">
   <nav>
-    <div class="brand"><span class="orb" id="orb"></span><svg class="logo small-logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#9af0bd"/><stop offset="1" stop-color="#3ddc84"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg></div>
+    <div class="brand"><span class="orb" id="orb"></span><svg class="logo small-logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".55" stop-color="#b9f6ff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg></div>
     <button class="tab on" data-tab="pakman">Pakman</button>
     <button class="tab" data-tab="home">Home</button>
+    <div class="navgroup" role="presentation">Talk</div>
     <button class="tab" data-tab="assistant">Assistant</button>
-    <button class="tab" data-tab="screen">Screen Control</button>
-    <button class="tab" data-tab="agents">Agents</button>
-    <button class="tab" data-tab="team">Agent Control Center</button>
-    <button class="tab" data-tab="tasks">Tasks <span id="taskbadge" class="badge" hidden></span></button>
-    <button class="tab" data-tab="projects">Projects</button>
-    <button class="tab" data-tab="files">Files</button>
-    <button class="tab" data-tab="browser">Browser</button>
-    <button class="tab" data-tab="memory">Memory</button>
-    <button class="tab" data-tab="devices">Devices</button>
     <button class="tab" data-tab="voice">Voice &amp; audio</button>
-    <button class="tab" data-tab="ai">AI model</button>
-    <button class="tab" data-tab="health">System <span id="healthbadge" class="badge" hidden></span></button>
-    <button class="tab" data-tab="capabilities">Capabilities</button>
-    <button class="tab" data-tab="skills">Skills</button>
-    <button class="tab" data-tab="security">Security</button>
-    <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
-    <button class="tab" data-tab="activity">Activity</button>
     <button class="tab" data-tab="phone">Phone</button>
     <button class="tab" data-tab="companion">Companion</button>
+    <div class="navgroup" role="presentation">Control</div>
+    <button class="tab" data-tab="screen">Screen Control</button>
+    <button class="tab" data-tab="browser">Browser</button>
+    <button class="tab" data-tab="files">Files</button>
+    <button class="tab" data-tab="devices">Devices</button>
+    <button class="tab" data-tab="health">System <span id="healthbadge" class="badge" hidden></span></button>
+    <div class="navgroup" role="presentation">Work</div>
+    <button class="tab" data-tab="tasks">Tasks <span id="taskbadge" class="badge" hidden></span></button>
+    <button class="tab" data-tab="projects">Projects</button>
+    <button class="tab" data-tab="agents">Agents</button>
+    <button class="tab" data-tab="team">Agent Control Center</button>
+    <div class="navgroup" role="presentation">Mind</div>
+    <button class="tab" data-tab="memory">Memory</button>
+    <button class="tab" data-tab="skills">Skills</button>
+    <button class="tab" data-tab="ai">AI model</button>
+    <button class="tab" data-tab="evolve">Self-improvement <span id="evbadge" class="badge" hidden></span></button>
+    <div class="navgroup" role="presentation">Safety</div>
+    <button class="tab" data-tab="security">Security</button>
+    <button class="tab" data-tab="capabilities">Capabilities</button>
+    <button class="tab" data-tab="activity">Activity</button>
     <button class="tab" data-tab="settings">Settings</button>
     <div class="grow"></div>
     <button id="estop" class="danger">EMERGENCY STOP</button>
@@ -81,7 +86,7 @@
       <div class="home assist">
         <aside class="convs card"><div class="row"><h3>Conversations</h3><button id="newconv" class="primary mini" type="button">New</button></div><div id="convlist"></div></aside>
         <div class="chat">
-          <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#3ddc84"/><stop offset=".5" stop-color="#9af0bd"/><stop offset="1" stop-color="#3ddc84"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg><div id="coreline" class="coreline">initialising…</div><div id="caption" class="caption"></div><button id="interrupt" class="interrupt" title="Stop talking now (or just talk over me)">Stop talking</button></div></div>
+          <div class="hero"><canvas id="core" width="520" height="520"></canvas><div class="herotext"><svg class="logo" viewBox="-8 -6 370 74" aria-label="PAKMAN"><defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#22e6ff"/><stop offset=".55" stop-color="#b9f6ff"/><stop offset="1" stop-color="#ff3fd0"/></linearGradient></defs><g fill="none" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"><path d="M10 54V8h22a13 13 0 0 1 0 26H10"/><g transform="translate(-20 0)"><path fill="url(#lg)" d="M80 52L99 8l19 44z"/><path d="M142 8v46M178 8l-36 26 36 20"/><path d="M200 54V8l22 28 22-28v46"/><path fill="url(#lg)" d="M268 52l19-44 19 44z"/><path d="M326 54V8l32 46V8"/></g></g></svg><div id="coreline" class="coreline">initialising…</div><div id="caption" class="caption"></div><button id="interrupt" class="interrupt" title="Stop talking now (or just talk over me)">Stop talking</button></div></div>
           <div id="statusline" class="statusline"></div>
           <div class="chatbar"><label class="dim small">Model <select id="chatmodel" title="The AI model Pakman uses"></select></label><input id="chatfind" placeholder="Search this chat" autocomplete="off" hidden><button id="chatsearch" class="mini" type="button" title="Search this chat">Search</button><button id="chatexport" class="mini" type="button" title="Save this chat as a text file">Save chat</button></div>
           <div id="log" class="log"></div>

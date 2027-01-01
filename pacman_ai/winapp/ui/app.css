@@ -367,3 +367,38 @@ textarea{width:100%;box-sizing:border-box;font:inherit}
 details.optimeline[open]{flex-basis:100%;width:100%;min-width:420px}
 .listname{font-weight:600;margin-top:6px}
 .listscard{align-self:start}   /* its own height: the live numbers in other cards must not make it jump */
+
+/* ===== v5: ONE look everywhere - the Pakman screen's black, cyan and magenta (owner, 2027-01-01: "the ui is ugly").
+   The pages used the v4.1 charcoal-and-green panel look while the main screen was black/cyan/magenta; this layer comes last
+   so every page matches the main screen. Colour only means something: cyan = Pakman / active, magenta = Pakman's accent,
+   green = OK, amber = needs you, red = real trouble. ===== */
+:root{--bg:#000;--panel:#030507;--card:rgba(8,13,19,.92);--line:#15212c;--fg:#e8f6ff;--dim:#73889a;--accent:#22e6ff;--accent2:#22e6ff;
+  --mag:#ff3fd0;--ok:#3ee6a8;--warn:#ffc24d;--bad:#ff4d6d}
+body{background:#000;color:var(--fg)}#bg{opacity:.35}
+nav{background:#020304;border-right:1px solid var(--line);padding-bottom:10px}
+.navgroup{margin:14px 12px 4px;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:#5d7a8e;user-select:none}
+.tab{color:#b9c9d6;border-radius:8px;padding:7px 12px}
+.tab:hover{background:rgba(34,230,255,.06);color:#fff}
+.tab.on{background:linear-gradient(90deg,rgba(34,230,255,.16),rgba(255,63,208,.04) 70%,transparent);box-shadow:inset 2px 0 var(--accent);color:#fff}
+.tab:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+main h2{font-weight:300;font-size:22px;letter-spacing:.18em;text-transform:uppercase;color:#fff;text-shadow:0 0 14px rgba(34,230,255,.35)}
+.card,.chat{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 0 0 1px rgba(34,230,255,.03),0 18px 40px rgba(0,0,0,.55)}
+.card:hover{border-color:#1d3040}
+.card h3{font-size:11px;font-weight:600;letter-spacing:.28em;text-transform:uppercase;color:#6fd9ec}
+button{background:#070b10;border:1px solid #1a2834;color:var(--fg);border-radius:10px}
+button:hover{border-color:var(--accent);color:#fff;box-shadow:0 0 12px rgba(34,230,255,.12)}
+button.primary{background:linear-gradient(135deg,#22e6ff,#ff3fd0);color:#000;border:0;border-radius:20px;font-weight:700}
+button.primary:hover{filter:brightness(1.08);box-shadow:0 0 18px rgba(255,63,208,.25)}
+button.danger,#estop{border-color:#5a1826;color:#ff8da1;background:#0c0406}#estop:hover{background:#2a0810;color:#fff;border-color:var(--bad)}
+input,select,textarea{background:#03060a;border:1px solid #1a2834;color:var(--fg);border-radius:10px}
+input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);box-shadow:0 0 14px rgba(34,230,255,.15)}
+.msg.you{background:rgba(34,230,255,.07);border:1px solid rgba(34,230,255,.22)}
+.msg.pacman,.msg.pakman{background:#070b10;border:1px solid var(--line)}
+#askform{background:#05080c;border:1px solid #1a2834;border-radius:22px}#askform:focus-within{border-color:var(--accent);box-shadow:0 0 18px rgba(34,230,255,.15)}
+.orb.listening{background:var(--accent);box-shadow:0 0 10px var(--accent)}.orb.busy{background:var(--mag);box-shadow:0 0 10px var(--mag)}
+.meter>div{background:linear-gradient(90deg,var(--accent),var(--mag))}
+.banner,#banner{background:#0b0a04;border:1px solid #5b4a12;color:#ffe9a8}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#14212c;border-radius:6px}::-webkit-scrollbar-thumb:hover{background:#1e3342}
+.small-logo{max-width:140px;filter:drop-shadow(0 0 8px rgba(34,230,255,.35))}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}

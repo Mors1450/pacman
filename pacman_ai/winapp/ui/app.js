@@ -712,7 +712,7 @@ $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importi
   function size(){ const d=Math.min(window.devicePixelRatio||1,2); W=bg.width=innerWidth*d; H=bg.height=innerHeight*d; bx.setTransform(1,0,0,1,0,0);
     parts=Array.from({length:Math.round(innerWidth*innerHeight/16000)},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.3*d,vy:(Math.random()-.5)*.3*d,r:(Math.random()*1.6+.4)*d,c:Math.random()})); }
   addEventListener('resize',size); size();
-  const COL=['61,220,132','120,235,170','61,220,132'];
+  const COL=['34,230,255','255,63,208','120,240,255'];   // v5: the main screen's cyan and magenta
   function aurora(){
     bx.clearRect(0,0,W,H);
     for(let i=0;i<3;i++){
@@ -723,14 +723,14 @@ $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importi
     for(const p of parts){ p.x+=p.vx; p.y+=p.vy; if(p.x<0)p.x=W; if(p.x>W)p.x=0; if(p.y<0)p.y=H; if(p.y>H)p.y=0;
       bx.fillStyle='rgba('+COL[(p.c*3)|0]+','+(.35+.35*Math.sin(t*.002+p.x))+')'; bx.beginPath(); bx.arc(p.x,p.y,p.r,0,6.283); bx.fill(); }
     for(let i=0;i<parts.length;i++) for(let j=i+1;j<parts.length;j+=7){ const a=parts[i],b=parts[j],dx=a.x-b.x,dy=a.y-b.y,d=dx*dx+dy*dy;
-      if(d<14000){ bx.strokeStyle='rgba(61,220,132,'+(.12*(1-d/14000))+')'; bx.beginPath(); bx.moveTo(a.x,a.y); bx.lineTo(b.x,b.y); bx.stroke(); } }
+      if(d<14000){ bx.strokeStyle='rgba(34,230,255,'+(.12*(1-d/14000))+')'; bx.beginPath(); bx.moveTo(a.x,a.y); bx.lineTo(b.x,b.y); bx.stroke(); } }
   }
   const cx2 = core ? core.getContext('2d') : null; let amp=0;
   function drawCore(){
     if(!cx2) return; const w=core.width,h=core.height,c=w/2; cx2.clearRect(0,0,w,h);
     const st=PK.state, target = st==='speaking'?0.55+0.35*Math.abs(Math.sin(t*.011))*Math.abs(Math.sin(t*.0043+1)) : st==='listening'?0.35+PK.level*0.9 : st==='busy'?0.7 : st==='stopped'?0.05 : 0.18+0.06*Math.sin(t*.002);
     amp+= (target-amp)*.12;
-    const hue = (st==='busy'||st==='speaking')?['61,220,132','61,220,132','200,255,225']: st==='stopped'?['255,93,108','255,93,108','255,93,108']:['61,220,132','120,235,170','61,220,132'];
+    const hue = (st==='busy'||st==='speaking')?['255,63,208','255,63,208','255,200,245']: st==='stopped'?['255,77,109','255,77,109','255,77,109']:['34,230,255','255,63,208','120,240,255'];
     const glow=cx2.createRadialGradient(c,c,10,c,c,c); glow.addColorStop(0,'rgba('+hue[1]+','+(.35+amp*.4)+')'); glow.addColorStop(.55,'rgba('+hue[0]+','+(.1+amp*.15)+')'); glow.addColorStop(1,'rgba(0,0,0,0)');
     cx2.fillStyle=glow; cx2.fillRect(0,0,w,h);
     for(let k=0;k<3;k++){ // rotating segmented rings
@@ -759,7 +759,7 @@ $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importi
   async function post(body){ return fetch('/api/app/companion',{method:'POST',headers:{'X-PacMan':'1','Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); }
   function chart(rows){ const c=$('cp-chart'),x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height); if(rows.length<2){ x.fillStyle='#9d8fcf'; x.font='14px Segoe UI'; x.fillText('Log a few days to see your trend',10,60); return }
     x.strokeStyle='rgba(150,110,255,.25)'; for(let g=1;g<=10;g+=3){const y=c.height-(g/10)*c.height+0; x.beginPath(); x.moveTo(0,y); x.lineTo(c.width,y); x.stroke()}
-    const gr=x.createLinearGradient(0,0,c.width,0); gr.addColorStop(0,'#3ddc84'); gr.addColorStop(.5,'#9af0bd'); gr.addColorStop(1,'#3ddc84'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath();
+    const gr=x.createLinearGradient(0,0,c.width,0); gr.addColorStop(0,'#22e6ff'); gr.addColorStop(.55,'#b9f6ff'); gr.addColorStop(1,'#ff3fd0'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath();
     rows.forEach((r,i)=>{const px=i/(rows.length-1)*(c.width-16)+8, py=c.height-8-(r.score-1)/9*(c.height-16); i?x.lineTo(px,py):x.moveTo(px,py)}); x.stroke(); }
   async function load(){ try{ const d=await fetch('/api/app/companion').then(r=>r.json()); $('cp-state').textContent=d.active?'Talk mode is on':'Not in a talk'; $('cp-report').textContent=d.report; chart(d.mood);
       const ex=$('cp-ex'); if(!ex.children.length) d.exercises.forEach(n=>{const b=document.createElement('button'); b.className='ghost'; b.textContent=n; b.onclick=async()=>{await post({action:'exercise',name:n}); document.querySelector('[data-tab=assistant]').click()}; ex.append(b)}); }catch(e){} }
@@ -1210,7 +1210,7 @@ document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
     for(const [i,j] of G.e){ const a=N[i], b=N[j]; const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy)||1, f=(d-80)*.015/d; a.vx+=dx*f; a.vy+=dy*f; b.vx-=dx*f; b.vy-=dy*f }
     for(const n of N){ if(n===drag) continue; n.vx+=(n.ax-n.x)*.0015; n.vy+=(n.ay-n.y)*.0015; n.vx*=.84; n.vy*=.84; n.x=Math.max(14,Math.min(W-14,n.x+n.vx)); n.y=Math.max(24,Math.min(H-14,n.y+n.vy)) }
     x.clearRect(0,0,W,H); x.lineWidth=1;
-    for(const [i,j] of G.e){ const a=N[i], b=N[j]; x.globalAlpha=(pick===a||pick===b)?.85:.16; x.strokeStyle=pick===a||pick===b?'#ffffff':'#3ddc84'; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke() }
+    for(const [i,j] of G.e){ const a=N[i], b=N[j]; x.globalAlpha=(pick===a||pick===b)?.85:.16; x.strokeStyle=pick===a||pick===b?'#ffffff':'#22e6ff'; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke() }
     const pulse=1+.06*Math.sin((t||0)/500);
     for(const n of N){ const r=(4+Math.sqrt(n.deg)*3+n.w)*(n===pick?1.25:1); x.globalAlpha=pick&&pick!==n?.75:1; x.fillStyle=COL[n.kind]||'#aab'; x.shadowColor=x.fillStyle; x.shadowBlur=n===pick?26:14;
       x.beginPath(); x.arc(n.x,n.y,r*(n.deg>=3?pulse:1),0,6.283); x.fill() }
