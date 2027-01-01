@@ -60,6 +60,15 @@ class LatestDownload(PMCase):
         self.assertEqual(lvl, 3)
         self.assertIn("RUNS a program", why)
 
+    def test_newest_of_nothing_is_an_answer_but_opening_it_fails(self):
+        empty = self.h / "Empty"
+        empty.mkdir()
+        out = self.tool("files.newest").fn(kind="text file", folder=str(empty))
+        self.assertTrue(out.startswith("Nothing yet:"), out)
+        self.assertIn("Empty", out)
+        with self.assertRaises(FileNotFoundError):                              # asked to open it: nothing opened = failure
+            self.tool("files.newest").fn(kind="text file", folder=str(empty), open=True)
+
     def test_where(self):
         (self.h / "Documents" / "Resume 2026.docx").write_text("x")
         with mock.patch("pacman_ai.computer.fileops.reveal", lambda p, **k: "Explorer is showing it."):
