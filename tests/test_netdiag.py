@@ -43,3 +43,23 @@ class RealNetwork(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WifiParserLanguages(unittest.TestCase):
+    """netsh's labels are translated; the parser reads the SSID line and the one percentage value instead."""
+
+    def test_german(self):
+        txt = ("    Name                   : WLAN\n    Status                 : Verbunden\n    SSID                   : Café Gäste\n"
+               "    AP BSSID               : 11:22:33:44:55:66\n    Kanal                  : 36\n    Signal                 : 81 %\n")
+        self.assertEqual(N.parse_wlan(txt), {"ssid": "Café Gäste", "signal": 81})
+
+    def test_french_signal_label(self):
+        txt = "    Nom                    : Wi-Fi\n    État                   : connecté\n    SSID                   : Maison\n    Signal                 : 64%\n"
+        self.assertEqual(N.parse_wlan(txt), {"ssid": "Maison", "signal": 64})
+
+    def test_disconnected_in_any_language(self):
+        self.assertIsNone(N.parse_wlan("    Name : WLAN\n    Status : Getrennt\n    Radiostatus : Hardware Ein\n"))
+        self.assertIsNone(N.parse_wlan(""))
+
+    def test_bssid_is_not_the_ssid(self):
+        self.assertIsNone(N.parse_wlan("    State : connected\n    BSSID : 11:22:33:44:55:66\n"))
