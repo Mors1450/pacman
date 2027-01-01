@@ -70,3 +70,16 @@ class OneDriveFolders(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from base import PMCase  # noqa: E402
+
+
+class MemoryExportGoesToTheRealDownloads(PMCase):
+    def test_export(self):
+        dl = Path(self.home) / "Elsewhere" / "Downloads"
+        dl.mkdir(parents=True)
+        app = self.make_app()
+        with mock.patch.object(paths, "known_folder", lambda n: dl if n.lower() == "downloads" else Path(self.home) / n):
+            out, _n = app.memory.export()
+        self.assertEqual(Path(out).parent, dl)
