@@ -168,3 +168,16 @@ class RealWindowsAttributes(unittest.TestCase):
         with os.scandir(self.root) as it:
             entry = next(e for e in it if e.name == "jn")
         self.assertTrue(C.is_link(entry))                             # the cached DirEntry stat carries the tag too
+
+
+class FolderSizeSaysWhatIsOnline(PMCase):
+    def test_folder_size_notes_online_only_bytes(self):
+        from pacman_ai.computer import fileops
+        root = Path(self.home) / "od"
+        root.mkdir()
+        (root / "local.bin").write_bytes(b"x" * 1000)
+        (root / "cloud.bin").write_bytes(b"y" * MARK)
+        with mock.patch.object(C, "online_only", fake_online):
+            out = fileops.folder_size(str(root))
+        self.assertIn("2 file(s)", out)
+        self.assertIn("online-only in OneDrive", out)

@@ -83,3 +83,30 @@ class MiniBarPlacement(unittest.TestCase):
         self.assertGreater(r - l, 200)
         self.assertGreater(b - t, 200)
         self.assertGreaterEqual(dpi, 96)
+
+
+class DpiAwareAtStart(unittest.TestCase):
+    def test_startup_makes_the_process_dpi_aware_before_the_runtime(self):
+        seen = []
+
+        class Stop:
+            def __init__(self, *a, **k):
+                seen.append("runtime")
+                raise SystemExit(0)
+        with mock.patch.object(launcher, "start_in_documents", lambda: None), \
+                mock.patch.object(launcher, "dpi_aware", lambda: seen.append("dpi")), \
+                mock.patch.object(launcher, "Runtime", Stop):
+            with self.assertRaises(SystemExit):
+                launcher.main([])
+        self.assertEqual(seen, ["dpi", "runtime"])
+
+    def test_uia_scripts_make_powershell_dpi_aware_first(self):
+        from pacman_ai.winapp import uia
+        for script in (uia.SCRIPT, uia.DUMP):
+            self.assertLess(script.index("SetProcessDPIAware()"), script.index("FromHandle"))
+
+    @unittest.skipUnless(os.name == "nt", "real Windows")
+    def test_real_process_is_dpi_aware(self):
+        import ctypes
+        self.assertTrue(launcher.dpi_aware())
+        self.assertTrue(ctypes.windll.user32.IsProcessDPIAware())

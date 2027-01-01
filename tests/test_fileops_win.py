@@ -41,6 +41,9 @@ class RealOpenAndReveal(unittest.TestCase):
         out = fileops.reveal(self.path, wait=15)
         print("REAL REVEAL: " + out.encode("ascii", "replace").decode())
         self.assertIn("Explorer is showing it", out)
+        out = fileops.reveal(os.path.dirname(self.path), wait=15)          # a folder: opened in Explorer
+        print("REAL REVEAL FOLDER: " + out.encode("ascii", "replace").decode())
+        self.assertIn("Opened the folder", out)
 
 
 @unittest.skipUnless(os.name == "nt", "real Windows desktop")
