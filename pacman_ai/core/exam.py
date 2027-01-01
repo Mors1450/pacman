@@ -157,6 +157,7 @@ CASES: list[tuple[str, set[str]]] = [
     ("cancel print job 12", {"printer.job"}), ("make hp laserjet my default printer", {"printer.set_default"}), ("do i have a scanner", {"scanner.list"}),
     ("is my camera blocked", {"camera.list"}), ("list my drives", {"storage.drives"}), ("find duplicate files in my pictures", {"storage.duplicates"}),
     ("how full is my recycle bin", {"storage.recycle_bin"}),
+    ("make me a cinematic turtle animation in python in notepad", {"code.script"}), ("run it", {"code.run_script"}),
 ]
 
 

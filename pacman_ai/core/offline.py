@@ -546,6 +546,14 @@ def _intent(text: str) -> dict | None:
     if mi is not None:
         return mi
     rules = [
+        # "can you code something for me in notepad, a cinematic python turtle thing" (owner's log 2027-01-01: fell through to
+        # the brain, which answered nothing): ONE script, written, checked, saved and opened in the editor named
+        (r"^(?:(?:can|could|would) you |please |pakman,? )*(?:code|write|make|create|build|generate|give|program)(?: me| us)?\b(?=.*\b(?:code|script|program|animation|game|python|javascript|html|turtle|pygame)\b)(?=.*\b(?:in|into|using|with|on|open(?:ed)? in) (?:the )?(notepad\+\+|notepad|vs ?code|visual studio code)\b).*$",
+         lambda m: _tool("code.script", {"request": m.group(0), "editor": {"vs code": "code", "vscode": "code", "visual studio code": "code"}.get(m.group(1).lower(), m.group(1).lower())})),
+        (r"^(?:now |ok |okay |then )?(?:run (?:it|that|the script|that script|that code|the code|the program|my script|the animation|that animation)|"
+         r"(?:start|launch|play) (?:the script|that script|that code|the code|the program|my script|the animation|that animation))"
+         r"(?: (?:you|u) (?:just )?(?:wrote|made))?(?: for me)?(?: please)?$",
+         lambda m: _tool("code.run_script", {})),
         # cross-app: 'copy the order number from the order page into notepad' (core/xfer.py) - first: it needs 'from ... into ...' and declines folders
         (r"^(?:copy|put|take|transfer|grab) (?:the |my )?(.{2,60}?) (?:from|off|out of|on|in) (?:the |my )?(.{2,80}?) (?:in ?to|onto|over to|and paste it (?:in ?to|in)|and put it (?:in ?to|in)) (?:the |my |a )?(.{2,80}?)$",
          lambda m: _xfer_rule(m.group(1), m.group(2), m.group(3))),

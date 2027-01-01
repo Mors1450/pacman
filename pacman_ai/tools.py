@@ -1088,6 +1088,15 @@ def register_all(app) -> None:  # noqa: C901 - one flat catalog is easier to aud
     T("web.session_read", "Read a web page using your saved login session (school portals etc.)", {"url": "https page", "profile?": "saved login name (default school)", "max_chars?": "limit"},
       lambda url, profile="school", max_chars=8000: webprofile.read(url, profile, _num(max_chars, 8000, int),
                                                                      allow_private=bool(cfg.get("school.allow_private", False))), 1, untrusted=True)
+    T("code.script", "Write ONE runnable program file (a turtle animation, a small game, a script) with the AI model, check it compiles, "
+      "save it in Documents\\Pakman code and open it in an editor (Notepad by default). Not run. For a project with tests use code.build",
+      {"request": "what the program should do, in the user's words", "editor?": "notepad (default), notepad++ or code"},
+      lambda request, editor="notepad": __import__("pacman_ai.dev.quickscript", fromlist=["write_script"]).write_script(
+          app.router, request, (editor or "notepad").strip().lower()), 1)
+    T("code.run_script", "Run the script Pakman just wrote (or a named .py file) in its own window - it is code a model wrote, so it asks first",
+      {"path?": "script path (default: the newest one in Documents\\Pakman code)"},
+      lambda path="": __import__("pacman_ai.dev.quickscript", fromlist=["run_script"]).run_script(path or None),
+      lambda a: (3, "runs a program an AI model wrote: " + (str(a.get("path") or "") or "the newest script in Documents\\Pakman code")))
     T("code.build", "Build code in Pakman's managed project workspace, run tests in the sandbox and fix failures. Custom absolute destinations require approval.",
       {"spec": "what to build or change", "path?": "project folder (default: a new folder under Documents\\PakmanProjects)", "test_cmd?": "test command (auto-detected if omitted)", "rounds?": "max fix rounds (default 5)", "lang?": "python|node|..."},
       lambda spec, path="", test_cmd=None, rounds=5, lang="python": app.code_agent.run(spec, path, test_cmd or None, _num(rounds, 5, int), lang),
