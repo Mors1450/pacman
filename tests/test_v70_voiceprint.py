@@ -298,10 +298,10 @@ class VoiceObject(PMCase):
         v, seen = self.make()
         v._arm_ack = lambda *a: None
         self.assertEqual(v.speaker(), "owner")
-        v._dispatch("one", "guest")
-        v._dispatch("two", "owner")
+        v._dispatch("what time is it", "guest")                   # real requests: a lone made-up word is now room noise
+        v._dispatch("open notepad", "owner")
         time.sleep(0.3)
-        self.assertEqual(sorted(seen), [("one", "guest"), ("two", "owner")])
+        self.assertEqual(sorted(seen), [("open notepad", "owner"), ("what time is it", "guest")])
         self.assertEqual(v.speaker(), "owner")                                   # the listening thread itself is unaffected
 
     def test_guest_mode_times_out_and_can_be_ended(self):
