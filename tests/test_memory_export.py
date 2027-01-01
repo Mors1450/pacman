@@ -38,7 +38,10 @@ class MemoryExport(PMCase):
         home = tempfile.mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, home, True)
         self.assertEqual(offline.intent("export my memories")["tool"], "memory.export")
-        with mock.patch("pathlib.Path.home", return_value=Path(home)):
+        from pacman_ai import paths
+        # Downloads as WINDOWS has it (known folder, may be in OneDrive) - patching Path.home alone no longer moves it
+        with mock.patch("pathlib.Path.home", return_value=Path(home)), \
+                mock.patch.object(paths, "known_folder", lambda n: Path(home) / n.capitalize()):
             r = app.registry.call("memory.export", {}, CallContext(approver=AlwaysYes()))
         self.assertTrue(r.ok, r.output)
         self.assertIn(str(Path(home) / "Downloads"), r.output)
