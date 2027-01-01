@@ -29,7 +29,7 @@ MAGIC = b"PMBK1"
 MAX_FILE = 200 * 1024 * 1024
 SKIP_DIRS = {"backups", "__pycache__", "tmp", "cache", "voices"}
 SKIP_NAMES = {"ESTOP", "hud_token", "phone_pair.json", "pacman.sock", "daemon.lock", "pacman.db-wal", "pacman.db-shm",
-              "crash.log", "selftest.txt"}
+              "crash.log", "crash.log.1", "selftest.txt"}
 SKIP_SUFFIX = (".sock", ".pid", ".tmp", ".lock")
 SENSITIVE = ("vault.enc", "config.json", "pacman.db")
 

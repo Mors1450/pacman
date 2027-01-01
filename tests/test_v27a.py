@@ -179,3 +179,7 @@ class CrashLogKeepsHistory(PMCase):
         self.assertIn("after the cap", p.read_text(encoding="utf-8"))
         self.assertLess(p.stat().st_size, 10_000)
         self.assertTrue(p.with_name("crash.log.1").exists())  # the old log is kept once, not deleted
+
+    def test_backups_skip_both_crash_logs(self):
+        from pacman_ai.dev import fullbackup
+        self.assertTrue({"crash.log", "crash.log.1"} <= fullbackup.SKIP_NAMES)
