@@ -44,7 +44,7 @@ _OFFENSIVE = {
     "ettercap", "mitmproxy", "crackmapexec", "netexec", "enum4linux", "wpscan", "medusa", "patator", "hping3",
     "arpspoof", "macchanger", "reaver", "bully", "beef-xss", "setoolkit", "evil-winrm", "impacket-secretsdump",
 }
-_PKG = {"apt", "apt-get", "aptitude", "snap", "flatpak", "gem", "cargo", "pipx", "npm", "yarn", "pnpm", "go",
+_PKG = {"winget", "choco", "scoop", "msiexec", "apt", "apt-get", "aptitude", "snap", "flatpak", "gem", "cargo", "pipx", "npm", "yarn", "pnpm", "go",
         "pip", "pip3", "conda", "brew"}
 _PKG_VERBS = {"install", "remove", "purge", "upgrade", "full-upgrade", "dist-upgrade", "uninstall", "autoremove",
               "update", "add", "-u", "--upgrade"}
@@ -288,6 +288,20 @@ class Guardian:
         return [os.path.realpath(os.path.expanduser(p)) for p in self.cfg.get("security.fs_roots", [])]
 
     def path_risk(self, path: str, write: bool) -> tuple[int, str]:
+        """Judged on where the file really is: the path as written AND where Pakman will actually take it ('Documents/x.txt' or
+        'D:\\Documents\\x.txt' mean your Documents folder, '~/Desktop' may be in OneDrive) - the stricter answer wins."""
+        try:
+            from ..paths import user_path
+            target = str(user_path(str(path)))
+        except Exception:  # noqa: BLE001
+            target = str(path)
+        first = self._one_path_risk(str(path), write)
+        if os.path.normcase(os.path.abspath(target)) == os.path.normcase(os.path.abspath(os.path.expanduser(str(path)))):
+            return first
+        second = self._one_path_risk(target, write)
+        return second if second[0] > first[0] else (first if first[0] > second[0] else second)
+
+    def _one_path_risk(self, path: str, write: bool) -> tuple[int, str]:
         real = os.path.realpath(os.path.expanduser(str(path)))
         if any(rx.search(_slashes(real)) for rx in _SENSITIVE):
             return 3, "secret/credential file"

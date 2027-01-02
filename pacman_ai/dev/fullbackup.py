@@ -29,7 +29,7 @@ MAGIC = b"PMBK1"
 MAX_FILE = 200 * 1024 * 1024
 SKIP_DIRS = {"backups", "__pycache__", "tmp", "cache", "voices"}
 SKIP_NAMES = {"ESTOP", "hud_token", "phone_pair.json", "pacman.sock", "daemon.lock", "pacman.db-wal", "pacman.db-shm",
-              "crash.log", "selftest.txt"}
+              "crash.log", "crash.log.1", "selftest.txt"}
 SKIP_SUFFIX = (".sock", ".pid", ".tmp", ".lock")
 SENSITIVE = ("vault.enc", "config.json", "pacman.db")
 
@@ -50,7 +50,7 @@ def _fernet(password: str, salt: bytes):
     try:
         from cryptography.fernet import Fernet
     except ImportError as e:
-        raise BackupError("password protection needs the 'cryptography' package: sudo apt install python3-cryptography") from e
+        raise BackupError("password protection needs the 'cryptography' package (reinstall Pakman)") from e
     return Fernet(_derive(password, salt))
 
 
@@ -172,7 +172,7 @@ def restore(path: str | Path, password: str | None = None, dry_run: bool = False
     manifest, files = _read(Path(path), password)
     if running and not force:
         raise BackupError("Pakman's background service is running. Stop it first "
-                          "(systemctl --user stop pacman-daemon) or add --force.")
+                          "(quit it from the tray icon) or add --force.")
     summary = {"files": len(files), "from_version": manifest.get("version"), "dry_run": dry_run}
     if dry_run:
         return summary

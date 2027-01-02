@@ -6,7 +6,7 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 
 ROOT = Path(SPECPATH).parent
 hidden = collect_submodules("pacman_ai") + ["pystray._win32", "PIL._tkinter_finder", "win32timezone"] + collect_submodules("vosk") + collect_submodules("cryptography")
-datas = [(str(ROOT / "pacman_ai" / "winapp" / "ui"), "pacman_ai/winapp/ui"), (str(ROOT / "plugins_builtin"), "plugins_builtin"),
+datas = [(str(ROOT / "pacman_ai" / "winapp" / "ui"), "pacman_ai/winapp/ui"), (str(ROOT / "plugins_builtin"), "plugins_builtin"), (str(ROOT / "pacman_ai" / "skillhub" / "samples"), "pacman_ai/skillhub/samples"),
          (str(ROOT / "README.md"), "."),
          # editable source + tests: lets PacMan test and rewrite its own modules (overlay.py); the security core is never overlaid
          (str(ROOT / "pacman_ai"), "src/pacman_ai"), (str(ROOT / "tests"), "src/tests")]

@@ -7,6 +7,8 @@ $setup = Join-Path $dist "Pakman-Setup.exe"
 $inst = Join-Path $env:LOCALAPPDATA "Pakman-e2e"
 $data = Join-Path $env:APPDATA "PacMan"
 $env:PACMAN_NO_AUTODOWNLOAD = "1"      # CI has no GPU and must not start a multi-GB model download
+# the test's OWN helper Python, found before a later check takes Python off PATH (the installed app never uses it)
+$testPython = (Get-Command python -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch "WindowsApps" } | Select-Object -First 1).Source
 $results = New-Object System.Collections.ArrayList
 $failed = 0
 function Check([string]$name, [scriptblock]$body) {
@@ -70,12 +72,17 @@ Check "runs with no Python installed on PATH" {
 Check "REAL self-test of the installed program" {
     $out = Join-Path $dist "selftest-installed.json"
     $r = Run-Exe (Join-Path $inst "Pakman.exe") @("--selftest", "--out", $out) 420; Write-Host $r.Out
-    if ($r.TimedOut) { Write-Host "  (self-test was stopped after 7 minutes; its error output and thread stacks follow)"; Write-Host $r.Err }
+    if ($r.TimedOut) { Write-Host "  (self-test was stopped after 7 minutes; its error output and thread stacks follow)"; Write-Host $r.Err; throw "self-test timed out after 7 minutes" }
+    if ($r.Code -ne 0) { throw "self-test exited with code $($r.Code): $($r.Err)" }
     if (-not (Test-Path $out)) { throw "self-test wrote no results (exit $($r.Code))" }
     $j = Get-Content $out -Raw | ConvertFrom-Json
+    if ($j.partial) { throw "self-test results are incomplete; the process did not finish" }
     if ($j.failed -gt 0) {
         $bad = ($j.results | Where-Object { $_.status -eq "fail" } | ForEach-Object { "$($_.name): $($_.detail)" }) -join " | "
         throw "$($j.failed) self-test check(s) failed: $bad"
+    }
+    if (-not ($j.results | Where-Object { $_.name -eq "works in your Documents folder" -and $_.status -eq "pass" })) {
+        throw "the installed app doesn't work in your Documents folder (a file named without a folder would land elsewhere)"
     }
     "$($j.passed) passed, $($j.skipped) skipped (no such hardware here)"
 }
@@ -110,6 +117,49 @@ Check "uninstall removes the program but keeps your data" {
     if (-not (Test-Path (Join-Path $data "marker.txt"))) { throw "user data was deleted" }
     "removed; data kept in $data"
 }
+# ---- the version people actually have: the RELEASED v4 installer -> this installer, with data v4 itself wrote
+$v4 = Join-Path $dist "v4\Pakman-Setup.exe"
+Check "upgrade from the released v4 keeps your data and the new version reads it" {
+    if (-not (Test-Path $v4)) { if ($env:CI) { throw "the released v4 installer wasn't downloaded" } else { return "skipped (no $v4 here)" } }
+    Get-Process Pakman -ErrorAction SilentlyContinue | Stop-Process -Force
+    if (Test-Path $data) { Remove-Item $data -Recurse -Force }
+    Install-Pacman $v4
+    $p = Start-Process (Join-Path $inst "Pakman.exe") -ArgumentList "--background" -PassThru
+    Start-Sleep 30                                                          # v4 creates its own database and settings
+    if ($p.HasExited) { throw "v4 itself didn't stay running (exit $($p.ExitCode))" }
+    Get-Process Pakman -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+    $db = Join-Path $data "pacman.db"
+    if (-not (Test-Path $db)) { throw "v4 wrote no database" }
+    # a memory saved the way v4 saves it (its own table and search index)
+    $py = Join-Path $env:TEMP "pm-v4-marker.py"
+    @'
+import sqlite3, sys, time
+c = sqlite3.connect(sys.argv[1])
+c.execute("INSERT INTO memories(ts,kind,text,tags,importance) VALUES (?,?,?,?,?)", (time.time(), "fact", "PAKMAN-UPGRADE-MARKER my locker code is 4321", "", 2))
+c.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
+c.commit()
+'@ | Set-Content $py -Encoding UTF8
+    if (-not $testPython) { throw "no Python for the test helper (needed only to add the marker memory)" }
+    & $testPython $py $db
+    if ($LASTEXITCODE -ne 0) { throw "couldn't add the marker memory to v4's database" }
+    $v4ver = (Get-ItemProperty (Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like "Pakman*" }).PSPath).DisplayVersion
+    Install-Pacman $setup
+    $out = Join-Path $dist "upgrade-from-v4.json"
+    $env:PACMAN_UPGRADE_MARKER = "PAKMAN-UPGRADE-MARKER"
+    $r = Run-Exe (Join-Path $inst "Pakman.exe") @("--upgrade-check", "--out", $out) 300
+    Remove-Item Env:PACMAN_UPGRADE_MARKER
+    if (-not (Test-Path $out)) { throw "the upgrade check wrote nothing (exit $($r.Code)): $($r.Err)" }
+    $j = Get-Content $out -Raw | ConvertFrom-Json
+    if ($j.failed -gt 0) { throw (($j.checks | Where-Object { $_.status -ne "pass" } | ForEach-Object { "$($_.name): $($_.detail)" }) -join " | ") }
+    $p = Start-Process (Join-Path $inst "Pakman.exe") -ArgumentList "--background" -PassThru
+    Start-Sleep 25
+    if ($p.HasExited) { throw "the new version didn't stay running on v4's data (exit $($p.ExitCode)); crash.log: " + (Get-Content (Join-Path $data "crash.log") -ErrorAction SilentlyContinue -Raw) }
+    Get-Process Pakman -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
+    "v$v4ver -> v$($j.version): $($j.passed) checks passed (memories, search, new tables, audit); starts and stays running on the old data"
+}
+$u = Get-ChildItem $inst -Filter "unins*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1     # tidy up after the v4 check
+if ($u) { Start-Process $u.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait | Out-Null }
+
 $summary = [ordered]@{ os = (Get-CimInstance Win32_OperatingSystem).Caption; failed = $failed; checks = $results }
 $summary | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $dist "e2e-results.json")
 if ($failed -gt 0) { Write-Host "E2E: $failed check(s) FAILED" -ForegroundColor Red; exit 1 }

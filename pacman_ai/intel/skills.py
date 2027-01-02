@@ -8,6 +8,7 @@ Safety design:
  * a recipe is only a HINT in the prompt - every action it suggests still goes through the Guardian like any other;
  * runs that touched untrusted content (web pages, clipboard, downloads) are never learned from, so a malicious page
    cannot plant a recipe;
+ * a run where any step reported success but failed its own check (verified False) is never learned from;
  * secrets are redacted and large payloads are dropped before saving; you can list and delete recipes any time.
 """
 from __future__ import annotations
@@ -63,6 +64,8 @@ class Skills:
             return None
         if any(s.get("untrusted") for s in steps):
             return None                                   # never learn from runs that read outside content
+        if any(s.get("ok") and s.get("verified") is False for s in steps):
+            return None                                   # a step said 'done' but its check failed: not a way that worked
         good = [s for s in steps if s.get("ok") and not s["tool"].startswith(_SKIP_TOOLS)]
         if len(good) < 2 or len(prompt) < 8 or len(prompt) > 400:
             return None

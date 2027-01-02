@@ -116,6 +116,18 @@ class TimeAndScheduling(PMCase):
         app.triggers.poll(sample)
         self.assertEqual(len(got), 1)
 
+    def test_battery_trigger_only_on_battery(self):
+        from pacman_ai.computer import sysinfo
+        app = self.make_app()
+        got = []
+        app.triggers.dispatch = lambda action, payload, detail, trig: got.append(detail)
+        app.triggers.add("low", "battery_below", {"pct": 20}, "notify", "{detail}", cooldown=0)
+        base = {"cpu": 1, "mem_pct": 10, "disk_pct": 10}
+        app.triggers.poll(dict(base, battery=sysinfo.parse_power(1, 0, 10)))      # plugged in, not charging: no alert
+        self.assertEqual(got, [])
+        app.triggers.poll(dict(base, battery=sysinfo.parse_power(0, 2, 10)))      # on battery
+        self.assertEqual(got, ["battery at 10%"])
+
 
 class LearningLoops(PMCase):
     def test_mistakes_deduplicate_and_become_lessons(self):

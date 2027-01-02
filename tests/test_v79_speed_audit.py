@@ -24,6 +24,19 @@ class Talk(unittest.TestCase):
             self.assertNotIn("language model", r)
             self.assertNotIn("offline", r.lower())
 
+    def test_capability_answer_uses_only_registered_tools(self):
+        class Registry:
+            def names(self):
+                return ["app.open", "code.build", "memory.search"]
+
+        answer = SmallTalk(Cfg(), Registry()).reply("what can you do")
+        self.assertIn("Desktop", answer)
+        self.assertIn("Coding", answer)
+        self.assertIn("Memory", answer)
+        self.assertNotIn("Calls", answer)
+        self.assertNotIn("Telegram", answer)
+        self.assertIn("registered tools", answer)
+
     def test_only_whole_utterances_count(self):
         for t in ("hello can you open firefox", "thanks for opening it", "ok", "yes", "no", "open firefox", "how are you going to fix this bug", "tell me a joke about my boss and also email him",
                   "good morning", "good night", "", "hello " * 20):
@@ -37,8 +50,8 @@ class Talk(unittest.TestCase):
 
     def test_follows_your_sliders(self):
         casual = SmallTalk(Cfg({"style.formality": 1, "persona.address": "boss"}))
-        self.assertIn("boss", casual.reply("hello"))
-        self.assertIn(casual.reply("thanks"), ("No problem.", "Anytime.", "Happy to help.", "You got it."))
+        self.assertTrue(any("boss" in casual.reply("hello") for _ in range(12)))   # used now and then, not in every reply
+        self.assertIn(casual.reply("thanks"), ("No problem.", "Anytime.", "Happy to help.", "You got it.", "Glad it helped."))
         brief = SmallTalk(Cfg({"style.verbosity": 1}))
         self.assertLess(len(brief.reply("how are you")), 30)
         off = SmallTalk(Cfg({"brain.smalltalk": False}))

@@ -69,6 +69,11 @@ class Runtime:
         if self._lock is None:                             # already running: just bring its window up
             self._show_existing()
             return False
+        try:                                               # a background worker from the last quit hands its jobs back
+            from . import worker as _worker
+            _worker.hand_over(paths.home())
+        except Exception:  # noqa: BLE001
+            pass
         from ..cli import make_app
         from ..interface.hud import HudServer
         from . import platform as P
@@ -98,6 +103,8 @@ class Runtime:
                          lambda: bool(self.app.cfg.get("voice.enabled")))
         has_tray = self.tray.start()
         self._start_hotkey()
+        self._start_awareness()
+        self._start_orb()
         hidden = has_tray and (self.background or bool(self.app.cfg.get("app.start_minimized", False)))
         if not hidden:                                     # no tray means no way to get a hidden window back, so it is always shown then
             self.show()
@@ -187,23 +194,29 @@ class Runtime:
         if not combo:
             return
         from .hotkey import Hotkey
-        self.hotkey = Hotkey(combo, self._summon)
+        self.hotkey = Hotkey(combo, self._summon, on_hold=self._hold_down, on_release=self._hold_up)   # a tap still summons
         ok = self.hotkey.start()
         self.app.audit.log("hotkey", combo=combo, ok=ok, note=self.hotkey.error)
+
+    def _hold_down(self) -> None:
+        """Held past a tap: hold-to-talk, if it's on (Voice settings; read each time, so the switch works at once)."""
+        v = self.app.voice
+        if v is not None and getattr(v, "listening", False) and self.app.cfg.get("voice.hold_to_talk", True):
+            v.hold_start()
+
+    def _hold_up(self) -> None:
+        v = self.app.voice
+        if v is not None and getattr(v, "_held", False):
+            v.hold_end()
 
     def show_mini(self) -> None:
         """The small floating bar (bottom centre of the screen): state, live caption, a text box and a stop button."""
         from .. import paths
         if getattr(self, "mini", None) is not None and getattr(self.mini, "poll", lambda: 1)() is None:
             return
-        w, h = 1920, 1080
-        try:
-            from ..computer import mouse
-            w, h = mouse.screen_size()
-        except Exception:  # noqa: BLE001
-            pass
         bw, bh = 680, 150
-        self.mini = open_gui(self.url().replace("/app?", "/mini?"), str(paths.sub("webview-profile")), size=f"{bw},{bh}", pos=f"{max(0, (w - bw) // 2)},{max(0, h - bh - 90)}")
+        self.mini = open_gui(self.url().replace("/app?", "/mini?"), str(paths.sub("webview-profile")), size=f"{bw},{bh}",
+                             pos=mini_position(*primary_work_area(), bw, bh))
 
     def _summon(self) -> None:
         """The hotkey: bring up the mini-bar (or the full window, if app.hotkey_opens is "main") and take the next thing you say without the wake word."""
@@ -227,23 +240,44 @@ class Runtime:
         if self.tray and ev.get("kind") in ("alert", "reminder", "proactive") and not (self.window and self.window.poll() is None):
             self.tray.notify(str(ev.get("message") or ev.get("text") or ""))
 
+    def _start_awareness(self) -> None:
+        """Which window you're in (WinEvent hook, titles only, in memory). Settings switch turns it off live."""
+        from .awareness import Awareness
+        aw = Awareness(enabled=lambda: bool(self.app.cfg.get("awareness.enabled", True)))
+        ok = aw.start()
+        self.app.awareness = aw
+        self.app.context.front_window = aw.section
+        self.app.audit.log("awareness", ok=ok, note=aw.error)
+
+    def _start_orb(self) -> None:
+        """The always-on-top status pill (mic light, what Pakman is doing, STOP). Settings > Status orb hides/shows it live."""
+        from .orb import Orb
+
+        def stop_or_resume():
+            if self.app.guardian.estopped:
+                self.gui.ctl.resume()
+            else:
+                self.gui.ctl.emergency_stop()
+        self.orb = Orb(self.gui.orb_state, stop_or_resume, self.show, visible=lambda: bool(self.app.cfg.get("app.orb", True)))
+        ok = self.orb.start()
+        self.app.audit.log("orb", ok=ok, note=self.orb.error)
+
     def quit(self) -> None:
-        self.stop.set()
-        if getattr(self, "morning", None):
-            self.morning.stop()
+        spawn = False
         try:
-            if self.app and self.app.voice:
-                self.app.voice.stop()
-            if self.app:
-                self.app.stop_services()
-            if self.hud:
-                self.hud.stop()
-            if self.hotkey:
-                self.hotkey.stop()
-            if self.tray:
-                self.tray.stop()
-            if self.window is not None and self.window.poll() is None:
-                self.window.terminate()
+            from . import worker as _worker
+            spawn = bool(self.app) and _worker.should_start(self.app)
+        except Exception:  # noqa: BLE001
+            spawn = False
+        try:
+            self.close()
+            if spawn:                                       # Settings: keep my scheduled jobs running after I quit
+                try:
+                    if self._lock is not None:
+                        self._lock.close()                 # the worker must see the app as gone
+                    self.app.audit.log("worker_spawned", pid=_worker.spawn())
+                except Exception as e:  # noqa: BLE001
+                    self.app.audit.log("worker_spawn_failed", error=str(e)[:160])
         finally:
             try:
                 from . import selfrepair
@@ -251,6 +285,26 @@ class Runtime:
             except Exception:  # noqa: BLE001
                 pass
             os._exit(0)
+
+    def close(self) -> None:
+        """Stop everything this runtime started (voice, web server, hotkey, orb, awareness, tray, window) without exiting.
+        Each part is stopped on its own, so one that is already gone can't leave the others running."""
+        self.stop.set()
+        app = self.app
+        steps = (lambda: getattr(self, "morning", None) and self.morning.stop(),
+                 lambda: app and app.voice and app.voice.stop(),
+                 lambda: app and app.stop_services(),
+                 lambda: self.hud and self.hud.stop(),
+                 lambda: self.hotkey and self.hotkey.stop(),
+                 lambda: getattr(self, "orb", None) and self.orb.stop(),
+                 lambda: getattr(app, "awareness", None) and app.awareness.stop(),
+                 lambda: self.tray and self.tray.stop(),
+                 lambda: self.window is not None and self.window.poll() is None and self.window.terminate())
+        for step in steps:
+            try:
+                step()
+            except Exception:  # noqa: BLE001
+                pass
 
     def run_forever(self) -> None:
         while not self.stop.is_set():
@@ -264,7 +318,7 @@ def _run_tests(stage: Path) -> int:
     overlay.install(stage)
     sys.path.insert(0, str(stage))
     suite = unittest.defaultTestLoader.discover(str(stage / "tests"), top_level_dir=str(stage / "tests"))
-    return 0 if unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
+    return 0 if unittest.TextTestRunner(verbosity=1, failfast=True).run(suite).wasSuccessful() else 1
 
 
 def _ensure_std() -> None:
@@ -282,6 +336,65 @@ def _ensure_std() -> None:
             pass
 
 
+def dpi_aware() -> bool:
+    """Make Pakman per-monitor DPI-aware before anything reads a window or UI rectangle. It used to happen on the first mouse
+    call - and the old mini-bar start-up happened to make that call - so rectangles read earlier were in scaled pixels while
+    clicks were in real ones. One call, at start: every coordinate in the process is a real pixel."""
+    try:
+        from ..computer import mouse
+        mouse._u32()
+        return True
+    except Exception:  # noqa: BLE001 - not Windows
+        return False
+
+
+def primary_work_area() -> tuple[tuple[int, int, int, int], int]:
+    """(left, top, right, bottom) of the MAIN monitor without the taskbar, and the DPI those numbers are in.
+    It used to centre the mini-bar on the whole virtual desktop: with two monitors it sat across the seam between them."""
+    import ctypes
+    from ctypes import wintypes
+    try:
+        u = ctypes.windll.user32
+        r = wintypes.RECT()
+        if not u.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):       # SPI_GETWORKAREA: the primary monitor
+            raise OSError("no work area")
+        try:
+            dpi = int(u.GetDpiForSystem())                                   # 96 for a DPI-unaware caller, real DPI otherwise
+        except Exception:  # noqa: BLE001 - Windows before 10 1607
+            dpi = 96
+        return (r.left, r.top, r.right, r.bottom), dpi or 96
+    except Exception:  # noqa: BLE001 - not on Windows / no desktop
+        return (0, 0, 1920, 1040), 96
+
+
+def mini_position(work: tuple[int, int, int, int], dpi: int, bw: int, bh: int, margin: int = 16) -> str:
+    """Edge's --window-position is in device-independent pixels, the work area is in the caller's pixels: at 150% scaling
+    the raw numbers put the bar off the bottom-right of the screen. Bottom-centre of the main monitor, above the taskbar."""
+    scale = max(1.0, float(dpi or 96) / 96.0)
+    left, top, right, bottom = (int(v / scale) for v in work)
+    x = left + max(0, (right - left - bw) // 2)
+    y = max(top, bottom - bh - margin)
+    return f"{x},{y}"
+
+
+def start_in_documents(frozen: bool | None = None) -> str | None:
+    """The installed app starts in whatever folder Windows picked: the install folder from the Start menu, System32 from
+    'start with Windows'. A file you named without a folder ('save this as shopping.txt') then landed there - or was refused
+    as a system path - and commands ran there. Like Notepad's default save place, the packaged app works in YOUR Documents
+    (where Pakman also looks for your files). Dev runs keep their folder. Returns the folder it moved to, or None."""
+    if not (getattr(sys, "frozen", False) if frozen is None else frozen):
+        return None
+    try:
+        from ..paths import known_folder
+        folder = known_folder("Documents")
+        if not folder.is_dir():
+            folder = Path.home()
+        os.chdir(folder)
+        return str(folder)
+    except Exception:  # noqa: BLE001 - never stop Pakman starting over this
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     _ensure_std()
@@ -291,6 +404,17 @@ def main(argv: list[str] | None = None) -> int:
             return _run_tests(Path.cwd())
         from . import audio
         return audio.main(rest)
+    if "--pm-worker" in argv:                              # headless: your queued and scheduled jobs after you quit (winapp/worker.py)
+        if getattr(sys, "frozen", False):
+            try:
+                from .. import overlay, paths
+                overlay.install(paths.overlay_root())
+            except Exception:  # noqa: BLE001
+                pass
+        start_in_documents()
+        dpi_aware()
+        from . import worker
+        return worker.main()
     if getattr(sys, "frozen", False):                      # use any improved modules Pakman wrote for itself
         try:
             from .. import overlay, paths
@@ -303,6 +427,11 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(code)                                    # the self-test must always end: a lingering helper thread must not keep the process alive
+    if "--upgrade-check" in argv:                          # after installing over an older version: does the new one read YOUR data?
+        from . import upgradecheck
+        code = upgradecheck.run(argv[argv.index("--out") + 1] if "--out" in argv else None)
+        sys.stdout.flush()
+        os._exit(code)
     if "--version" in argv:
         from .. import __version__
         print(__version__)
@@ -314,6 +443,8 @@ def main(argv: list[str] | None = None) -> int:
         _st.install_crash_handlers()
     except Exception:  # noqa: BLE001
         pass
+    start_in_documents()
+    dpi_aware()
     try:
         rt = Runtime(background="--background" in argv)
         if rt.start():
@@ -321,11 +452,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except Exception:  # noqa: BLE001
         text = traceback.format_exc()
-        try:
-            from .. import paths
-            (paths.home() / "crash.log").write_text(text, encoding="utf-8")
+        try:                                             # the same crash log as every other crash: ADDED to (an earlier crash
+            from ..selftest import log_crash             # stays), and REDACTED (a key in an error message never lands on disk)
+            log_crash(*sys.exc_info(), "start-up")
         except Exception:  # noqa: BLE001
             pass
+        from ..util import redact as _redact
+        text = _redact(text)
         _message_box("Pakman couldn't start", "Pakman hit a problem while starting:\n\n" + text.splitlines()[-1] + "\n\nDetails were saved to crash.log in your Pakman data folder.")
         return 1
 

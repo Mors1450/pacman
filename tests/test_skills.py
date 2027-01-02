@@ -82,3 +82,14 @@ class SkillLearning(PMCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VerifiedOnly(PMCase):
+    """A way of working is remembered only if every step that was checked passed its check - an action that reported
+    'done' but whose check failed must not become a recipe that gets repeated later."""
+    def test_failed_check_is_not_learned_but_unchecked_and_passed_are(self):
+        sk = self.make_app().skills
+        bad = [dict(step("app.open"), verified=True), dict(step("ui.act"), verified=False)]
+        self.assertIsNone(sk.learn("open notepad and press the save button", bad, True))
+        good = [dict(step("app.open"), verified=True), dict(step("ui.act"), verified=None)]
+        self.assertIsNotNone(sk.learn("open notepad and press the save button", good, True))

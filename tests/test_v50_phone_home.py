@@ -210,7 +210,7 @@ class Phone(PMCase):
         self.assertIn("high-risk", self.last())
         # medium: wrong code, then right code
         res = {}
-        t = threading.Thread(target=lambda: res.setdefault("v", ap.request(ApprovalRequest("terminal.run", "ls", 2, "r"))))
+        t = threading.Thread(target=lambda: res.setdefault("v", ap.request(ApprovalRequest("fs.write", "write x", 2, "r", args={"path": "x"}))))
         t.start()
         self.wait_sent(2)
         code = [m["text"] for m in FakeTelegram.sent if "Reply YES" in m["text"]][0].split("YES ")[1].split(" ")[0]
@@ -222,7 +222,7 @@ class Phone(PMCase):
         # right code approves
         res.clear()
         FakeTelegram.sent.clear()
-        t = threading.Thread(target=lambda: res.setdefault("v", ap.request(ApprovalRequest("terminal.run", "ls", 2, "r"))))
+        t = threading.Thread(target=lambda: res.setdefault("v", ap.request(ApprovalRequest("fs.write", "write x", 2, "r", args={"path": "x"}))))
         t.start()
         self.wait_sent(1)
         code = FakeTelegram.sent[0]["text"].split("YES ")[1].split(" ")[0]

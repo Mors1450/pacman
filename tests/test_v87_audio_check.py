@@ -89,27 +89,6 @@ class AudioCheckSteps(PMCase):
             self.assertEqual(offline.intent(p)["tool"], "audio.check", p)
 
 
-class LinuxSoundServer(PMCase):
-    """The WSL report: arecord said 'no soundcards' while PulseAudio (WSLg) worked."""
-    def test_pulse_is_preferred_and_the_default_source_is_not_hardcoded(self):
-        from pacman_ai.interface import voice as V
-        app = self.make_app()
-        v = V.Voice(app.cfg, lambda *_: None)
-        with mock.patch.object(V, "IS_WIN", False), mock.patch.object(V, "pulse_ok", return_value=True), \
-             mock.patch.object(V.shutil, "which", side_effect=lambda n: "/usr/bin/" + n):
-            rec, play = v._recorder(), v._player(22050)
-            self.assertEqual(rec[0], "parecord")
-            self.assertFalse(any("RDPSource" in a for a in rec))
-            self.assertEqual(play[0], "paplay")
-            app.cfg.set("audio.input_device", "RDPSource")
-            self.assertIn("--device=RDPSource", v._recorder())     # your own choice is still honoured
-        with mock.patch.object(V, "IS_WIN", False), mock.patch.object(V, "pulse_ok", return_value=False), \
-             mock.patch.object(V.shutil, "which", side_effect=lambda n: "/usr/bin/" + n):
-            app.cfg.set("audio.input_device", "auto")
-            self.assertEqual(v._recorder()[0], "arecord")         # no sound server: plain ALSA
-            self.assertEqual(v._player(22050)[0], "aplay")
-
-
 @__import__("unittest").skipUnless(__import__("os").name == "nt", "real Windows audio stack")
 class RealWindowsAudioCheck(PMCase):
     """Runs on the Windows CI machine (no speakers or mic there, so hardware steps are expected to FAIL honestly)."""
@@ -175,3 +154,27 @@ class LectureWav(PMCase):
             argv = lectures.default_recorder("C:/x/1.wav", 60)
         self.assertIn("record-wav", argv)
         self.assertIn("C:/x/1.wav", argv)
+
+
+class SapiSpeechTestQuoting(PMCase):
+    """MOCK subprocess (unit): the SAPI speech test survives a user folder with an apostrophe and sends the text as UTF-8."""
+
+    def test_apostrophe_in_the_temp_folder(self):
+        import tempfile
+        from unittest import mock
+        from pacman_ai.winapp import audiocheck
+        ac = audiocheck.Hooks(self.make_app())
+        seen = {}
+
+        def fake_run(argv, **kw):
+            seen["ps"], seen["input"] = argv[-1], kw.get("input")
+            return mock.Mock(stdout=b"", stderr=b"", returncode=0)
+        folder = tempfile.mkdtemp(prefix="O'Brien-")
+        with mock.patch.object(ac, "voice", lambda: mock.Mock(engine=lambda: "sapi")), \
+                mock.patch.object(audiocheck.tempfile, "gettempdir", lambda: folder), \
+                mock.patch.object(audiocheck.subprocess, "run", fake_run):
+            ac.speech_audio("caf\u00e9")
+        self.assertIn("O''Brien-", seen["ps"])                          # doubled: a valid PowerShell single-quoted string
+        self.assertNotIn("O'Brien-", seen["ps"].replace("O''Brien-", ""))
+        self.assertIn("InputEncoding=[Text.Encoding]::UTF8", seen["ps"])
+        self.assertEqual(seen["input"], "caf\u00e9".encode("utf-8"))

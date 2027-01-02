@@ -24,7 +24,7 @@ def _fernet(key: bytes):
     try:
         from cryptography.fernet import Fernet
     except ImportError as e:
-        raise VaultError("the 'cryptography' package is required for the vault (sudo apt install python3-cryptography)") from e
+        raise VaultError("the 'cryptography' package is required for the vault (reinstall Pakman)") from e
     return Fernet(base64.urlsafe_b64encode(key))
 
 
@@ -105,6 +105,24 @@ class Vault:
         register_secret(value)
         if self.audit:
             self.audit.log("vault_set", name=name)
+
+    def set_many(self, items: dict[str, str]) -> int:
+        """Several secrets in ONE encrypted write (a 400-row password import was 400 re-encryptions and file swaps, measured
+        slow on CI-Windows). Audited as one entry listing the names - never the values."""
+        self._need_unlocked()
+        items = {str(k): str(v) for k, v in (items or {}).items()}
+        if not items:
+            return 0
+        with self._lock:
+            now = time.time()
+            for name, value in items.items():
+                self._data[name] = {"value": value, "updated": now}
+            self._write()
+        for value in items.values():
+            register_secret(value)
+        if self.audit:
+            self.audit.log("vault_set_many", count=len(items), names=sorted(items)[:500])
+        return len(items)
 
     def get(self, name: str) -> str | None:
         if self._data is None:

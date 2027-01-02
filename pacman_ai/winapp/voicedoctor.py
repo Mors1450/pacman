@@ -7,9 +7,12 @@ from __future__ import annotations
 import os
 
 
-def judge(engine: str, muted: bool | None, volume: int | None, outputs: list, chosen: str, mic_peak: int | None, piper_ok: bool) -> tuple[list[str], list[str]]:
-    """(problems found, fixes to apply) from plain facts."""
+def judge(engine: str, muted: bool | None, volume: int | None, outputs: list, chosen: str, mic_peak: int | None, piper_ok: bool,
+          mic_block: str = "") -> tuple[list[str], list[str]]:
+    """(problems found, fixes to apply) from plain facts. mic_block = Windows' privacy switch reason, if it blocks the mic."""
     problems, fixes = [], []
+    if mic_block:
+        problems.append("Windows is blocking the microphone: " + mic_block + " I can't change that switch for you.")
     if muted:
         problems.append("Windows has your speakers muted.")
         fixes.append("unmute")
@@ -42,7 +45,7 @@ def last_play() -> dict | None:
 
 def diagnose_and_fix(app, speak: bool = True) -> str:
     cfg, v = app.cfg, app.voice
-    facts = {"engine": "unknown", "muted": None, "volume": None, "outputs": [], "chosen": str(cfg.get("audio.output_device", "auto") or "auto"), "mic_peak": None, "piper_ok": False}
+    facts = {"engine": "unknown", "muted": None, "volume": None, "outputs": [], "chosen": str(cfg.get("audio.output_device", "auto") or "auto"), "mic_peak": None, "piper_ok": False, "mic_block": ""}
     try:
         if v is None:
             from ..interface.voice import Voice
@@ -52,6 +55,8 @@ def diagnose_and_fix(app, speak: bool = True) -> str:
     except Exception:  # noqa: BLE001
         pass
     if os.name == "nt":
+        from .consent import mic_block
+        facts["mic_block"] = mic_block()
         try:
             from . import control_win
             facts["volume"] = control_win.get_volume()
@@ -70,7 +75,8 @@ def diagnose_and_fix(app, speak: bool = True) -> str:
             facts["mic_peak"] = int(json.loads(paths.file("mic_level.json").read_text(encoding="utf-8")).get("peak", 0)) or None
         except Exception:  # noqa: BLE001
             pass
-    problems, fixes = judge(facts["engine"], facts["muted"], facts["volume"], facts["outputs"], facts["chosen"], facts["mic_peak"], facts["piper_ok"])
+    problems, fixes = judge(facts["engine"], facts["muted"], facts["volume"], facts["outputs"], facts["chosen"], facts["mic_peak"], facts["piper_ok"],
+                            facts["mic_block"])
     done = []
     if os.name == "nt":
         from . import control_win

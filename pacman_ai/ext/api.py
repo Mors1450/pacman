@@ -1,65 +1,52 @@
-"""API framework: a local JSON-lines API over a Unix socket (~/.pacman/pacman.sock, mode 0600). No URL, no TCP port:
-only processes running as YOU can connect (SO_PEERCRED is checked). Scripts, hotkey tools, i3 binds, cron jobs,
-or other programs can talk to a running Pakman:
+"""Local API: talk to the RUNNING Pakman from a terminal, a script, a hotkey tool or a scheduled task.
 
-    echo '{"method":"ask","params":{"prompt":"what is my cpu usage?"}}' | nc -U ~/.pacman/pacman.sock
-    pacman-ai ask "..."        # uses this socket automatically when a Pakman daemon is running
-"""
+    pacman-ai ask "what's my cpu usage?"     # uses this automatically when Pakman is running
+
+Transport: a Windows named pipe, \\\\.\\pipe\\pakman-<your user> (no TCP port, nothing on the network). Every connection must pass an
+HMAC challenge with a random secret stored in Pakman's data folder (%APPDATA%\\PacMan\\api.key, private to your Windows account),
+so other users and sandboxed code can't drive Pakman. Messages are JSON (send_bytes/recv_bytes) - never pickle - and every action
+still goes through the Guardian and approvals exactly as if you typed it."""
 from __future__ import annotations
 
+import getpass
+import hashlib
 import json
 import os
-import socket
-import socketserver
-import struct
+import secrets
 import threading
+from multiprocessing.connection import Client, Listener
 
 from .. import paths
 
-
-class _Handler(socketserver.StreamRequestHandler):
-    def handle(self):
-        try:
-            creds = self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-            _, uid, _ = struct.unpack("3i", creds)
-            if uid != os.getuid() and uid != 0:        # (only reached where SO_PEERCRED exists)
-                self.wfile.write(b'{"ok": false, "error": "forbidden"}\n')
-                return
-        except (OSError, AttributeError):
-            pass
-        for line in self.rfile:
-            if not line.strip():
-                continue
-            req: dict = {}
-            try:
-                req = json.loads(line)
-                fn = self.server.api.methods.get(req.get("method"))
-                if fn is None:
-                    resp = {"ok": False, "error": f"unknown method '{req.get('method')}'"}
-                else:
-                    resp = {"ok": True, "result": fn(**(req.get("params") or {}))}
-            except Exception as e:  # noqa: BLE001
-                resp = {"ok": False, "error": f"{type(e).__name__}: {e}"}
-            if isinstance(req, dict) and "id" in req:
-                resp["id"] = req["id"]
-            try:
-                self.wfile.write((json.dumps(resp, default=str) + "\n").encode())
-                self.wfile.flush()
-            except OSError:
-                return
+FAMILY = "AF_PIPE"                         # Windows named pipe (tests/posix_harness.py swaps this in a developer container)
 
 
-class _Server(socketserver.ThreadingMixIn, getattr(socketserver, "UnixStreamServer", socketserver.TCPServer)):   # no Unix sockets on Windows (the API is off there)
-    daemon_threads = True
-    allow_reuse_address = True
+def address() -> str:
+    """One pipe per Windows user AND Pakman data folder, so a second data folder (or a test) never collides with the real one."""
+    ident = getpass.getuser().lower() + "|" + os.path.normcase(str(paths.home()))
+    who = hashlib.sha256(ident.encode("utf-8")).hexdigest()[:12]
+    return rf"\\.\pipe\pakman-{who}"
+
+
+def _key(create: bool) -> bytes | None:
+    f = paths.file("api.key")
+    if f.exists():
+        k = f.read_bytes()
+        if len(k) >= 32:
+            return k
+    if not create:
+        return None
+    k = secrets.token_bytes(32)
+    f.write_bytes(k)
+    return k
 
 
 class ApiServer:
     def __init__(self, app):
         self.app = app
-        self.path = paths.file("pacman.sock")
         self.methods: dict = {}
-        self._srv: _Server | None = None
+        self._listener: Listener | None = None
+        self._stop = threading.Event()
         self._install_defaults()
 
     def register(self, name: str, fn) -> None:
@@ -77,40 +64,90 @@ class ApiServer:
             "goals": lambda: a.goals.list("active"),
             "alerts": lambda: a.security.alerts(True, 30),
             "approvals": lambda: [{"id": r.id, "tool": r.tool, "summary": r.summary, "level": r.level, "reason": r.reason} for r in a.broker.pending()],
-            "approve": lambda id, approve=True: a.broker.resolve(int(id), bool(approve)),
+            "approve": lambda id, approve=True, remember=False: a.broker.resolve(int(id), bool(approve), bool(remember)),
             "estop": lambda reason="api": a.guardian.emergency_stop(reason),
             "events": lambda n=30: a.bus.recent(int(n)),
         })
 
+    def dispatch(self, raw: bytes) -> bytes:
+        """One JSON request -> one JSON response (pure: tested without a pipe)."""
+        req: dict = {}
+        try:
+            req = json.loads(raw.decode("utf-8"))
+            fn = self.methods.get(req.get("method"))
+            if fn is None:
+                resp = {"ok": False, "error": f"unknown method '{req.get('method')}'"}
+            else:
+                resp = {"ok": True, "result": fn(**(req.get("params") or {}))}
+        except Exception as e:  # noqa: BLE001
+            resp = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        if isinstance(req, dict) and "id" in req:
+            resp["id"] = req["id"]
+        return json.dumps(resp, default=str).encode("utf-8")
+
     def start(self) -> bool:
-        """Returns False if another Pakman process is already serving the socket."""
-        if self._srv:
+        """Returns False if another Pakman process is already serving the pipe."""
+        if self._listener:
             return True
-        if not hasattr(socket, "AF_UNIX"):               # Windows: no Unix sockets; the desktop app talks to Pakman in-process instead
-            return False
         try:
             client_call("ping", timeout=1)
             return False
         except (ConnectionError, RuntimeError, OSError, ValueError):
             pass
         try:
-            self.path.unlink()
-        except FileNotFoundError:
-            pass
-        self._srv = _Server(str(self.path), _Handler)
-        self._srv.api = self
-        os.chmod(self.path, 0o600)
-        threading.Thread(target=self._srv.serve_forever, name="api", daemon=True).start()
+            self._listener = Listener(address(), family=FAMILY, authkey=_key(create=True))
+        except OSError:
+            return False
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._serve, name="api", daemon=True)
+        self._thread.start()
         return True
 
+    def _serve(self) -> None:
+        while not self._stop.is_set() and self._listener is not None:
+            try:
+                conn = self._listener.accept()              # the HMAC challenge happens here; wrong key -> AuthenticationError
+            except Exception:  # noqa: BLE001 - a bad client must never stop the server
+                if self._stop.is_set():
+                    return
+                continue
+            if self._stop.is_set():                         # the wake-up connection from stop()
+                conn.close()
+                return
+            threading.Thread(target=self._client, args=(conn,), daemon=True).start()
+
+    def _client(self, conn) -> None:
+        with conn:
+            while not self._stop.is_set():
+                try:
+                    raw = conn.recv_bytes(maxlength=1_000_000)
+                except (EOFError, OSError):
+                    return
+                try:
+                    conn.send_bytes(self.dispatch(raw))
+                except OSError:
+                    return
+
     def stop(self) -> None:
-        if self._srv:
-            self._srv.shutdown()
-            self._srv.server_close()
-            self._srv = None
+        """Stop serving and release the pipe name. accept() blocks inside Windows on the pipe instance it is waiting on and
+        close() can't reach that handle, so stop() connects once to wake it, lets the thread exit, then closes the rest."""
+        self._stop.set()
+        lst = self._listener
+        if lst is None:
+            return
+        thread = getattr(self, "_thread", None)
+        if thread is not None and thread.is_alive():
+            def wake():
+                try:
+                    Client(address(), family=FAMILY, authkey=_key(create=False) or b"").close()
+                except Exception:  # noqa: BLE001 - the server may already be gone
+                    pass
+            threading.Thread(target=wake, daemon=True).start()
+            thread.join(3)
+        self._listener = None
         try:
-            self.path.unlink()
-        except FileNotFoundError:
+            lst.close()
+        except OSError:
             pass
 
 
@@ -126,25 +163,27 @@ def _call(app, tool: str, args: dict) -> dict:
 
 
 def client_call(method: str, params: dict | None = None, timeout: float = 600):
-    """Talk to a running Pakman. Raises ConnectionError if none is running."""
-    path = paths.file("pacman.sock")
-    if not hasattr(socket, "AF_UNIX"):
-        raise ConnectionError("no Pakman daemon is running")
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
-    try:
-        s.connect(str(path))
-    except OSError as e:
-        raise ConnectionError("no Pakman daemon is running") from e
-    with s:
-        s.sendall((json.dumps({"method": method, "params": params or {}}) + "\n").encode())
-        buf = b""
-        while not buf.endswith(b"\n"):
-            chunk = s.recv(65536)
-            if not chunk:
-                break
-            buf += chunk
-    resp = json.loads(buf or b"{}")
+    """Talk to a running Pakman. Raises ConnectionError if none is running (or the key doesn't match)."""
+    key = _key(create=False)
+    if key is None:
+        raise ConnectionError("no Pakman is running")
+    box: dict = {}
+
+    def work():
+        try:
+            with Client(address(), family=FAMILY, authkey=key) as c:
+                c.send_bytes(json.dumps({"method": method, "params": params or {}}).encode("utf-8"))
+                box["raw"] = c.recv_bytes()
+        except Exception as e:  # noqa: BLE001
+            box["err"] = e
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        raise ConnectionError("Pakman didn't answer in time")
+    if "err" in box:
+        raise ConnectionError("no Pakman is running") from box["err"]
+    resp = json.loads(box["raw"] or b"{}")
     if not resp.get("ok"):
         raise RuntimeError(resp.get("error", "request failed"))
     return resp["result"]

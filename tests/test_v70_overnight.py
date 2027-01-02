@@ -84,7 +84,7 @@ class Queue(Night):
         msg = ov.queue("  the best budget SDR kits.  ", "quick")
         self.assertIn("Queued #1", msg)
         self.assertIn("01:00-06:00", msg)
-        self.assertIn("service", msg)                                           # honest: PacMan must be running
+        self.assertIn("Start with Windows", msg)                                # honest: Pakman must be running
         self.assertIn("already in the queue", ov.queue("The best budget SDR kits"))
         with self.assertRaisesRegex(ValueError, "What should I research"):
             ov.queue("hi")
@@ -199,13 +199,15 @@ class Running(Night):
         self.finish(ov)
 
     def test_run_now_outside_the_window(self):
-        app, ov = self.build()
+        gate = threading.Event()                       # hold the job open so "already running" doesn't race a fast fake job
+        app, ov = self.build(research=FakeResearch(self.home, block=gate))
         self.clock[0] = at(15)
         self.assertEqual(ov.run_now(), "Nothing is queued.")
         ov.queue("first topic")
         ov.queue("second topic")
         self.assertIn("Started #2", ov.run_now(2))
         self.assertIn("already running", ov.run_now())
+        gate.set()
         self.finish(ov)
         self.assertEqual(self.research.calls[0][0], "second topic")
         self.assertIn("is done, not queued", ov.run_now(2))

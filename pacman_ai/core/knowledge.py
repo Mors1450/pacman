@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from .memory import fts_query
+from ..winapp import cloudfiles
 
 TEXT_EXT = {".txt", ".md", ".rst", ".py", ".js", ".ts", ".sh", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg",
             ".conf", ".csv", ".log", ".html", ".htm", ".c", ".h", ".cpp", ".go", ".rs", ".java", ".sql", ".tex"}
@@ -65,7 +66,9 @@ class KnowledgeBase:
         for root, dirs, names in os.walk(p):
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
             for n in sorted(names):
-                yield Path(root) / n
+                f = Path(root) / n
+                if not cloudfiles.online_only(f):            # a folder scan never downloads online-only OneDrive files
+                    yield f
 
     def ingest_changed(self, path: str | Path) -> dict:
         """Like ingest(), but skips files that haven't changed since last time (used for auto-watched folders)."""

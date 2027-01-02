@@ -19,7 +19,7 @@ def ocr(path: str) -> str:
         if _sys.platform == "win32":                                 # Windows reads text in images itself
             from ..winapp import ocr_win
             return ocr_win.ocr(path)
-        raise RuntimeError("tesseract isn't installed (sudo apt install tesseract-ocr)")
+        raise RuntimeError("tesseract isn't installed (winget install --id UB-Mannheim.TesseractOCR -e)")
     r = subprocess.run(["tesseract", path, "stdout"], capture_output=True, text=True, timeout=60)
     return r.stdout.strip()
 
@@ -29,7 +29,8 @@ class Vision:
         self.router = router
 
     def describe(self, path: str, question: str = "Describe what is in this image.") -> str:
-        path = os.path.expanduser(path)
+        from ..paths import user_path
+        path = str(user_path(path))
         if not os.path.isfile(path):
             raise FileNotFoundError(path)
         comp = self.router.complete([{"role": "user", "content": question}], SYSTEM, hint="normal", images=[path], max_tokens=900)

@@ -67,9 +67,25 @@ class Live(PMCase):
         self.assertEqual(app.registry.call("health.report", {}).ok, True)
         self.assertTrue(app.health.top_processes() if hasattr(app.health, "top_processes") else True)
 
-    @__import__("unittest").skipIf(__import__("os").name == "nt", "tests POSIX behaviour (permissions, bash, /proc) that does not exist on Windows")
-    def test_top_processes_reads_proc(self):
-        self.assertTrue(H.top_processes(3))
+    def test_top_processes_sums_by_name(self):
+        from unittest import mock
+        from pacman_ai.security import monitor_win
+        fake = [{"name": "chrome.exe", "rss": 300}, {"name": "chrome.exe", "rss": 200}, {"name": "code.exe", "rss": 400},
+                {"name": "secure.exe", "rss": 0}]                                   # labelled fake process list
+        with mock.patch.object(monitor_win, "snapshot", lambda a, b: (fake, {}, 0)):
+            self.assertEqual(H.top_processes(5), {"chrome.exe": 500, "code.exe": 400})
+
+    def test_battery_capacity_from_windows_wmi(self):
+        self.assertEqual(H.parse_battery_capacity({"full": [41000.0], "design": [50000.0], "cycles": [212]}), (41000.0, 50000.0, 212))
+        self.assertEqual(H.parse_battery_capacity({"full": 20000, "design": 25000, "cycles": []}), (20000.0, 25000.0, None))
+        self.assertIsNone(H.parse_battery_capacity({"full": [], "design": [], "cycles": []}))        # desktop PC
+        self.assertIsNone(H.parse_battery_capacity({"full": [30000.0], "design": [0], "cycles": []}))  # driver hides design capacity
+        self.assertIsNone(H.parse_battery_capacity(None))
+
+    @__import__("unittest").skipUnless(__import__("os").name == "nt", "reads this Windows PC's processes")
+    def test_top_processes_on_windows(self):
+        top = H.top_processes(3)
+        self.assertTrue(top and all(v > 0 for v in top.values()), top)
 
     def test_warnings_feed_proactive(self):
         app = self.make_app()
@@ -79,6 +95,16 @@ class Live(PMCase):
         keys = [k for k, _ in app.health.warnings()]
         self.assertIn("health_disk", keys)
         self.assertIn("health_disk", [k for k, _ in app.proactive.candidates({})])
+
+    def test_low_battery_nudge_uses_windows_wording(self):
+        """sysinfo.battery() says 'on battery' (never 'discharging'); the nudge used to look for 'dis' and so never fired."""
+        from pacman_ai.computer import sysinfo
+        app = self.make_app()
+        keys = lambda b: [k for k, _ in app.proactive.candidates({"battery": b})]
+        self.assertIn("battery", keys(sysinfo.parse_power(0, 2, 9)))          # real parse of 'on battery, 9%'
+        self.assertNotIn("battery", keys(sysinfo.parse_power(1, 8, 9)))       # charging
+        self.assertNotIn("battery", keys(sysinfo.parse_power(1, 0, 9)))       # plugged in
+        self.assertNotIn("battery", keys(sysinfo.parse_power(0, 0, 60)))
 
 
 def at(day_offset, hh, mm=0):

@@ -8,6 +8,11 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import posix_harness  # noqa: E402  - test support only (developer container); does nothing on Windows
+
+posix_harness.install()
 
 from pacman_ai.core.brain import Backend  # noqa: E402
 from pacman_ai.security.approvals import Approver  # noqa: E402

@@ -4,9 +4,9 @@ system-tray icon and an optional global push-to-talk hotkey.
 Layout of this file (so it stays testable on a machine with no screen):
   DesktopController  - ALL the behaviour (sending, approvals, push-to-talk, emergency stop). Pure Python, unit-tested.
   Hotkey helpers     - parse "<ctrl>+<alt>+space" style strings.
-  run_window()       - a thin Tk view over the controller. Needs `sudo apt install python3-tk`.
+  run_window()       - an optional legacy Tk view over the controller (Tk must be present in the Python install).
   start_tray()       - optional tray icon (needs `pip install pystray pillow`).
-  start_hotkey()     - optional global hotkey (needs `pip install pynput`; X11 only - on Wayland bind `pacman-ai ptt` in your desktop's keyboard settings).
+  start_hotkey()     - global push-to-talk hotkey (Windows RegisterHotKey, the same as the Pakman app's).
 """
 from __future__ import annotations
 
@@ -217,22 +217,16 @@ def parse_hotkey(text: str) -> str:
 
 
 def start_hotkey(controller: DesktopController, text: str):
-    """Global push-to-talk key (needs pynput + an X11 session). Returns the listener, or a string explaining why not."""
+    """Global push-to-talk key through Windows RegisterHotKey (winapp/hotkey.py). Returns the hotkey, or a string explaining why not."""
     try:
-        combo = parse_hotkey(text)
+        parse_hotkey(text)
     except ValueError as e:
         return f"hotkey not set: {e}"
-    try:
-        from pynput import keyboard
-    except ImportError:
-        return "hotkey needs pynput: pip install --user --break-system-packages pynput   (or bind `pacman-ai ptt` in your desktop's keyboard shortcuts)"
-    try:
-        h = keyboard.GlobalHotKeys({combo: controller.push_to_talk})
-        h.daemon = True
-        h.start()
-        return h
-    except Exception as e:  # noqa: BLE001 - Wayland and some sessions refuse global key capture
-        return f"couldn't capture the hotkey here ({type(e).__name__}). On Wayland, bind `pacman-ai ptt` in your desktop's keyboard shortcuts instead."
+    from ..winapp.hotkey import Hotkey
+    h = Hotkey(text, controller.push_to_talk)
+    if not h.start():
+        return f"couldn't set the hotkey {text}: {h.error}"
+    return h
 
 
 def start_tray(controller: DesktopController, show, quit_):
@@ -241,7 +235,7 @@ def start_tray(controller: DesktopController, show, quit_):
         import pystray
         from PIL import Image, ImageDraw
     except ImportError:
-        return "no tray icon (optional): pip install --user --break-system-packages pystray pillow"
+        return "no tray icon (optional): py -m pip install pystray pillow"
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.ellipse((4, 4, 60, 60), fill=(255, 214, 0, 255))
@@ -262,7 +256,7 @@ def run_window(app) -> int:
         import tkinter as tk
         from tkinter import messagebox, scrolledtext
     except ImportError:
-        print("  The window needs Tk: sudo apt install python3-tk\n  Opening the web dashboard instead (pacman-ai hud)...")
+        print("  The optional Tk window is unavailable in this Python install.\n  Opening the web dashboard instead (pacman-ai hud)...")
         from .. import cli
         return cli.cmd_hud(type("A", (), {"port": None})())
 

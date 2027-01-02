@@ -16,6 +16,8 @@ import hashlib
 import json
 import os
 import re
+import io
+import csv
 import stat
 import subprocess
 import time
@@ -210,7 +212,7 @@ def check_dependencies(post=None, packages: dict[str, str] | None = None) -> lis
         if vulns:
             ids = ", ".join(v.get("id", "?") for v in vulns[:3]) + (" ..." if len(vulns) > 3 else "")
             out.append(_f("medium", "dependencies", f"{name} {ver} has known vulnerabilities ({ids})",
-                          f"update it: pip install --user --break-system-packages -U {name}   (or sudo apt upgrade)", package=name))
+                          f"update Pakman to a release with a newer {name} (Settings > Updates)", package=name))
     return out or [_f("info", "dependencies", f"{len(items)} Python packages checked - none have known vulnerabilities")]
 
 
@@ -263,43 +265,72 @@ def check_settings(cfg) -> list[dict]:
 
 
 def check_ports(run=None) -> list[dict]:
-    """Python programs listening on all network interfaces (Pakman's own servers must be localhost-only)."""
+    """Python/Pakman programs listening on ALL network interfaces (Pakman's own servers must be localhost-only).
+    Windows: netstat -ano lists listening TCP sockets with their PID; tasklist names the PIDs."""
+    runner = run or (lambda a: subprocess.run(a, capture_output=True, text=True, timeout=10))
     try:
-        r = (run or (lambda a: subprocess.run(a, capture_output=True, text=True, timeout=8)))(["ss", "-ltnpH"])
-        text = r.stdout
+        listen = runner(["netstat", "-ano", "-p", "TCP"]).stdout
+        names = runner(["tasklist", "/FO", "CSV", "/NH"]).stdout
     except (OSError, subprocess.SubprocessError):
         return []
+    pid_name = {}
+    for row in csv.reader(io.StringIO(names or "")):
+        if len(row) >= 2 and row[1].strip().isdigit():
+            pid_name[row[1].strip()] = row[0].strip()
     out = []
-    for line in text.splitlines():
+    for line in (listen or "").splitlines():
         parts = line.split()
-        if len(parts) < 5 or "python" not in line.lower():
+        if len(parts) < 5 or parts[0].upper() != "TCP" or parts[3].upper() != "LISTENING":
             continue
-        local = parts[3]
+        local, pid = parts[1], parts[4]
+        name = pid_name.get(pid, "")
+        if not re.match(r"(?i)^(?:pythonw?|pakman)\.exe$", name):
+            continue
         host = local.rsplit(":", 1)[0].strip("[]")
-        if host in ("0.0.0.0", "*", "::", ""):
-            out.append(_f("high", "network", f"a Python program is listening on ALL interfaces ({local}) - anyone on your network can reach it",
+        if host in ("0.0.0.0", "::", "*", ""):
+            out.append(_f("high", "network", f"{name} (PID {pid}) is listening on ALL interfaces ({local}) - anyone on your network can reach it",
                           "bind it to 127.0.0.1 only", port=local))
     return out
 
 
 def check_updates(run=None, now=None) -> list[dict]:
+    """Windows Update problems as findings (read-only): disabled service, paused, restart pending, failed or very old updates.
+    `run` replaces the PowerShell query (tests pass the parsed result)."""
+    import datetime as dt
     try:
-        r = (run or (lambda a: subprocess.run(a, capture_output=True, text=True, timeout=20)))(["apt", "list", "--upgradable"])
-    except (OSError, subprocess.SubprocessError):
+        if run is not None:
+            d = run()
+        else:
+            from ..winapp import pchealth, winps
+            d = winps.run_json(pchealth.UPDATE_PS, {}, timeout=90) or {}
+    except Exception:  # noqa: BLE001 - no answer from Windows Update: no finding (never a guess)
         return []
-    n = sum(1 for ln in r.stdout.splitlines() if "/" in ln and "upgradable" in ln)
+    if not isinstance(d, dict) or not d:
+        return []
+    from ..winapp import winps
+    hist = winps.as_list(d.get("history"))
     out = []
-    if n >= 25:
-        out.append(_f("medium", "updates", f"{n} system packages have updates waiting", "sudo apt update && sudo apt upgrade"))
-    elif n:
-        out.append(_f("low", "updates", f"{n} system packages can be updated", "sudo apt update && sudo apt upgrade"))
-    stamp = Path("/var/lib/apt/periodic/update-success-stamp")
-    try:
-        age = ((now or time.time()) - stamp.stat().st_mtime) / 86400
-        if age > 14:
-            out.append(_f("low", "updates", f"the package list hasn't been refreshed in {age:.0f} days", "sudo apt update"))
-    except OSError:
-        pass
+    if d.get("wu_mode") == "Disabled":
+        out.append(_f("high", "updates", "the Windows Update service is disabled - no security updates arrive",
+                      "set the Windows Update service back to Manual (needs administrator rights)"))
+    if d.get("paused_until"):
+        out.append(_f("medium", "updates", f"Windows updates are paused until {str(d['paused_until'])[:10]}", "Settings > Windows Update > Resume updates"))
+    if d.get("reboot"):
+        out.append(_f("low", "updates", "a restart is waiting to finish installing updates", "restart when it suits you"))
+    ok = [h.get("date", "") for h in hist if h.get("result") in (2, 3)] + ([d["last_hotfix"]] if d.get("last_hotfix") else [])
+    newest = max((x for x in ok if x), default="")
+    if newest:
+        try:
+            today = dt.date.fromtimestamp(now) if now else dt.date.today()
+            age = (today - dt.date.fromisoformat(newest[:10])).days
+        except ValueError:
+            age = 0
+        if age > 45:
+            out.append(_f("medium", "updates", f"the last Windows update was installed {age} days ago", "Settings > Windows Update > Check for updates"))
+    failed = {str(h.get("title") or "") for h in hist if h.get("result") in (4, 5)}
+    later = {str(h.get("title") or "") for h in hist if h.get("result") in (2, 3)}
+    if failed - later:
+        out.append(_f("medium", "updates", f"{len(failed - later)} Windows update(s) failed to install", "ask Pakman 'check windows updates' for the error and fix"))
     return out
 
 

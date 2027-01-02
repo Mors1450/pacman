@@ -1,18 +1,12 @@
 """Self-audit: Pakman looks at itself and tells you, in priority order, what is weak. READ-ONLY - it changes nothing.
 
 It combines what already exists (the security code scan, how fast it has been answering, whether its model fits your hardware, what
-recently failed, which helper programs are missing) into one ranked list with a concrete next step for each. Fixing is a separate,
+recently failed, what isn't set up yet) into one ranked list with a concrete next step for each. Fixing is a separate,
 approved step through the existing self-improvement pipeline (staged copy -> tests -> your approval -> snapshot -> rollback)."""
 from __future__ import annotations
 
 import shutil
 from pathlib import Path
-
-HELPERS = (("playerctl", "music/media control", "sudo apt install playerctl"), ("mpv", "playing audio from a search", "sudo apt install mpv"),
-           ("yt-dlp", "finding YouTube videos/songs", "sudo apt install yt-dlp"), ("xdotool", "keyboard/mouse control", "sudo apt install xdotool"),
-           ("wmctrl", "window control", "sudo apt install wmctrl"), ("xprintidle", "knowing when you are at your desk (break reminders, wake-word-free listening)", "sudo apt install xprintidle"), ("tesseract", "reading text on screen", "sudo apt install tesseract-ocr"),
-           ("notify-send", "desktop notifications", "sudo apt install libnotify-bin"), ("secret-tool", "unlocking the vault without typing",
-                                                                                          "sudo apt install libsecret-tools"))
 
 
 class Finding:
@@ -78,10 +72,6 @@ def audit(app, which=shutil.which) -> list[Finding]:
             out.append(Finding(2, "reliability", f"{len(unv)} actions could not be verified (said they worked, but didn't)", "check the audit log for kind=verify"))
     except Exception:  # noqa: BLE001
         pass
-    # 6. missing helper programs
-    for exe, why, fix in HELPERS:
-        if not which(exe):
-            out.append(Finding(1, "tools", f"{exe} is not installed (needed for {why})", fix))
     # 7. things not set up
     if not app.cfg.get("mail.smtp_host"):
         out.append(Finding(1, "setup", "email sending isn't set up (messages open a draft instead)", "set mail.smtp_host / mail.user and `vault set smtp_password`"))

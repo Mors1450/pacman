@@ -1,0 +1,20 @@
+{
+  "name": "text-stats",
+  "version": "1.0.0",
+  "description": "Count the words, lines, characters and sentences in a piece of text, and estimate reading time.",
+  "kind": "code",
+  "author": "Pakman sample",
+  "license": "MIT",
+  "triggers": ["word count", "count the words", "reading time"],
+  "examples": ["how many words are in this text", "count the words in my paragraph", "how long would this take to read"],
+  "permissions": ["code.execute"],
+  "params": {
+    "text": {"type": "string", "description": "the text to measure", "required": true, "maxLength": 20000}
+  },
+  "entry": {"language": "python", "file": "main.py", "timeout": 15, "mem_mb": 256},
+  "tests": [
+    {"name": "counts a short sentence", "params": {"text": "One two three. Four five!"}, "expect_ok": true,
+     "expect_contains": ["\"words\": 5", "\"sentences\": 2"]},
+    {"name": "empty text", "params": {"text": ""}, "expect_ok": true, "expect_contains": ["\"words\": 0"]}
+  ]
+}

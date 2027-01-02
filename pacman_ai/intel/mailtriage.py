@@ -162,7 +162,7 @@ class MailTriage:
                     lines.append("      ⚠ contains text trying to instruct an AI - I will ignore it")
             if len(ms) > limit:
                 lines.append(f"  ... and {len(ms) - limit} more")
-        lines.append("\nSay 'draft a reply to #<number>' and I'll write one for you to review. I never send email.")
+        lines.append("\nSay 'draft a reply to #<number>' and I'll write one for you to review. I never send email without your OK.")
         return "\n".join(lines)
 
     def _get(self, msg_id: str) -> dict:
@@ -202,6 +202,19 @@ class MailTriage:
         did = self.db.run("INSERT INTO mail_drafts(ts,to_addr,subject,body,in_reply_to,source_id) VALUES (?,?,?,?,?,?)",
                           (time.time(), to, subj[:200], body, m["message_id"], str(m["id"])))
         return f"Draft #{did} (to {to}, subject '{subj}'). NOT sent:\n\n{body}\n\nSay 'export draft {did}' to open it in your mail app, or 'discard draft {did}'."
+
+    def compose(self, to_addr: str, body: str, subject: str = "") -> int:
+        """A NEW email draft from your own words (not a reply). Never sent - export it to open in your mail app."""
+        to_addr, body = str(to_addr or "").strip(), str(body or "").strip()
+        if not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[a-z]{2,}", to_addr, re.I):
+            raise ValueError(f"'{to_addr}' isn't an email address")
+        if not body:
+            raise ValueError("say what the email should say")
+        if not subject:
+            first = re.split(r"(?<=[.!?])\s", body, maxsplit=1)[0]
+            subject = (first[:60].rstrip(" .,!?") + ("..." if len(first) > 60 else "")) or "(no subject)"
+        return self.db.run("INSERT INTO mail_drafts(ts,to_addr,subject,body,in_reply_to,source_id) VALUES (?,?,?,?,?,?)",
+                           (time.time(), to_addr, _clean_header(subject)[:200], body, "", ""))
 
     def drafts(self) -> str:
         rows = self.db.query("SELECT id,to_addr,subject FROM mail_drafts WHERE status='draft' ORDER BY id DESC LIMIT 20")

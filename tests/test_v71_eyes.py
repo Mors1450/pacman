@@ -217,9 +217,9 @@ class Seeing(PMCase):
         self.assertNotIn("images", {k for k, v in r.calls[1][2].items() if v})
 
     def test_no_model_at_all_still_helps(self):
-        out = self.eyes(FakeRouter("offline"), "Traceback...\nsudo apt install foo\nE: Unable to locate package foo\n").explain_this()
+        out = self.eyes(FakeRouter("offline"), "PS C:\\> .\\build.ps1\nFile C:\\build.ps1 cannot be loaded because running scripts is disabled on this system.\n").explain_this()
         self.assertIn("built-in knowledge", out)
-        self.assertIn("apt update", out)                                          # the termwatch rules explain the error
+        self.assertIn("ExecutionPolicy", out)                                     # the termwatch rules explain the error
         out2 = self.eyes(FakeRouter("offline"), "Just a nice picture of a cat with no errors anywhere at all").explain_this()
         self.assertIn("give yourself eyes", out2)                                  # a free download, said in plain words (no command to type)
         self.assertIn("Text on screen", out2)

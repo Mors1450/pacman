@@ -2,12 +2,15 @@
 The barge-in tests run the REAL listening loop with a REAL (subprocess) speaker and a recorder that emits audio in real time, and measure
 how long the interruption takes. What cannot be tested here (a real microphone, real Vosk accuracy) is covered by `Pakman.exe --selftest`
 on Windows, which synthesises these same sentences, recognises them with the real model and pushes them through this same pipeline."""
+import io
 import json
+import queue
 import sys
 import threading
 import time
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from base import PMCase
@@ -282,6 +285,97 @@ class BargeInReal(PMCase):
         self.assertTrue(v._q.empty())
 
 
+
+class SpeakerProcessRegistrationRace(PMCase):
+    def test_process_spawned_after_interrupt_is_killed_before_registration(self):
+        app = self.make_app()
+        v = Voice(app.cfg, lambda *_: None)
+        stale_generation = v._gen
+        v.shut_up()
+
+        class Process:
+            def __init__(self):
+                self.killed = False
+            def poll(self):
+                return None if not self.killed else -9
+            def kill(self):
+                self.killed = True
+
+        child = Process()
+        self.assertFalse(v._register_procs([child], stale_generation))
+        self.assertTrue(child.killed, "a child spawned across the interrupt race could keep speaking")
+        self.assertEqual(v._procs, [], "stale speech process was published as current")
+
+
+class SpeakerQueueCancellationRace(PMCase):
+    def test_new_speech_is_not_drained_when_it_arrives_during_shut_up(self):
+        app = self.make_app()
+        v = Voice(app.cfg, lambda *_: None)
+        v.engine = lambda: "fake"
+        entered, release, spoken = threading.Event(), threading.Event(), []
+
+        class PausingDrainQueue(queue.Queue):
+            first = True
+            def get_nowait(self):
+                if self.first:
+                    self.first = False
+                    entered.set()
+                    release.wait(2)
+                return super().get_nowait()
+
+        v._q = PausingDrainQueue()
+        v._speaker = types.SimpleNamespace(is_alive=lambda: True)
+        v._say_now = spoken.append
+
+        stopper = threading.Thread(target=v.shut_up)
+        stopper.start()
+        self.assertTrue(entered.wait(1), "shut_up never began draining the queue")
+
+        speaker = threading.Thread(target=v.speak, args=("A fresh answer after interruption.",))
+        speaker.start()
+        release.set()
+        stopper.join(1)
+        speaker.join(1)
+
+        self.assertFalse(stopper.is_alive())
+        self.assertFalse(speaker.is_alive())
+        self.assertEqual(v._q.qsize(), 1, "new speech was removed by the previous turn's cancellation")
+        gen, sentence, last, follow = v._q.get_nowait()
+        self.assertEqual((gen, sentence, last, follow), (v._gen, "A fresh answer after interruption.", True, True))
+
+
+class SpeakerQueueRace(PMCase):
+    def test_sentence_queued_while_worker_is_exiting_is_not_stranded(self):
+        app = self.make_app()
+        v = Voice(app.cfg, lambda *_: None)
+        v.engine = lambda: "fake"
+        entered, release, spoken = threading.Event(), threading.Event(), []
+
+        class PausingEmptyQueue(queue.Queue):
+            first = True
+            def get(self, block=True, timeout=None):
+                if self.first:
+                    self.first = False
+                    entered.set()
+                    release.wait(2)
+                    raise queue.Empty
+                return super().get(block=block, timeout=timeout)
+
+        v._q = PausingEmptyQueue()
+        v._say_now = lambda text: (spoken.append(text), spoken and release.set(), spoken and spoken_event.set())
+        spoken_event = threading.Event()
+        worker = threading.Thread(target=v._speaker_loop, name="tts-race-test", daemon=True)
+        v._speaker = worker
+        worker.start()
+        self.assertTrue(entered.wait(1))
+        v.speak("A clear sentence to speak.")
+        release.set()
+        self.assertTrue(spoken_event.wait(2), "the sentence was stranded after the old speaker worker exited")
+        self.assertEqual(spoken, ["A clear sentence to speak."])
+        # Let the worker exit instead of leaving its normal 30-second idle wait behind.
+        v._q.get = lambda block=True, timeout=None: (_ for _ in ()).throw(queue.Empty())
+        worker.join(1)
+
 class BargeInDetector(unittest.TestCase):
     def test_sensitivity_changes_how_readily_it_fires(self):
         def fires(sens, level):
@@ -311,9 +405,47 @@ class BargeInDetector(unittest.TestCase):
 
 
 class Speed(PMCase):
-    def test_default_speech_is_faster_than_before_and_adjustable(self):
+    def test_voice_defaults_use_low_latency_chunks_and_no_canned_spoken_filler(self):
         app = self.make_app()
-        self.assertGreaterEqual(float(app.cfg.get("voice.speed")), 1.1)
+        self.assertEqual(int(app.cfg.get("voice.chunk_bytes")), 1600)  # 50 ms at 16 kHz mono
+        self.assertEqual(float(app.cfg.get("voice.ack_after_secs")), 0.0)
+        v = Voice(app.cfg, lambda _text: None)
+        with mock.patch("pacman_ai.interface.voice.threading.Timer") as timer:
+            v._arm_ack("open Firefox")
+        timer.assert_not_called()
+
+    def test_windows_sapi_fallback_respects_speed_and_volume(self):
+        from types import SimpleNamespace
+        from pacman_ai.interface import voice as voice_module
+        app = self.make_app()
+        app.cfg.set("voice.speed", 1.2)
+        app.cfg.set("voice.volume", 0.5)
+        v = Voice(app.cfg, lambda _text: None)
+        v.style_fn = lambda: SimpleNamespace(speed=1.1, volume=0.8)
+        class FakeStdin:
+            def __init__(self):
+                self.data = b""
+            def write(self, data):
+                self.data += data
+            def close(self):
+                pass
+        class FakeProc:
+            def __init__(self):
+                self.stdin = FakeStdin()
+            def wait(self, timeout=None):
+                return 0
+        fake = FakeProc()
+        with mock.patch.object(voice_module, "sapi_command", return_value=["powershell.exe"]) as command, \
+             mock.patch.object(voice_module.subprocess, "Popen", return_value=fake):
+            v._say_sapi("Pakman is ready.")
+        speed, volume, _voice = command.call_args.args
+        self.assertAlmostEqual(speed, 1.32)
+        self.assertEqual(volume, 40)
+        self.assertEqual(fake.stdin.data, b"Pakman is ready.")
+
+    def test_default_speech_is_calm_and_adjustable(self):
+        app = self.make_app()
+        self.assertEqual(float(app.cfg.get("voice.speed")), 1.0)                 # calm British Jarvis pace (user, 2026-12-08)
         from pacman_ai import paths
         m = paths.sub("voices") / "v.onnx"
         m.write_text("x", encoding="utf-8")
@@ -322,11 +454,11 @@ class Speed(PMCase):
         v._piper_bin, v._player = (lambda: ["piper"]), (lambda r, vol=1.0: ["play", str(vol)])
         cmd, player = v._tts_cmds("hi")
         scale = float(cmd[cmd.index("--length_scale") + 1])
-        self.assertLess(scale, 0.9)                                       # shorter length_scale = faster speech
+        self.assertEqual(scale, 1.0)                                      # the voice's natural, unhurried pace
         app.cfg.set("voice.speed", 1.5)
         scale2 = float(v._tts_cmds("hi")[0][v._tts_cmds("hi")[0].index("--length_scale") + 1])
         self.assertLess(scale2, scale)
-        self.assertEqual(cmd[cmd.index("--sentence_silence") + 1], "0.06")   # short natural pauses
+        self.assertEqual(cmd[cmd.index("--sentence_silence") + 1], "0.14")   # calm pauses between sentences
 
     def test_volume_setting_reaches_the_player(self):
         app = self.make_app()
@@ -349,7 +481,7 @@ class Settings(PMCase):
         from pacman_ai.winapp.gui import SETTINGS
         html = (Path(__file__).resolve().parent.parent / "pacman_ai/winapp/ui/index.html").read_text(encoding="utf-8")
         for key in ("audio.input_device", "audio.output_device", "voice.vosk_model", "voice.speed", "voice.volume", "voice.piper_voice",
-                    "voice.wake_confidence", "voice.vad_sensitivity", "voice.interrupt_sensitivity"):
+                    "voice.wake_confidence", "voice.vad_sensitivity", "voice.interrupt_sensitivity", "voice.ack_after_secs"):
             self.assertIn(key, SETTINGS, key)
             self.assertIn(f'id="s-{key}"', html, key)
 

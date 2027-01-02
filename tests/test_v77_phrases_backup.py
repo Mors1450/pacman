@@ -299,31 +299,6 @@ class BugFixes(PMCase):
             self.assertIn(offline.intent(t)["tool"], ("screen.read", "eyes.explain"), t)   # eyes.explain reads AND explains (v4.2.x)
         self.assertEqual(offline.intent("show me pictures of cats")["tool"], "image.pullup")
 
-    def test_face_size_prefers_primary_monitor(self):
-        from pacman_ai.interface.jarvis import parse_size, screen_size, drm_size
-        two = ("Screen 0: minimum 8 x 8, current 3840 x 1080, maximum 32767 x 32767\n"
-               "HDMI-1 connected 1920x1080+1920+0 (normal) 520mm x 290mm\n   1920x1080 60.00*+\n"
-               "DP-1 connected primary 2560x1440+0+0 (normal) 600mm x 340mm\n")
-        self.assertEqual(parse_size(two), (2560, 1440))
-        self.assertEqual(parse_size("HDMI-1 connected 1920x1080+0+0 (normal)\nDP-2 disconnected\n"), (1920, 1080))
-        self.assertEqual(parse_size("   1366x768 60.00*+\n"), (1366, 768))
-        self.assertEqual(parse_size("Screen 0: current 1366 x 768, maximum"), (1366, 768))
-        self.assertIsNone(parse_size("nothing useful"))
-        d = Path(tempfile.mkdtemp())
-        (d / "card0-eDP-1").mkdir()
-        (d / "card0-eDP-1" / "status").write_text("connected\n", encoding="utf-8")
-        (d / "card0-eDP-1" / "modes").write_text("1920x1200\n1920x1080\n", encoding="utf-8")
-        (d / "card0-DP-1").mkdir()
-        (d / "card0-DP-1" / "status").write_text("disconnected\n", encoding="utf-8")
-        self.assertEqual(drm_size(str(d)), (1920, 1200))
-        self.assertIsNone(drm_size("/definitely/missing"))
-
-        class R:                                         # no X tools at all -> must not crash
-            stdout = ""
-        def boom(*a, **k):
-            raise OSError("missing")
-        self.assertTrue(screen_size(boom) is None or len(screen_size(boom)) == 2)
-
     def test_what_was_that_error_a_minute_ago(self):
         I = offline.intent
         a = I("what was that error a minute ago")

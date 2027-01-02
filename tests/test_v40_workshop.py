@@ -186,7 +186,7 @@ class CadTests(PMCase):
         cad.design("bracket", {}, "br")
         with self.assertRaises(cad.CadError) as e:
             cad.render("br")
-        self.assertIn("apt install openscad", str(e.exception))
+        self.assertIn("winget install --id OpenSCAD.OpenSCAD -e", str(e.exception))
 
 
 class WorkshopTools(PMCase):

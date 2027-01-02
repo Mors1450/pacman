@@ -20,18 +20,19 @@ class Everyday(PMCase):
         (dl / "new-setup.exe").write_text("x")
         (dl / "half.crdownload").write_text("x")
         opened = []
+        from pacman_ai import paths
         with mock.patch.object(Path, "home", return_value=home), \
+             mock.patch.object(paths, "known_folder", lambda name: home / name.capitalize()), \
              mock.patch("pacman_ai.computer.desk.open_path", side_effect=lambda p: opened.append(p) or "ok"), \
              mock.patch("subprocess.Popen", side_effect=lambda a, **k: opened.append(a)):
             r = self.call(app, "files.latest_download", {})
         self.assertTrue(r.ok, r.output)
         self.assertIn("new-setup.exe", r.output)                       # newest finished file, not the half download
         self.assertIn("just now", r.output)
-        if os.name == "nt":                                              # Explorer opens Downloads with the file highlighted
-            self.assertEqual(opened[0][:2], ["explorer", "/select,"])
-            self.assertTrue(opened[0][2].endswith("new-setup.exe"))
-        else:
-            self.assertEqual(opened, ["downloads"])                     # the folder is opened; the exe is NOT run
+        # Explorer opens Windows' real Downloads with the file highlighted; the exe is NOT run (one path, Windows only)
+        self.assertEqual(opened[0][:2], ["explorer", "/select,"])
+        self.assertTrue(opened[0][2].endswith("new-setup.exe"))
+        self.assertEqual(len(opened), 1)
 
     def test_maps_and_directions_open_google_maps(self):
         app = self.make_app()

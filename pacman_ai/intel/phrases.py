@@ -16,7 +16,7 @@ from ..util import redact
 
 FILLERS = re.compile(r"\b(?:u+m+|u+h+|e+r+m*|a+h+|h+m+|you know|i mean)\b[,.]?\s*", re.I)
 LEAD_WORDS = re.compile(r"^(?:(?:hey|hi|ok|okay|alright|all right|so|well|and|now|yo|then|right)[, ]+)+", re.I)
-WAKE = re.compile(r"^(?:pac[\s-]?man)[, ]+", re.I)
+WAKE = re.compile(r"^(?:pa[ck][\s-]?man)[, ]+", re.I)
 COMMAND_WORDS = ("open|play|pause|stop|resume|skip|turn|set|put|show|tell|text|email|call|remind|search|find|look|read|write|make|create|start|"
                  "launch|close|mute|unmute|lock|take|send|add|remove|delete|check|run|switch|go|lower|raise|turn|what|what's|whats|how|who|when|where|"
                  "give|bring|pull|list|save|back|log|mark|move|help|explain|translate|calculate|convert|do|get|schedule|cancel|set")

@@ -68,6 +68,14 @@ class Store(PMCase):
         self.assertEqual(res["expired"], 1)
         self.assertIsNone(m.db.one("SELECT 1 x FROM memories WHERE id=?", (i,)))
 
+    def test_recent_hides_expired_memories_before_prune(self):
+        m = self.make_app().memory
+        expired = m.add("Temporary hotel booking", expires_days=1)
+        permanent = m.add("Prefers quiet hotels", kind="preference")
+        m.db.run("UPDATE memories SET expires=? WHERE id=?", (time.time() - 1, expired))
+        self.assertEqual([r["id"] for r in m.recent(10)], [permanent])
+        self.assertEqual(m.recent(10, "fact"), [])
+
     def test_prune_removes_old_superseded_and_dangling_links(self):
         m = self.make_app().memory
         a = m.add("Lives in Chicago")

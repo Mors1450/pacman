@@ -1,8 +1,11 @@
 """A global hotkey for Windows (default Ctrl+Alt+Space): press it anywhere and Pakman comes up and listens, no wake word needed.
-Plain ctypes (RegisterHotKey + a message loop in its own thread): nothing to install. `parse` is pure and tested everywhere."""
+Hold it down instead and it's hold-to-talk (blueprint 64): Pakman listens for as long as the key is held, pauses included, and
+takes what you said the moment you let go. Plain ctypes (RegisterHotKey + a message loop in its own thread, GetAsyncKeyState
+for the hold): nothing to install. `parse` and HoldWatch are pure and tested everywhere."""
 from __future__ import annotations
 
 import threading
+import time
 
 MOD = {"alt": 0x1, "ctrl": 0x2, "control": 0x2, "shift": 0x4, "win": 0x8, "super": 0x8}
 KEYS = {"space": 0x20, "enter": 0x0D, "tab": 0x09, "esc": 0x1B, "escape": 0x1B, "backspace": 0x08}
@@ -26,9 +29,37 @@ def parse(combo: str) -> tuple[int, int]:
     return mods, key
 
 
+class HoldWatch:
+    """After the hotkey fires: if the key is still down after `hold_after` seconds it's a hold -> on_hold(); when it comes up
+    -> on_release(). A quick tap calls neither. `max_hold` ends a hold whose key-up was never seen (a stuck or lost key)."""
+
+    def __init__(self, is_down, on_hold, on_release, hold_after: float = 0.35, poll: float = 0.03, max_hold: float = 60.0,
+                 clock=time.monotonic, sleep=time.sleep):
+        self.is_down, self.on_hold, self.on_release = is_down, on_hold, on_release
+        self.hold_after, self.poll, self.max_hold, self.clock, self.sleep = hold_after, poll, max_hold, clock, sleep
+
+    def run(self) -> str:
+        """'tap' or 'hold' (after on_release has been called)."""
+        t0 = self.clock()
+        while self.clock() - t0 < self.hold_after:
+            if not self.is_down():
+                return "tap"
+            self.sleep(self.poll)
+        try:
+            self.on_hold()
+            while self.is_down() and self.clock() - t0 < self.max_hold:
+                self.sleep(self.poll)
+        finally:
+            self.on_release()
+        return "hold"
+
+
 class Hotkey:
-    def __init__(self, combo: str, callback):
+    def __init__(self, combo: str, callback, on_hold=None, on_release=None):
         self.combo, self.callback = combo, callback
+        self.on_hold, self.on_release = on_hold, on_release
+        self.last = ""                                                             # 'tap' / 'hold' of the latest press
+        self._watching = threading.Lock()
         self.ok = False
         self.error = ""
         self._tid = 0
@@ -68,7 +99,25 @@ class Hotkey:
                     self.callback()
                 except Exception:  # noqa: BLE001 - a bug in the callback must not kill the hotkey
                     pass
+                if self.on_hold is not None and self._watching.acquire(blocking=False):
+                    threading.Thread(target=self._watch, args=(key,), daemon=True, name="pacman-hotkey-hold").start()
         u.UnregisterHotKey(None, 1)
+
+    def _watch(self, key: int) -> None:
+        import ctypes
+        down = lambda: bool(ctypes.windll.user32.GetAsyncKeyState(key) & 0x8000)  # noqa: E731 - the key itself, right now
+
+        def safe(fn):
+            def call():
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001 - a bug in the voice side must not leave the watcher stuck
+                    pass
+            return call
+        try:
+            self.last = HoldWatch(down, safe(self.on_hold), safe(self.on_release or (lambda: None))).run()
+        finally:
+            self._watching.release()
 
     def stop(self) -> None:
         if self._tid:

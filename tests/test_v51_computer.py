@@ -145,14 +145,14 @@ class FakeRouter:
     def __init__(self, replies):
         self.replies, self.systems = list(replies), []
 
-    def complete(self, messages, system, hint="", images=None, max_tokens=0, temperature=0, json_mode=False):
+    def complete(self, messages, system, hint="", images=None, max_tokens=0, temperature=0, json_mode=False, local_only=False):
         self.systems.append(system)
         r = self.replies.pop(0) if self.replies else {"action": "fail", "reason": "script ended"}
         return SimpleNamespace(text=json.dumps(r), backend="anthropic")
 
 
 class Agent(PMCase):
-    def make(self, replies, shots, titles=None, elements=None, layouts=None, size=(96, 64)):
+    def make(self, replies, shots, titles=None, elements=None, layouts=None, size=(96, 64), approve=True):
         done, shots_iter, titles_iter = [], iter(shots), iter(titles or ["App"])
         last = {"t": "App"}
         router = FakeRouter(replies)
@@ -163,14 +163,25 @@ class Agent(PMCase):
             return next(shots_iter, shots[-1])
         ag = ScreenAgent(self.make_app().cfg, router, cap, lambda: size, title, lambda t, a: (done.append((t, a)) or (True, "ok")),
                          lambda: False, sleep=lambda s: None, tree=(lambda scr: elements) if elements is not None else None, layouts=layouts)
+        self.asked = []
+        ag.authorize_action = lambda label: (self.asked.append(label) or approve)   # the user's answer to the separate approval
         return ag, router, done
+
+    def test_consequential_click_asks_and_no_means_no(self):
+        els = [e for e in uitree.build(NODES, (1920, 1080)) if e.name == "Save"]
+        ag, _router, done = self.make([{"action": "click_element", "id": 1, "why": "save"}, {"action": "done", "summary": "ok"}], [png()],
+                                      elements=els, approve=False)
+        self.assertIn("separate approval was not granted", ag.run("save the file"))
+        self.assertEqual(done, [])                                  # nothing was clicked
+        self.assertEqual(self.asked, ["Save"])
 
     def test_click_element_uses_exact_centre(self):
         els = [e for e in uitree.build(NODES, (1920, 1080)) if e.name == "Save"]
         a, b = png(), png(rect=(10, 10, 40, 30))
         ag, router, done = self.make([{"action": "click_element", "id": 1, "why": "save"}, {"action": "done", "summary": "ok"}], [a, a, b], elements=els)
         self.assertIn("Done", ag.run("save the file"))
-        self.assertEqual(done[0], ("mouse.click", {"x": 130, "y": 60, "button": 1, "double": False}))
+        self.assertEqual(done[0][0], "ui.invoke")                                  # UI Automation pattern on the real control, by name
+        self.assertEqual(done[0][1]["name"], "Save")
         self.assertIn("[1] push button 'Save'", router.systems[0])
         self.assertIn("click_element", router.systems[0])
 
@@ -239,7 +250,7 @@ class UiTools(PMCase):
         if not uitree.available():
             r = app.registry.call("ui.elements", {})
             self.assertFalse(r.ok)
-            self.assertIn("python3-pyatspi", r.output)
+            self.assertIn("UI Automation", r.output)                       # honest, and never a Linux package hint
 
     def test_click_by_name_uses_snapshot(self):
         app = self.make_app()
@@ -250,6 +261,10 @@ class UiTools(PMCase):
         orig = (uitree.available, uitree.snapshot, mouse.click, mouse.screen_size)
         uitree.available, uitree.snapshot = (lambda: True), (lambda *a, **k: els)
         mouse.click, mouse.screen_size = (lambda x, y, b=1, d=False: clicks.append((x, y, b, d))), (lambda: (1920, 1080))
+        from pacman_ai.winapp import uia
+        orig_at = uia.element_at                      # the click is checked against what is REALLY at that point: here the fake Save
+        uia.element_at = lambda x, y: {"window": {}, "element": {"type": "Button", "name": "Save"}}
+        self.addCleanup(setattr, uia, "element_at", orig_at)
         try:
             from base import AlwaysYes
             from pacman_ai.ext.registry import CallContext

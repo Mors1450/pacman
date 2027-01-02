@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 from pathlib import Path
+from ..paths import expand as _expand
 
 
 def detect(root: Path) -> tuple[str, list[str]] | None:
@@ -49,7 +50,7 @@ def summarize(framework: str, out: str) -> str:
 
 
 def run_tests(sandbox, path: str, timeout: float = 120, network: bool = False) -> str:
-    root = Path(os.path.expanduser(path)).resolve()
+    root = Path(_expand(path)).resolve()
     if not root.is_dir():
         raise NotADirectoryError(str(root))
     found = detect(root)

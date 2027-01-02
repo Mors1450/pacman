@@ -1,6 +1,6 @@
 """Integration framework: connect Pakman to other services without writing code.
 
-Configure in ~/.pacman/config.json under "integrations", for example:
+Configure in config.json (Pakman's data folder) under "integrations", for example:
   "discord":  {"type": "webhook", "url": "{vault:discord_webhook}"}
   "home":     {"type": "rest", "base_url": "http://192.168.1.20:8123/api", "allow_private": true,
                "headers": {"Authorization": "Bearer {vault:ha_token}"}}
@@ -59,7 +59,7 @@ class IntegrationManager:
     def list(self) -> str:
         cs = self.configs()
         if not cs:
-            return "No integrations configured. Add them under \"integrations\" in ~/.pacman/config.json (see docs)."
+            return "No integrations configured. Add them under \"integrations\" in config.json in Pakman's data folder (see docs)."
         lines = []
         for name, c in cs.items():
             extra = ", ".join(c.get("commands", {})) if c.get("type") == "shell" else (c.get("base_url") or "webhook")

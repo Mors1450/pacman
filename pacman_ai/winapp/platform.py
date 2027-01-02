@@ -195,8 +195,53 @@ def default_index_folders(home: Path | None = None) -> list[str]:
     return [str(home / n) for n in ("Documents", "Desktop", "Downloads") if (home / n).is_dir()]
 
 
+def apply_windows_defaults(cfg, drives: list[str] | None = None) -> list[str]:
+    """ONE time (key app.windows_defaults_v5): Windows folder defaults WITHOUT widening autonomy.
+      - allowed folders: your whole profile, Temp, and every local drive other than the system drive (writes there still follow
+        your autonomy setting, which stays 'balanced': installs, deletions and anything risky ask first);
+      - protected: Windows, Program Files, ProgramData, your saved credentials and SSH keys;
+      - file search indexes Desktop/Documents/Downloads if you haven't chosen folders.
+    'Autonomous' is never switched on by itself: choose it in Settings > Security > Autonomy (apply_freedom) if you want it."""
+    if cfg.get("app.windows_defaults_v5", False) or cfg.get("app.freedom_v4", False):
+        return []
+    drives = fixed_drives() if drives is None else drives
+    sysdrive = os.environ.get("SystemDrive", "C:").upper().rstrip("\\") + "\\"
+    roots = [str(Path.home()), tempfile.gettempdir()] + [d for d in drives if d.upper() != sysdrive]
+    cfg.set("security.fs_roots", list(dict.fromkeys(roots)))
+    cfg.set("security.protected_paths", windows_protected())
+    done = [f"allowed folders: {len(roots)}, protected system folders: {len(windows_protected())} (autonomy stays as set: "
+            f"{cfg.get('security.autonomy', 'balanced')})"]
+    if not (cfg.get("index.folders") or []):
+        folders = default_index_folders()
+        if folders:
+            cfg.set("index.folders", folders)
+            done.append(f"file search: indexing {', '.join(Path(f).name for f in folders)}")
+    cfg.set("app.windows_defaults_v5", True)
+    return done
+
+
+def reset_unrequested_freedom(cfg) -> list[str]:
+    """ONE time (key app.consent_defaults_v5): undo defaults that older versions switched on without asking - 'autonomous' mode
+    applied automatically on first launch, the automatic model download and automatic self-improvement code changes. If you
+    want any of them, switch them back on in Settings; Pakman won't change them again."""
+    if cfg.get("app.consent_defaults_v5", False):
+        return []
+    done = []
+    if cfg.get("app.freedom_v4", False) and cfg.get("security.autonomy") == "autonomous":
+        cfg.set("security.autonomy", "balanced")
+        done.append("autonomy back to 'balanced' (older versions set 'autonomous' by themselves on first launch)")
+    if cfg.get("brain.auto_download", False):
+        cfg.set("brain.auto_download", False)
+        done.append("automatic model download off (Pakman now asks first)")
+    if cfg.get("evolve.auto_apply", False):
+        cfg.set("evolve.auto_apply", False)
+        done.append("self-improvement code changes now wait for your OK")
+    cfg.set("app.consent_defaults_v5", True)
+    return done
+
+
 def apply_freedom(cfg, drives: list[str] | None = None) -> list[str]:
-    """ONE time (key app.freedom_v4): give Pakman the most room it can safely have on Windows.
+    """OPT-IN ONLY (never called on start-up): give Pakman the most room it can safely have on Windows.
       - autonomy "autonomous": everything up to risk 2 (open apps, change settings, write inside allowed folders, install) runs without asking.
         Risk 3 (money, sending messages, deleting, anything protected or outside the allowed folders) STILL asks you, every time.
       - allowed folders: your whole profile, Temp, and every local drive other than the system drive.
@@ -241,8 +286,9 @@ def first_run(cfg, home: Path | None = None) -> list[str]:
                 else:
                     shutil.copy2(item, target)
                 done.append(f"installed {dst_rel}/{item.name}")
+    done += reset_unrequested_freedom(cfg)
     if os.name == "nt":
-        done += apply_freedom(cfg)
+        done += apply_windows_defaults(cfg)
     if not cfg.get("brain.ollama_model_chosen", False):
         env = environment_report(cfg)
         installed = env["models"]

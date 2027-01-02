@@ -1,4 +1,5 @@
 import json
+import os
 import socket
 import threading
 import time
@@ -173,7 +174,8 @@ class LoggedInPages(PMCase):
             ctx.close()
         out = webprofile.read(url + "/assignments", "school", allow_private=True)
         self.assertIn("Math worksheet 4", out)
-        self.assertTrue(oct((webprofile.profile_dir("school")).stat().st_mode & 0o777) == "0o700")
+        if os.name != "nt":                                                 # POSIX mode bits mean nothing on Windows (ACLs do)
+            self.assertTrue(oct((webprofile.profile_dir("school")).stat().st_mode & 0o777) == "0o700")
         self.assertEqual(webprofile.profile_dir("school").parent.name, "profiles")
         with self.assertRaises(ValueError):
             webprofile.profile_dir("../escape")

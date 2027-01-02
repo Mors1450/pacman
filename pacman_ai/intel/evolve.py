@@ -119,6 +119,14 @@ class Evolve:
             a.learning.consolidate(a.traces)
         except Exception as e:  # noqa: BLE001
             self.last_error = f"consolidate: {e}"
+        loop = getattr(a, "learnloop", None)
+        if loop is not None and self.cfg.get("learning.record_execution_details", False):
+            try:                                              # your corrections -> lessons (auto, benchmark-gated) and shortcut proposals
+                for line in loop.cycle():
+                    self.log("learned_change", line)
+                    done.append(line)
+            except Exception as e:  # noqa: BLE001
+                self.last_error = f"learnloop: {e}"
         if self.cfg.get("evolve.exam", True):
             try:                                              # once a day: quiz myself with real requests, and learn from every wrong answer
                 key = "exam:" + time.strftime("%Y%m%d")

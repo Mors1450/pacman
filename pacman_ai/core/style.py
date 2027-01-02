@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field
 
 TRAITS = ("formality", "humor", "verbosity")
-DEFAULTS = {"formality": 6, "humor": 3, "verbosity": 4}
+DEFAULTS = {"formality": 4, "humor": 3, "verbosity": 5}
 WORDS = {                              # spoken words -> traits and directions
     "formal": "formality", "formality": "formality", "polite": "formality", "professional": "formality",
     "casual": "formality", "relaxed": "formality", "informal": "formality",
@@ -58,13 +58,13 @@ def daypart(cfg, now: float | None = None) -> str:
 
 @dataclass
 class Style:
-    formality: int = 6
+    formality: int = 4
     humor: int = 3
-    verbosity: int = 4
+    verbosity: int = 5
     daypart: str = "day"
     mood: str = "neutral"
     speed: float = 1.0                 # speech speed multiplier
-    volume: float = 1.0                # speech volume multiplier (espeak / paplay only; see voice._tts_cmds)
+    volume: float = 1.0                # speech volume multiplier (Windows SAPI volume; see voice._tts_cmds)
     max_chars: int = 400               # how much of a reply is read aloud
     reasons: list[str] = field(default_factory=list)
 
@@ -80,9 +80,11 @@ class Style:
         elif self.verbosity >= 6:
             lines.append("Replies can run three or four sentences when it helps.")
         if self.formality <= 2:
-            lines.append("Tone: casual and relaxed, like a friend. Contractions are fine.")
-        elif self.formality >= 8:
-            lines.append("Tone: formal and precise. No slang, no contractions.")
+            lines.append("Tone: relaxed and casual. Use natural contractions; keep it respectful and clear.")
+        elif self.formality >= 6:
+            lines.append("Tone: formal and precise. Avoid slang.")
+        else:
+            lines.append("Tone: natural, confident and plainspoken. Use contractions. Be professional without sounding stiff or overly polite.")
         if self.humor <= 0:
             lines.append("No jokes or wit at all.")
         elif self.humor >= 7:

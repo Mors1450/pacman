@@ -192,7 +192,7 @@ class ChatTests(PMCase):
         app.router.backends = {"ollama": Streamer(), "offline": app.router.backends["offline"]}
         g.send({"text": "tell me something", "speak": False})
         self.assertTrue(self.wait(lambda: "first sentence" in g.state_live()))
-        self.assertEqual(g.state_live(), "The first sentence is ready.")           # visible while still generating
+        self.assertEqual(g.state_live(), "The first sentence is ready. The second on")   # words show while still generating
         self.assertEqual(g._busy, 1)
         gate.set()
         self.assertTrue(self.wait(lambda: g._busy == 0 and len(g.transcript) >= 2))
@@ -245,7 +245,7 @@ class SystemPage(PMCase):
         if not shutil.which("nvidia-smi"):
             self.assertIsNone(d["gpus"])                      # no NVIDIA driver -> no GPU numbers, never invented
         self.assertIn("app.kill", GuiApi.PAGE_TOOLS)
-        self.assertEqual(app.registry.get("app.kill").risk, 3)  # ending a program always asks
+        self.assertEqual(app.registry.get("app.kill").risk({"name": "chrome"})[0], 3)  # ending a program always asks (and names the PIDs)
 
 
 class SecurityCenter(PMCase):

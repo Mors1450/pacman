@@ -136,7 +136,7 @@ class SelfImprover:
             if not (stage / "tests").is_dir():
                 prop.tested, prop.test_report = True, "compiles, but no tests were available to run"
                 return True, prop.test_report
-            argv = ([sys.executable, "--pm-helper", "unittest"] if paths.frozen() else [python_cmd(), "-m", "unittest", "discover", "-s", "tests"])
+            argv = ([sys.executable, "--pm-helper", "unittest"] if paths.frozen() else [python_cmd(), "-m", "unittest", "discover", "-f", "-s", "tests"])  # -f: the first failure already rejects it
             res = self.sandbox.run(argv, timeout=600 if paths.frozen() else 480,
                                    cwd=stage, rw=[str(stage)], mem_mb=None,
                                    env={"PYTHONPATH": str(stage), "PACMAN_HOME": str(stage / "home")})
