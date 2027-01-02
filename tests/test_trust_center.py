@@ -98,7 +98,7 @@ class TrustCenter(PMCase):
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.wait_for_selector("#jv-ask")
             p.click("#jv-menu")
-            p.click("[data-tab=security]")
+            p.click(".navset:has([data-tab=security]) .navhead"); p.click("[data-tab=security]")   # the rail: open the group, then the page
             p.wait_for_selector("#trust-list .check-row")
             txt = p.inner_text("#trust-list")
             self.assertIn("Don't ask again this session: fs.write", txt)

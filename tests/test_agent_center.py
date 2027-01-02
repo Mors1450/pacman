@@ -123,7 +123,7 @@ class AgentCenter(PMCase):
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.wait_for_selector("#jv-ask")
             p.click("#jv-menu")
-            p.click("[data-tab=team]")
+            p.click(".navset:has([data-tab=team]) .navhead"); p.click("[data-tab=team]")   # the rail: open the group, then the page
             p.wait_for_selector("#tc-cards .tc-card")
             self.assertEqual(p.locator("#tc-cards .tc-card").count(), 7)
             text = p.inner_text("#tc-cards").lower()

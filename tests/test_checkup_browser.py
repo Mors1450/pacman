@@ -45,7 +45,7 @@ class CheckupCard(PMCase):
             page.goto(f"http://127.0.0.1:{hud.port}/app")
             page.wait_for_selector("#jv-ask")
             page.click("#jv-menu")
-            page.click("[data-tab=health]")
+            page.click(".navset:has([data-tab=health]) .navhead"); page.click("[data-tab=health]")   # the rail: open the group, then the page
             page.click("#wc-card button[data-tool='system.services']")
             end = time.time() + 90
             while not page.inner_text("#wc-out").strip() and time.time() < end:

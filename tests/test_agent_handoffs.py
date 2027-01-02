@@ -374,7 +374,7 @@ class ControlCenterAfterRealHandoffs(_Base):
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.wait_for_selector("#jv-ask")
             p.click("#jv-menu")
-            p.click("[data-tab=team]")
+            p.click(".navset:has([data-tab=team]) .navhead"); p.click("[data-tab=team]")   # the rail: open the group, then the page
             p.wait_for_selector("#tc-cards .tc-card")
             text = p.inner_text("#tc-cards")
             self.assertIn("facts.md v1", text)

@@ -85,7 +85,7 @@ class OnTheAgentsPage(PMCase):
             p.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.evaluate("showTab('agents')")
-            p.click("[data-tab=agents]")
+            p.click(".navset:has([data-tab=agents]) .navhead"); p.click("[data-tab=agents]")   # the rail: open the group, then the page
             tl = p.locator(f"details.optimeline[data-mission='{mid}']")
             tl.wait_for(timeout=15000)
             tl.locator("summary").click()

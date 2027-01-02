@@ -190,7 +190,7 @@ class BrowserPageInRealUI(T):
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.wait_for_selector("#jv-menu")
             p.click("#jv-menu")
-            p.click("[data-tab=browser]")
+            p.click(".navset:has([data-tab=browser]) .navhead"); p.click("[data-tab=browser]")   # the rail: open the group, then the page
             p.fill("#w-url", self.base + "/")
             p.click("#w-go")
             try:

@@ -276,7 +276,7 @@ class VoicePage(PMCase):
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.wait_for_selector("#jv-ask")
             p.click("#jv-menu")
-            p.click("[data-tab=voice]")
+            p.click(".navset:has([data-tab=voice]) .navhead"); p.click("[data-tab=voice]")   # the rail: open the group, then the page
             end = time.time() + 20
             while time.time() < end and p.inner_text("#vs-voice") in ("…", ""):
                 time.sleep(0.2)

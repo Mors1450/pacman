@@ -64,7 +64,7 @@ class OnTheCapabilitiesPage(PMCase):
             p.on("pageerror", lambda e: errs.append(str(e)))
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.evaluate("showTab('capabilities')")
-            p.click("[data-tab=capabilities]")
+            p.click(".navset:has([data-tab=capabilities]) .navhead"); p.click("[data-tab=capabilities]")   # the rail: open the group, then the page
             p.click("#opcheck-run")
             p.wait_for_function("() => { const t = document.querySelector('#opcheck-out').textContent; "
                                 "return t && t !== 'Checking…' }", timeout=90000)

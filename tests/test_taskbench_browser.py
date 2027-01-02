@@ -45,7 +45,7 @@ class CompareModelsPage(PMCase):
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.wait_for_selector("#jv-ask")
             p.click("#jv-menu")
-            p.click("[data-tab=health]")
+            p.click(".navset:has([data-tab=health]) .navhead"); p.click("[data-tab=health]")   # the rail: open the group, then the page
             p.wait_for_selector("#tb-targets .tb-pick")
             self.assertIn("ollama: fake-8b (local, free)", p.inner_text("#tb-targets"))
             self.assertTrue(p.locator("#tb-paid-row").is_hidden())             # no paid model ticked -> no paid consent box

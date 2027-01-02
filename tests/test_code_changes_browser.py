@@ -60,7 +60,7 @@ class CodeChangesPage(PMCase):
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.wait_for_selector("#jv-ask")
             p.click("#jv-menu")
-            p.click("[data-tab=projects]")
+            p.click(".navset:has([data-tab=projects]) .navhead"); p.click("[data-tab=projects]")   # the rail: open the group, then the page
             p.wait_for_selector("#codechanges button")
             text = p.inner_text("#codechanges").lower()
             self.assertIn("write add", text)

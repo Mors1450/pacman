@@ -66,7 +66,7 @@ class ChatInRealBrowser(PMCase):
                 self.assertEqual(p.input_value("#jv-ask"), "")
                 p.click("#jv-menu")                                                                    # the menu button brings the sidebar back
                 self.assertTrue(p.is_visible(".dash"))                                                 # Home is the dashboard
-                p.click("[data-tab=assistant]")
+                p.click(".navset:has([data-tab=assistant]) .navhead"); p.click("[data-tab=assistant]")   # the rail: open the group, then the page
                 p.wait_for_selector("#ask")
                 p.fill("#ask", "what is 15 percent of 240")
                 p.press("#ask", "Enter")
@@ -81,7 +81,7 @@ class ChatInRealBrowser(PMCase):
                 p.reload()
                 p.wait_for_selector("#jv-menu")
                 p.click("#jv-menu")
-                p.click("[data-tab=assistant]")
+                p.click(".navset:has([data-tab=assistant]) .navhead"); p.click("[data-tab=assistant]")   # the rail: open the group, then the page
                 p.wait_for_selector(".msg.you:has-text('15 percent of 240')", timeout=8000)          # survives a page reload
                 p.fill("#ask", "line one")
                 p.press("#ask", "Shift+Enter")
@@ -98,13 +98,13 @@ class ChatInRealBrowser(PMCase):
                 d = os.path.join(self.home, "shown")
                 os.makedirs(d)
                 open(os.path.join(d, "visible-file.txt"), "w").write("x")
-                p.click("[data-tab=files]")                                                           # the Files page runs a real tool
+                p.click(".navset:has([data-tab=files]) .navhead"); p.click("[data-tab=files]")   # the rail: open the group, then the page                                                           # the Files page runs a real tool
                 p.fill("#f-path", d)
                 p.click("#f-list")
                 self.until(lambda: "visible-file.txt" in p.inner_text("#fb-list"), 25,                # the folder browser lists it
                            state=lambda: f"fb-path={p.inner_text('#fb-path')!r} f-out={p.inner_text('#f-out')[:200]!r} "
                                          f"f-path={p.input_value('#f-path')!r} list={p.inner_text('#fb-list')[:200]!r}")
-                p.click("[data-tab=assistant]")
+                p.click(".navset:has([data-tab=assistant]) .navhead"); p.click("[data-tab=assistant]")   # the rail: open the group, then the page
                 p.unroute("**/api/app/send")
                 p.fill("#ask", "")
                 # conversations: New -> separate history -> switch back -> delete needs a second click
@@ -161,7 +161,7 @@ class RepliesRenderInRealBrowser(ChatInRealBrowser):
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
                 p.wait_for_selector("#jv-menu")
                 p.click("#jv-menu")
-                p.click("[data-tab=assistant]")
+                p.click(".navset:has([data-tab=assistant]) .navhead"); p.click("[data-tab=assistant]")   # the rail: open the group, then the page
                 p.fill("#ask", "write me a tiny plan")
                 p.press("#ask", "Enter")
                 p.wait_for_selector(".msg.pacman strong:has-text('Bold')", timeout=15000)
@@ -208,13 +208,13 @@ class SystemAndSecurityPages(ChatInRealBrowser):
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
                 p.wait_for_selector("#jv-menu")
                 p.click("#jv-menu")
-                p.click("[data-tab=health]")
+                p.click(".navset:has([data-tab=health]) .navhead"); p.click("[data-tab=health]")   # the rail: open the group, then the page
                 p.wait_for_selector("#sy-procs table tr:nth-child(2)", timeout=15000)
                 self.assertRegex(p.inner_text("#sy-mem"), r"\d+%")
                 self.assertRegex(p.inner_text("#sy-disk"), r"\d+%")
                 self.assertIn("Running", p.inner_text("#sy-ai"))
                 p.screenshot(path=os.path.join(shots, "system.png"))
-                p.click("[data-tab=security]")
+                p.click(".navset:has([data-tab=security]) .navhead"); p.click("[data-tab=security]")   # the rail: open the group, then the page
                 p.wait_for_selector("#sec-critical .secrow:has-text('584%')", timeout=10000)
                 self.assertTrue(p.is_visible("#sec-quick select"))
                 p.screenshot(path=os.path.join(shots, "security.png"))
@@ -229,7 +229,7 @@ class SystemAndSecurityPages(ChatInRealBrowser):
                 p.screenshot(path=os.path.join(shots, "settings.png"))
                 p.click("[data-goto=voice]")
                 self.assertTrue(p.is_visible("#tab-voice"))
-                p.click("[data-tab=agents]")
+                p.click(".navset:has([data-tab=agents]) .navhead"); p.click("[data-tab=agents]")   # the rail: open the group, then the page
                 p.wait_for_selector("#sc-list:has-text('Nothing scheduled')", timeout=10000)
                 p.fill("#sc-what", "check my disk space")
                 p.fill("#sc-when", "every day at 9:00")
@@ -238,7 +238,7 @@ class SystemAndSecurityPages(ChatInRealBrowser):
                 p.click("#approvals .appr button.primary")
                 p.wait_for_selector("#sc-list:has-text('check my disk space')", timeout=10000)
                 p.screenshot(path=os.path.join(shots, "agents.png"))
-                p.click("[data-tab=memory]")
+                p.click(".navset:has([data-tab=memory]) .navhead"); p.click("[data-tab=memory]")   # the rail: open the group, then the page
                 p.fill("#mem-new", "I like short answers")
                 p.select_option("#mem-kind", "preference")
                 p.press("#mem-new", "Enter")
@@ -317,7 +317,7 @@ class FilesPageInRealBrowser(ChatInRealBrowser):
                 p.on("pageerror", lambda e: errs.append(str(e)))
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
                 p.click("#jv-menu")
-                p.click("[data-tab=files]")
+                p.click(".navset:has([data-tab=files]) .navhead"); p.click("[data-tab=files]")   # the rail: open the group, then the page
                 # the page loads your home folder when the tab opens; let that finish first, or its answer can land in the
                 # box between Playwright clearing it and typing (CI run 52693136999: 'C:\\Users\\runneradminC:\\...\\work')
                 p.wait_for_function("() => document.querySelector('#fb-path').textContent.trim().length > 0", timeout=15000)
@@ -623,7 +623,7 @@ class MissionQuestionOnAgentsPage(ChatInRealBrowser):
                 p.on("pageerror", lambda e: errs.append(str(e)))
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
                 p.evaluate("showTab('agents')")
-                p.click("[data-tab=agents]")
+                p.click(".navset:has([data-tab=agents]) .navhead"); p.click("[data-tab=agents]")   # the rail: open the group, then the page
                 btn = p.locator("#op-list button", has_text="Use spotify widget")
                 btn.wait_for(timeout=15000)
                 self.assertIn("needs_answer", p.inner_text("#op-list"))
@@ -712,7 +712,7 @@ class BacklogOnProjectsPage(ChatInRealBrowser):
                 p.on("pageerror", lambda e: errs.append(str(e)))
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
                 p.evaluate("showTab('projects')")
-                p.click("[data-tab=projects]")                                  # the tab click loads the page's data
+                p.click(".navset:has([data-tab=projects]) .navhead"); p.click("[data-tab=projects]")   # the rail: open the group, then the page                                  # the tab click loads the page's data
                 card = p.locator(f"#backlog [data-item='{a}']")
                 card.wait_for(timeout=15000)
                 self.assertIn("Done when: the toggle remembers the choice", card.inner_text())
@@ -805,7 +805,7 @@ class ActionTraceOnAgentsPage(ChatInRealBrowser):
                 p.on("pageerror", lambda e: errs.append(str(e)))
                 p.goto(f"http://127.0.0.1:{hud.port}/app")
                 p.evaluate("showTab('agents')")
-                p.click("[data-tab=agents]")
+                p.click(".navset:has([data-tab=agents]) .navhead"); p.click("[data-tab=agents]")   # the rail: open the group, then the page
                 tr = p.locator(f"details.optrace[data-mission='{mid}']")
                 tr.wait_for(timeout=15000)
                 tr.locator("summary").click()

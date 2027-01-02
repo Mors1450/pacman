@@ -62,7 +62,7 @@ class ChatFeedback(PMCase):
             p.goto(f"http://127.0.0.1:{hud.port}/app")
             p.wait_for_selector("#jv-ask")
             p.click("#jv-menu")
-            p.click("[data-tab=assistant]")
+            p.click(".navset:has([data-tab=assistant]) .navhead"); p.click("[data-tab=assistant]")   # the rail: open the group, then the page
             p.wait_for_selector(".msg.pacman .msgbar button:has-text('Good')")
             p.click(".msg.pacman .msgbar button:has-text('Good')")
             end = time.time() + 10
