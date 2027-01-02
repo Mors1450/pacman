@@ -712,7 +712,7 @@ $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importi
   function size(){ const d=Math.min(window.devicePixelRatio||1,2); W=bg.width=innerWidth*d; H=bg.height=innerHeight*d; bx.setTransform(1,0,0,1,0,0);
     parts=Array.from({length:Math.round(innerWidth*innerHeight/16000)},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.3*d,vy:(Math.random()-.5)*.3*d,r:(Math.random()*1.6+.4)*d,c:Math.random()})); }
   addEventListener('resize',size); size();
-  const COL=['34,230,255','255,63,208','120,240,255'];   // v5: the main screen's cyan and magenta
+  const COL=['155,231,255','196,91,255','220,246,255'];   // v5: the main screen's cyan and magenta
   function aurora(){
     bx.clearRect(0,0,W,H);
     for(let i=0;i<3;i++){
@@ -723,14 +723,14 @@ $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importi
     for(const p of parts){ p.x+=p.vx; p.y+=p.vy; if(p.x<0)p.x=W; if(p.x>W)p.x=0; if(p.y<0)p.y=H; if(p.y>H)p.y=0;
       bx.fillStyle='rgba('+COL[(p.c*3)|0]+','+(.35+.35*Math.sin(t*.002+p.x))+')'; bx.beginPath(); bx.arc(p.x,p.y,p.r,0,6.283); bx.fill(); }
     for(let i=0;i<parts.length;i++) for(let j=i+1;j<parts.length;j+=7){ const a=parts[i],b=parts[j],dx=a.x-b.x,dy=a.y-b.y,d=dx*dx+dy*dy;
-      if(d<14000){ bx.strokeStyle='rgba(34,230,255,'+(.12*(1-d/14000))+')'; bx.beginPath(); bx.moveTo(a.x,a.y); bx.lineTo(b.x,b.y); bx.stroke(); } }
+      if(d<14000){ bx.strokeStyle='rgba(155,231,255,'+(.12*(1-d/14000))+')'; bx.beginPath(); bx.moveTo(a.x,a.y); bx.lineTo(b.x,b.y); bx.stroke(); } }
   }
   const cx2 = core ? core.getContext('2d') : null; let amp=0;
   function drawCore(){
     if(!cx2) return; const w=core.width,h=core.height,c=w/2; cx2.clearRect(0,0,w,h);
     const st=PK.state, target = st==='speaking'?0.55+0.35*Math.abs(Math.sin(t*.011))*Math.abs(Math.sin(t*.0043+1)) : st==='listening'?0.35+PK.level*0.9 : st==='busy'?0.7 : st==='stopped'?0.05 : 0.18+0.06*Math.sin(t*.002);
     amp+= (target-amp)*.12;
-    const hue = (st==='busy'||st==='speaking')?['255,63,208','255,63,208','255,200,245']: st==='stopped'?['255,77,109','255,77,109','255,77,109']:['34,230,255','255,63,208','120,240,255'];
+    const hue = (st==='busy'||st==='speaking')?['196,91,255','196,91,255','232,200,255']: st==='stopped'?['255,77,109','255,77,109','255,77,109']:['155,231,255','196,91,255','220,246,255'];
     const glow=cx2.createRadialGradient(c,c,10,c,c,c); glow.addColorStop(0,'rgba('+hue[1]+','+(.35+amp*.4)+')'); glow.addColorStop(.55,'rgba('+hue[0]+','+(.1+amp*.15)+')'); glow.addColorStop(1,'rgba(0,0,0,0)');
     cx2.fillStyle=glow; cx2.fillRect(0,0,w,h);
     for(let k=0;k<3;k++){ // rotating segmented rings
@@ -759,7 +759,7 @@ $('imp-go').onclick = async()=>{ const o=$('imp-result'); o.textContent='importi
   async function post(body){ return fetch('/api/app/companion',{method:'POST',headers:{'X-PacMan':'1','Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()); }
   function chart(rows){ const c=$('cp-chart'),x=c.getContext('2d'); x.clearRect(0,0,c.width,c.height); if(rows.length<2){ x.fillStyle='#9d8fcf'; x.font='14px Segoe UI'; x.fillText('Log a few days to see your trend',10,60); return }
     x.strokeStyle='rgba(150,110,255,.25)'; for(let g=1;g<=10;g+=3){const y=c.height-(g/10)*c.height+0; x.beginPath(); x.moveTo(0,y); x.lineTo(c.width,y); x.stroke()}
-    const gr=x.createLinearGradient(0,0,c.width,0); gr.addColorStop(0,'#22e6ff'); gr.addColorStop(.55,'#b9f6ff'); gr.addColorStop(1,'#ff3fd0'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath();
+    const gr=x.createLinearGradient(0,0,c.width,0); gr.addColorStop(0,'#9BE7FF'); gr.addColorStop(.55,'#b9f6ff'); gr.addColorStop(1,'#C45BFF'); x.strokeStyle=gr; x.lineWidth=3; x.beginPath();
     rows.forEach((r,i)=>{const px=i/(rows.length-1)*(c.width-16)+8, py=c.height-8-(r.score-1)/9*(c.height-16); i?x.lineTo(px,py):x.moveTo(px,py)}); x.stroke(); }
   async function load(){ try{ const d=await fetch('/api/app/companion').then(r=>r.json()); $('cp-state').textContent=d.active?'Talk mode is on':'Not in a talk'; $('cp-report').textContent=d.report; chart(d.mood);
       const ex=$('cp-ex'); if(!ex.children.length) d.exercises.forEach(n=>{const b=document.createElement('button'); b.className='ghost'; b.textContent=n; b.onclick=async()=>{await post({action:'exercise',name:n}); document.querySelector('[data-tab=assistant]').click()}; ex.append(b)}); }catch(e){} }
@@ -885,9 +885,9 @@ function jvRender(){
       Q[i]=[cx+X*R*k*f*1.35, cy+Y2*R*k*f*1.35, Z2] }
     const base=big?.55:.34, glow=base+amp*(big?.45:.5);
     x.shadowBlur=0; x.lineWidth=big?1.1:.8;
-    for(const [i,j] of E){ const a=Q[i], b=Q[j], z=(a[2]+b[2])/2; x.globalAlpha=Math.max(.03,(z+1.2)/2.2*glow*.55); x.strokeStyle=z>0?'#22e6ff':'#ff3fd0';
+    for(const [i,j] of E){ const a=Q[i], b=Q[j], z=(a[2]+b[2])/2; x.globalAlpha=Math.max(.03,(z+1.2)/2.2*glow*.55); x.strokeStyle=z>0?'#9BE7FF':'#C45BFF';
       x.beginPath(); x.moveTo(a[0],a[1]); x.lineTo(b[0],b[1]); x.stroke() }
-    for(let i=0;i<NP;i++){ const q=Q[i]; x.globalAlpha=Math.max(.08,(q[2]+1.2)/2.2*glow); x.fillStyle=q[2]>0?'#9ff6ff':'#ff7fe3';
+    for(let i=0;i<NP;i++){ const q=Q[i]; x.globalAlpha=Math.max(.08,(q[2]+1.2)/2.2*glow); x.fillStyle=q[2]>0?'#DDF7FF':'#DDB0FF';
       x.beginPath(); x.arc(q[0],q[1],(big?2.2:1.6)*(1+(q[2]+1)*.4),0,6.283); x.fill() }
     x.globalAlpha=1 }
   function tri(cx,cy,r,rot){ x.beginPath(); for(let i=0;i<3;i++){ const a=rot+i*2*Math.PI/3-Math.PI/2; const px=cx+r*Math.cos(a), py=cy+r*Math.sin(a); i?x.lineTo(px,py):x.moveTo(px,py) } x.closePath() }
@@ -899,10 +899,10 @@ function jvRender(){
     const style=(S&&S.morning&&S.morning*1000>Date.now())?'sphere':((S&&S.settings&&S.settings['ui.core_style'])||'both');
     if(style!=='triangle') plexus(t, cx, style==='sphere'?H*.5:cy, style==='sphere'?H*.42:R*1.22, amp, st, style==='sphere');
     if(style==='sphere'){ x.globalAlpha=1; return }
-    const g=x.createLinearGradient(cx-R,cy-R,cx+R,cy+R); g.addColorStop(0,'#22e6ff'); g.addColorStop(1,'#ff3fd0');
-    x.lineJoin='round'; x.shadowColor='#22e6ff';
+    const g=x.createLinearGradient(cx-R,cy-R,cx+R,cy+R); g.addColorStop(0,'#9BE7FF'); g.addColorStop(1,'#C45BFF');
+    x.lineJoin='round'; x.shadowColor='#9BE7FF';
     for(let k=5;k>=0;k--){ const s=R*(.42+k*.13)*(1+amp*(.05+k*.035)); x.globalAlpha=Math.max(.08,.95-k*.15); x.lineWidth=k===0?3.5:2; x.shadowBlur=k===0?26:10;
-      x.strokeStyle=k%2?'#ff3fd0':'#22e6ff'; if(k===0) x.strokeStyle=g; tri(cx,cy+(k*3),s,(k%2?-1:1)*Math.sin(spin+k)*(st==="busy"?.3:st==="speaking"?.09:.035)); x.stroke() }
+      x.strokeStyle=k%2?'#C45BFF':'#9BE7FF'; if(k===0) x.strokeStyle=g; tri(cx,cy+(k*3),s,(k%2?-1:1)*Math.sin(spin+k)*(st==="busy"?.3:st==="speaking"?.09:.035)); x.stroke() }
     x.globalAlpha=.08+amp*.22; x.shadowBlur=0; x.fillStyle=g; tri(cx,cy,R*.4*(1+amp*.1),0); x.fill();
     x.globalAlpha=1; }
   requestAnimationFrame(frame) })();
@@ -1193,7 +1193,7 @@ document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
 
 // ---- memory map: a live, glowing force-directed picture of what Pakman knows and how it connects (drag to move, click to read)
 (function(){
-  const COL={preference:'#ff3fd0',fact:'#22e6ff',instruction:'#ffd166',project:'#3ddc84',lesson:'#b48cff',goal:'#3ddc84',chat:'#ff9f43'};
+  const COL={preference:'#C45BFF',fact:'#9BE7FF',instruction:'#ffd166',project:'#3ddc84',lesson:'#b48cff',goal:'#3ddc84',chat:'#ff9f43'};
   const NAME={preference:'Preference',fact:'Fact',instruction:'Instruction',project:'Project',lesson:'Lesson',goal:'Project',chat:'Conversation'};
   let G=null, run=false, drag=null, pick=null;
   const wrap=$('mem-map'), cv=$('mem-canvas'), x=cv.getContext('2d');
@@ -1210,7 +1210,7 @@ document.querySelector('[data-tab=phone]').addEventListener('click',loadCalls);
     for(const [i,j] of G.e){ const a=N[i], b=N[j]; const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy)||1, f=(d-80)*.015/d; a.vx+=dx*f; a.vy+=dy*f; b.vx-=dx*f; b.vy-=dy*f }
     for(const n of N){ if(n===drag) continue; n.vx+=(n.ax-n.x)*.0015; n.vy+=(n.ay-n.y)*.0015; n.vx*=.84; n.vy*=.84; n.x=Math.max(14,Math.min(W-14,n.x+n.vx)); n.y=Math.max(24,Math.min(H-14,n.y+n.vy)) }
     x.clearRect(0,0,W,H); x.lineWidth=1;
-    for(const [i,j] of G.e){ const a=N[i], b=N[j]; x.globalAlpha=(pick===a||pick===b)?.85:.16; x.strokeStyle=pick===a||pick===b?'#ffffff':'#22e6ff'; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke() }
+    for(const [i,j] of G.e){ const a=N[i], b=N[j]; x.globalAlpha=(pick===a||pick===b)?.85:.16; x.strokeStyle=pick===a||pick===b?'#ffffff':'#9BE7FF'; x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.stroke() }
     const pulse=1+.06*Math.sin((t||0)/500);
     for(const n of N){ const r=(4+Math.sqrt(n.deg)*3+n.w)*(n===pick?1.25:1); x.globalAlpha=pick&&pick!==n?.75:1; x.fillStyle=COL[n.kind]||'#aab'; x.shadowColor=x.fillStyle; x.shadowBlur=n===pick?26:14;
       x.beginPath(); x.arc(n.x,n.y,r*(n.deg>=3?pulse:1),0,6.283); x.fill() }

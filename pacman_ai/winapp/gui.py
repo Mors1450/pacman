@@ -21,7 +21,7 @@ from . import migrate, platform as P, selfcheck, updater
 from ..paths import expand as _expand
 
 UI = Path(__file__).resolve().parent / "ui"
-PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "application/javascript"),
+PAGES = {"/app": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "application/javascript"), "/deck.js": ("deck.js", "application/javascript"),
          "/mini": ("mini.html", "text/html"), "/mini.css": ("mini.css", "text/css"), "/mini.js": ("mini.js", "application/javascript")}
 
 # setting key -> (kind, extra).  Only these can be changed from the page; everything is validated.

@@ -165,7 +165,7 @@ input,select,textarea{background:#0f1213}
 .jvstate{margin-top:10px;height:16px;font-size:11px;letter-spacing:.35em;text-transform:uppercase;color:#22e6ff;opacity:.75}
 .jvreply{flex:1;min-height:0;width:min(820px,92vw);margin-top:14px;overflow:auto;text-align:center;font-size:17px;line-height:1.6;color:#dff6ff;white-space:pre-wrap;word-break:break-word;padding:0 6px}
 .jvreply.live{color:#9eefff}.jvreply.dim{color:#5d6b78;font-size:14px}.jvreply pre{display:inline-block;text-align:left;background:#07090c;border:1px solid #1d2a36;border-radius:8px;padding:10px 12px;margin:8px 0;font:13px/1.5 Consolas,monospace;max-width:100%;overflow:auto}
-.jvbar{display:flex;gap:8px;margin:6px 0}.jvsmall{background:none;border:1px solid #1d2a36;color:#7a8a99;font-size:12px;padding:3px 12px;border-radius:14px}.jvsmall:hover{color:#22e6ff;border-color:#22e6ff}
+.jvtools{display:flex;gap:8px;margin:6px 0}   /* was .jvbar, which the 4px progress-bar rule below also styled: Copy/New were squashed to a sliver */.jvsmall{background:none;border:1px solid #1d2a36;color:#7a8a99;font-size:12px;padding:3px 12px;border-radius:14px}.jvsmall:hover{color:#22e6ff;border-color:#22e6ff}
 .jvform{display:flex;align-items:flex-end;gap:8px;width:min(820px,92vw);margin:4px 0 22px;padding:8px 10px;background:#06080b;border:1px solid #1d2a36;border-radius:26px}
 .jvform:focus-within{border-color:#22e6ff;box-shadow:0 0 22px rgba(34,230,255,.18)}
 .jvform textarea{flex:1;min-width:0;resize:none;background:transparent;border:0;outline:0;color:#fff;font:16px/1.4 "Segoe UI",system-ui,sans-serif;padding:8px 4px;max-height:140px;margin:0}
@@ -403,3 +403,145 @@ input:focus,select:focus,textarea:focus{outline:1px solid var(--accent);box-shad
 .small-logo{max-width:140px;filter:drop-shadow(0 0 8px rgba(34,230,255,.35))}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
 .jvform textarea,#askform textarea,#askform #ask{border:0;background:transparent;box-shadow:none;outline:0;border-radius:0}
+
+/* =====================================================================================================================
+   v6 "Deck" (owner, 2027-01-01: "redesign it - insane, unrecognisable"). Pakman is the operator's console for ONE PC, so the
+   look is an instrument deck: Bahnschrift (the DIN face Windows ships) for every name and number, a top rail whose groups open
+   into wide page drawers, a live column of real readings on the right, and panels cut like instrument plates.
+   Colour carries meaning only: Ion = structure, Glacier = you / focus, Plasma = Pakman at work, Signal = needs you,
+   Mint = fine, Alarm = trouble. This block is last on purpose: it wins over the three older layers above.
+   ===================================================================================================================== */
+:root{--abyss:#03040B;--hull:#080C1A;--hull2:#0C1224;--ion:#3A7BFF;--glacier:#9BE7FF;--plasma:#C45BFF;--signal:#FFB13B;--mint:#46F0A6;--alarm:#FF4E62;
+  --ink:#DCE6FF;--ink2:#8D9BBB;--rule:rgba(58,123,255,.2);
+  --bg:var(--abyss);--panel:var(--hull);--card:var(--hull);--line:var(--rule);--fg:var(--ink);--dim:var(--ink2);--accent:var(--glacier);--accent2:var(--ion);
+  --ok:var(--mint);--warn:var(--signal);--bad:var(--alarm);
+  --display:Bahnschrift,"DIN Alternate","DIN Next","Barlow","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --text:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+html,body{background:var(--abyss)}
+body{color:var(--ink);font-family:var(--text);font-size:14.5px;line-height:1.5;font-variant-numeric:tabular-nums}
+#bg{opacity:.18}.vignette{background:radial-gradient(1200px 600px at 12% -10%,rgba(58,123,255,.16),transparent 60%),radial-gradient(900px 500px at 110% 110%,rgba(196,91,255,.10),transparent 60%)}
+
+/* ---- frame: rail on top, the page, the live column */
+#app{display:grid;grid-template-columns:minmax(0,1fr) 272px;grid-template-rows:64px minmax(0,1fr);grid-template-areas:"rail rail" "main live";height:100vh;align-content:stretch}
+#app>nav{grid-area:rail;position:relative;z-index:60;display:flex;flex-direction:row;flex-wrap:nowrap;align-items:stretch;gap:0;height:64px;padding:0 14px 0 18px;overflow:visible;
+  background:linear-gradient(180deg,#070B19,#04060F);border:0;border-bottom:1px solid var(--rule);white-space:nowrap}
+#app>main{grid-area:main;padding:40px 56px 72px;overflow:auto;background-color:transparent;
+  background-image:linear-gradient(rgba(58,123,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(58,123,255,.035) 1px,transparent 1px);background-size:56px 56px}
+#deck-live{grid-area:live;overflow:auto;padding:30px 24px 24px;border-left:1px solid var(--rule);background:linear-gradient(180deg,rgba(8,12,26,.85),rgba(3,4,11,.6))}
+#app.jvmode{grid-template-columns:1fr;grid-template-rows:1fr;grid-template-areas:"main"}
+#app.jvmode>nav,#app.jvmode>#deck-live{display:none}
+#app.jvmode>main{padding:0;background:#000}
+
+/* ---- rail */
+#app>nav .brand{display:flex;align-items:center;gap:10px;padding:0 26px 0 0;margin:0;font-size:0}
+#app>nav .small-logo{height:20px;width:auto;max-width:none;filter:drop-shadow(0 0 10px rgba(155,231,255,.35))}
+#app>nav .tab.top,#app>nav .navhead{display:flex;align-items:center;height:64px;padding:0 16px;margin:0;border:0;border-radius:0;background:none;box-shadow:none;
+  font-family:var(--display);font-size:15.5px;font-weight:400;letter-spacing:.01em;color:var(--ink2);cursor:pointer;position:relative}
+#app>nav .tab.top:hover,#app>nav .navhead:hover,#app>nav .navset.open .navhead{color:#fff;background:linear-gradient(180deg,transparent,rgba(58,123,255,.10))}
+#app>nav .tab.top.on,#app>nav .navset.here .navhead{color:#fff}
+#app>nav .tab.top.on::after,#app>nav .navset.here .navhead::after{content:"";position:absolute;left:14px;right:14px;bottom:-1px;height:2px;background:var(--glacier);box-shadow:0 0 12px var(--glacier)}
+#app>nav .navhead::before{content:"";width:6px;height:6px;margin-right:9px;border:1px solid currentColor;transform:rotate(45deg);opacity:.6;transition:transform .15s}
+#app>nav .navset.open .navhead::before{transform:rotate(225deg) translate(-1px,-1px);opacity:1}
+#app>nav .navset{position:static;display:flex}
+#app>nav .drawer{display:none;position:absolute;left:0;right:0;top:64px;z-index:70;padding:26px 36px 30px;gap:6px 22px;
+  grid-template-columns:repeat(auto-fill,minmax(270px,1fr));background:rgba(5,8,20,.97);border-bottom:1px solid var(--ion);
+  box-shadow:0 30px 60px rgba(0,0,0,.6);backdrop-filter:blur(14px)}
+#app>nav .navset.open .drawer{display:grid}
+#app>nav .drawer .tab{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:14px 16px 14px 18px;border:0;border-radius:0;background:none;
+  box-shadow:none;border-left:1px solid var(--rule);white-space:normal;color:var(--ink)}
+#app>nav .drawer .tab:hover,#app>nav .drawer .tab:focus-visible{border-left-color:var(--glacier);background:linear-gradient(90deg,rgba(58,123,255,.12),transparent 80%);outline:0}
+#app>nav .drawer .tab.on{border-left:2px solid var(--glacier);background:linear-gradient(90deg,rgba(155,231,255,.10),transparent 80%)}
+#app>nav .tabname{font-family:var(--display);font-size:21px;font-weight:300;line-height:1.15;color:#fff}
+#app>nav .tabdesc{font-size:12.5px;color:var(--ink2);line-height:1.35}
+#app>nav .grow{flex:1}
+#app>nav #estop{align-self:center;height:34px;padding:0 16px;margin-left:8px;border-radius:17px;border:1px solid rgba(255,78,98,.55);background:rgba(255,78,98,.06);
+  color:#FF9AA7;font-family:var(--display);font-size:13.5px;font-weight:600;letter-spacing:.02em}
+#app>nav #estop:hover{background:var(--alarm);color:#fff;box-shadow:0 0 22px rgba(255,78,98,.45)}
+#app>nav #resume,#app>nav #privacy{align-self:center;height:34px;margin-left:8px;border-radius:17px;font-family:var(--display);font-size:13.5px}
+#app>nav #privacy[aria-pressed="true"]{border-color:var(--signal);color:var(--signal)}
+#app>nav #ver{display:none}
+#app>nav .orb{width:9px;height:9px}
+
+/* ---- live column: real readings only */
+#deck-live .lv-clock{display:flex;flex-direction:column;margin-bottom:26px}
+#lv-time{font-family:var(--display);font-size:46px;font-weight:200;line-height:1;color:#fff;letter-spacing:-.01em}
+#deck-live .lv-sub{margin-top:6px;color:var(--ink2);font-size:13px}
+#deck-live .lv-now,#deck-live .lv-gauge{padding:12px 0;border-top:1px solid var(--rule)}
+#deck-live .lv-k{font-family:var(--display);font-size:12.5px;color:var(--ink2);margin-bottom:4px}
+#deck-live .lv-v{font-family:var(--display);font-size:15.5px;color:var(--ink);overflow-wrap:anywhere}
+#deck-live .lv-v.busy{color:var(--plasma)}#deck-live .lv-v.warn{color:var(--signal)}
+#deck-live .lv-bar{height:4px;background:rgba(58,123,255,.14);margin:6px 0 5px}
+#deck-live .lv-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ion),var(--glacier));transition:width .6s}
+#deck-live .lv-bar.hot i{background:linear-gradient(90deg,var(--signal),var(--alarm))}
+#deck-live .lv-n{font-family:var(--display);font-size:13.5px;color:var(--ink)}
+
+/* ---- the page */
+#app>main h2{font-family:var(--display);font-size:46px;font-weight:200;line-height:1.05;letter-spacing:-.015em;text-transform:none;text-shadow:none;color:#fff;margin:0 0 10px}
+#app>main h2+.dim,#app>main h2+.small,#app>main .tabpane>.dim.small:first-of-type{max-width:72ch;font-size:14px;color:var(--ink2);margin-bottom:26px}
+#app>main .card{position:relative;border:1px solid transparent;border-radius:0;box-shadow:none;
+  background:linear-gradient(var(--hull),var(--hull)) padding-box,linear-gradient(135deg,rgba(58,123,255,.55),rgba(58,123,255,.10) 38%,rgba(58,123,255,.06) 70%,rgba(196,91,255,.35)) border-box;
+  clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))}
+#app>main .card:hover{border-color:transparent}
+#app>main .card h3{font-family:var(--display);font-size:17px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--glacier);margin:0 0 10px}
+#app>main .dash{gap:18px}
+#app>main .big{font-family:var(--display);font-weight:300}
+#app>main .mono{font-family:var(--display);font-size:13.5px}
+
+/* ---- controls: squarer, quieter, instrument-like */
+#app button{font-family:var(--display);font-size:14px;border-radius:3px;background:transparent;border:1px solid rgba(58,123,255,.38);color:var(--ink)}
+#app button:hover{border-color:var(--glacier);color:#fff;box-shadow:none;background:rgba(58,123,255,.08)}
+#app button.primary{background:var(--glacier);border-color:var(--glacier);color:var(--abyss);font-weight:600;border-radius:3px}
+#app button.primary:hover{background:#c5f1ff;filter:none;box-shadow:0 0 20px rgba(155,231,255,.35)}
+#app button.danger{border-color:rgba(255,78,98,.55);color:#FF9AA7;background:transparent}
+#app button.ghost{border-color:transparent;color:var(--ink2)}#app button.ghost:hover{color:#fff;border-color:var(--rule)}
+#app input,#app select,#app textarea{font-family:var(--text);background:#050817;border:1px solid rgba(58,123,255,.28);border-radius:3px;color:var(--ink)}
+#app input:focus,#app select:focus,#app textarea:focus{outline:0;border-color:var(--glacier);box-shadow:0 0 0 3px rgba(155,231,255,.12)}
+#app .jvform textarea,#app #jv-ask{border:0;background:transparent;box-shadow:none;border-radius:0}
+#app .msg.you{background:rgba(58,123,255,.10);border:1px solid rgba(58,123,255,.32);border-radius:3px}
+#app .msg.pacman,#app .msg.pakman{background:var(--hull);border:1px solid var(--rule);border-radius:3px}
+#app #askform{border-radius:3px;background:#050817;border:1px solid rgba(58,123,255,.32)}
+#app :focus-visible{outline:2px solid var(--glacier);outline-offset:2px}
+
+/* ---- the Pakman screen keeps its sphere; only the type changes to the deck face */
+#jv .jvname{font-family:var(--display);font-weight:200;letter-spacing:.5em}
+#jv .jvreply{font-family:var(--text)}
+#jv .jvsuggest button,#jv .chips button{font-family:var(--display);border-radius:3px}
+
+/* ---- narrower windows: the live column folds away, the rail scrolls */
+@media (max-width:1180px){#app{grid-template-columns:minmax(0,1fr);grid-template-areas:"rail" "main"}#deck-live{display:none}#app>main{padding:30px 30px 60px}}
+@media (max-width:760px){#app>nav{overflow-x:auto;overflow-y:visible}#app>nav .drawer{position:fixed;top:64px;grid-template-columns:1fr;padding:16px}
+  #app>main h2{font-size:34px}#app>nav .brand{padding-right:12px}}
+@media (prefers-reduced-motion:reduce){#deck-live .lv-bar i{transition:none}}
+/* the Pakman screen sits under the same rail (no separate menu button), so every page is one click away from it */
+#app.jvmode{grid-template-columns:1fr;grid-template-rows:64px minmax(0,1fr);grid-template-areas:"rail" "main"}
+#app.jvmode>nav{display:flex;background:linear-gradient(180deg,rgba(3,4,11,.9),rgba(0,0,0,.35));border-bottom-color:rgba(58,123,255,.12)}
+#app.jvmode #jv{height:calc(100vh - 64px)}
+#app.jvmode #jv-menu{top:14px;opacity:.55}#app.jvmode #jv-menu:hover{opacity:1}
+.meter>div,#app .meter>div{background:linear-gradient(90deg,var(--ion),var(--glacier))}
+/* the Pakman screen's own controls keep their shapes (round composer buttons, pill suggestions), in deck colours */
+#app #jv .jvround{border-radius:50%;background:#070B19;border:1px solid rgba(58,123,255,.35);color:var(--glacier)}
+#app #jv .jvsmall{border-radius:14px;border:1px solid rgba(58,123,255,.25);color:var(--ink2);background:none}
+#app #jv .jvsuggest button{border-radius:18px;border:1px solid rgba(155,231,255,.28);color:#d6f3ff;background:rgba(8,12,26,.6)}
+#app #jv .jvsuggest button:hover{border-color:var(--glacier);background:rgba(58,123,255,.12)}
+#app #jv .jvform{border-radius:26px;background:#050817;border:1px solid rgba(58,123,255,.35);box-shadow:0 0 30px rgba(58,123,255,.12)}
+#app #jv .jvform:focus-within{border-color:var(--glacier);box-shadow:0 0 34px rgba(155,231,255,.18)}
+#app #jv #jv-send{border-radius:20px}
+/* the core sits inside an instrument dial: a fixed scale ring and a slow sweep. Decoration with one job - it is the thing you
+   recognise Pakman by. It stops under reduced motion. */
+#jv .jvstage{position:relative}
+#jv .jvstage::before,#jv .jvstage::after{content:"";position:absolute;left:50%;top:calc(min(40vh,455px) * .56);width:min(43vh,470px);height:min(43vh,470px);
+  transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
+#jv .jvstage::before{background:repeating-conic-gradient(from 0deg,rgba(155,231,255,.42) 0 .35deg,transparent .35deg 5deg);
+  -webkit-mask:radial-gradient(circle closest-side,transparent 93%,#000 93.6%,#000 96.6%,transparent 97.2%);mask:radial-gradient(circle closest-side,transparent 93%,#000 93.6%,#000 96.6%,transparent 97.2%);opacity:.5}
+#jv .jvstage::after{background:conic-gradient(from 0deg,rgba(196,91,255,0) 0deg,rgba(196,91,255,.0) 300deg,rgba(196,91,255,.32) 352deg,rgba(155,231,255,.6) 360deg);
+  -webkit-mask:radial-gradient(circle closest-side,transparent 98%,#000 98.5%,#000 99.6%,transparent 100%);mask:radial-gradient(circle closest-side,transparent 98%,#000 98.5%,#000 99.6%,transparent 100%);
+  animation:jvsweep 14s linear infinite}
+@keyframes jvsweep{to{transform:translate(-50%,-50%) rotate(360deg)}}
+#jv #jv-tri{position:relative;z-index:1}
+#jv .jvname{color:#fff;text-shadow:0 0 18px rgba(155,231,255,.5),0 0 34px rgba(196,91,255,.3)}
+#jv .jvstate{font-family:var(--display);text-transform:none;letter-spacing:.08em;font-size:13px;color:var(--glacier)}
+@media (prefers-reduced-motion:reduce){#jv .jvstage::after{animation:none}}
+#jv .jvstage{margin-top:1.5vh}#app #jv #jv-tri{width:min(46vh,520px);height:min(40vh,455px)}
+#jv .jvname{margin-top:max(0px,calc(min(43vh,470px) / 2 - min(40vh,455px) * .44 + 10px))}
+#app .conv{border-radius:0}#app .conv.on{background:linear-gradient(90deg,rgba(155,231,255,.12),transparent);box-shadow:inset 2px 0 var(--glacier)}
+#app .conv .convt,#app .conv .convx{border:0;background:none;border-radius:0}#app .conv .convt:hover{background:rgba(58,123,255,.08)}
