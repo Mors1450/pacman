@@ -47,10 +47,14 @@ class RealNotepadScript(unittest.TestCase):
         self.assertIn(marker, text, "Notepad doesn't show the script")
         out = Q.run_script(folder=self.dir)
         print("REAL RUN SCRIPT: " + out.encode("ascii", "replace").decode())
-        ran = os.path.join(self.dir, "ran.txt")
-        for _ in range(30):
-            if os.path.exists(ran):
+        ran, got = os.path.join(self.dir, "ran.txt"), ""
+        for _ in range(40):                                          # the file can exist a moment before its text is written
+            try:
+                with open(ran, encoding="utf-8") as f:
+                    got = f.read()
+            except OSError:
+                got = ""
+            if got == marker:
                 break
             time.sleep(0.5)
-        with open(ran, encoding="utf-8") as f:
-            self.assertEqual(f.read(), marker)
+        self.assertEqual(got, marker)
